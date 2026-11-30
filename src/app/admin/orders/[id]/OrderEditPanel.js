@@ -30,6 +30,8 @@ import { getOfferGiftSelectionKey } from "@/lib/offerEngine";
 import {
   SETTLEMENT_LABEL_AR,
   buildEditablePaidLines,
+  buildOriginalAutoGiftSelections,
+  buildOriginalSelectGiftSelections,
   colorImageFor,
   normalizeText,
   round2,
@@ -131,8 +133,15 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
   const [manualTotalReason, setManualTotalReason] = useState("");
   const [reason, setReason] = useState("");
   const [promoCode, setPromoCode] = useState("");
-  const [giftSelections, setGiftSelections] = useState([]); // select-gift: [{selectionId, id, title, image, selectedColor, selectedSize}]
-  const [offerGiftSelections, setOfferGiftSelections] = useState({}); // auto-gift variants
+  // اختيار العميل الأصلي للهدايا يُحفظ كما هو (حتى لو خلص لونه من المخزون —
+  // قرار المالك: القطعة قد تكون جهّزت فعلًا). الافتراضي يُملأ فقط لهدية
+  // جديدة بلا اختيار أصلي، وتغيير الموظف اليدوي يُحترم دائمًا.
+  const [giftSelections, setGiftSelections] = useState(() =>
+    buildOriginalSelectGiftSelections(originalLines),
+  ); // select-gift: [{selectionId, id, title, image, selectedColor, selectedSize}]
+  const [offerGiftSelections, setOfferGiftSelections] = useState(() =>
+    buildOriginalAutoGiftSelections(originalLines),
+  ); // auto-gift variants
   const [productsById, setProductsById] = useState({}); // بيانات منتجات الهدايا
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -174,6 +183,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       payload.customerChoiceGiftSelections = giftSelections.map((g) => ({
         selectionId: g.selectionId,
         id: g.id,
+        productHandle: String(g.productHandle || ""),
         selectedColor: g.selectedColor,
         selectedSize: g.selectedSize,
         image: String(g.image || ""),
@@ -321,13 +331,16 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
   }, [productsById]);
 
   // اللون الافتراضي للهدية التلقائية: أول لون متاح مختلف عن المدفوع — يُملأ
-  // مرة واحدة لكل مفتاح هدية، واختيار الموظف اليدوي لا يُمس أبدًا.
+  // مرة واحدة لكل مفتاح هدية بلا اختيار أصلي، واختيار العميل المهيَّأ من
+  // الطلب واختيار الموظف اليدوي لا يُمسّان أبدًا. يُصحّح أيضًا صورة أي اختيار
+  // محفوظ بصورة قديمة/فارغة لتطابق لونه (نفس إصلاح #84 للسطور المدفوعة).
   useEffect(() => {
     const autoGiftLines = (previewData?.lineItems || []).filter(
       (l) => l.isAutoAddedOfferGift && l.offerId,
     );
     if (!autoGiftLines.length) return;
     const additions = {};
+    const corrections = {};
     for (const line of autoGiftLines) {
       const key = getOfferGiftSelectionKey(line.offerId, {
         handle: line.productHandle,
@@ -335,22 +348,50 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         id: line.productId,
         productId: line.productId,
       });
-      if (offerGiftSelections[key]) continue;
       const product = productsById[String(line.productId)] || null;
+      const existing = offerGiftSelections[key];
+      if (existing) {
+        const rightImage = product ? colorImageFor(product, existing.selectedColor) : "";
+        if (product && rightImage && rightImage !== existing.image) {
+          corrections[key] = { ...existing, image: rightImage };
+        }
+        continue;
+      }
       const picked = product ? pickDefaultGiftVariant(product, paidColors) : null;
       if (picked) {
         additions[key] = {
+          productId: String(line.productId || ""),
+          productHandle: String(line.productHandle || ""),
           selectedColor: picked.color,
           selectedSize: picked.size,
           image: colorImageFor(product, picked.color),
         };
       }
     }
-    if (Object.keys(additions).length) {
-      setOfferGiftSelections((prev) => ({ ...prev, ...additions }));
+    const merged = { ...additions, ...corrections };
+    if (Object.keys(merged).length) {
+      setOfferGiftSelections((prev) => ({ ...prev, ...merged }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewData, productsById, paidColors]);
+  }, [previewData, productsById, paidColors, offerGiftSelections]);
+
+  // صور هدايا الاختيار المهيَّأة من الطلب: تصحَّح من بيانات المنتج لتطابق
+  // لونها (طلبات قديمة قد تحمل صورة فارغة/افتراضية).
+  useEffect(() => {
+    if (!giftSelections.length) return;
+    let changed = false;
+    const corrected = giftSelections.map((g) => {
+      const product = productsById[String(g.id)] || null;
+      const rightImage = product ? colorImageFor(product, g.selectedColor) : "";
+      if (product && rightImage && rightImage !== g.image) {
+        changed = true;
+        return { ...g, image: rightImage };
+      }
+      return g;
+    });
+    if (changed) setGiftSelections(corrected);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productsById, giftSelections]);
 
   const manualError = useMemo(
     () =>
@@ -435,6 +476,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         selectionId: newUid(),
         offerId: offer.id,
         id: String(product.id),
+        productHandle: String(product.handle || ""),
         title: String(product.title || "منتج"),
         image: colorImageFor(product, picked.color),
         selectedColor: picked.color,
@@ -637,6 +679,10 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                   ),
                 ]
               : [];
+            // اللون المحفوظ يظهر دائمًا ضمن الخيارات حتى لو لم يعد قابلاً
+            // للشراء (اختيار العميل الأصلي يُحفظ كما هو بقرار المالك).
+            const colorOptions =
+              current && !colors.includes(current) ? [current, ...colors] : colors;
             return (
               <div key={`${key}-${i}`} className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-gray-800">
@@ -650,6 +696,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                       setOfferGiftSelections((prev) => ({
                         ...prev,
                         [key]: {
+                          ...prev[key],
                           selectedColor: e.target.value,
                           selectedSize: String(line.selectedSize || ""),
                           image: product ? colorImageFor(product, e.target.value) : "",
@@ -658,7 +705,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                     }
                     className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white"
                   >
-                    {colors.map((color) => (
+                    {colorOptions.map((color) => (
                       <option key={color} value={color}>
                         {color}
                         {paidColors.has(normalizeText(color)) ? " (نفس لون المدفوع)" : ""}

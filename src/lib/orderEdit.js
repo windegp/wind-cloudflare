@@ -2,6 +2,7 @@
 // ✏️ ORDER EDIT — منطق نقي مشترك (سيرفر + واجهة)
 // ============================================
 //
+import { getOfferGiftSelectionKey } from "@/lib/offerEngine";
 // دوال حسابية خالصة بلا أي اعتماد على المتصفح أو السيرفر،
 // تُستخدم من مسار التعديل (مصدر الحقيقة عند الحفظ) ومن واجهة
 // التعديل (للمعاينة الحية فقط). أي اختلاف بين المعاينة والحفظ
@@ -95,6 +96,59 @@ export function colorImageFor(product, color) {
     return swatch;
   }
   return String(product.images?.[0] || product.mainImage || "");
+}
+
+// اختيارات هدايا الطلب الأصلي (الهدية التلقائية): خريطة مفتاح الهدية إلى
+// اللون/المقاس/الصورة كما اختارها العميل وقت الطلب. تُستخدم لتهيئة شاشة
+// التعديل حتى يبقى اختيار العميل كما هو — قرار المالك: اللون الأصلي يُحفظ
+// حتى لو خلص من المخزون (قد يكون القطعة جاهزة فعلًا)، والافتراضي يُملأ فقط
+// للهدايا الجديدة بلا اختيار أصلي. لا يُفلتر بالتوافر هنا عمدًا.
+export function buildOriginalAutoGiftSelections(lineItems) {
+  const out = {};
+  for (const line of Array.isArray(lineItems) ? lineItems : []) {
+    if (!line || line.isAutoAddedOfferGift !== true || !line.offerId) continue;
+    const key = getOfferGiftSelectionKey(line.offerId, {
+      handle: line.productHandle,
+      productHandle: line.productHandle,
+      id: line.productId,
+      productId: line.productId,
+    });
+    if (out[key]) continue;
+    out[key] = {
+      productId: String(line.productId || ""),
+      productHandle: String(line.productHandle || ""),
+      selectedColor: String(line.selectedColor || ""),
+      selectedSize: String(line.selectedSize || ""),
+      image: String(line.image || ""),
+    };
+  }
+  return out;
+}
+
+// اختيارات هدايا "اختر هديتك" الأصلية بنفس قاعدة الحفظ أعلاه: تُهيّئ قائمة
+// الهدايا المختارة في شاشة التعديل حتى لا يضيع اختيار العميل ويُضطر الموظف
+// لاختياره من جديد بلون افتراضي.
+export function buildOriginalSelectGiftSelections(lineItems) {
+  const out = [];
+  const seen = new Set();
+  for (const line of Array.isArray(lineItems) ? lineItems : []) {
+    if (!line || line.isCustomerChoiceGiftSelection !== true) continue;
+    const selectionId = String(line.giftSelectionId || line.selectionId || "").trim();
+    const id = String(line.productId || line.productHandle || "").trim();
+    if (!selectionId || !id || seen.has(selectionId)) continue;
+    seen.add(selectionId);
+    out.push({
+      selectionId,
+      offerId: String(line.offerId || ""),
+      productHandle: String(line.productHandle || ""),
+      id,
+      title: String(line.productTitle || line.title || "منتج"),
+      selectedColor: String(line.selectedColor || ""),
+      selectedSize: String(line.selectedSize || ""),
+      image: String(line.image || ""),
+    });
+  }
+  return out;
 }
 
 export function hasBundleLine(line) {
