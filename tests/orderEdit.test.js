@@ -10,6 +10,7 @@ import {
   isOfferBenefitLine,
   isGiftLine,
   buildEditablePaidLines,
+  colorImageFor,
   lineKey,
   lineNet,
   round2,
@@ -269,5 +270,32 @@ describe("isGiftLine / buildEditablePaidLines (discounted paid units stay editab
     ];
     const lines = buildEditablePaidLines(stored);
     expect(lines.map((l) => l.productId)).toEqual(["p1"]);
+  });
+});
+
+describe("colorImageFor (storefront color-image rule)", () => {
+  const product = {
+    images: ["https://cdn.example/default.jpg"],
+    mainImage: "main.jpg",
+    colorSwatches: {
+      burgundy: "https://cdn.example/burgundy.jpg",
+      black: "#111111",
+      beige: "/images/products/hoodie/beige.jpg",
+    },
+  };
+  it("uses the swatch when it is an image URL", () => {
+    expect(colorImageFor(product, "burgundy")).toBe("https://cdn.example/burgundy.jpg");
+  });
+  it("uses the swatch when it is an image path", () => {
+    expect(colorImageFor(product, "beige")).toBe("/images/products/hoodie/beige.jpg");
+  });
+  it("falls back to the default image for hex swatches", () => {
+    expect(colorImageFor(product, "black")).toBe("https://cdn.example/default.jpg");
+  });
+  it("falls back for unknown color, empty color, or bad product", () => {
+    expect(colorImageFor(product, "green")).toBe("https://cdn.example/default.jpg");
+    expect(colorImageFor(product, "")).toBe("https://cdn.example/default.jpg");
+    expect(colorImageFor(null, "burgundy")).toBe("");
+    expect(colorImageFor({ mainImage: "m.jpg" }, "x")).toBe("m.jpg");
   });
 });

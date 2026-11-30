@@ -31,6 +31,7 @@ import {
   where,
 } from "firebase/firestore/lite";
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
+import { colorImageFor } from "@/lib/orderEdit";
 
 function toAmount(value) {
   const parsed = Number(String(value ?? 0).replace(/,/g, "").replace(/[^\d.-]/g, ""));
@@ -243,7 +244,7 @@ export default function ProductPicker({ initial = null, onSelect, onClose }) {
       productHandle: String(selected.handle || selected.id),
       productTitle: String(selected.title || "منتج"),
       price: toAmount(selected.price),
-      image: String(selected.images?.[0] || selected.mainImage || ""),
+      image: colorImageFor(selected, chosenColor),
       selectedColor: chosenColor,
       selectedSize: chosenSize,
       quantity,

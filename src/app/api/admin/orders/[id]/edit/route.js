@@ -329,6 +329,8 @@ export async function POST(request, { params }) {
   }
 
   // ——— إعادة الحساب كطلب جديد: نفس دالة التشيك آوت، كما هي ———
+  // الصورة تُمرَّر مثل سلة الموقع بالظبط: محرك الأسعار يفضّل صورة السطر
+  // (صورة اللون المختار) وإلا يسقط على الصورة الافتراضية للمنتج.
   const cartItems = clientLines.map((line) => ({
     id: String(line.productId || line.productHandle),
     productId: String(line.productId || ""),
@@ -336,6 +338,7 @@ export async function POST(request, { params }) {
     selectedColor: String(line.selectedColor || ""),
     selectedSize: String(line.selectedSize || ""),
     qty: Number(line.quantity),
+    image: String(line.image || ""),
   }));
 
   const governorate = String(order["Shipping Province"] || "");

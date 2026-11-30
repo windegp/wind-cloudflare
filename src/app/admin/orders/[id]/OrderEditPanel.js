@@ -30,6 +30,7 @@ import { getOfferGiftSelectionKey } from "@/lib/offerEngine";
 import {
   SETTLEMENT_LABEL_AR,
   buildEditablePaidLines,
+  colorImageFor,
   normalizeText,
   round2,
   toAmount,
@@ -160,6 +161,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         selectedSize: l.selectedSize,
         quantity: l.quantity,
         lineDiscount: l.lineDiscount,
+        image: String(l.image || ""),
       })),
       orderDiscount,
       promoCode: promoCode.trim(),
@@ -174,6 +176,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         id: g.id,
         selectedColor: g.selectedColor,
         selectedSize: g.selectedSize,
+        image: String(g.image || ""),
       }));
     }
     if (manualTotal !== "") {
@@ -286,7 +289,11 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       const product = productsById[String(line.productId)] || null;
       const picked = product ? pickDefaultGiftVariant(product, paidColors) : null;
       if (picked) {
-        additions[key] = { selectedColor: picked.color, selectedSize: picked.size };
+        additions[key] = {
+          selectedColor: picked.color,
+          selectedSize: picked.size,
+          image: colorImageFor(product, picked.color),
+        };
       }
     }
     if (Object.keys(additions).length) {
@@ -379,7 +386,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         offerId: offer.id,
         id: String(product.id),
         title: String(product.title || "منتج"),
-        image: String(product.mainImage || product.images?.[0] || ""),
+        image: colorImageFor(product, picked.color),
         selectedColor: picked.color,
         selectedSize: picked.size,
       },
@@ -595,6 +602,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                         [key]: {
                           selectedColor: e.target.value,
                           selectedSize: String(line.selectedSize || ""),
+                          image: product ? colorImageFor(product, e.target.value) : "",
                         },
                       }))
                     }
