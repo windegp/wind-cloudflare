@@ -110,7 +110,9 @@ export async function POST(request) {
     revalidatePath('/');
     revalidatePath(`/collections/${slug}`);
   } else if (type === 'offers') {
-    // The offers endpoint reads Firestore directly; invalidate its route cache after admin edits.
+    // The offers endpoint is KV-cached per environment (offers_active_v1_production /
+    // offers_active_v1_preview) — delete both keys after admin edits.
+    keysToDelete = ['offers_active_v1_production', 'offers_active_v1_preview'];
     revalidatePath('/api/offers');
     revalidatePath('/', 'layout');
   } else if (type === 'site_settings') {

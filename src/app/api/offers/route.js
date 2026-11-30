@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getDb } from '@/lib/firebase';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore/lite';
+import { kvGet, kvSet } from '@/lib/kv-cache';
 
 export const dynamic = 'force-dynamic';
+
+// ⚠️ مفتاح كاش منفصل لكل بيئة — الـ preview والـ production بيخدموا مجموعات عروض
+// مختلفة (وكمان ملف قواعد شحن مختلف)، فممنوع يشاركوا نفس الـ cache entry.
+// الإبطال بيحذف المفتاحين معاً من /api/revalidate (type === 'offers').
+const cacheKeyFor = (environment) => `offers_active_v1_${environment}`;
+const CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
 
 /**
  * GET /api/offers
@@ -18,9 +23,21 @@ function isPreviewHost(hostname) {
 }
 
 export async function GET(request) {
+  const environment = isPreviewHost(new URL(request.url).hostname) ? "preview" : "production";
+
+  // 1. KV أولاً — من غير تحميل Firebase SDK خالص
+  const cacheKey = cacheKeyFor(environment);
+  const cached = await kvGet(cacheKey);
+  if (cached) {
+    return NextResponse.json(cached, { headers: { 'Cache-Control': CACHE_CONTROL, 'X-Cache': 'HIT' } });
+  }
+
+  // 2. KV MISS — فحص كامل لمجموعة العروض، مرة واحدة بس، ثم تخزينها.
+  // الـ SDK يُحمَّل هنا بس.
   try {
+    const { getDb } = await import('@/lib/firebase');
+    const { collection, doc, getDoc, getDocs } = await import('firebase/firestore/lite');
     const db = getDb();
-    const environment = isPreviewHost(new URL(request.url).hostname) ? "preview" : "production";
     const [snap, shippingRuleSnap] = await Promise.all([
       getDocs(collection(db, 'offers')),
       getDoc(doc(db, "settings", `offerShippingRules_${environment}`)),
@@ -57,9 +74,11 @@ export async function GET(request) {
   });
 
     const shippingRules = shippingRuleSnap.exists() ? shippingRuleSnap.data() : null;
+    const payload = { success: true, offers, shippingRules };
+    await kvSet(cacheKey, payload);
     return NextResponse.json(
-      { success: true, offers, shippingRules },
-      { headers: { 'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=20' } }
+      payload,
+      { headers: { 'Cache-Control': CACHE_CONTROL, 'X-Cache': 'MISS' } }
     );
   } catch (err) {
     console.error('offers GET error:', err);

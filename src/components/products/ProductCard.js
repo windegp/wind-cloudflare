@@ -37,7 +37,8 @@ export default function ProductCard(props) {
     const cacheKey = `wind_stats_${handleToSearch}`;
     
     // 🔥 PRIORITY 1: Use props.reviewsCount if available (synced from /api/homepage via mutate)
-    if (props.reviewsCount !== undefined && props.reviewsCount > 0) {
+    // 0 is authoritative too — a product with 0 reviews must NOT trigger a stats fetch.
+    if (props.reviewsCount !== undefined) {
       const result = { 
         count: props.reviewsCount, 
         rating: props.rating || 5, 

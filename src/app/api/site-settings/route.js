@@ -1,5 +1,3 @@
-import { getDb } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore/lite";
 import { kvGet, kvSet } from '@/lib/kv-cache';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +26,11 @@ export async function GET(request) {
     }
   }
 
+  // Firestore يُقرأ فقط عند KV MISS الحقيقي — الـ SDK يُحمَّل هنا بس،
+  // فطلبات الـ KV HIT لا تدفع ضريبة تشغيل Firebase.
   try {
+    const { getDb } = await import("@/lib/firebase");
+    const { doc, getDoc } = await import("firebase/firestore/lite");
     const db = getDb();
     const snap = await getDoc(doc(db, "settings", "siteSettings"));
 

@@ -1,6 +1,4 @@
 import { NextResponse } from 'next/server';
-import { getDb } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore/lite";
 import { kvGet, kvSet } from '@/lib/kv-cache';
 import { isProductHiddenFromListings } from '@/lib/inventoryHelpers';
 
@@ -18,8 +16,11 @@ export async function GET() {
     );
   }
 
-  // 2. جيب من Firebase
+  // 2. جيب من Firebase — حمّل الـ SDK هنا بس (عند KV MISS الحقيقي)،
+  // فطلبات الـ KV HIT لا تدفع ضريبة تشغيل Firebase.
   try {
+    const { getDb } = await import("@/lib/firebase");
+    const { doc, getDoc } = await import("firebase/firestore/lite");
     const db = getDb();
     const [layoutSnap, heroSnap] = await Promise.all([
       getDoc(doc(db, "homepage", "layout_config")),
