@@ -1,0 +1,632 @@
+// Tests for POST /api/admin/orders/[id]/edit — recalculated-as-new-order flow.
+// serverOrderStore + permission checks + createServerCheckoutQuote are mocked;
+// the gates, staff-discount layer, shipping re-evaluation and settlement run
+// for real.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  class OrderStoreError extends Error {
+    constructor(code, status = 503) {
+      super(code);
+      this.code = code;
+      this.status = status;
+    }
+  }
+  class CheckoutQuoteError extends Error {
+    constructor(message, status = 400) {
+      super(message);
+      this.name = "CheckoutQuoteError";
+      this.status = status;
+    }
+  }
+  return {
+    OrderStoreError,
+    CheckoutQuoteError,
+    verifyAdminPermission: vi.fn(),
+    get: vi.fn(),
+    getData: vi.fn(),
+    query: vi.fn(),
+    commit: vi.fn(),
+    createServerCheckoutQuote: vi.fn(),
+  };
+});
+
+vi.mock("@/lib/verifyAdminIdToken", () => ({
+  verifyAdminPermission: mocks.verifyAdminPermission,
+}));
+
+vi.mock("@/lib/serverOrderStore", () => ({
+  OrderStoreError: mocks.OrderStoreError,
+  serverOrderStore: {
+    get: mocks.get,
+    getData: mocks.getData,
+    query: mocks.query,
+    commit: mocks.commit,
+  },
+}));
+
+vi.mock("@/lib/serverCheckoutPricing", () => ({
+  CheckoutQuoteError: mocks.CheckoutQuoteError,
+  createServerCheckoutQuote: mocks.createServerCheckoutQuote,
+}));
+
+import { POST } from "@/app/api/admin/orders/[id]/edit/route";
+
+const { OrderStoreError, CheckoutQuoteError } = mocks;
+
+const ORDERS_AUTH = { ok: true, uid: "staff-1", role: "orders", status: 200 };
+const ADMIN_AUTH = { ok: true, uid: "admin-1", role: "admin", status: 200 };
+
+const PRODUCT_P1 = {
+  title: "سويتر نصف سوستة",
+  handle: "half-zipped-sweater",
+  price: 795,
+  compareAtPrice: 995,
+  images: ["https://example.com/p1.jpg"],
+  variants: [
+    { option1Name: "Color", option1Value: "burgundy", option2Name: "Size", option2Value: "One Size", quantity: 5, inventoryStatus: "IN_STOCK" },
+    { option1Name: "Color", option1Value: "baby blue", option2Name: "Size", option2Value: "One Size", quantity: 0, inventoryStatus: "OUT_OF_STOCK" },
+  ],
+};
+const PRODUCT_P2 = {
+  title: "هودي ميلتون",
+  handle: "cloudy-melton-hoodie",
+  price: 725,
+  images: [],
+  variants: [
+    { option1Name: "Color", option1Value: "baby blue", option2Name: "Size", option2Value: "One Size", quantity: 3, inventoryStatus: "IN_STOCK" },
+  ],
+};
+
+const PRODUCTS_BY_ID = {
+  p1: PRODUCT_P1,
+  "half-zipped-sweater": PRODUCT_P1,
+  p2: PRODUCT_P2,
+  "cloudy-melton-hoodie": PRODUCT_P2,
+};
+
+// الـ quote الوهمي: يسعّر من المنتجات الحالية مثل الدالة الحقيقية.
+function quoteFromCart(cartItems, overrides = {}) {
+  const items = cartItems.map((ci) => {
+    const product = PRODUCTS_BY_ID[ci.id] || PRODUCTS_BY_ID[ci.productHandle] || {};
+    return {
+      id: product.handle || ci.id,
+      productId: product.handle || ci.id,
+      handle: product.handle || ci.id,
+      productHandle: product.handle || ci.id,
+      title: product.title || "منتج",
+      price: Number(product.price) || 0,
+      compareAtPrice: product.compareAtPrice ?? null,
+      qty: Number(ci.qty) || 1,
+      selectedColor: String(ci.selectedColor || ""),
+      selectedSize: String(ci.selectedSize || ""),
+      image: product.images?.[0] || "",
+    };
+  });
+  const lineItems = items.map((item) => ({
+    productId: item.productId,
+    productHandle: item.productHandle,
+    productTitle: item.title,
+    name: item.title,
+    price: item.price,
+    quantity: item.qty,
+    selectedColor: item.selectedColor,
+    selectedSize: item.selectedSize,
+    image: item.image,
+  }));
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const shipping = 60;
+  return {
+    subtotal,
+    discount: 0,
+    shipping,
+    total: subtotal + shipping,
+    discountSource: "none",
+    appliedOffer: null,
+    appliedPromo: null,
+    discountLines: [],
+    lineItems,
+    cartItems: items,
+    originalSubtotal: subtotal,
+    productDiscountTotal: 0,
+    customerChoiceGiftStatus: null,
+    freeShipping: false,
+    freeShippingByThreshold: false,
+    freeShippingByPromo: false,
+    freeShippingByBundle: false,
+    freeShippingByRule: false,
+    ...overrides,
+  };
+}
+
+function baseOrder(overrides = {}) {
+  return {
+    data_source: "WIND_Web",
+    "Fulfillment Status": "unfulfilled",
+    "Payment Method": "cod",
+    "Financial Status": "pending",
+    Email: "customer@example.com",
+    Phone: "01000000000",
+    "Shipping Province": "القاهرة",
+    Subtotal: 1590,
+    Shipping: 60,
+    Total: 1650,
+    "Discount Amount": 0,
+    "Discount Label": "",
+    lineItems: [
+      {
+        productId: "p1",
+        productHandle: "half-zipped-sweater",
+        productTitle: "سويتر نصف سوستة",
+        name: "سويتر نصف سوستة - One Size",
+        price: 795,
+        quantity: 2,
+        selectedColor: "burgundy",
+        selectedSize: "One Size",
+        image: "",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+const lineP1 = (quantity = 2, extra = {}) => ({
+  productId: "p1",
+  productHandle: "half-zipped-sweater",
+  selectedColor: "burgundy",
+  selectedSize: "One Size",
+  quantity,
+  lineDiscount: null,
+  ...extra,
+});
+
+const lineP2 = (quantity = 1, extra = {}) => ({
+  productId: "p2",
+  productHandle: "cloudy-melton-hoodie",
+  selectedColor: "baby blue",
+  selectedSize: "One Size",
+  quantity,
+  lineDiscount: null,
+  ...extra,
+});
+
+const call = (body, id = "WIND-26881-25") =>
+  POST(
+    new Request(`https://windeg.com/api/admin/orders/${encodeURIComponent(id)}/edit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ id }) },
+  );
+
+describe("POST /api/admin/orders/[id]/edit", () => {
+  beforeEach(() => {
+    mocks.verifyAdminPermission.mockReset();
+    mocks.get.mockReset();
+    mocks.getData.mockReset();
+    mocks.query.mockReset();
+    mocks.commit.mockReset();
+    mocks.createServerCheckoutQuote.mockReset();
+    mocks.verifyAdminPermission.mockResolvedValue(ORDERS_AUTH);
+    mocks.get.mockResolvedValue({ data: baseOrder(), version: "v1" });
+    mocks.getData.mockImplementation(async (_collection, id) => PRODUCTS_BY_ID[id] || null);
+    mocks.query.mockResolvedValue([]);
+    mocks.commit.mockResolvedValue({});
+    mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
+      quoteFromCart(input.cartItems),
+    );
+  });
+
+  it("rejects unauthenticated requests (401) without loading the order", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({
+      ok: false, reason: "missing_bearer_token", status: 401,
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(401);
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it("rejects a role without orders.edit (403)", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({
+      ok: false, reason: "forbidden_missing_permission", status: 403,
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 404 when the order does not exist", async () => {
+    mocks.get.mockResolvedValue(null);
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("order_not_found");
+  });
+
+  it("refuses Shopify-imported orders", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ data_source: "Shopify_Import" }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("order_not_editable_source");
+  });
+
+  it("refuses orders past unfulfilled", async () => {
+    for (const status of ["prepared", "shipped", "delivered", "cancelled"]) {
+      mocks.get.mockResolvedValue({
+        data: baseOrder({ "Fulfillment Status": status }),
+        version: "v1",
+      });
+      const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toBe("order_not_editable_status");
+    }
+  });
+
+  it("refuses an order already submitted to Magex", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ magexSubmittedAt: "2026-11-30 10:00:00" }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("order_already_with_shipper");
+  });
+
+  it("refuses bundle orders", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({
+        lineItems: [
+          { ...baseOrder().lineItems[0], bundleGroupId: "b1", bundleRole: "parent" },
+        ],
+      }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("order_has_bundle");
+  });
+
+  it("refuses a stale baseVersion without writing (409)", async () => {
+    const res = await call({ baseVersion: "stale", lines: [lineP1(1)] });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_write_conflict");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("recalculates through the checkout quote and writes its totals", async () => {
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.oldTotal).toBe(1650);
+    expect(body.newTotal).toBe(855); // 795 + 60 shipping
+    expect(body.settlement).toBe("cod_less");
+    expect(body.settlementAmount).toBe(795);
+    // الـ quote اتنادى بسلة السطور المعدَّلة وهوية العميل من الطلب
+    const quoteInput = mocks.createServerCheckoutQuote.mock.calls[0][0];
+    expect(quoteInput.cartItems).toHaveLength(1);
+    expect(quoteInput.cartItems[0]).toMatchObject({ id: "p1", qty: 1 });
+    expect(quoteInput.customerEmail).toBe("customer@example.com");
+    expect(quoteInput.governorate).toBe("القاهرة");
+    expect(quoteInput.offersEnvironment).toBe("production");
+    expect(quoteInput.promoCode).toBe("");
+    const write = mocks.commit.mock.calls[0][0][0];
+    expect(write.collection).toBe("Orders");
+    expect(write.version).toBe("v1");
+    expect(write.merge).toBe(true);
+    expect(write.data.Total).toBe(855);
+    expect(write.data.Subtotal).toBe(795);
+    expect(write.data.Shipping).toBe(60);
+    expect(write.data.lineItems).toHaveLength(1);
+    expect(write.data.editHistory).toHaveLength(1);
+    expect(write.data.editHistory[0]).toMatchObject({
+      by: "staff-1",
+      byRole: "orders",
+      oldTotal: 1650,
+      newTotal: 855,
+      recalculated: true,
+      settlement: "cod_less",
+    });
+    expect(write.data["Edit Context"]).toMatchObject({
+      recalculated: true,
+      settlement: "cod_less",
+    });
+  });
+
+  it("preview mode computes without writing", async () => {
+    const res = await call({ baseVersion: "v1", preview: true, lines: [lineP1(1)] });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.preview.total).toBe(855);
+    expect(body.preview.oldTotal).toBe(1650);
+    expect(body.preview.settlement).toBe("cod_less");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("passes a staff-typed promo code and gift selections to the quote", async () => {
+    const offerGiftSelections = { "offer-gift:o1:p1": { selectedColor: "pink", selectedSize: "One Size" } };
+    const customerChoiceGiftSelections = [
+      { selectionId: "s1", id: "p2", selectedColor: "baby blue", selectedSize: "One Size" },
+    ];
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      promoCode: "VIP10",
+      offerGiftSelections,
+      customerChoiceGiftSelections,
+    });
+    expect(res.status).toBe(200);
+    const quoteInput = mocks.createServerCheckoutQuote.mock.calls[0][0];
+    expect(quoteInput.promoCode).toBe("VIP10");
+    expect(quoteInput.offerGiftSelections).toEqual(offerGiftSelections);
+    expect(quoteInput.customerChoiceGiftSelections).toEqual(customerChoiceGiftSelections);
+  });
+
+  it("applies staff line discounts to paid lines but never to gift lines", async () => {
+    mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
+      quoteFromCart(input.cartItems, {
+        lineItems: [
+          {
+            productId: "p1", productHandle: "half-zipped-sweater",
+            productTitle: "سويتر نصف سوستة", name: "سويتر", price: 795,
+            quantity: 3, selectedColor: "burgundy", selectedSize: "One Size",
+          },
+          {
+            productId: "p1", productHandle: "half-zipped-sweater",
+            productTitle: "سويتر نصف سوستة", name: "سويتر", price: 0,
+            quantity: 1, selectedColor: "pink", selectedSize: "One Size",
+            isOfferBenefit: true, isFree: true, isAutoAddedOfferGift: true,
+          },
+        ],
+        subtotal: 2385,
+        discount: 795,
+        shipping: 60,
+        total: 1650,
+      }),
+    );
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(3, { lineDiscount: { type: "percent", value: 10 } })],
+    });
+    expect(res.status).toBe(200);
+    const write = mocks.commit.mock.calls[0][0][0];
+    const paid = write.data.lineItems.find((l) => !l.isOfferBenefit);
+    const gift = write.data.lineItems.find((l) => l.isOfferBenefit);
+    expect(paid.price).toBe(715.5); // 795 - 10%
+    expect(paid.staffUnitDiscount).toBe(79.5);
+    expect(gift.price).toBe(0); // الهدية لا تُخصم
+    expect(gift.staffUnitDiscount).toBeUndefined();
+  });
+
+  it("re-evaluates the free-shipping threshold after staff discounts", async () => {
+    // الطلب الأصلي فوق حد الشحن المجاني (2000) — خصم يدوي ينزله تحت الحد.
+    mocks.getData.mockImplementation(async (collection, id) => {
+      if (collection === "settings" && id === "siteSettings") {
+        return {
+          promotions: {
+            freeShippingThreshold: 2000,
+            shippingCostByGovernorate: { "القاهرة": 80 },
+          },
+        };
+      }
+      return PRODUCTS_BY_ID[id] || null;
+    });
+    mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
+      quoteFromCart(input.cartItems, {
+        shipping: 0,
+        freeShipping: true,
+        freeShippingByThreshold: true,
+      }),
+    );
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2, { lineDiscount: { type: "fixed", value: 300 } })],
+    });
+    expect(res.status).toBe(200);
+    const write = mocks.commit.mock.calls[0][0][0];
+    // subtotal 1590 − خصم يدوي 600 = 990 < 2000 → الشحن يُحسب من جديد
+    expect(write.data.Shipping).toBe(80);
+    expect(write.data.Total).toBe(1590 - 600 + 80);
+  });
+
+  it("frees shipping when staff discounts keep the total over the threshold", async () => {
+    mocks.getData.mockImplementation(async (collection, id) => {
+      if (collection === "settings" && id === "siteSettings") {
+        return {
+          promotions: {
+            freeShippingThreshold: 1000,
+            shippingCostByGovernorate: { "القاهرة": 80 },
+          },
+        };
+      }
+      return PRODUCTS_BY_ID[id] || null;
+    });
+    // الـ quote نفسه حسب الشحن 60 (الحد لم يتحقق بخصومات العروض فقط = 0)
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      orderDiscount: { type: "percent", value: 10 },
+    });
+    expect(res.status).toBe(200);
+    const write = mocks.commit.mock.calls[0][0][0];
+    // 1590 − 159 = 1431 ≥ 1000 → شحن مجاني بعد الخصم اليدوي
+    expect(write.data.Shipping).toBe(0);
+    expect(write.data.Total).toBe(1431);
+  });
+
+  it("online-paid orders require explicit settlement confirmation when the total changes", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ "Payment Method": "card", Total: 1650 }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("online_settlement_confirmation_required");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("saves online-paid edits after confirmation and logs the manual settlement", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ "Payment Method": "card", Total: 1650 }),
+      version: "v1",
+    });
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(1)],
+      confirmOnlineSettlement: true,
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.settlement).toBe("online_refund");
+    expect(body.settlementAmount).toBe(795);
+    const write = mocks.commit.mock.calls[0][0][0];
+    expect(write.data.editHistory[0]).toMatchObject({
+      settlement: "online_refund",
+      settlementAmount: 795,
+      onlineSettlementConfirmed: true,
+    });
+  });
+
+  it("online-paid same-total edits need no confirmation", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ "Payment Method": "card", Total: 855 }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(200);
+    expect((await res.json()).settlement).toBe("online_unchanged");
+  });
+
+  it("enforces the manual total override: cap, reason and owner/admin only", async () => {
+    // موظف الطلبات ممنوع من التجاوز
+    let res = await call({
+      baseVersion: "v1", lines: [lineP1(1)], manualTotal: 800, manualTotalReason: "خصم شفوي",
+    });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("manual_override_forbidden");
+
+    mocks.verifyAdminPermission.mockResolvedValue(ADMIN_AUTH);
+    // الزيادة ممنوعة
+    res = await call({
+      baseVersion: "v1", lines: [lineP1(1)], manualTotal: 900, manualTotalReason: "x",
+    });
+    expect((await res.json()).error).toBe("manual_override_increase_forbidden");
+    // السبب إجباري
+    res = await call({
+      baseVersion: "v1", lines: [lineP1(1)], manualTotal: 800, manualTotalReason: " ",
+    });
+    expect((await res.json()).error).toBe("manual_override_reason_required");
+    // السقف 200
+    res = await call({
+      baseVersion: "v1", lines: [lineP1(1)], manualTotal: 600, manualTotalReason: "خصم شفوي",
+    });
+    expect((await res.json()).error).toBe("manual_override_cap_exceeded");
+    // تجاوز صالح
+    res = await call({
+      baseVersion: "v1", lines: [lineP1(1)], manualTotal: 700, manualTotalReason: "خصم شفوي",
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.newTotal).toBe(700);
+    const write = mocks.commit.mock.calls[0][0][0];
+    expect(write.data["Manual Total Override"]).toMatchObject({ amount: 155, by: "admin-1" });
+  });
+
+  it("refuses deleting all lines", async () => {
+    const res = await call({ baseVersion: "v1", lines: [] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("invalid_edit_payload");
+  });
+
+  it("refuses an unknown product, an unknown variant and unavailable stock", async () => {
+    let res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2), { ...lineP2(1), productId: "missing", productHandle: "missing" }],
+    });
+    expect((await res.json()).error).toBe("product_not_found");
+
+    res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2), lineP2(1, { selectedColor: "black" })],
+    });
+    expect((await res.json()).error).toBe("variant_not_found");
+
+    res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2), lineP2(99)],
+    });
+    expect((await res.json()).error).toBe("variant_insufficient_stock");
+  });
+
+  it("maps quote rejection to quote_rejected with the Arabic message", async () => {
+    mocks.createServerCheckoutQuote.mockRejectedValue(
+      new CheckoutQuoteError("لون أو مقاس الهدية المجانية لم يعد متاحاً. اختر خياراً آخر.", 409),
+    );
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("quote_rejected");
+    expect(body.message).toContain("الهدية");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("maps a concurrent-write conflict from the store to 409", async () => {
+    mocks.commit.mockRejectedValue(new OrderStoreError("ORDER_WRITE_CONFLICT", 409));
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_write_conflict");
+  });
+
+  it("returns 500 order_edit_failed when the store write fails", async () => {
+    mocks.commit.mockRejectedValue(new Error("boom"));
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("order_edit_failed");
+  });
+
+  it("lists eligible select-gift offers in preview with the required gift count", async () => {
+    mocks.query.mockImplementation(async (collection) => {
+      if (collection === "offers") {
+        return [
+          {
+            id: "offer-gift-1",
+            data: {
+              type: "buy_x_get_y_select_gift",
+              name: "اشتري ٢ واختار هدية",
+              active: true,
+              environment: "production",
+              purchaseProductIds: ["half-zipped-sweater"],
+              giftProductIds: ["cloudy-melton-hoodie"],
+              config: { buyQty: 2, getQty: 1 },
+            },
+          },
+        ];
+      }
+      return [];
+    });
+    const res = await call({ baseVersion: "v1", preview: true, lines: [lineP1(2)] });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.preview.eligibleSelectGiftOffers).toHaveLength(1);
+    expect(body.preview.eligibleSelectGiftOffers[0]).toMatchObject({
+      id: "offer-gift-1",
+      requiredGiftQty: 1,
+      satisfied: false,
+      giftProductIds: ["cloudy-melton-hoodie"],
+    });
+    // مع اختيار هدية واحدة يصبح العرض مكتملًا
+    const res2 = await call({
+      baseVersion: "v1",
+      preview: true,
+      lines: [lineP1(2)],
+      customerChoiceGiftSelections: [
+        { selectionId: "s1", id: "p2", selectedColor: "baby blue", selectedSize: "One Size" },
+      ],
+    });
+    const body2 = await res2.json();
+    expect(body2.preview.eligibleSelectGiftOffers[0].satisfied).toBe(true);
+  });
+});

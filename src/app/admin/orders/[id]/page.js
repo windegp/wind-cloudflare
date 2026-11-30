@@ -4,9 +4,15 @@ import { buildOrderCopyText, COPY_ORDER_LABEL } from "@/lib/orderCopyText";
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { getDb } from "@/lib/firebase";
-import { doc, getDoc, collection, query, where, getDocs, updateDoc } from "firebase/firestore/lite";
+import { getAuthInstance, getDb } from "@/lib/firebase";
+import { doc, collection, query, where, getDocs, updateDoc } from "firebase/firestore/lite";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { adminFetch } from "@/lib/adminFetch";
+import { getAdminProfile, profileHasPermission } from "@/lib/adminAccess";
+import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
+import { hasBundleLine } from "@/lib/orderEdit";
+import { PERMISSIONS } from "@/lib/rbac";
+import OrderEditPanel from "./OrderEditPanel";
 import { buildOrderConfirmationMessage, buildTrackOrderUrl, buildWhatsAppBusinessIntentUrl, buildWhatsAppUrl, formatArrivalWindow } from "@/lib/whatsappConfirmation";
 import { buildAbandonedCartMessage, buildCartRestoreTokenUrl, buildCartRestoreUrl } from "@/lib/abandonedCartMessage";
 import { ArrowRight, Package, User, MapPin, Printer, Phone, MessageCircle } from '@/components/icons-extra';
@@ -133,41 +139,50 @@ export default function OrderDetailsPage() {
   const [productsList, setProductsList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [orderDocId, setOrderDocId] = useState(null);
+  const [orderVersion, setOrderVersion] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
     if (id) fetchOrderDetails();
   }, [id]);
 
+  // ملف الموظف الحالي — لإظهار زر التعديل فقط لمن يملك orders.edit.
+  // (إخفاء واجهة فقط؛ السيرفر يعيد التحقق عند الحفظ.)
+  useEffect(() => {
+    const auth = getAuthInstance();
+    const unsubscribe = auth.onAuthStateChanged(async (u) => {
+      if (!u) {
+        setProfile(null);
+        return;
+      }
+      setProfile(await getAdminProfile(u.uid));
+    });
+    return unsubscribe;
+  }, []);
+
   const fetchOrderDetails = async () => {
     try {
       setLoading(true);
 
-      const db = getDb();
-      const decodedId = decodeURIComponent(String(id)).trim();
-
-      // الحفاظ على طريقة تحديد معرف طلب WIND أو Shopify
-      let orderIdToFetch = decodedId;
-
-      if (
-        !decodedId.startsWith('WIND') &&
-        !decodedId.startsWith('DRAFT') &&
-        !decodedId.startsWith('#')
-      ) {
-        orderIdToFetch = `#${decodedId}`;
-      }
-
-      // قراءة مستند الطلب مرة واحدة
-      const docSnap = await getDoc(doc(db, "Orders", orderIdToFetch));
-
-      if (!docSnap.exists()) {
+      // القراءة عبر API السيرفر — قراءة المتصفح المباشرة مرفوضة
+      // للموظفين في قواعد Firestore (للمالك فقط)، فكانت الصفحة
+      // تظهر "الطلب غير موجود أو تعذّر تحميله" لغير المالك.
+      const res = await adminFetch(
+        `/api/admin/orders/${encodeURIComponent(String(id))}`,
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success || !body.order) {
         setOrder(null);
         setProductsList([]);
         return;
       }
 
-      const orderData = docSnap.data();
+      const orderData = body.order;
       setOrder(orderData);
-      setOrderDocId(orderIdToFetch);
+      setOrderDocId(orderData.id);
+      setOrderVersion(orderData._version || null);
+      setIsEditing(false);
 
       const isWind = orderData.data_source === 'WIND_Web';
       const items = Array.isArray(orderData.lineItems)
@@ -204,6 +219,7 @@ export default function OrderDetailsPage() {
       let imagesMap = {};
 
       if (baseNames.length > 0 && baseNames.length <= 10) {
+        const db = getDb();
         const pQ = query(
           collection(db, "products"),
           where("title", "in", baseNames)
@@ -265,6 +281,28 @@ export default function OrderDetailsPage() {
 
   const isWind = order.data_source === 'WIND_Web';
   const isAbandoned = String(order['Financial Status'] || '').toLowerCase() === 'abandoned';
+
+  // بوابة زر التعديل (إخفاء واجهة فقط — السيرفر يعيد التحقق عند الحفظ).
+  const fulfillmentValue = normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
+  const hasEditPermission = profileHasPermission(profile, PERMISSIONS.ORDERS_EDIT);
+  const orderHasBundle = (Array.isArray(order.lineItems) ? order.lineItems : []).some(hasBundleLine);
+  const editBlockedReason =
+    !isWind
+      ? "التعديل متاح لطلبات WIND فقط في البداية."
+      : fulfillmentValue !== "unfulfilled"
+        ? "التعديل متاح فقط قبل التجهيز (لم يتم التجهيز)."
+        : orderHasBundle
+          ? "الطلب ده فيه Bundle — مش بيتعدل."
+          : "";
+  const canEdit = hasEditPermission && !editBlockedReason;
+
+  const handleEditSaved = (updatedOrder) => {
+    setOrder(updatedOrder);
+    setOrderVersion(updatedOrder._version || null);
+    setOrderDocId(updatedOrder.id);
+    setProductsList(Array.isArray(updatedOrder.lineItems) ? updatedOrder.lineItems : []);
+    setIsEditing(false);
+  };
 
   const itemsSubtotal = order.Subtotal != null
     ? toAmount(order.Subtotal)
@@ -530,6 +568,20 @@ export default function OrderDetailsPage() {
             >
               {orderCopied ? 'تم النسخ' : COPY_ORDER_LABEL}
             </button>
+            {canEdit && !isEditing && (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-[#008060] hover:bg-[#006e52] text-white rounded-lg text-sm font-bold transition-colors"
+              >
+                تعديل الطلب
+              </button>
+            )}
+            {hasEditPermission && editBlockedReason && !isEditing && (
+              <span className="text-xs font-bold text-gray-500 px-2 py-2.5">
+                {editBlockedReason}
+              </span>
+            )}
             {!isAbandoned && (whatsappConfirmedAt ? (
               <div className="flex items-center gap-1.5 px-3 py-2.5 bg-green-50 border border-green-200 rounded-lg text-xs font-bold text-green-700 whitespace-nowrap">
                 <MessageCircle size={15} className="shrink-0" />
@@ -598,6 +650,15 @@ export default function OrderDetailsPage() {
           <main className="space-y-5 min-w-0">
 
             {/* التجهيز والمنتجات */}
+            {isEditing ? (
+              <OrderEditPanel
+                order={order}
+                version={orderVersion}
+                profile={profile}
+                onSaved={handleEditSaved}
+                onCancel={() => setIsEditing(false)}
+              />
+            ) : (
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
               <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
                 <div>
@@ -703,6 +764,7 @@ export default function OrderDetailsPage() {
                 </div>
               </div>
             </section>
+            )}
 
             {/* ملخص المدفوعات */}
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
@@ -798,6 +860,63 @@ export default function OrderDetailsPage() {
                 )}
               </div>
             </section>
+
+            {/* سجل التعديلات */}
+            {Array.isArray(order.editHistory) && order.editHistory.length > 0 && (
+              <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100">
+                  <h2 className="font-black text-sm text-gray-900">سجل التعديلات</h2>
+                  <p className="text-[11px] text-gray-500 mt-1">
+                    كل تعديل على الطلب — من عدّل، ومتى، وماذا تغيّر
+                  </p>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  {order.editHistory.map((entry, index) => (
+                    <div
+                      key={`${entry.at || index}-${index}`}
+                      className="border-b border-gray-100 last:border-0 pb-4 last:pb-0"
+                    >
+                      <p className="text-sm font-bold text-gray-800">
+                        {money(entry.newTotal)} (كان {money(entry.oldTotal)})
+                      </p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        {formatDate(entry.at)}
+                        {entry.byRole ? ` · ${entry.byRole}` : ""}
+                        {entry.reason ? ` · ${entry.reason}` : ""}
+                      </p>
+                      {(entry.linesAdded?.length > 0 ||
+                        entry.linesRemoved?.length > 0 ||
+                        entry.linesChanged?.length > 0) && (
+                        <div className="text-xs text-gray-600 mt-2 space-y-1">
+                          {(entry.linesAdded || []).map((l, i) => (
+                            <p key={`a-${i}`}>
+                              + {l.title} — {l.color} {l.size} × {l.quantity}
+                            </p>
+                          ))}
+                          {(entry.linesRemoved || []).map((l, i) => (
+                            <p key={`r-${i}`}>
+                              − {l.title} — {l.color} {l.size} × {l.quantity}
+                            </p>
+                          ))}
+                          {(entry.linesChanged || []).map((l, i) => (
+                            <p key={`c-${i}`}>
+                              {l.title} — {l.color} {l.size}: {l.oldQuantity} ← {l.newQuantity}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      {entry.manualOverride && (
+                        <p className="text-xs font-bold text-amber-700 mt-2">
+                          تجاوز يدوي: خصم {money(entry.manualOverride.amount)}
+                          {entry.manualOverride.reason ? ` — ${entry.manualOverride.reason}` : ""}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
           </main>
 
