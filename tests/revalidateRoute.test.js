@@ -65,6 +65,13 @@ describe("POST /api/revalidate", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("invalidates both offers cache keys after admin edits", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({ ok: true });
+    const res = await call({ type: "offers" }, { authorization: "Bearer <redacted>" });
+    expect(res.status).toBe(200);
+    expect(mocks.kvDeleteMany).toHaveBeenCalledWith(["offers_active_v1_production", "offers_active_v1_preview"]);
+  });
+
   it("reports failed keys instead of claiming success", async () => {
     mocks.verifyAdminPermission.mockResolvedValue({ ok: true });
     mocks.kvDeleteMany.mockResolvedValueOnce({ ok: false, failed: ["homepage_reviews_v1"] });
