@@ -48,6 +48,43 @@ export function isOfferBenefitLine(line) {
   );
 }
 
+// سطر غير مدفوع فعليًا (هدية): هدية تلقائية، هدية اختيار عميل، أو وحدة مجانية.
+// تنبيه مهم: الوحدة المدفوعة التي أخذت خصم عرض (مثل "القطعة الثانية بخصم 40%")
+// يعلّمها محرك الأسعار بـ isOfferBenefit=true لكنها مدفوعة — استبعادها يحذف
+// منتجًا مدفوعًا من شاشة التعديل ومن إعادة الحساب. لا تستخدم isOfferBenefitLine
+// لبناء السطور القابلة للتعديل؛ استخدم isGiftLine.
+export function isGiftLine(line) {
+  if (!line || typeof line !== "object") return false;
+  return (
+    line.isAutoAddedOfferGift === true ||
+    line.isCustomerChoiceGiftSelection === true ||
+    line.isFree === true
+  );
+}
+
+// السطور القابلة للتعديل من طلب مخزَّن: المدفوعة فقط، مجمّعة بالمنتج/اللون/المقاس.
+// محرك الأسعار يقسّم الوحدة المخفَّضة بعرض في سطر مستقل بكمية 1، فلازم التجميع
+// وإلا ظهرت نفس القطعة كسطرين أو اختفى سطر مدفوع خلف علم isOfferBenefit.
+export function buildEditablePaidLines(lineItems) {
+  const result = [];
+  const indexByKey = new Map();
+  for (const line of Array.isArray(lineItems) ? lineItems : []) {
+    if (isGiftLine(line)) continue;
+    const key = lineKey(line);
+    const existingIndex = indexByKey.get(key);
+    if (existingIndex !== undefined) {
+      result[existingIndex] = {
+        ...result[existingIndex],
+        quantity: lineQuantity(result[existingIndex]) + lineQuantity(line),
+      };
+    } else {
+      indexByKey.set(key, result.length);
+      result.push({ ...line, quantity: lineQuantity(line) });
+    }
+  }
+  return result;
+}
+
 export function hasBundleLine(line) {
   if (!line || typeof line !== "object") return false;
   return Boolean(line.bundleGroupId || line.bundleRole || line.bundleParentId);
