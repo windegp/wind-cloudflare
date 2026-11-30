@@ -85,6 +85,18 @@ export function buildEditablePaidLines(lineItems) {
   return result;
 }
 
+// صورة اللون المختار — نفس قاعدة واجهة المتجر (ProductView): قيمة
+// colorSwatches[اللون] لو كانت صورة (رابط أو مسار)، وإلا الصورة الافتراضية.
+// صورة السلة في الموقع تتبع اللون المختار؛ الطلبات المعدَّلة يجب أن تطابقها.
+export function colorImageFor(product, color) {
+  if (!product || typeof product !== "object") return "";
+  const swatch = color ? product.colorSwatches?.[color] : null;
+  if (typeof swatch === "string" && (swatch.startsWith("http") || swatch.includes("/"))) {
+    return swatch;
+  }
+  return String(product.images?.[0] || product.mainImage || "");
+}
+
 export function hasBundleLine(line) {
   if (!line || typeof line !== "object") return false;
   return Boolean(line.bundleGroupId || line.bundleRole || line.bundleParentId);

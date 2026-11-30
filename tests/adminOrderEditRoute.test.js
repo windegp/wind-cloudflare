@@ -402,6 +402,47 @@ describe("POST /api/admin/orders/[id]/edit", () => {
   });
 
 
+
+  it("passes line images and gift-selection images through to the quote (color image fix)", async () => {
+    // نفس تعاقد سلة الموقع: صورة السطر (صورة اللون المختار) تصل لمحرك الأسعار
+    // فتُحفظ في سطور الطلب بدل السقوط على الصورة الافتراضية.
+    const res = await call({
+      baseVersion: "v1",
+      lines: [
+        lineP1(1, { image: "https://cdn.example/burgundy.jpg" }),
+        lineP2(1, { image: "https://cdn.example/baby-blue.jpg" }),
+      ],
+      offerGiftSelections: {
+        "offer1::half-zipped-sweater": {
+          selectedColor: "burgundy",
+          selectedSize: "One Size",
+          image: "https://cdn.example/gift-burgundy.jpg",
+        },
+      },
+      customerChoiceGiftSelections: [
+        {
+          selectionId: "sel1",
+          id: "p2",
+          selectedColor: "baby blue",
+          selectedSize: "One Size",
+          image: "https://cdn.example/choice-blue.jpg",
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const quoteInput = mocks.createServerCheckoutQuote.mock.calls[0][0];
+    expect(quoteInput.cartItems.map((ci) => ci.image)).toEqual([
+      "https://cdn.example/burgundy.jpg",
+      "https://cdn.example/baby-blue.jpg",
+    ]);
+    expect(quoteInput.offerGiftSelections["offer1::half-zipped-sweater"].image).toBe(
+      "https://cdn.example/gift-burgundy.jpg",
+    );
+    expect(quoteInput.customerChoiceGiftSelections[0].image).toBe(
+      "https://cdn.example/choice-blue.jpg",
+    );
+  });
+
   it("applies staff discounts to discounted-but-paid offer lines (regression: isOfferBenefit !== gift)", async () => {
     // وحدة مدفوعة أخذت خصم عرض (isOfferBenefit=true, isFree=false) ليست هدية —
     // خصم الموظف يجب أن يطولها مثل أي سطر مدفوع.
