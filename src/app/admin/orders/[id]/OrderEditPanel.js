@@ -29,7 +29,7 @@ import { getVariantBehavior } from "@/lib/inventoryHelpers";
 import { getOfferGiftSelectionKey } from "@/lib/offerEngine";
 import {
   SETTLEMENT_LABEL_AR,
-  isOfferBenefitLine,
+  buildEditablePaidLines,
   normalizeText,
   round2,
   toAmount,
@@ -107,7 +107,7 @@ function pickDefaultGiftVariant(product, paidColors) {
 export default function OrderEditPanel({ order, version, profile, onSaved, onCancel }) {
   const originalLines = Array.isArray(order.lineItems) ? order.lineItems : [];
   const paidOriginal = useMemo(
-    () => originalLines.filter((l) => !isOfferBenefitLine(l) && !l.isCustomerChoiceGiftSelection),
+    () => buildEditablePaidLines(originalLines),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );

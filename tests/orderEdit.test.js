@@ -8,6 +8,8 @@ import {
   discountPerUnit,
   hasBundleLine,
   isOfferBenefitLine,
+  isGiftLine,
+  buildEditablePaidLines,
   lineKey,
   lineNet,
   round2,
@@ -222,5 +224,50 @@ describe("diffLines", () => {
 
   it("reports no changes for identical lines", () => {
     expect(diffLines(oldLines, oldLines)).toEqual({ added: [], removed: [], changed: [] });
+  });
+});
+
+describe("isGiftLine / buildEditablePaidLines (discounted paid units stay editable)", () => {
+  it("treats only real gifts as gift lines", () => {
+    expect(isGiftLine({ isAutoAddedOfferGift: true })).toBe(true);
+    expect(isGiftLine({ isCustomerChoiceGiftSelection: true })).toBe(true);
+    expect(isGiftLine({ isFree: true })).toBe(true);
+    // وحدة مدفوعة أخذت خصم عرض — ليست هدية
+    expect(isGiftLine({ isOfferBenefit: true, isFree: false, price: 477 })).toBe(false);
+    expect(isGiftLine({ price: 795 })).toBe(false);
+    expect(isGiftLine(null)).toBe(false);
+  });
+
+  it("keeps every paid product when an offer discounts one of them (the reported bug)", () => {
+    // طلب بمنتجين تحت عرض "القطعة الثانية بخصم 40%": محرك الأسعار يعلّم
+    // الوحدة المخفَّضة بـ isOfferBenefit=true — كانت تختفي من شاشة التعديل.
+    const stored = [
+      { productId: "p1", productHandle: "a", selectedColor: "black", selectedSize: "M", quantity: 1, price: 795 },
+      { productId: "p2", productHandle: "b", selectedColor: "blue", selectedSize: "L", quantity: 1, price: 477, isOfferBenefit: true, isFree: false },
+    ];
+    const lines = buildEditablePaidLines(stored);
+    expect(lines.map((l) => l.productId).sort()).toEqual(["p1", "p2"]);
+  });
+
+  it("merges a split discounted unit back into its variant line", () => {
+    // قطعتان من نفس المنتج، الثانية مخفَّضة: سطران بنفس المتغيّر → سطر واحد بكمية 2.
+    const stored = [
+      { productId: "p1", productHandle: "a", selectedColor: "black", selectedSize: "M", quantity: 1, price: 795 },
+      { productId: "p1", productHandle: "a", selectedColor: "black", selectedSize: "M", quantity: 1, price: 477, isOfferBenefit: true, isFree: false },
+    ];
+    const lines = buildEditablePaidLines(stored);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].quantity).toBe(2);
+  });
+
+  it("excludes auto gifts, free units and customer-choice gifts", () => {
+    const stored = [
+      { productId: "p1", productHandle: "a", quantity: 1, price: 795 },
+      { productId: "g1", productHandle: "g", quantity: 1, price: 0, isOfferBenefit: true, isFree: true },
+      { productId: "g2", productHandle: "h", quantity: 1, price: 0, isAutoAddedOfferGift: true },
+      { productId: "g3", productHandle: "i", quantity: 1, price: 0, isCustomerChoiceGiftSelection: true },
+    ];
+    const lines = buildEditablePaidLines(stored);
+    expect(lines.map((l) => l.productId)).toEqual(["p1"]);
   });
 });

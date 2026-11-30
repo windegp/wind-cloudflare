@@ -53,7 +53,7 @@ import {
   diffLines,
   discountPerUnit,
   hasBundleLine,
-  isOfferBenefitLine,
+  isGiftLine,
   lineKey,
   lineQuantity,
   normalizeText,
@@ -291,7 +291,7 @@ export async function POST(request, { params }) {
   }
 
   const originalLines = Array.isArray(order.lineItems) ? order.lineItems : [];
-  const paidOriginal = originalLines.filter((l) => !isOfferBenefitLine(l) && !l.isCustomerChoiceGiftSelection);
+  const paidOriginal = originalLines.filter((l) => !isGiftLine(l));
   if (paidOriginal.some(hasBundleLine)) return fail("order_has_bundle", 403);
 
   const originalQtyByKey = new Map();
@@ -380,7 +380,7 @@ export async function POST(request, { params }) {
   }
   let staffLineDiscountTotal = 0;
   const finalLines = (Array.isArray(quote.lineItems) ? quote.lineItems : []).map((line) => {
-    if (isOfferBenefitLine(line) || line.isCustomerChoiceGiftSelection) return line;
+    if (isGiftLine(line)) return line;
     const discount = lineDiscountByKey.get(staffMatchKey(line));
     if (!discount) return line;
     const perUnit = discountPerUnit(line.price, discount);

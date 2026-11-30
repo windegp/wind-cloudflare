@@ -401,6 +401,93 @@ describe("POST /api/admin/orders/[id]/edit", () => {
     expect(gift.staffUnitDiscount).toBeUndefined();
   });
 
+
+  it("applies staff discounts to discounted-but-paid offer lines (regression: isOfferBenefit !== gift)", async () => {
+    // وحدة مدفوعة أخذت خصم عرض (isOfferBenefit=true, isFree=false) ليست هدية —
+    // خصم الموظف يجب أن يطولها مثل أي سطر مدفوع.
+    const discountedPaidLine = {
+      productId: "p2",
+      productHandle: "cloudy-melton-hoodie",
+      productTitle: "هودي ميلتون",
+      name: "هودي ميلتون - One Size",
+      price: 477,
+      quantity: 1,
+      selectedColor: "baby blue",
+      selectedSize: "One Size",
+      isOfferBenefit: true,
+      isFree: false,
+    };
+    mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
+      quoteFromCart(input.cartItems, {
+        lineItems: [
+          {
+            productId: "p1",
+            productHandle: "half-zipped-sweater",
+            productTitle: "سويتر نصف سوستة",
+            name: "سويتر نصف سوستة - One Size",
+            price: 795,
+            quantity: 1,
+            selectedColor: "burgundy",
+            selectedSize: "One Size",
+          },
+          discountedPaidLine,
+        ],
+      }),
+    );
+    const res = await call({
+      baseVersion: "v1",
+      lines: [
+        lineP1(1),
+        lineP2(1, { lineDiscount: { type: "fixed", value: 100 } }),
+      ],
+    });
+    expect(res.status).toBe(200);
+    const write = mocks.commit.mock.calls[0][0][0];
+    const p2 = write.data.lineItems.find((l) => l.productId === "p2");
+    // 477 − 100 خصم موظف = 377 — السطر المدفوع المخفَّض بالعرض يُخصم مثل غيره
+    expect(p2.price).toBe(377);
+    expect(p2.staffUnitDiscount).toBe(100);
+    expect(p2.isOfferBenefit).toBe(true);
+  });
+
+  it("counts discounted paid units in the availability baseline", async () => {
+    // الطلب الأصلي: قطعة p2 مدفوعة مخفَّضة بعرض. زيادتها إلى 2 تُقارن بالأساس 1
+    // (وليس 0) — الفحص يطلب الكمية الجديدة فقط فوق الأصلية.
+    mocks.get.mockResolvedValue({
+      data: baseOrder({
+        lineItems: [
+          {
+            productId: "p1",
+            productHandle: "half-zipped-sweater",
+            productTitle: "سويتر نصف سوستة",
+            price: 795,
+            quantity: 1,
+            selectedColor: "burgundy",
+            selectedSize: "One Size",
+          },
+          {
+            productId: "p2",
+            productHandle: "cloudy-melton-hoodie",
+            productTitle: "هودي ميلتون",
+            price: 477,
+            quantity: 1,
+            selectedColor: "baby blue",
+            selectedSize: "One Size",
+            isOfferBenefit: true,
+            isFree: false,
+          },
+        ],
+      }),
+      version: "v1",
+    });
+    // نفس الكمية الأصلية (1) — لا فحص توافر إطلاقًا رغم علم isOfferBenefit
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(1), lineP2(1)],
+    });
+    expect(res.status).toBe(200);
+  });
+
   it("re-evaluates the free-shipping threshold after staff discounts", async () => {
     // الطلب الأصلي فوق حد الشحن المجاني (2000) — خصم يدوي ينزله تحت الحد.
     mocks.getData.mockImplementation(async (collection, id) => {
