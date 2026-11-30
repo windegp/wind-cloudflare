@@ -2,28 +2,36 @@
 // ✏️ ORDER EDIT PANEL — وضع تعديل الطلب + شاشة المراجعة
 // ============================================
 //
-// يعيش داخل صفحة تفاصيل الطلب. كل الحسابات هنا للمعاينة فقط؛
-// السيرفر يعيد حساب كل شيء عند الحفظ ولا يثق بأي رقم من هنا.
+// يعيش داخل صفحة تفاصيل الطلب. لا يُحسب أي رقم هنا: المعاينة تأتي
+// من POST .../edit مع preview=true — نفس مسار الحفظ ونفس دالة
+// التشيك آوت — فما تراه هو ما سيُحفظ بالضبط. السيرفر لا يثق بأي
+// رقم من المتصفح.
 //
-// القواعد (من wind-order-edit-decisions.md — كلها (أ)):
-//   - سطور العرض (هدايا/مجانية) مقفولة وتظهر للعرض فقط.
-//   - تبديل اللون/المقاس = حذف سطر + إضافة سطر جديد (عبر المنتقي).
-//   - الشحن مجمّد؛ العروض مجمّدة؛ المدفوع أونلاين لا يتغيّر إجماليه.
-//   - التجاوز اليدوي للإجمالي: مالك/أدمن فقط، سبب إجباري، سقف 200 ج.م.
-//   - شاشة مراجعة إجبارية قبل الحفظ.
+// القواعد (قرارات المالك):
+//   - الطلب المعدَّل يُعاد حسابه كطلب جديد: العروض والشحن الشغّالة
+//     وقت التعديل. لا سطور عرض مجمّدة.
+//   - كود الخصم الأصلي لا يُعاد تطبيقه تلقائيًا؛ الموظف قد يكتبه
+//     يدويًا مع ملاحظة "العميل استخدم كود X في الطلب الأصلي".
+//   - المدفوع أونلاين قابل للتعديل؛ فرق الإجمالي تسوية يدوية
+//     (رد/تحصيل) بتأكيد إجباري قبل الحفظ.
+//   - الهدايا: الموظف يختار؛ اللون الافتراضي لون متاح مختلف عن
+//     ألوان القطع المدفوعة (نفس قاعدة السلة).
+//   - شاشة مراجعة إجبارية قبل الحفظ + تحذير أن الإجماليات بعروض
+//     وإعدادات وقت التعديل.
 
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
+import { getDb } from "@/lib/firebase";
+import { doc, getDoc } from "firebase/firestore/lite";
+import { getVariantBehavior } from "@/lib/inventoryHelpers";
+import { getOfferGiftSelectionKey } from "@/lib/offerEngine";
 import {
   SETTLEMENT_LABEL_AR,
-  computeEditTotals,
-  diffLines,
   isOfferBenefitLine,
-  lineNet,
+  normalizeText,
   round2,
-  settlementType,
   toAmount,
   validateManualOverride,
 } from "@/lib/orderEdit";
@@ -36,13 +44,13 @@ const ERROR_AR = {
   order_not_editable_source: "الطلبات المستوردة من Shopify مش بتتعدل في البداية.",
   order_already_with_shipper: "الطلب ده اتبعت لشركة الشحن — التعديل مقفول.",
   order_has_bundle: "الطلب ده فيه Bundle — مش بيتعدل.",
-  online_order_total_locked: "طلب مدفوع أونلاين — الإجمالي لازم يفضل زي ما هو.",
+  online_settlement_confirmation_required:
+    "طلب مدفوع أونلاين وفيه فرق في الإجمالي — أكّد التسوية اليدوية قبل الحفظ.",
   manual_override_forbidden: "التجاوز اليدوي للإجمالي للمالك والأدمن بس.",
   manual_override_reason_required: "اكتب سبب التجاوز اليدوي.",
   manual_override_cap_exceeded: "التجاوز اليدوي بحد أقصى 200 جنيه.",
   manual_override_increase_forbidden: "التجاوز اليدوي خصم بس — مش زيادة.",
   manual_override_invalid: "الإجمالي اليدوي غير صالح.",
-  offer_benefit_lines_locked: "سطور العرض مش بتتعدل.",
   order_must_keep_lines: "لازم يفضل سطر واحد على الأقل في الطلب.",
   product_not_found: "أحد المنتجات مش موجود. حدّث الصفحة وحاول تاني.",
   variant_not_found: "اللون أو المقاس المختار مش موجود للمنتج ده.",
@@ -53,6 +61,7 @@ const ERROR_AR = {
   invalid_edit_payload: "بيانات التعديل غير صالحة — راجع السطور والخصومات.",
   order_edit_failed: "تعذّر حفظ التعديل — حاول مرة أخرى.",
   product_price_invalid: "سعر أحد المنتجات غير صالح.",
+  quote_rejected: "إعادة الحساب رفضت السلة الحالية — راجع الرسالة بالأسفل.",
 };
 
 function newUid() {
@@ -60,20 +69,45 @@ function newUid() {
   return `line-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 }
 
-function effectivePrice(line) {
-  const net = lineNet(line.unitPrice, line.quantity, line.lineDiscount);
-  return net ? net.effectiveUnitPrice : toAmount(line.unitPrice);
+// استخراج كود الخصم الأصلي من ملخص الخصومات المخزَّن (أفضل جهد).
+function extractOriginalPromoCode(order) {
+  const breakdown = Array.isArray(order["Discount Breakdown"]) ? order["Discount Breakdown"] : [];
+  for (const line of breakdown) {
+    const label = String(line?.label || "");
+    const match = label.match(/(?:كود الخصم|قسيمة شراء)\s+([^\s]+)/);
+    if (match) return match[1];
+  }
+  const label = String(order["Discount Label"] || "");
+  const match = label.match(/(?:كود الخصم|قسيمة شراء)\s+([^\s]+)/);
+  return match ? match[1] : "";
+}
+
+// نفس قاعدة السلة: لون افتراضي متاح مختلف عن ألوان القطع المدفوعة،
+// وإلا أول لون متاح، وإلا لا شيء.
+function pickDefaultGiftVariant(product, paidColors) {
+  const variants = Array.isArray(product?.variants) ? product.variants : [];
+  const available = variants.filter((v) => {
+    const behavior = getVariantBehavior(v?.inventoryStatus);
+    if (!behavior.canPurchase) return false;
+    if (["IN_STOCK", "LOW_STOCK"].includes(behavior.status)) {
+      const qty = Number(v?.quantity);
+      return !Number.isFinite(qty) || qty > 0;
+    }
+    return true;
+  });
+  const colorOf = (v) => String(v?.option1Value || v?.option2Value || "");
+  const sizeOf = (v) =>
+    String(v?.option2Name?.toLowerCase().includes("size") ? v?.option2Value : "" || "");
+  const different = available.find((v) => !paidColors.has(normalizeText(colorOf(v))));
+  const chosen = different || available[0] || null;
+  if (!chosen) return null;
+  return { color: colorOf(chosen), size: sizeOf(chosen) };
 }
 
 export default function OrderEditPanel({ order, version, profile, onSaved, onCancel }) {
   const originalLines = Array.isArray(order.lineItems) ? order.lineItems : [];
-  const offerLines = useMemo(
-    () => originalLines.filter(isOfferBenefitLine),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
   const paidOriginal = useMemo(
-    () => originalLines.filter((l) => !isOfferBenefitLine(l)),
+    () => originalLines.filter((l) => !isOfferBenefitLine(l) && !l.isCustomerChoiceGiftSelection),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -87,75 +121,204 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       image: String(l.image || ""),
       selectedColor: String(l.selectedColor || ""),
       selectedSize: String(l.selectedSize || ""),
-      // سعر الوحدة قبل خصم السطر: originalPrice إن وُجد (سطور الخصم وقت
-      // الطلب)، وإلا السعر المخزَّن. وخصم السطر يُعاد بناؤه من unitDiscount
-      // فقط عندما يكون originalPrice موجودًا — وإلا فالسعر المخزَّن هو
-      // الفعلي أصلًا ولا يُخصم مرتين.
-      unitPrice: toAmount(
-        l.originalPrice != null && toAmount(l.originalPrice) > 0
-          ? l.originalPrice
-          : l.price,
-      ),
       quantity: Number(l.quantity ?? l.qty) || 1,
-      lineDiscount:
-        l.originalPrice != null &&
-        toAmount(l.originalPrice) > 0 &&
-        toAmount(l.unitDiscount) > 0
-          ? {
-              type: "fixed",
-              value: toAmount(l.unitDiscount),
-            }
-          : null,
+      lineDiscount: null,
     })),
   );
   const [orderDiscount, setOrderDiscount] = useState(null);
   const [manualTotal, setManualTotal] = useState("");
   const [manualTotalReason, setManualTotalReason] = useState("");
   const [reason, setReason] = useState("");
+  const [promoCode, setPromoCode] = useState("");
+  const [giftSelections, setGiftSelections] = useState([]); // select-gift: [{selectionId, id, title, image, selectedColor, selectedSize}]
+  const [offerGiftSelections, setOfferGiftSelections] = useState({}); // auto-gift variants
+  const [productsById, setProductsById] = useState({}); // بيانات منتجات الهدايا
+  const [previewData, setPreviewData] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [picker, setPicker] = useState(null); // { mode: "add" } | { mode: "replace", uid }
+  const [giftPickerOffer, setGiftPickerOffer] = useState(null); // عرض اختيار هدية مفتوح
   const [showReview, setShowReview] = useState(false);
+  const [confirmSettlement, setConfirmSettlement] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
+  const previewSeq = useRef(0);
 
   const isOwnerOrAdmin = profile?.role === "owner" || profile?.role === "admin";
   const isOnline = String(order["Payment Method"] || "").trim().toLowerCase() !== "cod";
   const oldTotal = round2(toAmount(order.Total));
+  const originalPromoCode = useMemo(() => extractOriginalPromoCode(order), [order]);
 
-  const preview = useMemo(
-    () =>
-      computeEditTotals({
-        lines: lines.map((l) => ({
-          unitPrice: l.unitPrice,
-          quantity: l.quantity,
-          discount: l.lineDiscount,
-        })),
-        offerLines,
-        shipping: toAmount(order.Shipping),
-        originalDiscountAmount: toAmount(order["Discount Amount"]),
-        orderDiscount,
-      }),
-    [lines, offerLines, order, orderDiscount],
+  const buildPayload = (preview) => {
+    const payload = {
+      baseVersion: version,
+      preview,
+      lines: lines.map((l) => ({
+        productId: l.productId,
+        productHandle: l.productHandle,
+        selectedColor: l.selectedColor,
+        selectedSize: l.selectedSize,
+        quantity: l.quantity,
+        lineDiscount: l.lineDiscount,
+      })),
+      orderDiscount,
+      promoCode: promoCode.trim(),
+      reason: reason.trim(),
+    };
+    if (Object.keys(offerGiftSelections).length > 0) {
+      payload.offerGiftSelections = offerGiftSelections;
+    }
+    if (giftSelections.length > 0) {
+      payload.customerChoiceGiftSelections = giftSelections.map((g) => ({
+        selectionId: g.selectionId,
+        id: g.id,
+        selectedColor: g.selectedColor,
+        selectedSize: g.selectedSize,
+      }));
+    }
+    if (manualTotal !== "") {
+      payload.manualTotal = toAmount(manualTotal);
+      payload.manualTotalReason = manualTotalReason.trim();
+    }
+    return payload;
+  };
+
+  // ——— المعاينة الحية من السيرفر (نفس مسار الحفظ) ———
+  useEffect(() => {
+    if (lines.length < 1) {
+      setPreviewData(null);
+      return;
+    }
+    const seq = ++previewSeq.current;
+    setPreviewLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await adminFetch(
+          `/api/admin/orders/${encodeURIComponent(order.id)}/edit`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(buildPayload(true)),
+          },
+        );
+        const body = await res.json().catch(() => ({}));
+        if (seq !== previewSeq.current) return;
+        if (!res.ok || !body?.success) {
+          setPreviewData(null);
+          setError(
+            body?.message || ERROR_AR[body?.error] || body?.error || "تعذّرت المعاينة.",
+          );
+        } else {
+          setPreviewData(body.preview);
+          setError("");
+        }
+      } catch {
+        if (seq === previewSeq.current) {
+          setPreviewData(null);
+          setError("تعذّرت المعاينة — تحقق من الاتصال.");
+        }
+      } finally {
+        if (seq === previewSeq.current) setPreviewLoading(false);
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, orderDiscount, manualTotal, manualTotalReason, promoCode, offerGiftSelections, giftSelections]);
+
+  // ——— جلب بيانات منتجات الهدايا (لمنتقيات اللون) ———
+  const giftProductIds = useMemo(() => {
+    const ids = new Set();
+    for (const line of previewData?.lineItems || []) {
+      if (line.isAutoAddedOfferGift && line.productId) ids.add(String(line.productId));
+    }
+    for (const offer of previewData?.eligibleSelectGiftOffers || []) {
+      for (const id of offer.giftProductIds || []) ids.add(String(id));
+    }
+    return [...ids];
+  }, [previewData]);
+
+  useEffect(() => {
+    const missing = giftProductIds.filter((pid) => !productsById[pid]);
+    if (!missing.length) return;
+    let cancelled = false;
+    (async () => {
+      const db = getDb();
+      const found = {};
+      for (const pid of missing.slice(0, 20)) {
+        try {
+          const snap = await getDoc(doc(db, "products", pid));
+          if (snap.exists()) found[pid] = { id: snap.id, ...snap.data() };
+        } catch {
+          // منتج هدية غير مقروء من المتصفح — يُترك بلا منتقي لون.
+        }
+      }
+      if (!cancelled && Object.keys(found).length) {
+        setProductsById((prev) => ({ ...prev, ...found }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [giftProductIds]);
+
+  const paidColors = useMemo(
+    () => new Set(lines.map((l) => normalizeText(l.selectedColor)).filter(Boolean)),
+    [lines],
   );
+
+  // اللون الافتراضي للهدية التلقائية: أول لون متاح مختلف عن المدفوع — يُملأ
+  // مرة واحدة لكل مفتاح هدية، واختيار الموظف اليدوي لا يُمس أبدًا.
+  useEffect(() => {
+    const autoGiftLines = (previewData?.lineItems || []).filter(
+      (l) => l.isAutoAddedOfferGift && l.offerId,
+    );
+    if (!autoGiftLines.length) return;
+    const additions = {};
+    for (const line of autoGiftLines) {
+      const key = getOfferGiftSelectionKey(line.offerId, {
+        handle: line.productHandle,
+        productHandle: line.productHandle,
+        id: line.productId,
+        productId: line.productId,
+      });
+      if (offerGiftSelections[key]) continue;
+      const product = productsById[String(line.productId)] || null;
+      const picked = product ? pickDefaultGiftVariant(product, paidColors) : null;
+      if (picked) {
+        additions[key] = { selectedColor: picked.color, selectedSize: picked.size };
+      }
+    }
+    if (Object.keys(additions).length) {
+      setOfferGiftSelections((prev) => ({ ...prev, ...additions }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewData, productsById, paidColors]);
 
   const manualError = useMemo(
     () =>
       validateManualOverride({
         manualTotal: manualTotal === "" ? null : manualTotal,
-        computedTotal: preview?.total,
+        computedTotal: previewData?.computedTotal,
         reason: manualTotalReason,
         role: profile?.role,
       }),
-    [manualTotal, manualTotalReason, preview, profile],
+    [manualTotal, manualTotalReason, previewData, profile],
   );
 
-  const finalTotal =
-    manualTotal !== "" && preview ? round2(toAmount(manualTotal)) : preview?.total;
-  const onlineBlocked = isOnline && preview && round2(finalTotal) !== oldTotal;
+  const unsatisfiedGiftOffers = (previewData?.eligibleSelectGiftOffers || []).filter(
+    (offer) => !offer.satisfied,
+  );
+  const finalTotal = previewData ? previewData.total : null;
+  const settlement = previewData?.settlement || null;
+  const settlementAmount = previewData?.settlementAmount || 0;
+  const needsSettlementConfirm = isOnline && settlementAmount > 0;
   const canReview =
     lines.length > 0 &&
-    preview !== null &&
+    previewData !== null &&
+    !previewLoading &&
     !manualError &&
-    !onlineBlocked;
+    unsatisfiedGiftOffers.length === 0;
 
   const updateLine = (uid, patch) =>
     setLines((prev) => prev.map((l) => (l.uid === uid ? { ...l, ...patch } : l)));
@@ -181,7 +344,6 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         image: picked.image,
         selectedColor: picked.selectedColor,
         selectedSize: picked.selectedSize,
-        unitPrice: picked.price,
         quantity: picked.quantity,
         lineDiscount: null,
       });
@@ -196,7 +358,6 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
           image: picked.image,
           selectedColor: picked.selectedColor,
           selectedSize: picked.selectedSize,
-          unitPrice: picked.price,
           quantity: picked.quantity,
           lineDiscount: null,
         },
@@ -205,27 +366,44 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
     setPicker(null);
   };
 
+  const addGiftSelection = (offer, product) => {
+    const picked = pickDefaultGiftVariant(product, paidColors);
+    if (!picked) {
+      setError("لا يوجد لون متاح لهدية هذا المنتج حاليًا.");
+      return;
+    }
+    setGiftSelections((prev) => [
+      ...prev,
+      {
+        selectionId: newUid(),
+        offerId: offer.id,
+        id: String(product.id),
+        title: String(product.title || "منتج"),
+        image: String(product.mainImage || product.images?.[0] || ""),
+        selectedColor: picked.color,
+        selectedSize: picked.size,
+      },
+    ]);
+    setGiftPickerOffer(null);
+    setError("");
+  };
+
+  const copyOriginalCode = async () => {
+    try {
+      await navigator.clipboard.writeText(originalPromoCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1500);
+    } catch {
+      setPromoCode(originalPromoCode);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     setError("");
     try {
-      const payload = {
-        baseVersion: version,
-        lines: lines.map((l) => ({
-          productId: l.productId,
-          productHandle: l.productHandle,
-          selectedColor: l.selectedColor,
-          selectedSize: l.selectedSize,
-          quantity: l.quantity,
-          lineDiscount: l.lineDiscount,
-        })),
-        orderDiscount,
-        reason: reason.trim(),
-      };
-      if (manualTotal !== "") {
-        payload.manualTotal = toAmount(manualTotal);
-        payload.manualTotalReason = manualTotalReason.trim();
-      }
+      const payload = buildPayload(false);
+      if (needsSettlementConfirm) payload.confirmOnlineSettlement = true;
       const res = await adminFetch(
         `/api/admin/orders/${encodeURIComponent(order.id)}/edit`,
         {
@@ -236,7 +414,9 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       );
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body?.success) {
-        setError(ERROR_AR[body?.error] || body?.error || "تعذّر حفظ التعديل.");
+        setError(
+          body?.message || ERROR_AR[body?.error] || body?.error || "تعذّر حفظ التعديل.",
+        );
         setShowReview(false);
         return;
       }
@@ -250,153 +430,120 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
     }
   };
 
-  const reviewDiff = useMemo(() => {
-    if (!showReview) return null;
-    const oldForDiff = paidOriginal.map((l) => ({
-      ...l,
-      price: toAmount(l.price),
-    }));
-    const newForDiff = lines.map((l) => ({
-      productId: l.productId,
-      productHandle: l.productHandle,
-      productTitle: l.productTitle,
-      name: l.productTitle,
-      selectedColor: l.selectedColor,
-      selectedSize: l.selectedSize,
-      quantity: l.quantity,
-      price: effectivePrice(l),
-    }));
-    return diffLines(oldForDiff, newForDiff);
-  }, [showReview, lines, paidOriginal]);
-
-  const settlement = preview
-    ? settlementType(order["Payment Method"], oldTotal, finalTotal)
-    : null;
+  const autoGiftLines = (previewData?.lineItems || []).filter((l) => l.isAutoAddedOfferGift);
+  const chosenGiftLines = (previewData?.lineItems || []).filter(
+    (l) => l.isCustomerChoiceGiftSelection,
+  );
 
   return (
     <div className="space-y-5">
-      {isOnline && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm font-bold text-amber-800">
-          طلب مدفوع أونلاين — التعديل مسموح فقط إذا لم يتغيّر الإجمالي. أي تغيير
-          في الإجمالي سيُرفض عند الحفظ.
-        </div>
-      )}
+      {/* تحذير إعادة الحساب */}
+      <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm font-bold text-blue-900">
+        الطلب بيتحسب من الأول كأنه طلب جديد: العروض وأسعار المنتجات وإعدادات
+        الشحن الشغالة دلوقتي (وقت التعديل) — مش وقت الطلب الأصلي. راجع شاشة
+        المراجعة قبل الحفظ.
+      </div>
 
       {/* السطور المدفوعة */}
       <div className="space-y-3">
-        {lines.map((line) => {
-          const eff = effectivePrice(line);
-          return (
-            <div
-              key={line.uid}
-              className="border border-gray-200 rounded-xl p-3 sm:p-4 bg-white"
-            >
-              <div className="flex items-start gap-3">
-                <span className="w-14 h-14 bg-gray-50 rounded-lg border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center">
-                  {line.image ? (
-                    <img src={line.image} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-gray-300 text-xs">لا صورة</span>
-                  )}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-gray-900 leading-relaxed">
-                    {line.productTitle}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {[line.selectedColor ? `اللون: ${line.selectedColor}` : "",
-                      line.selectedSize ? `المقاس: ${line.selectedSize}` : ""]
-                      .filter(Boolean)
-                      .join(" · ") || "بدون لون/مقاس"}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    سعر الوحدة: {money(line.unitPrice)}
-                    {line.lineDiscount && eff < line.unitPrice && (
-                      <span className="text-emerald-700 font-bold">
-                        {" "}← {money(eff)} بعد الخصم
-                      </span>
-                    )}
-                  </p>
-                </div>
+        {lines.map((line) => (
+          <div
+            key={line.uid}
+            className="border border-gray-200 rounded-xl p-3 sm:p-4 bg-white"
+          >
+            <div className="flex items-start gap-3">
+              <span className="w-14 h-14 bg-gray-50 rounded-lg border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center">
+                {line.image ? (
+                  <img src={line.image} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-gray-300 text-xs">لا صورة</span>
+                )}
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold text-gray-900 leading-relaxed">
+                  {line.productTitle}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {[line.selectedColor ? `اللون: ${line.selectedColor}` : "",
+                    line.selectedSize ? `المقاس: ${line.selectedSize}` : ""]
+                    .filter(Boolean)
+                    .join(" · ") || "بدون لون/مقاس"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeLine(line.uid)}
+                className="text-xs font-bold text-red-600 hover:underline shrink-0"
+              >
+                حذف
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 mt-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-gray-600">الكمية</span>
                 <button
                   type="button"
-                  onClick={() => removeLine(line.uid)}
-                  className="text-xs font-bold text-red-600 hover:underline shrink-0"
+                  onClick={() => updateLine(line.uid, { quantity: Math.max(1, line.quantity - 1) })}
+                  className="w-8 h-8 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
                 >
-                  حذف
+                  −
+                </button>
+                <span className="w-8 text-center text-sm font-black">{line.quantity}</span>
+                <button
+                  type="button"
+                  onClick={() => updateLine(line.uid, { quantity: Math.min(100, line.quantity + 1) })}
+                  className="w-8 h-8 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
+                >
+                  +
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 mt-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-gray-600">الكمية</span>
-                  <button
-                    type="button"
-                    onClick={() => updateLine(line.uid, { quantity: Math.max(1, line.quantity - 1) })}
-                    className="w-8 h-8 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
-                  >
-                    −
-                  </button>
-                  <span className="w-8 text-center text-sm font-black">{line.quantity}</span>
-                  <button
-                    type="button"
-                    onClick={() => updateLine(line.uid, { quantity: Math.min(100, line.quantity + 1) })}
-                    className="w-8 h-8 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
-                  >
-                    +
-                  </button>
-                </div>
+              <button
+                type="button"
+                onClick={() => setPicker({ mode: "replace", uid: line.uid })}
+                className="text-xs font-bold text-blue-700 hover:underline"
+              >
+                تغيير اللون / المقاس
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setPicker({ mode: "replace", uid: line.uid })}
-                  className="text-xs font-bold text-blue-700 hover:underline"
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-gray-600">خصم القطعة</span>
+                <select
+                  value={line.lineDiscount?.type || ""}
+                  onChange={(e) => {
+                    const type = e.target.value;
+                    updateLine(line.uid, {
+                      lineDiscount: type ? { type, value: type === "percent" ? 10 : 0 } : null,
+                    });
+                  }}
+                  className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white"
                 >
-                  تغيير اللون / المقاس
-                </button>
-
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-gray-600">خصم القطعة</span>
-                  <select
-                    value={line.lineDiscount?.type || ""}
-                    onChange={(e) => {
-                      const type = e.target.value;
+                  <option value="">بدون خصم</option>
+                  <option value="percent">نسبة %</option>
+                  <option value="fixed">مبلغ ثابت / وحدة</option>
+                </select>
+                {line.lineDiscount && (
+                  <input
+                    type="number"
+                    min={0}
+                    max={line.lineDiscount.type === "percent" ? 100 : undefined}
+                    value={line.lineDiscount.value}
+                    onChange={(e) =>
                       updateLine(line.uid, {
-                        lineDiscount: type ? { type, value: type === "percent" ? 10 : 0 } : null,
-                      });
-                    }}
-                    className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white"
-                  >
-                    <option value="">بدون خصم</option>
-                    <option value="percent">نسبة %</option>
-                    <option value="fixed">مبلغ ثابت / وحدة</option>
-                  </select>
-                  {line.lineDiscount && (
-                    <input
-                      type="number"
-                      min={0}
-                      max={line.lineDiscount.type === "percent" ? 100 : line.unitPrice}
-                      value={line.lineDiscount.value}
-                      onChange={(e) =>
-                        updateLine(line.uid, {
-                          lineDiscount: {
-                            ...line.lineDiscount,
-                            value: e.target.value === "" ? "" : Number(e.target.value),
-                          },
-                        })
-                      }
-                      className="w-20 px-2 py-1.5 border border-gray-300 rounded-lg text-xs"
-                    />
-                  )}
-                </div>
-
-                <span className="text-xs font-black text-gray-900 mr-auto">
-                  {money(eff * line.quantity)}
-                </span>
+                        lineDiscount: {
+                          ...line.lineDiscount,
+                          value: e.target.value === "" ? "" : Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-20 px-2 py-1.5 border border-gray-300 rounded-lg text-xs"
+                  />
+                )}
               </div>
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
 
       <button
@@ -407,25 +554,179 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         + إضافة منتج
       </button>
 
-      {/* سطور العرض المقفولة */}
-      {offerLines.length > 0 && (
-        <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
-          <p className="text-xs font-black text-gray-700 mb-2">
-            قطع العرض (مقفولة — تظهر للعرض فقط ولا تُعدَّل)
+      {/* الهدايا التلقائية (من إعادة الحساب) */}
+      {autoGiftLines.length > 0 && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
+          <p className="text-xs font-black text-emerald-900">
+            هدايا العرض الحالية (حسب عروض دلوقتي) — اختَر اللون:
           </p>
-          {offerLines.map((l, i) => (
-            <p key={i} className="text-xs text-gray-600 leading-relaxed">
-              {l.productTitle || l.name || "منتج"} — الكمية: {Number(l.quantity ?? l.qty) || 1} —{" "}
-              {money(l.price)}
-              {l.isFree === true ? " (هدية مجانية)" : ""}
-            </p>
-          ))}
+          {autoGiftLines.map((line, i) => {
+            const product = productsById[String(line.productId)] || null;
+            const key = getOfferGiftSelectionKey(line.offerId, {
+              handle: line.productHandle,
+              productHandle: line.productHandle,
+              id: line.productId,
+              productId: line.productId,
+            });
+            const current =
+              offerGiftSelections[key]?.selectedColor || String(line.selectedColor || "");
+            const colors = product
+              ? [
+                  ...new Set(
+                    (Array.isArray(product.variants) ? product.variants : [])
+                      .filter((v) => getVariantBehavior(v?.inventoryStatus).canPurchase)
+                      .map((v) => String(v?.option1Value || v?.option2Value || ""))
+                      .filter(Boolean),
+                  ),
+                ]
+              : [];
+            return (
+              <div key={`${key}-${i}`} className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-gray-800">
+                  {line.productTitle || line.name || "هدية"} × {Number(line.quantity) || 1}
+                  {line.isFree ? " (مجانية)" : ""}
+                </span>
+                {colors.length > 0 ? (
+                  <select
+                    value={current}
+                    onChange={(e) =>
+                      setOfferGiftSelections((prev) => ({
+                        ...prev,
+                        [key]: {
+                          selectedColor: e.target.value,
+                          selectedSize: String(line.selectedSize || ""),
+                        },
+                      }))
+                    }
+                    className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs bg-white"
+                  >
+                    {colors.map((color) => (
+                      <option key={color} value={color}>
+                        {color}
+                        {paidColors.has(normalizeText(color)) ? " (نفس لون المدفوع)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-xs text-gray-500">اللون: {current || "—"}</span>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
+      {/* عروض اختيار الهدية */}
+      {(previewData?.eligibleSelectGiftOffers || []).length > 0 && (
+        <div className="bg-purple-50 border border-purple-200 rounded-xl p-4 space-y-3">
+          {(previewData?.eligibleSelectGiftOffers || []).map((offer) => {
+            const offerSelections = giftSelections.filter((g) => g.offerId === offer.id);
+            return (
+              <div key={offer.id} className="space-y-2">
+                <p className="text-xs font-black text-purple-900">
+                  {offer.name}: الطلب مؤهل لـ {offer.requiredGiftQty} هدية —{" "}
+                  {offer.satisfied ? "تم اختيارها ✓" : `اختَر ${offer.requiredGiftQty}`}
+                </p>
+                {offerSelections.map((gift) => (
+                  <div key={gift.selectionId} className="flex items-center gap-2">
+                    <span className="text-xs text-gray-700">
+                      {gift.title} — {gift.selectedColor}
+                      {gift.selectedSize ? ` / ${gift.selectedSize}` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGiftSelections((prev) =>
+                          prev.filter((g) => g.selectionId !== gift.selectionId),
+                        )
+                      }
+                      className="text-xs font-bold text-red-600 hover:underline"
+                    >
+                      حذف
+                    </button>
+                  </div>
+                ))}
+                {!offer.satisfied && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGiftPickerOffer(giftPickerOffer?.id === offer.id ? null : offer)
+                    }
+                    className="text-xs font-bold text-purple-700 hover:underline"
+                  >
+                    + اختيار هدية
+                  </button>
+                )}
+                {giftPickerOffer?.id === offer.id && (
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    {(offer.giftProductIds || []).map((pid) => {
+                      const product = productsById[String(pid)];
+                      if (!product) return null;
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() => addGiftSelection(offer, product)}
+                          className="border border-gray-200 rounded-lg p-2 text-right bg-white hover:border-purple-400"
+                        >
+                          <span className="block text-xs font-bold text-gray-800 truncate">
+                            {product.title || pid}
+                          </span>
+                          <span className="block text-[11px] text-gray-500">
+                            {money(product.price)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {chosenGiftLines.length > 0 && (
+            <p className="text-[11px] text-gray-500">
+              ستُضاف للطلب: {chosenGiftLines.length} هدية مختارة.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* كود الخصم */}
+      <div className="border border-gray-200 rounded-xl p-4 bg-white space-y-2">
+        <p className="text-sm font-black text-gray-900">كود خصم (اختياري)</p>
+        {originalPromoCode && (
+          <div className="flex flex-wrap items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+            <span className="text-xs text-gray-600">
+              العميل استخدم كود <span className="font-black">{originalPromoCode}</span> في
+              الطلب الأصلي — طبّقه فقط لو لسه مستحقه.
+            </span>
+            <button
+              type="button"
+              onClick={copyOriginalCode}
+              className="text-xs font-bold text-blue-700 hover:underline"
+            >
+              {copiedCode ? "اتنسخ ✓" : "نسخ الكود"}
+            </button>
+          </div>
+        )}
+        <input
+          type="text"
+          value={promoCode}
+          onChange={(e) => setPromoCode(e.target.value)}
+          placeholder="اكتب كود خصم ليُقيَّم على السلة المعدَّلة"
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+          dir="ltr"
+        />
+        {previewData?.appliedPromo?.code && (
+          <p className="text-xs font-bold text-emerald-700">
+            الكود {previewData.appliedPromo.code} مطبَّق في إعادة الحساب.
+          </p>
+        )}
+      </div>
+
       {/* خصم الطلب */}
       <div className="border border-gray-200 rounded-xl p-4 bg-white space-y-3">
-        <p className="text-sm font-black text-gray-900">خصم على الطلب كله (خصم واحد)</p>
+        <p className="text-sm font-black text-gray-900">خصم يدوي على الطلب كله (فوق العروض)</p>
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={orderDiscount?.type || ""}
@@ -454,9 +755,9 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
               className="w-28 px-3 py-2 border border-gray-300 rounded-lg text-sm"
             />
           )}
-          {preview && orderDiscount && (
+          {previewData && orderDiscount && (
             <span className="text-xs font-bold text-emerald-700">
-              خصم الطلب: − {money(preview.orderDiscountAmount)}
+              خصم الطلب: − {money(previewData.orderDiscountAmount)}
             </span>
           )}
         </div>
@@ -469,8 +770,8 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             تجاوز يدوي للإجمالي (خصم شفوي — اختياري)
           </p>
           <p className="text-xs text-gray-600">
-            الإجمالي المحسوب: {preview ? money(preview.total) : "—"} — التجاوز خصم
-            فقط وبحد أقصى 200 جنيه، ويُسجَّل كخصم يدوي بسبب مكتوب.
+            الإجمالي المحسوب: {previewData ? money(previewData.computedTotal) : "—"} —
+            التجاوز خصم فقط وبحد أقصى 200 جنيه، ويُسجَّل كخصم يدوي بسبب مكتوب.
           </p>
           <div className="flex flex-wrap gap-2">
             <input
@@ -514,33 +815,54 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
           <span className="text-gray-500">الإجمالي قبل التعديل</span>
           <span className="font-bold text-gray-800">{money(oldTotal)}</span>
         </div>
-        <div className="flex justify-between text-sm">
-          <span className="text-gray-500">الإجمالي بعد التعديل</span>
-          <span className="font-black text-gray-900">
-            {preview ? money(finalTotal) : "—"}
-          </span>
-        </div>
-        {preview && (
-          <div className="flex justify-between text-sm">
-            <span className="text-gray-500">الفرق</span>
-            <span className={`font-bold ${finalTotal > oldTotal ? "text-blue-700" : finalTotal < oldTotal ? "text-emerald-700" : "text-gray-700"}`}>
-              {finalTotal > oldTotal ? "+" : ""}{money(finalTotal - oldTotal)}
-            </span>
-          </div>
+        {previewLoading && <p className="text-xs text-gray-400">جارٍ إعادة الحساب…</p>}
+        {previewData && (
+          <>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">الشحن</span>
+              <span className="font-bold text-gray-800">
+                {previewData.shipping === 0 ? "مجاني" : money(previewData.shipping)}
+              </span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">إجمالي الخصومات</span>
+              <span className="font-bold text-emerald-700">
+                − {money(previewData.discountAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">الإجمالي بعد التعديل</span>
+              <span className="font-black text-gray-900">{money(finalTotal)}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">الفرق</span>
+              <span
+                className={`font-bold ${
+                  finalTotal > oldTotal
+                    ? "text-blue-700"
+                    : finalTotal < oldTotal
+                      ? "text-emerald-700"
+                      : "text-gray-700"
+                }`}
+              >
+                {finalTotal > oldTotal ? "+" : ""}
+                {money(finalTotal - oldTotal)}
+              </span>
+            </div>
+            {settlement && (
+              <p className="text-xs font-bold text-gray-600 pt-1 border-t border-gray-100">
+                التسوية: {SETTLEMENT_LABEL_AR[settlement]}
+                {settlementAmount > 0 ? ` (${money(settlementAmount)})` : ""}
+              </p>
+            )}
+          </>
         )}
-        {preview === null && (
-          <p className="text-xs font-bold text-red-600">
-            راجع الخصومات — قيمة غير صالحة (نسبة أكبر من 100% أو مبلغ أكبر من السعر).
-          </p>
+        {!previewData && !previewLoading && lines.length > 0 && (
+          <p className="text-xs font-bold text-red-600">المعاينة غير متاحة — راجع الخطأ.</p>
         )}
-        {onlineBlocked && (
-          <p className="text-xs font-bold text-red-600">
-            طلب مدفوع أونلاين — الإجمالي الجديد يختلف عن القديم، والحفظ مرفوض.
-          </p>
-        )}
-        {preview && settlement && (
-          <p className="text-xs font-bold text-gray-600 pt-1 border-t border-gray-100">
-            التسوية: {SETTLEMENT_LABEL_AR[settlement]}
+        {unsatisfiedGiftOffers.length > 0 && (
+          <p className="text-xs font-bold text-purple-700">
+            الطلب مؤهل لعرض هدية — اختَر الهدايا المطلوبة قبل المراجعة.
           </p>
         )}
       </div>
@@ -583,58 +905,42 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       )}
 
       {/* شاشة المراجعة */}
-      {showReview && reviewDiff && preview && (
+      {showReview && previewData && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-start sm:items-center justify-center p-3 overflow-y-auto" dir="rtl">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg my-6">
             <div className="px-5 py-4 border-b border-gray-100">
               <h3 className="font-black text-base text-gray-900">مراجعة التعديل قبل الحفظ</h3>
               <p className="text-xs text-gray-500 mt-1">
-                راجع التغييرات جيدًا — الحفظ نهائي ويُسجَّل في سجل الطلب.
+                الإجماليات محسوبة بالعروض والإعدادات الشغالة وقت التعديل — الحفظ
+                نهائي ويُسجَّل في سجل الطلب.
               </p>
             </div>
             <div className="p-5 space-y-4">
-              {reviewDiff.added.length > 0 && (
-                <div>
-                  <p className="text-xs font-black text-emerald-700 mb-1">أُضيف:</p>
-                  {reviewDiff.added.map((l, i) => (
-                    <p key={i} className="text-sm text-gray-700">
-                      + {l.title} — {l.color} {l.size} × {l.quantity} — {money(l.price * l.quantity)}
-                    </p>
-                  ))}
-                </div>
-              )}
-              {reviewDiff.removed.length > 0 && (
-                <div>
-                  <p className="text-xs font-black text-red-600 mb-1">حُذف:</p>
-                  {reviewDiff.removed.map((l, i) => (
-                    <p key={i} className="text-sm text-gray-700">
-                      − {l.title} — {l.color} {l.size} × {l.quantity} — {money(l.price * l.quantity)}
-                    </p>
-                  ))}
-                </div>
-              )}
-              {reviewDiff.changed.length > 0 && (
-                <div>
-                  <p className="text-xs font-black text-blue-700 mb-1">تغيّرت الكمية:</p>
-                  {reviewDiff.changed.map((l, i) => (
-                    <p key={i} className="text-sm text-gray-700">
-                      {l.title} — {l.color} {l.size}: {l.oldQuantity} ← {l.newQuantity}
-                    </p>
-                  ))}
-                </div>
-              )}
-              {reviewDiff.added.length === 0 &&
-                reviewDiff.removed.length === 0 &&
-                reviewDiff.changed.length === 0 && (
-                  <p className="text-sm text-gray-500">
-                    لا تغيير في السطور — التعديل في الخصومات أو الإجمالي فقط.
+              <div>
+                <p className="text-xs font-black text-gray-700 mb-1">سطور الطلب بعد التعديل:</p>
+                {previewData.lineItems.map((l, i) => (
+                  <p key={i} className="text-sm text-gray-700">
+                    {l.isOfferBenefitLine || l.isOfferBenefit || l.isCustomerChoiceGiftSelection
+                      ? "🎁 "
+                      : ""}
+                    {l.productTitle || l.name || "منتج"} — {l.selectedColor || ""}{" "}
+                    {l.selectedSize || ""} × {Number(l.quantity ?? l.qty) || 1} —{" "}
+                    {money(toAmount(l.price) * (Number(l.quantity ?? l.qty) || 1))}
+                    {l.isFree === true ? " (هدية مجانية)" : ""}
                   </p>
-                )}
+                ))}
+              </div>
 
               <div className="border-t border-gray-100 pt-3 space-y-2">
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">الإجمالي القديم</span>
                   <span className="font-bold">{money(oldTotal)}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">الشحن الجديد</span>
+                  <span className="font-bold">
+                    {previewData.shipping === 0 ? "مجاني" : money(previewData.shipping)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">الإجمالي الجديد</span>
@@ -643,15 +949,22 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">الفرق</span>
                   <span className="font-bold">
-                    {finalTotal > oldTotal ? "+" : ""}{money(finalTotal - oldTotal)}
+                    {finalTotal > oldTotal ? "+" : ""}
+                    {money(finalTotal - oldTotal)}
                   </span>
                 </div>
                 <p className="text-xs font-bold text-gray-600">
                   التسوية: {SETTLEMENT_LABEL_AR[settlement]}
+                  {settlementAmount > 0 ? ` (${money(settlementAmount)})` : ""}
                 </p>
-                {manualTotal !== "" && (
+                {previewData.appliedPromo?.code && (
+                  <p className="text-xs font-bold text-emerald-700">
+                    كود مطبَّق: {previewData.appliedPromo.code}
+                  </p>
+                )}
+                {manualTotal !== "" && previewData.manualAdjustment > 0 && (
                   <p className="text-xs font-bold text-amber-700">
-                    تجاوز يدوي: خصم {money(preview.total - finalTotal)} — السبب:{" "}
+                    تجاوز يدوي: خصم {money(previewData.manualAdjustment)} — السبب:{" "}
                     {manualTotalReason}
                   </p>
                 )}
@@ -659,6 +972,22 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                   <p className="text-xs text-gray-600">السبب: {reason.trim()}</p>
                 )}
               </div>
+
+              {needsSettlementConfirm && (
+                <label className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmSettlement}
+                    onChange={(e) => setConfirmSettlement(e.target.checked)}
+                    className="mt-1"
+                  />
+                  <span className="text-xs font-bold text-amber-800">
+                    {settlement === "online_refund"
+                      ? `أؤكد أنني سأرد ${money(settlementAmount)} للعميل يدويًا (خارج النظام).`
+                      : `أؤكد أنني سأحصّل ${money(settlementAmount)} من العميل يدويًا (خارج النظام).`}
+                  </span>
+                </label>
+              )}
 
               {error && (
                 <p className="text-sm font-bold text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
@@ -678,7 +1007,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={saving}
+                disabled={saving || (needsSettlementConfirm && !confirmSettlement)}
                 className="flex-1 px-4 py-2.5 bg-[#008060] text-white rounded-lg text-sm font-bold hover:bg-[#006e52] disabled:opacity-50"
               >
                 {saving ? "جارٍ الحفظ…" : "حفظ التعديل"}

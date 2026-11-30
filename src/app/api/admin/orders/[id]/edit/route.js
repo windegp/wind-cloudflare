@@ -6,42 +6,55 @@
 // السيرفر — الواجهة إخفاء فقط، ولا يُقبل أي سعر من المتصفح.
 //
 //   POST /api/admin/orders/[id]/edit
-//     body: { baseVersion, lines, orderDiscount?, manualTotal?, manualTotalReason?, reason? }
-//     -> { success, order, oldTotal, newTotal, settlement }
+//     body: { baseVersion, lines, promoCode?, offerGiftSelections?,
+//             customerChoiceGiftSelections?, orderDiscount?,
+//             manualTotal?, manualTotalReason?, reason?,
+//             confirmOnlineSettlement?, preview? }
+//     -> { success, order, oldTotal, newTotal, settlement, settlementAmount }
+//     preview=true -> { success, preview: {...} } بلا أي كتابة.
+//
+// إعادة الحساب (قرار المالك): الطلب المعدَّل يُحسب كأنه طلب جديد
+// تمامًا — نفس دالة التشيك آوت الحيّة createServerCheckoutQuote
+// تُستدعى كما هي (بلا أي تعديل في كود التشيك آوت/الدفع)، فتُطبَّق
+// العروض والشحن والحدود الشغّالة وقت التعديل. لا توجد سطور عرض
+// مجمّدة: سطور الهدايا تُشتق من جديد في كل حفظ/معاينة.
 //
 // البوابات (بالترتيب، fail-closed):
 //   1. صلاحية orders.edit (المالك + الأدمن + موظف الطلبات).
 //   2. طلبات WIND فقط (data_source === "WIND_Web").
 //   3. الحالة "لم يتم التجهيز" فقط.
-//   4. حارس Magex: مستند فيه magexSubmittedAt/magexShipmentId يُرفض
-//      (والحالة نفسها تغطي المُرسَل فعليًا — المراقبة تقلب الحالة
-//      إلى "تم الشحن" فور الإرسال).
-//   5. baseVersion يطابق نسخة المستند الحالية (شرط تفاؤلي).
-//   6. بلا Bundle، بلا تعديل لسطور العرض (تُنقل حرفيًا)، سطر مدفوع
-//      واحد على الأقل يبقى.
-//   7. المدفوع أونلاين يُعدَّل فقط لو الإجمالي لم يتغيّر.
-//   8. التجاوز اليدوي: مالك/أدمن فقط، سبب إجباري، خصم فقط، سقف 200 ج.م.
-//   9. التوافر: كل سطر جديد (أو زيادة كمية) يُفحص variant + كمية.
+//   4. حارس Magex: مستند فيه magexSubmittedAt/magexShipmentId يُرفض.
+//   5. baseVersion يطابق نسخة المستند الحالية (شرط تفاؤلي) + نفس
+//      الشرط عند الكتابة (currentDocument.updateTime).
+//   6. بلا Bundle. سطر مدفوع واحد على الأقل.
+//   7. الأسعار الحالية فقط (من الـ quote) — لا أسعار من المتصفح.
+//   8. خصومات الموظف اليدوية (سطر/طلب) فوق نتيجة الـ quote، بلا سقف
+//      (قرار المالك)؛ التجاوز اليدوي للإجمالي يبقى: مالك/أدمن، سبب
+//      إجباري، خصم فقط، سقف 200 ج.م.
+//   9. الشحن المجاني بالحد يُعاد تقييمه بعد كل الخصومات (بما فيها
+//      اليدوية) — مثل الموقع.
+//  10. المدفوع أونلاين قابل للتعديل، لكن أي فرق في الإجمالي يتطلب
+//      confirmOnlineSettlement=true (تسوية يدوية: رد/تحصيل الفرق)
+//      وتُسجَّل في سجل التدقيق. لا يُمس أي كود دفع.
 //
-// الكتابة بـ serverOrderStore.commit مع شرط النسخة (updateTime) —
-// أي تعارض متزامن يرجع 409. لا كتابة من المتصفح إطلاقًا.
-//
-// لا يُمس هنا: checkout، الدفع، الإشعارات، fb-track، العدّادات.
+// لا يُمس هنا: checkout، الدفع، الإشعارات، fb-track، العدّادات،
+// ولا يُنشأ طلب جديد أو يُستهلك برومو كود (الكود المدخل يُقيَّم فقط).
 
 import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { SHIPPING_COST, FREE_SHIPPING_THRESHOLD } from "@/lib/constants";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
+import { isOfferLive } from "@/lib/offerEngine";
 import { resolveOrderDocId } from "@/lib/orderDocId";
 import {
   MAX_EDIT_LINES,
   MAX_QTY_PER_LINE,
-  computeEditTotals,
   diffLines,
-  isOfferBenefitLine,
+  discountPerUnit,
   hasBundleLine,
+  isOfferBenefitLine,
   lineKey,
-  lineNet,
   lineQuantity,
   normalizeText,
   round2,
@@ -49,6 +62,11 @@ import {
   toAmount,
   validateManualOverride,
 } from "@/lib/orderEdit";
+import {
+  CheckoutQuoteError,
+  createServerCheckoutQuote,
+} from "@/lib/serverCheckoutPricing";
+import { isFreeShippingThresholdMet } from "@/lib/shippingCalculations";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 
@@ -62,14 +80,8 @@ function authError(auth) {
   return fail(auth.reason || "unauthorized", auth.status === 403 ? 403 : 401);
 }
 
-function money(value) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
-  if (typeof value !== "string") return NaN;
-  const parsed = Number.parseFloat(value.replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(parsed) ? parsed : NaN;
-}
-
 // جلب منتج من Firestore عبر Service Account: بالمعرّف أولًا، ثم بالـ handle.
+// (يُستخدم فقط لفحص التوافر عند إضافة سطر أو زيادة كمية — Phase 4.)
 async function resolveProduct(productId, productHandle) {
   const ids = [
     ...new Set(
@@ -111,8 +123,6 @@ function findVariant(product, color, size) {
 }
 
 // فحص التوافر: يرجع كود خطأ أو null.
-// الكمية تُفحص فقط للحالات المتتبعة كميًا؛ الطلب المسبق وإعادة
-// التوفير قابلان للشراء بطبيعتهما ولا يُمنعان لكمية صفر.
 function checkAvailability(variant, quantity) {
   const behavior = getVariantBehavior(variant?.inventoryStatus);
   if (!behavior.canPurchase) return "variant_not_purchasable";
@@ -134,6 +144,54 @@ function isValidDiscount(discount) {
     return Number.isFinite(value) && value > 0 && value <= 100;
   }
   return Number.isFinite(value) && value >= 0;
+}
+
+// عروض "العميل يختار الهدية" المؤهَّلة للسلة المعدَّلة — تُرجع للواجهة
+// لتعرض منتقي الهدايا (الموظف يختار، بنفس قاعدة لون مختلف عن المدفوع).
+function computeEligibleSelectGiftOffers(offers, cartItems, selectionsCount, now) {
+  const live = (Array.isArray(offers) ? offers : []).filter(
+    (offer) =>
+      offer?.type === "buy_x_get_y_select_gift" &&
+      offer.active === true &&
+      offer.environment !== "preview" &&
+      isOfferLive(offer, now),
+  );
+  const eligible = [];
+  for (const offer of live) {
+    const buyQty = Number(offer.config?.buyQty);
+    const getQty = Number(offer.config?.getQty);
+    if (!Number.isInteger(buyQty) || buyQty < 1 || !Number.isInteger(getQty) || getQty < 1) {
+      continue;
+    }
+    const purchaseIds = new Set(
+      (Array.isArray(offer.purchaseProductIds) ? offer.purchaseProductIds : []).map(String),
+    );
+    if (!purchaseIds.size) continue;
+    const eligiblePurchaseQty = (Array.isArray(cartItems) ? cartItems : []).reduce(
+      (sum, item) => {
+        const identities = [item?.id, item?.productId, item?.handle, item?.productHandle]
+          .filter((v) => v != null && String(v).trim() !== "")
+          .map(String);
+        if (!identities.some((identity) => purchaseIds.has(identity))) return sum;
+        const qty = Number(item?.qty);
+        return sum + (Number.isInteger(qty) && qty > 0 ? qty : 0);
+      },
+      0,
+    );
+    const requiredGiftQty = Math.floor(eligiblePurchaseQty / buyQty) * getQty;
+    if (requiredGiftQty > 0) {
+      eligible.push({
+        id: String(offer.id),
+        name: String(offer.name || "عرض اختيار هدية"),
+        buyQty,
+        getQty,
+        requiredGiftQty,
+        giftProductIds: (Array.isArray(offer.giftProductIds) ? offer.giftProductIds : []).map(String),
+        satisfied: selectionsCount === requiredGiftQty,
+      });
+    }
+  }
+  return eligible;
 }
 
 export async function POST(request, { params }) {
@@ -179,6 +237,7 @@ export async function POST(request, { params }) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return fail("invalid_edit_payload", 400);
   }
+  const previewMode = body.preview === true;
 
   // الشرط التفاؤلي: الصفحة التي حُمّلت قبل تعديل آخر تُرفض.
   if (
@@ -208,7 +267,6 @@ export async function POST(request, { params }) {
       return fail("invalid_edit_payload", 400);
     }
     if (hasBundleLine(line)) return fail("order_has_bundle", 403);
-    if (isOfferBenefitLine(line)) return fail("offer_benefit_lines_locked", 400);
     if (!isValidDiscount(line.lineDiscount ?? null)) {
       return fail("invalid_edit_payload", 400);
     }
@@ -216,82 +274,51 @@ export async function POST(request, { params }) {
   if (!isValidDiscount(body.orderDiscount ?? null)) {
     return fail("invalid_edit_payload", 400);
   }
+  // اختيارات الهدايا: أنواع صالحة فقط — الـ quote نفسه يتحقق من المحتوى.
+  if (
+    body.offerGiftSelections !== undefined &&
+    body.offerGiftSelections !== null &&
+    (typeof body.offerGiftSelections !== "object" || Array.isArray(body.offerGiftSelections))
+  ) {
+    return fail("invalid_edit_payload", 400);
+  }
+  if (
+    body.customerChoiceGiftSelections !== undefined &&
+    body.customerChoiceGiftSelections !== null &&
+    !Array.isArray(body.customerChoiceGiftSelections)
+  ) {
+    return fail("invalid_edit_payload", 400);
+  }
 
   const originalLines = Array.isArray(order.lineItems) ? order.lineItems : [];
-  const offerLines = originalLines.filter(isOfferBenefitLine);
-  const paidOriginal = originalLines.filter((l) => !isOfferBenefitLine(l));
+  const paidOriginal = originalLines.filter((l) => !isOfferBenefitLine(l) && !l.isCustomerChoiceGiftSelection);
   if (paidOriginal.some(hasBundleLine)) return fail("order_has_bundle", 403);
 
-  const originalByKey = new Map();
+  const originalQtyByKey = new Map();
   for (const line of paidOriginal) {
-    if (!originalByKey.has(lineKey(line))) originalByKey.set(lineKey(line), line);
+    const key = lineKey(line);
+    originalQtyByKey.set(key, (originalQtyByKey.get(key) || 0) + lineQuantity(line));
   }
-  const usedOriginalKeys = new Set();
 
-  // ——— حلّ كل سطر: السعر من الطلب الأصلي للسطور الباقية، والسعر الحالي للجديد ———
-  const resolvedPaid = [];
+  // ——— فحص التوافر للسطور الجديدة أو المزادة (قبل التسعير) ———
   try {
     for (const clientLine of clientLines) {
       const key = lineKey(clientLine);
       const quantity = Number(clientLine.quantity);
-      const original = !usedOriginalKeys.has(key) ? originalByKey.get(key) : undefined;
-      let unitPrice;
-      let product = null;
-      if (original) {
-        usedOriginalKeys.add(key);
-        // سعر الوحدة قبل خصم السطر (نفس إعادة البناء في الواجهة):
-        // originalPrice إن وُجد، وإلا السعر المخزَّن.
-        unitPrice = toAmount(
-          original.originalPrice != null && toAmount(original.originalPrice) > 0
-            ? original.originalPrice
-            : original.price,
-        );
-        // زيادة الكمية عن الأصل تحتاج فحص توافر؛ نفس الكمية أو أقل لا تحتاجه.
-        if (quantity > lineQuantity(original)) {
-          product = await resolveProduct(
-            original.productId || clientLine.productId,
-            original.productHandle || clientLine.productHandle,
-          );
-          if (!product) return fail("product_not_found", 400);
-          const { variant, hasVariants } = findVariant(
-            product,
-            clientLine.selectedColor ?? original.selectedColor,
-            clientLine.selectedSize ?? original.selectedSize,
-          );
-          if (hasVariants && !variant) return fail("variant_not_found", 400);
-          if (variant) {
-            const availabilityError = checkAvailability(variant, quantity);
-            if (availabilityError) return fail(availabilityError, 409);
-          }
-        }
-      } else {
-        product = await resolveProduct(clientLine.productId, clientLine.productHandle);
-        if (!product) return fail("product_not_found", 400);
-        const price = money(product.price);
-        if (!Number.isFinite(price) || price <= 0) {
-          return fail("product_price_invalid", 409);
-        }
-        unitPrice = price;
-        const { variant, hasVariants } = findVariant(
-          product,
-          clientLine.selectedColor,
-          clientLine.selectedSize,
-        );
-        if (hasVariants && !variant) return fail("variant_not_found", 400);
-        if (variant) {
-          const availabilityError = checkAvailability(variant, quantity);
-          if (availabilityError) return fail(availabilityError, 409);
-        }
-      }
-      const discount = clientLine.lineDiscount ?? null;
-      resolvedPaid.push({
-        clientLine,
-        original: original || null,
+      const before = originalQtyByKey.get(key) || 0;
+      if (quantity <= before) continue;
+      const product = await resolveProduct(clientLine.productId, clientLine.productHandle);
+      if (!product) return fail("product_not_found", 400);
+      const { variant, hasVariants } = findVariant(
         product,
-        unitPrice,
-        quantity,
-        discount,
-      });
+        clientLine.selectedColor,
+        clientLine.selectedSize,
+      );
+      if (hasVariants && !variant) return fail("variant_not_found", 400);
+      if (variant) {
+        const availabilityError = checkAvailability(variant, quantity);
+        if (availabilityError) return fail(availabilityError, 409);
+      }
     }
   } catch (error) {
     if (error instanceof OrderStoreError) {
@@ -301,26 +328,129 @@ export async function POST(request, { params }) {
     throw error;
   }
 
-  // ——— إعادة الحساب (السيرفر فقط) ———
-  const shippingAmount = toAmount(order.Shipping);
-  const originalDiscountAmount = toAmount(order["Discount Amount"]);
-  const totals = computeEditTotals({
-    lines: resolvedPaid.map((r) => ({
-      unitPrice: r.unitPrice,
-      quantity: r.quantity,
-      discount: r.discount,
-    })),
-    offerLines,
-    shipping: shippingAmount,
-    originalDiscountAmount,
-    orderDiscount: body.orderDiscount ?? null,
+  // ——— إعادة الحساب كطلب جديد: نفس دالة التشيك آوت، كما هي ———
+  const cartItems = clientLines.map((line) => ({
+    id: String(line.productId || line.productHandle),
+    productId: String(line.productId || ""),
+    productHandle: String(line.productHandle || ""),
+    selectedColor: String(line.selectedColor || ""),
+    selectedSize: String(line.selectedSize || ""),
+    qty: Number(line.quantity),
+  }));
+
+  const governorate = String(order["Shipping Province"] || "");
+  const promoCode = String(body.promoCode || "").trim();
+
+  let quote;
+  try {
+    quote = await createServerCheckoutQuote({
+      cartItems,
+      governorate,
+      customerEmail: String(order.Email || ""),
+      customerPhone: String(order.Phone || ""),
+      promoCode,
+      offerGiftSelections: body.offerGiftSelections ?? undefined,
+      customerChoiceGiftSelections: body.customerChoiceGiftSelections ?? undefined,
+      offersEnvironment: "production",
+    });
+  } catch (error) {
+    if (error instanceof CheckoutQuoteError) {
+      return NextResponse.json(
+        { success: false, error: "quote_rejected", message: error.message },
+        { status: error.status || 400 },
+      );
+    }
+    console.error("[admin/orders/:id/edit] quote failed:", error?.message || error);
+    return fail("order_edit_failed", 500);
+  }
+
+  // ——— خصومات الموظف على السطور (فوق نتيجة الـ quote؛ سطور الهدايا لا تُخصم) ———
+  // المطابقة بالـ handle أولًا (مستقر بين سطر العميل وسطر الـ quote)، ثم المعرّف.
+  const staffMatchKey = (line) =>
+    [
+      normalizeText(line?.productHandle || line?.handle || line?.productId),
+      normalizeText(line?.selectedColor),
+      normalizeText(line?.selectedSize),
+    ].join("|");
+  const lineDiscountByKey = new Map();
+  for (const line of clientLines) {
+    if (line.lineDiscount && line.lineDiscount.type) {
+      lineDiscountByKey.set(staffMatchKey(line), line.lineDiscount);
+    }
+  }
+  let staffLineDiscountTotal = 0;
+  const finalLines = (Array.isArray(quote.lineItems) ? quote.lineItems : []).map((line) => {
+    if (isOfferBenefitLine(line) || line.isCustomerChoiceGiftSelection) return line;
+    const discount = lineDiscountByKey.get(staffMatchKey(line));
+    if (!discount) return line;
+    const perUnit = discountPerUnit(line.price, discount);
+    if (perUnit === null || perUnit <= 0) return line;
+    const qty = lineQuantity(line);
+    staffLineDiscountTotal = round2(staffLineDiscountTotal + perUnit * qty);
+    return {
+      ...line,
+      price: round2(toAmount(line.price) - perUnit),
+      staffUnitDiscount: perUnit,
+    };
   });
-  if (!totals) return fail("invalid_edit_payload", 400);
+
+  // ——— خصم الموظف على مستوى الطلب (فوق خصومات السطور) ———
+  let orderDiscountAmount = 0;
+  const staffBase = round2(quote.subtotal - staffLineDiscountTotal);
+  if (body.orderDiscount && body.orderDiscount.type) {
+    if (body.orderDiscount.type === "percent") {
+      orderDiscountAmount = round2((staffBase * Number(body.orderDiscount.value)) / 100);
+    } else {
+      const fixed = toAmount(body.orderDiscount.value);
+      if (fixed > staffBase) return fail("invalid_edit_payload", 400);
+      orderDiscountAmount = round2(fixed);
+    }
+  }
+
+  // ——— الشحن: يُعاد تقييم حد الشحن المجاني بعد كل الخصومات (بما فيها اليدوية) ———
+  let promotions = {};
+  try {
+    const settings = await serverOrderStore.getData("settings", "siteSettings");
+    promotions = settings?.promotions || {};
+  } catch {
+    promotions = {};
+  }
+  const shippingCostByGovernorate = promotions.shippingCostByGovernorate || {};
+  const governorateCost = Math.max(
+    0,
+    Number(shippingCostByGovernorate[governorate] ?? promotions.shippingCost ?? SHIPPING_COST) || 0,
+  );
+  const freeShippingThreshold = Math.max(
+    0,
+    Number(promotions.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD) || 0,
+  );
+  const discountsSoFar = round2(quote.discount + staffLineDiscountTotal + orderDiscountAmount);
+  const thresholdNowMet = isFreeShippingThresholdMet(
+    quote.subtotal,
+    discountsSoFar,
+    freeShippingThreshold,
+  );
+  const freeOnlyByThreshold =
+    quote.shipping === 0 &&
+    quote.freeShippingByThreshold === true &&
+    !quote.freeShippingByPromo &&
+    !quote.freeShippingByBundle &&
+    !quote.freeShippingByRule;
+  let shipping = quote.shipping;
+  if (quote.shipping > 0 && thresholdNowMet) {
+    shipping = 0;
+  } else if (freeOnlyByThreshold && !thresholdNowMet) {
+    shipping = governorateCost;
+  }
+
+  const computedTotal = round2(
+    Math.max(0, quote.subtotal - discountsSoFar + shipping),
+  );
 
   // التجاوز اليدوي (مالك/أدمن فقط، سبب إجباري، خصم فقط، سقف 200).
   const manualError = validateManualOverride({
     manualTotal: body.manualTotal ?? null,
-    computedTotal: totals.total,
+    computedTotal,
     reason: body.manualTotalReason,
     role: auth.role,
   });
@@ -331,118 +461,83 @@ export async function POST(request, { params }) {
     body.manualTotal !== undefined && body.manualTotal !== null && body.manualTotal !== "";
   const finalTotal = hasManualOverride
     ? round2(toAmount(body.manualTotal))
-    : totals.total;
-  const manualAdjustment = round2(totals.total - finalTotal);
+    : computedTotal;
+  const manualAdjustment = round2(computedTotal - finalTotal);
 
-  // المدفوع أونلاين: الإجمالي يجب ألا يتغيّر إطلاقًا.
   const paymentMethod = String(order["Payment Method"] || "");
+  const isOnline = normalizeText(paymentMethod) !== "cod";
   const oldTotal = round2(toAmount(order.Total));
-  if (
-    normalizeText(paymentMethod) !== "cod" &&
-    round2(finalTotal) !== oldTotal
-  ) {
-    return fail("online_order_total_locked", 403);
-  }
+  const settlement = settlementType(paymentMethod, oldTotal, finalTotal);
+  const settlementAmount = round2(Math.abs(finalTotal - oldTotal));
 
-  // ——— بناء السطور الجديدة (ترتيب الأصل محفوظ؛ الجديد في الآخر) ———
-  const matchedClientByKey = new Map();
-  for (const r of resolvedPaid) {
-    if (r.original) matchedClientByKey.set(lineKey(r.original), r);
-  }
-  const newLines = [];
-  const appendedNew = [];
-  for (const originalLine of originalLines) {
-    if (isOfferBenefitLine(originalLine)) {
-      newLines.push(originalLine);
-      continue;
-    }
-    const r = matchedClientByKey.get(lineKey(originalLine));
-    if (!r) continue; // سطر محذوف
-    newLines.push(buildPaidLine(r));
-  }
-  for (const r of resolvedPaid) {
-    if (!r.original) appendedNew.push(buildPaidLine(r));
-  }
-  newLines.push(...appendedNew);
-
-  function buildPaidLine(r) {
-    const { clientLine, original, product, unitPrice, quantity, discount } = r;
-    const net = lineNet(unitPrice, quantity, discount);
-    const base = original ? { ...original } : {};
-    const title = String(
-      original?.productTitle ||
-        original?.title ||
-        product?.title ||
-        clientLine.productTitle ||
-        clientLine.title ||
-        "منتج",
-    ).trim();
-    const sizeLabel = String(
-      clientLine.selectedSize ?? original?.selectedSize ?? "",
-    ).trim();
-    const line = {
-      ...base,
-      productId: String(
-        clientLine.productId || original?.productId || product?.id || "",
-      ),
-      productHandle: String(
-        clientLine.productHandle ||
-          original?.productHandle ||
-          product?.handle ||
-          product?.id ||
-          "",
-      ),
-      productTitle: title,
-      name: sizeLabel ? `${title} - ${sizeLabel}` : title,
-      price: net.effectiveUnitPrice,
-      quantity,
-      selectedColor: String(clientLine.selectedColor ?? original?.selectedColor ?? ""),
-      selectedSize: sizeLabel,
-      image: String(
-        original?.image || product?.images?.[0] || product?.mainImage || "",
-      ),
-    };
-    const compareAt = money(
-      product?.compareAtPrice ?? original?.compareAtPrice ?? null,
+  // ——— عروض اختيار الهدية المؤهَّلة (لمنتقي الهدايا في الواجهة) ———
+  let eligibleSelectGiftOffers = [];
+  try {
+    const offerRows = await serverOrderStore.query("offers", {
+      filters: [{ field: "active", op: "EQUAL", value: true }],
+      limit: 100,
+    });
+    const offers = offerRows.map((row) => ({ id: row.id, ...row.data }));
+    eligibleSelectGiftOffers = computeEligibleSelectGiftOffers(
+      offers,
+      quote.cartItems,
+      Array.isArray(body.customerChoiceGiftSelections)
+        ? body.customerChoiceGiftSelections.length
+        : 0,
+      new Date(),
     );
-    line.compareAtPrice =
-      Number.isFinite(compareAt) && compareAt > net.effectiveUnitPrice
-        ? compareAt
-        : null;
-    if (net.discountPerUnit > 0) {
-      line.unitDiscount = net.discountPerUnit;
-      line.originalPrice = net.unitPrice;
-    } else {
-      delete line.unitDiscount;
-      delete line.originalPrice;
-    }
-    return line;
+  } catch {
+    eligibleSelectGiftOffers = [];
   }
 
-  // Original Subtotal / Product Discount Total بنفس صيغ صفحة التفاصيل.
-  let originalSubtotal = 0;
-  let productDiscountTotal = 0;
-  for (const line of newLines) {
-    const price = toAmount(line.price);
-    const compare = toAmount(line.originalPrice ?? line.compareAtPrice);
-    const originalUnit = Math.max(price, compare);
-    const qty = lineQuantity(line);
-    originalSubtotal = round2(originalSubtotal + originalUnit * qty);
-    productDiscountTotal = round2(
-      productDiscountTotal + Math.max(0, originalUnit - price) * qty,
-    );
+  const previewPayload = {
+    lineItems: finalLines,
+    subtotal: round2(
+      finalLines.reduce((sum, line) => sum + toAmount(line.price) * lineQuantity(line), 0),
+    ),
+    engineDiscount: round2(quote.discount),
+    staffLineDiscountTotal,
+    orderDiscountAmount,
+    manualAdjustment,
+    discountAmount: round2(discountsSoFar + manualAdjustment),
+    shipping,
+    freeShipping: shipping === 0,
+    computedTotal,
+    total: finalTotal,
+    oldTotal,
+    settlement,
+    settlementAmount,
+    isOnline,
+    discountLines: Array.isArray(quote.discountLines) ? quote.discountLines : [],
+    appliedPromo: quote.appliedPromo
+      ? { code: quote.appliedPromo.code || null, freeShipping: Boolean(quote.appliedPromo.freeShipping) }
+      : null,
+    appliedOffer: quote.appliedOffer
+      ? { id: quote.appliedOffer.id || null, name: quote.appliedOffer.name || "" }
+      : null,
+    customerChoiceGiftStatus: quote.customerChoiceGiftStatus || null,
+    eligibleSelectGiftOffers,
+  };
+
+  if (previewMode) {
+    return NextResponse.json({ success: true, preview: previewPayload });
   }
 
-  const originalLabel = String(order["Discount Label"] || "");
-  const hasOrderDiscount = Boolean(body.orderDiscount?.type);
-  const newDiscountLabel = hasOrderDiscount
-    ? originalLabel
-      ? `خصم يدوي على الطلب + ${originalLabel}`
-      : "خصم يدوي على الطلب"
-    : originalLabel;
+  // المدفوع أونلاين: أي فرق في الإجمالي يحتاج تأكيد تسوية يدوية صريح.
+  if (isOnline && settlementAmount > 0 && body.confirmOnlineSettlement !== true) {
+    return fail("online_settlement_confirmation_required", 400);
+  }
 
+  // ——— الكتابة ———
   const cairoNow = getCairoTimestamp();
-  const changes = diffLines(originalLines, newLines);
+  const changes = diffLines(originalLines, finalLines);
+  const staffDiscountLabels = [];
+  if (staffLineDiscountTotal > 0) staffDiscountLabels.push("خصم يدوي على سطور");
+  if (orderDiscountAmount > 0) staffDiscountLabels.push("خصم يدوي على الطلب");
+  if (manualAdjustment > 0) staffDiscountLabels.push("تجاوز يدوي للإجمالي");
+  const engineLabels = (Array.isArray(quote.discountLines) ? quote.discountLines : []).map(
+    (line) => line.label,
+  );
   const historyEntry = {
     at: cairoNow,
     by: auth.uid,
@@ -451,7 +546,14 @@ export async function POST(request, { params }) {
     oldTotal,
     newTotal: finalTotal,
     oldSubtotal: round2(toAmount(order.Subtotal)),
-    newSubtotal: totals.subtotal,
+    newSubtotal: previewPayload.subtotal,
+    oldShipping: round2(toAmount(order.Shipping)),
+    newShipping: shipping,
+    recalculated: true,
+    promoCode: promoCode || null,
+    settlement,
+    settlementAmount,
+    ...(isOnline && settlementAmount > 0 ? { onlineSettlementConfirmed: true } : {}),
     linesAdded: changes.added,
     linesRemoved: changes.removed,
     linesChanged: changes.changed,
@@ -470,20 +572,33 @@ export async function POST(request, { params }) {
   ].slice(-50);
 
   const writeData = {
-    lineItems: newLines,
-    Subtotal: totals.subtotal,
+    lineItems: finalLines,
+    Subtotal: previewPayload.subtotal,
+    Shipping: shipping,
     Total: finalTotal,
-    "Discount Amount": totals.discountAmount,
-    "Discount Label": newDiscountLabel,
-    "Product Discount Total": productDiscountTotal,
-    "Original Subtotal": originalSubtotal,
+    "Free Shipping Applied": shipping === 0,
+    "Discount Amount": previewPayload.discountAmount,
+    "Discount Label": [...engineLabels, ...staffDiscountLabels].filter(Boolean).join(" + "),
+    "Discount Breakdown": [
+      ...(Array.isArray(quote.discountLines) ? quote.discountLines : []),
+      ...staffDiscountLabels.map((label) => ({ source: "staff", label })),
+    ],
+    "Original Subtotal": round2(toAmount(quote.originalSubtotal)),
+    "Product Discount Total": round2(toAmount(quote.productDiscountTotal)),
     editHistory,
-    ...(hasOrderDiscount
+    "Edit Context": {
+      recalculated: true,
+      offersEnvironment: "production",
+      promoCode: promoCode || null,
+      settlement,
+      settlementAmount,
+    },
+    ...(hasOrderDiscount(body)
       ? {
           "Edit Discount": {
             type: String(body.orderDiscount.type),
             value: Number(body.orderDiscount.value),
-            amount: totals.orderDiscountAmount,
+            amount: orderDiscountAmount,
             label: "خصم يدوي على الطلب",
           },
         }
@@ -526,6 +641,12 @@ export async function POST(request, { params }) {
     order: updated,
     oldTotal,
     newTotal: finalTotal,
-    settlement: settlementType(paymentMethod, oldTotal, finalTotal),
+    settlement,
+    settlementAmount,
+    preview: previewPayload,
   });
+}
+
+function hasOrderDiscount(body) {
+  return Boolean(body?.orderDiscount?.type);
 }

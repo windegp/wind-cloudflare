@@ -195,6 +195,10 @@ describe("settlementType", () => {
     expect(settlementType("cod", 1650, 1650)).toBe("cod_unchanged");
     expect(settlementType("card", 1650, 1650)).toBe("online_unchanged");
     expect(settlementType("instapay", 1650, 1650)).toBe("online_unchanged");
+    // المدفوع أونلاين: فرق الإجمالي تسوية يدوية (رد/تحصيل) — لا رفض.
+    expect(settlementType("card", 1650, 1750)).toBe("online_collect");
+    expect(settlementType("card", 1650, 1550)).toBe("online_refund");
+    expect(settlementType("instapay", 1650, 1550)).toBe("online_refund");
   });
 });
 

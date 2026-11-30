@@ -7,12 +7,14 @@
 // التعديل (للمعاينة الحية فقط). أي اختلاف بين المعاينة والحفظ
 // يُحسم لصالح السيرفر دائمًا.
 //
-// القواعد المطبقة هنا (من wind-order-edit-decisions.md — كلها (أ)):
+// القواعد المطبقة هنا (قرارات المالك):
 //   - التعديل في "لم يتم التجهيز" فقط، طلبات WIND فقط.
-//   - عرض البلاك فرايدي مجمّد كما كان وقت الطلب؛ سطور العرض مقفولة.
-//   - الشحن لا يُعاد حسابه.
+//   - الإجماليات تُعاد حسابها كطلب جديد عبر createServerCheckoutQuote
+//     (العروض والشحن الشغّالة وقت التعديل) — لا سطور عرض مجمّدة.
+//   - خصومات الموظف اليدوية فوق نتيجة إعادة الحساب، بلا سقف.
 //   - التجاوز اليدوي للإجمالي: خصم فقط، سقف 200 ج.م.، مالك/أدمن فقط، سبب إجباري.
-//   - المدفوع أونلاين يُعدَّل فقط لو الإجمالي لم يتغيّر.
+//   - المدفوع أونلاين قابل للتعديل؛ فرق الإجمالي يُسوّى يدويًا (رد/تحصيل)
+//     مع تأكيد إجباري قبل الحفظ وتسجيله في سجل التدقيق.
 
 export const MANUAL_OVERRIDE_CAP_EGP = 200;
 export const MAX_EDIT_LINES = 50;
@@ -182,11 +184,17 @@ export function validateManualOverride({
 }
 
 // نوع التسوية بعد الحفظ (للعرض في شاشة المراجعة والرد).
+// المدفوع أونلاين قابل للتعديل، وأي فرق يُسوّى يدويًا خارج النظام
+// (رد/تحصيل) — لا يُمس أي كود دفع، الفرق يُعرض ويُسجَّل فقط.
 export function settlementType(paymentMethod, oldTotal, newTotal) {
   const method = normalizeText(paymentMethod);
   const oldT = round2(toAmount(oldTotal));
   const newT = round2(toAmount(newTotal));
-  if (method !== "cod") return "online_unchanged";
+  if (method !== "cod") {
+    if (newT > oldT) return "online_collect";
+    if (newT < oldT) return "online_refund";
+    return "online_unchanged";
+  }
   if (newT > oldT) return "cod_collect";
   if (newT < oldT) return "cod_less";
   return "cod_unchanged";
@@ -197,7 +205,11 @@ export const SETTLEMENT_LABEL_AR = {
   cod_less: "المبلغ المستحق أقل من قبل",
   cod_unchanged: "الإجمالي لم يتغيّر",
   online_unchanged: "طلب مدفوع أونلاين — الإجمالي لم يتغيّر، لا تسوية",
+  online_collect: "طلب مدفوع أونلاين — مطلوب تحصيل الفرق من العميل (تسوية يدوية خارج النظام)",
+  online_refund: "طلب مدفوع أونلاين — مطلوب رد الفرق للعميل (تسوية يدوية خارج النظام)",
 };
+
+// خطأ إعادة الحساب من الـ quote يُعرض برسالته العربية كما هي.
 
 // ملخص الفرق بين سطور قبل/بعد — لسجل التدقيق وشاشة المراجعة.
 export function diffLines(oldLines, newLines) {
