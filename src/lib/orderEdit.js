@@ -1,0 +1,234 @@
+// ============================================
+// ✏️ ORDER EDIT — منطق نقي مشترك (سيرفر + واجهة)
+// ============================================
+//
+// دوال حسابية خالصة بلا أي اعتماد على المتصفح أو السيرفر،
+// تُستخدم من مسار التعديل (مصدر الحقيقة عند الحفظ) ومن واجهة
+// التعديل (للمعاينة الحية فقط). أي اختلاف بين المعاينة والحفظ
+// يُحسم لصالح السيرفر دائمًا.
+//
+// القواعد المطبقة هنا (من wind-order-edit-decisions.md — كلها (أ)):
+//   - التعديل في "لم يتم التجهيز" فقط، طلبات WIND فقط.
+//   - عرض البلاك فرايدي مجمّد كما كان وقت الطلب؛ سطور العرض مقفولة.
+//   - الشحن لا يُعاد حسابه.
+//   - التجاوز اليدوي للإجمالي: خصم فقط، سقف 200 ج.م.، مالك/أدمن فقط، سبب إجباري.
+//   - المدفوع أونلاين يُعدَّل فقط لو الإجمالي لم يتغيّر.
+
+export const MANUAL_OVERRIDE_CAP_EGP = 200;
+export const MAX_EDIT_LINES = 50;
+export const MAX_QTY_PER_LINE = 100;
+
+export function toAmount(value) {
+  const parsed = Number(
+    String(value ?? 0)
+      .replace(/,/g, "")
+      .replace(/[^\d.-]/g, ""),
+  );
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+export function normalizeText(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+// سطر ناتج عن عرض (هدية/مجانية/اختيار هدية): مقفول، يُنقل حرفيًا، لا يُعدَّل.
+export function isOfferBenefitLine(line) {
+  if (!line || typeof line !== "object") return false;
+  return (
+    line.isOfferBenefit === true ||
+    line.isFree === true ||
+    line.isCustomerChoiceGiftSelection === true ||
+    line.isAutoAddedOfferGift === true
+  );
+}
+
+export function hasBundleLine(line) {
+  if (!line || typeof line !== "object") return false;
+  return Boolean(line.bundleGroupId || line.bundleRole || line.bundleParentId);
+}
+
+// مفتاح مطابقة السطر: المنتج + اللون + المقاس (نصوص مُطبَّعة).
+export function lineKey(line) {
+  return [
+    normalizeText(line?.productId || line?.productHandle || line?.handle),
+    normalizeText(line?.selectedColor),
+    normalizeText(line?.selectedSize),
+  ].join("|");
+}
+
+export function lineTitle(line) {
+  return String(
+    line?.productTitle || line?.title || line?.name || "منتج",
+  ).trim();
+}
+
+export function lineQuantity(line) {
+  const qty = Number(line?.quantity ?? line?.qty);
+  return Number.isInteger(qty) && qty > 0 ? qty : 1;
+}
+
+// خصم سطر واحد: نسبة % من سعر الوحدة، أو مبلغ ثابت لكل وحدة.
+// يرجع مبلغ الخصم لكل وحدة (0 لو لا يوجد خصم). null = خصم غير صالح.
+export function discountPerUnit(unitPrice, discount) {
+  if (!discount || discount.type == null) return 0;
+  const price = toAmount(unitPrice);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  if (discount.type === "percent") {
+    const pct = Number(discount.value);
+    if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return null;
+    return round2((price * pct) / 100);
+  }
+  if (discount.type === "fixed") {
+    const fixed = toAmount(discount.value);
+    if (!Number.isFinite(fixed) || fixed < 0 || fixed > price) return null;
+    return round2(fixed);
+  }
+  return null;
+}
+
+// صافي سطر مدفوع واحد بعد خصمه: { unitPrice, discountPerUnit, net }.
+export function lineNet(unitPrice, quantity, discount) {
+  const price = round2(toAmount(unitPrice));
+  const perUnit = discountPerUnit(price, discount);
+  if (perUnit === null) return null;
+  return {
+    unitPrice: price,
+    discountPerUnit: perUnit,
+    effectiveUnitPrice: round2(price - perUnit),
+    net: round2((price - perUnit) * quantity),
+  };
+}
+
+// حساب إجمالي التعديل من سطور محلولة (كل سطر: unitPrice + quantity + discount).
+// lines: [{ unitPrice, quantity, discount }] للسطور المدفوعة،
+// وofferLines: [{ price, quantity }] لسطور العرض المنقولة حرفيًا.
+// shipping: الشحن المجمّد من الطلب الأصلي.
+// originalDiscountAmount: الخصم الأصلي المجمّد بالجنيه (كود/عرض وقت الطلب).
+// orderDiscount: { type: "percent"|"fixed"|null, value } — خصم يدوي واحد على الطلب.
+// يرجع null لو خصم الطلب غير صالح.
+export function computeEditTotals({
+  lines,
+  offerLines = [],
+  shipping = 0,
+  originalDiscountAmount = 0,
+  orderDiscount = null,
+}) {
+  let subtotal = 0;
+  for (const line of lines || []) {
+    const net = lineNet(line.unitPrice, line.quantity, line.discount || null);
+    if (!net) return null;
+    subtotal = round2(subtotal + net.net);
+  }
+  for (const line of offerLines || []) {
+    subtotal = round2(
+      subtotal + round2(toAmount(line.price) * lineQuantity(line)),
+    );
+  }
+
+  let orderDiscountAmount = 0;
+  if (orderDiscount && orderDiscount.type != null) {
+    if (orderDiscount.type === "percent") {
+      const pct = Number(orderDiscount.value);
+      if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return null;
+      orderDiscountAmount = round2((subtotal * pct) / 100);
+    } else if (orderDiscount.type === "fixed") {
+      const fixed = toAmount(orderDiscount.value);
+      if (!Number.isFinite(fixed) || fixed < 0 || fixed > subtotal) return null;
+      orderDiscountAmount = round2(fixed);
+    } else {
+      return null;
+    }
+  }
+
+  const discountAmount = round2(
+    toAmount(originalDiscountAmount) + orderDiscountAmount,
+  );
+  const shippingAmount = round2(Math.max(0, toAmount(shipping)));
+  const total = round2(Math.max(0, subtotal - discountAmount + shippingAmount));
+  return {
+    subtotal,
+    orderDiscountAmount,
+    discountAmount,
+    shipping: shippingAmount,
+    total,
+  };
+}
+
+// التحقق من التجاوز اليدوي للإجمالي. يرجع كود خطأ أو null.
+// role: دور الموظّف ("owner" | "admin" | ...).
+export function validateManualOverride({
+  manualTotal,
+  computedTotal,
+  reason,
+  role,
+}) {
+  if (manualTotal === undefined || manualTotal === null || manualTotal === "") {
+    return null;
+  }
+  if (role !== "owner" && role !== "admin") return "manual_override_forbidden";
+  const target = toAmount(manualTotal);
+  const computed = round2(toAmount(computedTotal));
+  if (!Number.isFinite(target) || target < 0) return "manual_override_invalid";
+  if (target > computed) return "manual_override_increase_forbidden";
+  if (!String(reason || "").trim()) return "manual_override_reason_required";
+  if (round2(computed - target) > MANUAL_OVERRIDE_CAP_EGP) {
+    return "manual_override_cap_exceeded";
+  }
+  return null;
+}
+
+// نوع التسوية بعد الحفظ (للعرض في شاشة المراجعة والرد).
+export function settlementType(paymentMethod, oldTotal, newTotal) {
+  const method = normalizeText(paymentMethod);
+  const oldT = round2(toAmount(oldTotal));
+  const newT = round2(toAmount(newTotal));
+  if (method !== "cod") return "online_unchanged";
+  if (newT > oldT) return "cod_collect";
+  if (newT < oldT) return "cod_less";
+  return "cod_unchanged";
+}
+
+export const SETTLEMENT_LABEL_AR = {
+  cod_collect: "سيُحصَّل المبلغ الجديد عند الاستلام",
+  cod_less: "المبلغ المستحق أقل من قبل",
+  cod_unchanged: "الإجمالي لم يتغيّر",
+  online_unchanged: "طلب مدفوع أونلاين — الإجمالي لم يتغيّر، لا تسوية",
+};
+
+// ملخص الفرق بين سطور قبل/بعد — لسجل التدقيق وشاشة المراجعة.
+export function diffLines(oldLines, newLines) {
+  const summarize = (line) => ({
+    title: lineTitle(line),
+    color: String(line?.selectedColor || ""),
+    size: String(line?.selectedSize || ""),
+    quantity: lineQuantity(line),
+    price: round2(toAmount(line?.price)),
+  });
+  const oldByKey = new Map((oldLines || []).map((l) => [lineKey(l), l]));
+  const newByKey = new Map((newLines || []).map((l) => [lineKey(l), l]));
+  const added = [];
+  const removed = [];
+  const changed = [];
+  for (const [key, line] of newByKey) {
+    if (!oldByKey.has(key)) added.push(summarize(line));
+  }
+  for (const [key, line] of oldByKey) {
+    if (!newByKey.has(key)) removed.push(summarize(line));
+  }
+  for (const [key, line] of newByKey) {
+    const old = oldByKey.get(key);
+    if (!old) continue;
+    if (lineQuantity(old) !== lineQuantity(line)) {
+      changed.push({
+        ...summarize(line),
+        oldQuantity: lineQuantity(old),
+        newQuantity: lineQuantity(line),
+      });
+    }
+  }
+  return { added, removed, changed };
+}
