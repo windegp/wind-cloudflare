@@ -270,6 +270,56 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
     [lines],
   );
 
+  // إصلاح صور السطور المدفوعة: عند فتح التعديل نقرأ منتجات السطور ونعيد حساب
+  // صورة اللون الحالي — كده الطلبات اللي اتحفظت بصورة افتراضية غلط تتصحح
+  // تلقائيًا عند أول إعادة تعديل وحفظ. منتج غير مقروء → تُترك الصورة كما هي.
+  const paidProductIds = useMemo(
+    () =>
+      [...new Set(lines.map((l) => String(l.productId || l.productHandle || "")).filter(Boolean))],
+    [lines],
+  );
+
+  useEffect(() => {
+    const missing = paidProductIds.filter((pid) => !productsById[pid]);
+    if (!missing.length) return;
+    let cancelled = false;
+    (async () => {
+      const db = getDb();
+      const found = {};
+      for (const pid of missing.slice(0, 20)) {
+        try {
+          const snap = await getDoc(doc(db, "products", pid));
+          if (snap.exists()) found[pid] = { id: snap.id, ...snap.data() };
+        } catch {
+          // منتج غير مقروء من المتصفح — تُترك صورة السطر كما هي.
+        }
+      }
+      if (!cancelled && Object.keys(found).length) {
+        setProductsById((prev) => ({ ...prev, ...found }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paidProductIds]);
+
+  // تطبيق صورة اللون الصحيحة على السطور بعد وصول بيانات المنتجات.
+  useEffect(() => {
+    setLines((prev) => {
+      let changed = false;
+      const next = prev.map((l) => {
+        const product = productsById[String(l.productId || l.productHandle)] || null;
+        if (!product) return l;
+        const img = colorImageFor(product, l.selectedColor);
+        if (!img || img === l.image) return l;
+        changed = true;
+        return { ...l, image: img };
+      });
+      return changed ? next : prev;
+    });
+  }, [productsById]);
+
   // اللون الافتراضي للهدية التلقائية: أول لون متاح مختلف عن المدفوع — يُملأ
   // مرة واحدة لكل مفتاح هدية، واختيار الموظف اليدوي لا يُمس أبدًا.
   useEffect(() => {
