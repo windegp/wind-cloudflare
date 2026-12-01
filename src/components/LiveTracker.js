@@ -10,6 +10,21 @@ import { ref, set, onDisconnect, serverTimestamp, remove, onValue } from 'fireba
 // so the heartbeat must stay well under that. 30 s keeps three beats of margin.
 const HEARTBEAT_MS = 30000;
 
+// Extra, optional fields on the live session (visitor id + approximate location)
+// feed the admin Live View. If the Realtime Database rules reject them, the
+// tracker falls back to the original payload for the rest of the page's life,
+// so the existing live board keeps working exactly as before.
+let extraFieldsRejected = false;
+
+function readVisitorId() {
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)wind_vid=([0-9a-f]{32})\.\d{4}-\d{2}-\d{2}/);
+    return m ? m[1] : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 /**
  * Live visitor presence.
  *
@@ -49,6 +64,25 @@ export default function LiveTracker() {
     let heartbeat = null;
     let connected = false;
     let pending = false;
+    let cancelled = false;
+    let geo = null;
+
+    // Approximate location (city level) from Cloudflare, once per tab session.
+    try {
+      const cached = sessionStorage.getItem('wind_live_geo');
+      if (cached) geo = JSON.parse(cached);
+    } catch (_) {}
+    if (!geo) {
+      fetch('/api/live-geo', { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(g => {
+          if (cancelled || !g || typeof g.country !== 'string') return;
+          geo = { country: g.country, city: g.city || '', lat: g.lat, lon: g.lon };
+          try { sessionStorage.setItem('wind_live_geo', JSON.stringify(geo)); } catch (_) {}
+          if (sendRef.current) sendRef.current();
+        })
+        .catch(() => {});
+    }
 
     const send = () => {
       if (!connected || !sessionRef) return;
@@ -62,7 +96,7 @@ export default function LiveTracker() {
       else if (path.includes('/checkout')) status = 'checkout';
       else if (itemsCount > 0) status = 'active_cart';
 
-      set(sessionRef, {
+      const base = {
         path,
         cartValue,
         itemsCount,
@@ -70,7 +104,32 @@ export default function LiveTracker() {
         lastActive: serverTimestamp(),
         lastActiveClient: Date.now(),
         device: window.innerWidth < 768 ? 'Mobile' : 'Desktop',
-      }).catch(() => {
+      };
+
+      const vid = readVisitorId();
+      const extra = {};
+      if (vid) extra.vid = vid;
+      if (geo && geo.country) {
+        extra.country = geo.country;
+        if (geo.city) extra.city = geo.city;
+        if (typeof geo.lat === 'number' && typeof geo.lon === 'number') {
+          extra.lat = geo.lat;
+          extra.lon = geo.lon;
+        }
+      }
+
+      if (!extraFieldsRejected && Object.keys(extra).length > 0) {
+        set(sessionRef, { ...base, ...extra }).catch((err) => {
+          // Rules refused the new fields: remember it and resend the original payload.
+          if (String(err?.code || err?.message || '').toUpperCase().includes('PERMISSION_DENIED')) {
+            extraFieldsRejected = true;
+            set(sessionRef, base).catch(() => {});
+          }
+        });
+        return;
+      }
+
+      set(sessionRef, base).catch(() => {
         // Silent fail on quota/network issues
       });
     };
@@ -99,6 +158,7 @@ export default function LiveTracker() {
     }
 
     return () => {
+      cancelled = true;
       sendRef.current = null;
       if (heartbeat) clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', onVisibility);

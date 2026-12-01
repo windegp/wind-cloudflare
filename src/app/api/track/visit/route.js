@@ -60,6 +60,7 @@ export async function POST(request) {
     device: body.device === "Mobile" || body.device === "Desktop" ? body.device : "",
     userAgent: String(headers.get("user-agent") || "").slice(0, 500),
     referrer: typeof body.referrer === "string" ? body.referrer.slice(0, 500) : "",
+    returning: Boolean(existing),
     page:
       typeof body.page === "string" && body.page.startsWith("/")
         ? body.page.slice(0, 200)
@@ -68,7 +69,7 @@ export async function POST(request) {
 
   const setCookie = { "Set-Cookie": buildVisitorCookie(vid, dateKey) };
   try {
-    await serverOrderStore.commit(buildVisitCommit({ vid, dateKey, eventFields }));
+    await serverOrderStore.commit(buildVisitCommit({ vid, dateKey, eventFields, returning: Boolean(existing) }));
     return noContent(setCookie);
   } catch (error) {
     if (error?.code === "ORDER_WRITE_CONFLICT") {
