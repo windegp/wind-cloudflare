@@ -9,7 +9,7 @@ import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPaymen
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { compareOrdersDesc, isRestorable, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi } from "@/lib/ordersListState";
+import { compareOrdersDesc, fillVisible, isRestorable, isVisibleInTab, nextTarget, pageRows, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi } from "@/lib/ordersListState";
 import { ShoppingBag, Search, Filter, Monitor, Archive, Layers, ChevronLeft, ChevronRight, Trash2, AlertTriangle, X, Download } from '@/components/icons-extra';
 
 export const dynamic = 'force-dynamic';
@@ -93,31 +93,39 @@ export default function OrdersListPage() {
     try {
       // القائمة تأتي من API السيرفر (/api/admin/orders) — قراءة المتصفح
       // المباشرة مرفوضة للموظفين في قواعد Firestore (للمالك فقط).
-      const prev = tabStateRef.current[tab];
-      let url = `/api/admin/orders?tab=${encodeURIComponent(tab)}&limit=${fetchLimit}`;
-      if (loadMore && prev?.cursor) {
-        url += `&afterCreated=${encodeURIComponent(prev.cursor.afterCreated)}&afterId=${encodeURIComponent(prev.cursor.afterId)}`;
-      }
-      const res = await adminFetch(url);
-      const body = await res.json();
-      if (!res.ok || !body?.success) {
-        throw new Error(body?.error || "orders_list_failed");
-      }
-      const newDocs = Array.isArray(body.orders) ? body.orders : [];
-      const orders = loadMore ? mergeById(prev?.orders, newDocs) : mergeById([], newDocs);
-      const now = Date.now();
-      tabStateRef.current[tab] = {
-        orders,
-        cursor: body.nextCursor || (loadMore ? prev?.cursor || null : null),
-        hasMore: body.hasMore === true,
-        fetchedAt: loadMore ? (prev?.fetchedAt || now) : now,
+      const prev = loadMore ? tabStateRef.current[tab] : null;
+      const startState = prev || { orders: [], cursor: null, hasMore: true, fetchedAt: Date.now() };
+      // صفحات خام (10 طلبات لكل طلب API) لحد ما يبقى عندنا 10 طلبات ظاهرة فعلاً للصفحة،
+      // أو تخلص الداتا، أو نوصل للحد الأقصى لكل ضغطة.
+      const fetchPage = async (cursor) => {
+        let url = `/api/admin/orders?tab=${encodeURIComponent(tab)}&limit=${fetchLimit}`;
+        if (cursor) {
+          url += `&afterCreated=${encodeURIComponent(cursor.afterCreated)}&afterId=${encodeURIComponent(cursor.afterId)}`;
+        }
+        const res = await adminFetch(url);
+        const body = await res.json();
+        if (!res.ok || !body?.success) {
+          throw new Error(body?.error || "orders_list_failed");
+        }
+        return {
+          orders: Array.isArray(body.orders) ? body.orders : [],
+          nextCursor: body.nextCursor || null,
+          hasMore: body.hasMore === true,
+        };
       };
+      const { state: next } = await fillVisible({
+        state: startState,
+        tab,
+        target: nextTarget(startState.orders, tab),
+        fetchPage,
+      });
+      tabStateRef.current[tab] = next;
       persistTabs();
-      setFetchedAt(tabStateRef.current[tab].fetchedAt);
+      setFetchedAt(next.fetchedAt);
       // لو المستخدم غيّر التاب أثناء التحميل ما نكتبش فوق شاشته
       if (activeTabRef.current === tab) {
-        setAllRawOrders(orders);
-        setHasMore(body.hasMore === true);
+        setAllRawOrders(next.orders);
+        setHasMore(next.hasMore);
       }
     } catch (err) {
       console.error("WIND Error: Fetch failed", err);
@@ -210,24 +218,10 @@ export default function OrdersListPage() {
       return;
     }
 
-    let result = allRawOrders.filter(o => o['Financial Status'] !== 'deleted');
-    
-    const isAbandonedDraft = (o) => {
-      return o['Financial Status'] === 'abandoned' || 
-             o['Financial Status'] === 'pending_payment' || 
-             o.Name?.startsWith('DRAFT-');
-    };
-
-    if (activeTab === 'abandoned') {
-      result = result.filter(isAbandonedDraft);
-    } else {
-      result = result.filter(o => !isAbandonedDraft(o));
+    // نفس شروط العرض القديمة بالظبط (محذوف / سلات / مصدر الطلب)، بدالة مشتركة مع التحميل
+    let result = allRawOrders.filter(o => isVisibleInTab(o, activeTab));
+    if (activeTab !== 'abandoned') {
       result = result.filter(o => matchesStatusFilter(o, statusFilter));
-      if (activeTab === 'shopify') {
-        result = result.filter(o => o.data_source === 'Shopify_Import' || !o.data_source);
-      } else if (activeTab === 'wind') {
-        result = result.filter(o => o.data_source === 'WIND_Web'); 
-      }
     }
 
     if (search) {
@@ -239,8 +233,10 @@ export default function OrdersListPage() {
       );
     }
 
-    // نفس ترتيب السيرفر بالظبط (Created at ثم id) — مفيش إعادة ترتيب بمعيار تاني
+    // ترتيب بالوقت الفعلي (الطلبات القديمة محفوظة بصيغة تاريخ تانية فالترتيب النصي بيغلط)
     result.sort(compareOrdersDesc);
+    // لسه فيه داتا: نعرض صفحات كاملة (10) بس؛ الباقي اتقرا وبينتظر الصفحة الجاية
+    result = pageRows(result, { hasMore, filtersActive: !!search || (activeTab !== 'abandoned' && statusFilter !== 'all') });
 
     setFilteredOrders(result);
     // نرجع لأول صفحة فقط لما التاب/البحث/الفلتر يتغيّر — مش لما نحمّل المزيد
@@ -257,7 +253,7 @@ export default function OrdersListPage() {
       setCurrentPage((p) => Math.min(p, pages));
     }
     filterKeyRef.current = key;
-  }, [search, activeTab, allRawOrders, isArchiveVisible, statusFilter]);
+  }, [search, activeTab, allRawOrders, isArchiveVisible, statusFilter, hasMore]);
 
   // حفظ مكان المستخدم: الرابط (?tab&page) + sessionStorage (فلتر/بحث/سكرول)
   const scrollYRef = useRef(0);
@@ -498,6 +494,13 @@ export default function OrdersListPage() {
   };
 
   const paginate = (pageNumber) => setCurrentPage(pageNumber);
+  // السهم الأخير: لو لسه فيه داتا يحمّل الصفحة الجاية (10 طلبات) وينقل لها
+  const goNext = () => {
+    if (currentPage < totalPages) { paginate(currentPage + 1); return; }
+    if (isLoading || !hasMore) return;
+    pendingPageRef.current = currentPage + 1;
+    fetchOrders(activeTab, true).finally(() => setTimeout(() => { pendingPageRef.current = null; }, 400));
+  };
 
   return (
     <div className="min-h-screen bg-[#f4f6f8] p-4 sm:p-8 font-sans text-[#202223]" dir="rtl">
@@ -800,7 +803,7 @@ export default function OrdersListPage() {
                   </p>
                   <div className="flex items-center gap-2">
                     <button onClick={() => paginate(currentPage - 1)} disabled={currentPage === 1} className="p-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-30 transition-all"><ChevronRight size={18} /></button>
-                    <button onClick={() => paginate(currentPage + 1)} disabled={currentPage === totalPages} className="p-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-30 transition-all"><ChevronLeft size={18} /></button>
+                    <button onClick={goNext} disabled={isLoading || (currentPage >= totalPages && !hasMore)} className="p-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-30 transition-all"><ChevronLeft size={18} /></button>
                   </div>
                 </div>
               )}
