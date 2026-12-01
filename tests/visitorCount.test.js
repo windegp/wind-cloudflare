@@ -39,6 +39,21 @@ describe("isBotUserAgent", () => {
     expect(isBotUserAgent("python-requests/2.31.0")).toBe(true);
     expect(isBotUserAgent("HeadlessChrome/126.0 Safari/537.36")).toBe(true);
   });
+  it("rejects crawlers that do not say \"bot\" (Google Read Aloud and similar fetchers)", () => {
+    expect(isBotUserAgent("Mozilla/5.0 (Linux; Android 7.0; SM-G930V Build/NRD90M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/59.0.3071.125 Mobile Safari/537.36 (compatible; Google-Read-Aloud; +https://support.google.com/webmasters/answer/1061943)")).toBe(true);
+    expect(isBotUserAgent("Mozilla/5.0 (compatible; Google-InspectionTool/1.0)")).toBe(true);
+    expect(isBotUserAgent("Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36 (compatible; GoogleOther)")).toBe(true);
+    expect(isBotUserAgent("Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com)")).toBe(true);
+    expect(isBotUserAgent("FeedFetcher-Google; (+http://www.google.com/feedfetcher.html)")).toBe(true);
+  });
+  it("keeps real visitors in in-app browsers and foreign browsers", () => {
+    const fb = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/460.0.0.0;FBBV/1;FBDV/iPhone14,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBLC/ko_KR;FBOP/5]";
+    const wechat = "Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0 Mobile Safari/537.36 MicroMessenger/8.0.43.2460(0x28002B3B) Process/appbrand0 WeChat/arm64 NetType/WIFI Language/zh_CN";
+    const naver = "Mozilla/5.0 (Linux; Android 13; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36 NAVER(inapp; search; 1000; 12.9.2; 13)";
+    const daum = "Mozilla/5.0 (Linux; Android 12; SM-G991N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 DaumApps/9.2.3 (Android 12)";
+    const instagram = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0.0";
+    for (const ua of [fb, wechat, naver, daum, instagram]) expect(isBotUserAgent(ua)).toBe(false);
+  });
   it("rejects missing or trivial UAs", () => {
     expect(isBotUserAgent("")).toBe(true);
     expect(isBotUserAgent(null)).toBe(true);
