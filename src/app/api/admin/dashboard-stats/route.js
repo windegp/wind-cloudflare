@@ -287,22 +287,27 @@ export async function GET(request) {
         )
       );
     } else if (period === 'today') {
-      // TODAY fast path — 1 read total (counters), no visitor_events scan
-      //
-      // PATCH: verify counters.todayDate matches today before using todayVisitors.
-      // Without this, if rollover hasn't happened yet (no regular visitor since midnight),
-      // todayVisitors still holds yesterday's count → wrong Dashboard display.
-      //
-      // NOTE: This fixes the display only. The root cause remains:
-      // rollover depends on the first regular visitor triggering SettingsContext
-      // (admin visits are excluded via !isAdmin check).
-      // TODO: Move rollover to a server-side scheduled function or a Firestore
-      // Transaction in dashboard-stats itself, so it doesn't depend on
-      // the first client-side visitor of the day.
+      // TODAY: visitor_days/{YYYY-MM-DD}.count, written atomically by the
+      // server-side visit beacon (/api/track/visit). One document read, and no
+      // client-triggered rollover — the old "first visitor of the day flips
+      // todayDate" bug class is gone.
+      // Fallback: before the cutover the doc does not exist yet, so keep the
+      // legacy counters.todayVisitors read (only trusted when its todayDate
+      // matches today).
       const cairoTodayStr = getCairoDateStr(new Date());
-      visitorsForPeriod = counters.todayDate === cairoTodayStr
-        ? todayVisitors
-        : 0; // rollover not yet triggered — day genuinely started at zero
+      let todayDoc = null;
+      try {
+        todayDoc = await serverOrderStore.getData("visitor_days", cairoTodayStr);
+      } catch (err) {
+        console.error(`[dashboard-stats] visitor_days read failed: ${err.code || err.message}`);
+      }
+      if (todayDoc && Number.isFinite(Number(todayDoc.count))) {
+        visitorsForPeriod = Number(todayDoc.count);
+      } else {
+        visitorsForPeriod = counters.todayDate === cairoTodayStr
+          ? todayVisitors
+          : 0; // rollover not yet triggered — day genuinely started at zero
+      }
       periodDays = 1;
 
       // Orders today: light query with limit — today only
@@ -384,6 +389,9 @@ export async function GET(request) {
         period,
         periodLabel: periodLabels[period] || period,
         visitors: visitorsForPeriod,
+        // Clean all-time counter that started at 0 on the server-side counting
+        // cutover (counters.visitors still carries the legacy ~30k baseline).
+        visitorsSinceFix: Number(counters.visitorsSinceFix) || 0,
         totalCustomers: customersForPeriod,
         orders: orderStats.orders,
         completedOrders: orderStats.completed,

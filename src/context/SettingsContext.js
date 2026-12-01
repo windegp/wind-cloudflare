@@ -1,12 +1,8 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { getDb } from "../lib/firebase";
-import { updateDoc, increment, doc, getDoc, setDoc } from "firebase/firestore/lite";
 import { usePathname } from "next/navigation";
 import useSWR from 'swr';
 import { shouldRefreshSettingsOnPath } from '@/lib/settingsRefreshPolicy';
-import { getCairoDateStr, getCairoTimestamp } from '@/lib/analytics-helpers';
-import { createVisitorRecorder } from '@/lib/visitorTracking';
 
 const SettingsContext = createContext();
 
@@ -44,43 +40,32 @@ export const SettingsProvider = ({ children }) => {
     return () => window.removeEventListener("wind:subscribed", refreshFresh);
   }, [refreshFresh]);
 
-  // 🔥 Visitor event tracking — writes an immutable event document
-  // Each visitor gets one event per day per session
-  // Also updates counters.visitors and counters.todayVisitors
+  // 🔥 Visit beacon — the visitor counter moved server-side (/api/track/visit).
+  // One beacon per document load; the server dedupes per visitor per Cairo day
+  // (first-party cookie + atomic Firestore commit), filters bots, and writes
+  // with the service account. The browser no longer writes counters itself,
+  // so extra tabs and reloads can no longer inflate the numbers.
   useEffect(() => {
-    const hasBeenCounted = sessionStorage.getItem("wind_v_counted");
-
-    if (!hasBeenCounted && !isAdmin) {
-      const db = getDb();
-
-      // Generate a unique visitor event ID from session + timestamp
-      let sessionId = sessionStorage.getItem('wind_visitor_session');
-      if (!sessionId) {
-        sessionId = 'vis_' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36);
-        sessionStorage.setItem('wind_visitor_session', sessionId);
-      }
-
-      const todayStr = getCairoDateStr(new Date());
-      const recordVisitor = createVisitorRecorder({
-        db, doc, getDoc, setDoc, updateDoc, increment,
-        now: getCairoTimestamp,
-      });
-      recordVisitor({
-        sessionId,
-        todayStr,
-        page: pathname || '/',
-        context: {
-          device: typeof window !== 'undefined' ? (window.innerWidth < 768 ? 'Mobile' : 'Desktop') : '',
-          userAgent: typeof window !== 'undefined' ? window.navigator.userAgent : '',
-          referrer: typeof document !== 'undefined' ? document.referrer : '',
-        },
-        markCounted: () => {
-          sessionStorage.setItem("wind_v_counted", "true");
-          console.log("[VisitorEvent] wind_v_counted set (prevents retry loop)");
-        },
-      });
-    }
-  }, [isAdmin, pathname]);
+    if (isAdmin) return;
+    if (typeof window === "undefined") return;
+    const host = window.location.hostname;
+    if (host !== "windeg.com" && host !== "www.windeg.com") return; // production only
+    try {
+      fetch("/api/track/visit", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          page: window.location.pathname || "/",
+          referrer: document.referrer || "",
+          device: window.innerWidth < 768 ? "Mobile" : "Desktop",
+        }),
+      }).catch(() => {});
+    } catch (_) {}
+    // Mount-only: one beacon per document load, never on client-side navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <SettingsContext.Provider value={{ settings, loading: isLoading }}>
