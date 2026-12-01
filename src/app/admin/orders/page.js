@@ -40,8 +40,8 @@ export default function OrdersListPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [savingId, setSavingId] = useState(null);
   
-  const fetchLimit = 20; 
-  const itemsPerPage = 20;
+  const fetchLimit = 10; 
+  const itemsPerPage = 10;
   
   // إزاحة الصفحة التالية في الـ API (بدل مؤشر مستند Firestore).
   const [hasMore, setHasMore] = useState(true);
