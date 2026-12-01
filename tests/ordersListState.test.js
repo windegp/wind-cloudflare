@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   mergeById, compareOrdersDesc, parseListUrl, buildListUrl,
-  loadTabs, saveTabs, loadUi, saveUi,
+  loadTabs, saveTabs, loadUi, saveUi, isRestorable, LIST_TTL_MS,
 } from "@/lib/ordersListState";
 
 const mem = () => {
@@ -50,5 +50,17 @@ describe("ordersListState", () => {
     expect(loadUi(s)).toEqual({ tab: "wind", page: 2 });
     s.setItem("wind_admin_orders_list_v1", "{bad");
     expect(loadTabs(s)).toEqual({});
+  });
+
+  it("restores a saved list only while fresh, and never the abandoned tab", () => {
+    const now = 1_000_000_000;
+    const fresh = { orders: [], fetchedAt: now - 60_000 };
+    const old = { orders: [], fetchedAt: now - LIST_TTL_MS - 1 };
+    expect(isRestorable("wind", fresh, now)).toBe(true);
+    expect(isRestorable("wind", old, now)).toBe(false);
+    expect(isRestorable("abandoned", fresh, now)).toBe(false);
+    expect(isRestorable("wind", { orders: [] }, now)).toBe(false);
+    expect(isRestorable("wind", { orders: [], fetchedAt: now + 5000 }, now)).toBe(false);
+    expect(isRestorable("wind", null, now)).toBe(false);
   });
 });
