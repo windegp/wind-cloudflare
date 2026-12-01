@@ -2,6 +2,7 @@ import { serverOrderStore } from "@/lib/serverOrderStore";
 import { parseDateToMs, getCairoDateStr } from "@/lib/analytics-helpers";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { PERMISSIONS } from "@/lib/rbac";
+import { classifyCustomers, isCountedOrder, phoneVariants } from "@/lib/liveStats";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ function cairoDayStrings() {
 
 // Same order rules as dashboard-stats: no deleted, abandoned or draft orders.
 async function ordersForDay(dateStr) {
-  const out = { orders: 0, sales: 0, provinces: [] };
+  const out = { orders: 0, sales: 0, provinces: [], list: [] };
   try {
     const rows = await serverOrderStore.query("Orders", {
       filters: [
@@ -30,10 +31,9 @@ async function ordersForDay(dateStr) {
       if (!o) continue;
       const ms = parseDateToMs(o["Created at"]);
       if (Number.isNaN(ms)) continue;
-      const status = o["Financial Status"];
-      if (status === "deleted" || status === "abandoned" || status === "pending_payment") continue;
-      if (o.Name && String(o.Name).startsWith("DRAFT-")) continue;
+      if (!isCountedOrder(o)) continue;
       out.orders++;
+      out.list.push({ name: String(o.Name || ""), email: o.Email, phone: o.Phone || o["Shipping Phone"], ms });
       const totalStr = o.Total != null ? String(o.Total).replace(/[^0-9.\-]/g, "") : "";
       const total = totalStr && totalStr !== "-" ? parseFloat(totalStr) || 0 : 0;
       out.sales += total;
@@ -44,6 +44,23 @@ async function ordersForDay(dateStr) {
     out.failed = true;
   }
   return out;
+}
+
+// An earlier real order (not one of today's) with the same email or phone.
+// Single-field equality reads only, so no composite index is needed.
+async function hasEarlierOrder({ email, phone }, todayNames) {
+  const probes = [];
+  if (email) probes.push({ field: "Email", value: email });
+  for (const v of phoneVariants(phone)) probes.push({ field: "Phone", value: v });
+  const results = await Promise.all(
+    probes.map(p => serverOrderStore.query("Orders", {
+      filters: [{ field: p.field, op: "EQUAL", value: p.value }],
+      limit: 50,
+    })),
+  );
+  return results.some(rows => rows.some(({ data: o }) =>
+    o && isCountedOrder(o) && !todayNames.has(String(o.Name || "")),
+  ));
 }
 
 async function dayDoc(dateStr) {
@@ -59,7 +76,7 @@ async function dayDoc(dateStr) {
 /**
  * Admin Live View numbers that RTDB does not hold: today/yesterday sessions
  * (visitor_days, written by /api/track/visit), orders and sales, new vs
- * returning, and the governorates of today's orders.
+ * returning customers, and the governorates of today's orders.
  */
 export async function GET(request) {
   const auth = await verifyAdminPermission(request, PERMISSIONS.DASHBOARD_VIEW);
@@ -78,6 +95,16 @@ export async function GET(request) {
     ordersForDay(yesterday),
   ]);
 
+  const todayNames = new Set(todayOrders.list.map(o => o.name));
+  let customers = null;
+  if (!todayOrders.failed) {
+    try {
+      customers = await classifyCustomers(todayOrders.list, k => hasEarlierOrder(k, todayNames));
+    } catch (err) {
+      console.error(`[live-stats] customer classification failed: ${err.code || err.message}`);
+    }
+  }
+
   const num = v => (Number(v) > 0 ? Number(v) : 0);
   return Response.json(
     {
@@ -85,9 +112,8 @@ export async function GET(request) {
       date: today,
       today: {
         sessions: num(todayDoc?.count),
-        newVisitors: num(todayDoc?.newVisitors),
-        returningVisitors: num(todayDoc?.returningVisitors),
         orders: todayOrders.orders,
+        customers,
         sales: Math.round(todayOrders.sales),
         provinces: todayOrders.provinces,
       },
@@ -96,7 +122,7 @@ export async function GET(request) {
         orders: yesterdayOrders.orders,
         sales: Math.round(yesterdayOrders.sales),
       },
-      partial: Boolean(todayOrders.failed || yesterdayOrders.failed),
+      partial: Boolean(todayOrders.failed || yesterdayOrders.failed || !customers || customers.failed > 0),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

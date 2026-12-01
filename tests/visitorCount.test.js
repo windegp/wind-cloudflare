@@ -126,24 +126,7 @@ describe("buildVisitCommit", () => {
     expect(writes[2]).toEqual({
       collection: "visitor_days",
       id: "2026-12-01",
-      transform: [
-        { fieldPath: "count", increment: 1 },
-        { fieldPath: "newVisitors", increment: 1 },
-      ],
+      transform: [{ fieldPath: "count", increment: 1 }],
     });
-  });
-
-  it("counts a returning browser under returningVisitors", () => {
-    const vid = "0123456789abcdef0123456789abcdef";
-    const writes = buildVisitCommit({
-      vid,
-      dateKey: "2026-12-01",
-      eventFields: { sessionId: vid, date: "2026-12-01", returning: true },
-      returning: true,
-    });
-    expect(writes[2].transform).toEqual([
-      { fieldPath: "count", increment: 1 },
-      { fieldPath: "returningVisitors", increment: 1 },
-    ]);
   });
 });

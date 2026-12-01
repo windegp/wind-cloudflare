@@ -79,10 +79,10 @@ export function buildVisitorCookie(vid, dateKey) {
  *  1. create visitor_events/{vid}_{date}  — precondition "must not exist",
  *     so a duplicate visit fails the WHOLE commit and can never double-count.
  *  2. increment the all-time counters on settings/siteSettings.
- *  3. increment visitor_days/{date}.count (+ newVisitors or returningVisitors) —
+ *  3. increment visitor_days/{date}.count —
  *     "today" becomes a single doc read, with no client-triggered rollover logic.
  */
-export function buildVisitCommit({ vid, dateKey, eventFields, returning = false }) {
+export function buildVisitCommit({ vid, dateKey, eventFields }) {
   return [
     {
       collection: "visitor_events",
@@ -101,12 +101,7 @@ export function buildVisitCommit({ vid, dateKey, eventFields, returning = false 
     {
       collection: "visitor_days",
       id: dateKey,
-      transform: [
-        { fieldPath: "count", increment: 1 },
-        // New vs returning for the Live View: "returning" = this browser's
-        // cookie says it was counted on an earlier day.
-        { fieldPath: returning ? "returningVisitors" : "newVisitors", increment: 1 },
-      ],
+      transform: [{ fieldPath: "count", increment: 1 }],
     },
   ];
 }
