@@ -5,7 +5,6 @@ import {
   funnelHeights,
   groupByLocation,
   visitorDots,
-  newVsReturning,
   percentChange,
   ageLabel,
   orderDots,
@@ -135,19 +134,6 @@ describe("location", () => {
   });
 });
 
-describe("new vs returning", () => {
-  it("never guesses when there is no flagged data", () => {
-    expect(newVsReturning({ count: 100 }).known).toBe(0);
-    expect(newVsReturning(undefined).newRatio).toBe(0);
-  });
-  it("computes shares from flagged visits only", () => {
-    const r = newVsReturning({ count: 300, newVisitors: 75, returningVisitors: 25 });
-    expect(r.known).toBe(100);
-    expect(r.newRatio).toBe(0.75);
-    expect(r.returningRatio).toBe(0.25);
-  });
-});
-
 describe("misc", () => {
   it("percentChange needs a baseline", () => {
     expect(percentChange(10, 0)).toBeNull();
@@ -169,5 +155,62 @@ describe("misc", () => {
     const c = projectOrtho(22, 30, 22, 30);
     expect(Math.abs(c.x)).toBeLessThan(1e-9);
     expect(Math.abs(c.y)).toBeLessThan(1e-9);
+  });
+});
+
+import { classifyCustomers, isCountedOrder, normalizePhone, phoneVariants, normalizeEmail } from "../src/lib/liveStats";
+
+describe("customer new vs returning (by orders)", () => {
+  const o = (name, email, phone, ms) => ({ name, email, phone, ms });
+
+  it("normalizes phones and emails", () => {
+    expect(normalizePhone("+20 100 123 4567")).toBe("1001234567");
+    expect(normalizePhone("01001234567")).toBe("1001234567");
+    expect(normalizePhone("12")).toBe("");
+    expect(phoneVariants("1001234567")).toContain("01001234567");
+    expect(normalizeEmail(" A@B.com ")).toBe("a@b.com");
+    expect(normalizeEmail("nope")).toBe("");
+  });
+
+  it("counts only real orders", () => {
+    expect(isCountedOrder({ "Financial Status": "pending", Name: "W-1" })).toBe(true);
+    expect(isCountedOrder({ "Financial Status": "abandoned" })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "pending_payment" })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "deleted" })).toBe(false);
+    expect(isCountedOrder({ Name: "DRAFT-1" })).toBe(false);
+  });
+
+  it("new only if both phone and email are unseen; either match = returning", async () => {
+    const earlier = { emails: new Set(["old@x.com"]), phones: new Set(["1111111111"]) };
+    const has = async ({ email, phone }) => earlier.emails.has(email) || earlier.phones.has(phone);
+    const r = await classifyCustomers(
+      [
+        o("1", "new@x.com", "01222222222", 1),
+        o("2", "old@x.com", "01333333333", 2), // email used before
+        o("3", "fresh@x.com", "01111111111", 3), // phone used before
+      ],
+      has,
+    );
+    expect(r).toEqual({ newCustomers: 1, returningCustomers: 2, failed: 0 });
+  });
+
+  it("same customer with two orders today counts once, as their first classification", async () => {
+    const has = async () => false;
+    const r = await classifyCustomers(
+      [o("1", "a@x.com", "01222222222", 1), o("2", "", "+20 122 222 2222", 2), o("3", "a@x.com", "01999999999", 3)],
+      has,
+    );
+    expect(r).toEqual({ newCustomers: 1, returningCustomers: 0, failed: 0 });
+  });
+
+  it("orders without phone or email are ignored; failed lookups and the lookup cap are counted as failed", async () => {
+    let calls = 0;
+    const has = async () => { calls++; if (calls === 1) throw new Error("x"); return false; };
+    const r = await classifyCustomers(
+      [o("1", "a@x.com", "", 1), o("2", "", "", 2), o("3", "b@x.com", "", 3), o("4", "c@x.com", "", 4)],
+      has,
+      2,
+    );
+    expect(r).toEqual({ newCustomers: 1, returningCustomers: 0, failed: 2 });
   });
 });

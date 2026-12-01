@@ -8,7 +8,6 @@ import {
   funnelHeights,
   groupByLocation,
   visitorDots,
-  newVsReturning,
   orderDots,
   locationLabel,
   ageLabel,
@@ -75,7 +74,8 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
   const heights = funnelHeights(funnel);
   const loc = useMemo(() => groupByLocation(visitors), [visitors]);
   const vDots = useMemo(() => visitorDots(visitors), [visitors]);
-  const nvr = newVsReturning(stats?.today);
+  const cust = stats?.today?.customers || null;
+  const custTotal = cust ? cust.newCustomers + cust.returningCustomers : 0;
   const oDots = useMemo(() => orderDots(stats?.today?.provinces), [stats]);
   const shown = showAll ? visitors : visitors.slice(0, MAX_SESSIONS);
   const total = visitors.length;
@@ -162,30 +162,28 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
 
           <section className="lv-card">
             <h2>
-              عملاء جدد مقابل عائدين <span className="cap">اليوم</span>
+              عملاء جدد مقابل عائدين <span className="cap">اليوم، حسب الطلبات</span>
             </h2>
-            {nvr.known === 0 ? (
-              <p className="lv-empty">
-                لا توجد بيانات بعد. العدّ بدأ مع آخر تحديث للموقع: الزائر عائد لو زار في يوم سابق بنفس المتصفح،
-                فالأرقام تبدأ جديدة بالكامل وتتراكم مع الأيام.
-              </p>
+            {!cust ? (
+              <p className="lv-empty">لا توجد بيانات بعد.</p>
+            ) : custTotal === 0 ? (
+              <p className="lv-empty">لا توجد طلبات مؤكدة اليوم.</p>
             ) : (
               <>
                 <div className="lv-nvr-legend">
-                  <span><i style={{ background: "#2f6fed" }} /> جديد <b>{fmt(nvr.newCount)}</b></span>
-                  <span><i style={{ background: "#7c3aed" }} /> عائد <b>{fmt(nvr.returningCount)}</b></span>
+                  <span><i style={{ background: "#2f6fed" }} /> جديد <b>{fmt(cust.newCustomers)}</b></span>
+                  <span><i style={{ background: "#7c3aed" }} /> عائد <b>{fmt(cust.returningCustomers)}</b></span>
                 </div>
                 <div className="lv-nvr-bar">
-                  <i style={{ width: `${nvr.newRatio * 100}%`, background: "#2f6fed" }} />
-                  <i style={{ width: `${nvr.returningRatio * 100}%`, background: "#7c3aed" }} />
+                  <i style={{ width: `${(cust.newCustomers / custTotal) * 100}%`, background: "#2f6fed" }} />
+                  <i style={{ width: `${(cust.returningCustomers / custTotal) * 100}%`, background: "#7c3aed" }} />
                 </div>
-                {stats?.today && nvr.known < stats.today.sessions ? (
-                  <p className="lv-locnote">
-                    {fmt(stats.today.sessions - nvr.known)} زيارة اليوم من قبل بدء هذا التصنيف غير محسوبة هنا.
-                  </p>
-                ) : null}
               </>
             )}
+            <p className="lv-locnote">
+              العميل جديد لو رقم الموبايل والإيميل لم يُستخدما في أي طلب سابق. لو أحدهما استُخدم قبل كده يُحسب عائد.
+              الطلبات الملغاة والمتروكة غير محسوبة.
+            </p>
           </section>
         </main>
 

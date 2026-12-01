@@ -146,24 +146,6 @@ export function visitorDots(visitors) {
     .map(v => ({ lat: v.lat, lon: v.lon }));
 }
 
-/**
- * New vs returning from the server-written day counters. `known` is the
- * number of visits that carry the new/returning flag; visits counted before
- * the flag existed are not in it, so the share is never guessed.
- */
-export function newVsReturning(day) {
-  const n = Math.max(0, Number(day?.newVisitors) || 0);
-  const r = Math.max(0, Number(day?.returningVisitors) || 0);
-  const known = n + r;
-  return {
-    newCount: n,
-    returningCount: r,
-    known,
-    newRatio: known ? n / known : 0,
-    returningRatio: known ? r / known : 0,
-  };
-}
-
 /** Percent change vs a previous value; null when there is no baseline. */
 export function percentChange(current, previous) {
   const c = Number(current);
@@ -224,4 +206,73 @@ export function projectOrtho(lat, lon, centerLat, centerLon) {
     y: Math.cos(la0) * Math.sin(la) - Math.sin(la0) * Math.cos(la) * Math.cos(lo - lo0),
     cosc,
   };
+}
+
+/** Orders that count as real orders (same rules as dashboard-stats). */
+export function isCountedOrder(o) {
+  if (!o) return false;
+  const status = o["Financial Status"];
+  if (status === "deleted" || status === "abandoned" || status === "pending_payment") return false;
+  if (o.Name && String(o.Name).startsWith("DRAFT-")) return false;
+  return true;
+}
+
+export function normalizeEmail(v) {
+  const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return s.includes("@") ? s : "";
+}
+
+/** Egyptian-style phone key: digits only, last 10 digits (drops 0 / 20 / +20 / 0020). */
+export function normalizePhone(v) {
+  const d = String(v ?? "").replace(/\D/g, "");
+  if (d.length < 7) return "";
+  return d.slice(-10);
+}
+
+/** Stored spellings to look up one phone key (orders keep the number as typed). */
+export function phoneVariants(key) {
+  if (!key) return [];
+  return [key, `0${key}`, `20${key}`, `+20${key}`, `0020${key}`];
+}
+
+/**
+ * New vs returning CUSTOMERS from today's real orders. A customer is new only
+ * when neither the phone nor the email appears on an earlier real order;
+ * either one matching makes them returning. Several orders by the same
+ * customer today count as one customer.
+ *
+ * `todayOrders`: [{ name, email, phone, ms }] real orders created today.
+ * `hasEarlier({ email, phone })`: async, true when an earlier real order (not
+ * one of today's) matches that email or phone; may throw on a failed read.
+ * `maxLookups` caps database reads; orders without phone and email are ignored,
+ * and lookups that fail or exceed the cap are counted in `failed`.
+ */
+export async function classifyCustomers(todayOrders, hasEarlier, maxLookups = 80) {
+  const sorted = [...(todayOrders || [])].sort((a, b) => (a.ms || 0) - (b.ms || 0));
+  const seen = new Set();
+  const out = { newCustomers: 0, returningCustomers: 0, failed: 0 };
+  let lookups = 0;
+  for (const o of sorted) {
+    const email = normalizeEmail(o.email);
+    const phone = normalizePhone(o.phone);
+    const keys = [email && `e:${email}`, phone && `p:${phone}`].filter(Boolean);
+    if (!keys.length) continue; // no phone and no email: not a real order for this count
+    if (keys.some(k => seen.has(k))) {
+      keys.forEach(k => seen.add(k));
+      continue; // same customer already classified earlier today
+    }
+    keys.forEach(k => seen.add(k));
+    if (lookups >= maxLookups) {
+      out.failed++;
+      continue;
+    }
+    lookups++;
+    try {
+      if (await hasEarlier({ email, phone })) out.returningCustomers++;
+      else out.newCustomers++;
+    } catch {
+      out.failed++; // read error: left out of both counts, reported as partial by the API
+    }
+  }
+  return out;
 }
