@@ -11,10 +11,13 @@
 export const VISITOR_COOKIE = "wind_vid";
 export const VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
-// Known non-human user agents. The beacon itself is the primary filter
+// Known non-human user agents (crawlers, fetchers, scripts). Only automated
+// agents are listed: no country or data-center filtering, and in-app browsers
+// (Facebook, WeChat, NAVER, Daum, ...) are real visitors and are not matched.
+// The beacon itself is the primary filter
 // (only real browsers run it); this list stops headless/scripted callers.
 const BOT_UA_PATTERN =
-  /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|facebot|whatsapp|telegrambot|discordbot|twitterbot|linkedinbot|headless|phantom|puppeteer|playwright|selenium|lighthouse|pagespeed|pingdom|uptimerobot|statuscake|datadog|site24x7|gtmetrix|curl|wget|python-requests|python-urllib|aiohttp|httpx|httpclient|okhttp|java\/|go-http-client|node-fetch|undici|axios|postman|insomnia|scrapy|masscan|zgrab/i;
+  /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|facebot|whatsapp|telegrambot|discordbot|twitterbot|linkedinbot|headless|phantom|puppeteer|playwright|selenium|lighthouse|pagespeed|pingdom|uptimerobot|statuscake|datadog|site24x7|gtmetrix|curl|wget|python-requests|python-urllib|aiohttp|httpx|httpclient|okhttp|java\/|go-http-client|node-fetch|undici|axios|postman|insomnia|scrapy|masscan|zgrab|google-read-aloud|google-inspectiontool|googleother|google-site-verification|google-safety|google-pagerenderer|google-structured-data|google favicon|apis-google|feedfetcher|mediapartners|storebot|ia_archiver|bytespider|ahrefs|semrush|mj12|exabot|rogerbot/i;
 
 export function isBotUserAgent(userAgent) {
   if (typeof userAgent !== "string" || userAgent.trim().length < 10) return true;
