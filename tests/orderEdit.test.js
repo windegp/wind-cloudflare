@@ -10,6 +10,8 @@ import {
   isOfferBenefitLine,
   isGiftLine,
   buildEditablePaidLines,
+  buildOriginalAutoGiftSelections,
+  buildOriginalSelectGiftSelections,
   colorImageFor,
   lineKey,
   lineNet,
@@ -297,5 +299,116 @@ describe("colorImageFor (storefront color-image rule)", () => {
     expect(colorImageFor(product, "")).toBe("https://cdn.example/default.jpg");
     expect(colorImageFor(null, "burgundy")).toBe("");
     expect(colorImageFor({ mainImage: "m.jpg" }, "x")).toBe("m.jpg");
+  });
+});
+
+describe("buildOriginalAutoGiftSelections (customer's gift color is preserved)", () => {
+  it("hydrates the original gift color/size/image keyed like the panel does", () => {
+    const stored = [
+      { productId: "p1", productHandle: "a", quantity: 1, price: 795 },
+      {
+        productId: "g1",
+        productHandle: "gift-hoodie",
+        selectedColor: "olive",
+        selectedSize: "L",
+        image: "https://img/olive.png",
+        isAutoAddedOfferGift: true,
+        isFree: true,
+        offerId: "offer-1",
+      },
+    ];
+    const map = buildOriginalAutoGiftSelections(stored);
+    expect(Object.keys(map)).toEqual(["offer-gift:offer-1:gift-hoodie"]);
+    expect(map["offer-gift:offer-1:gift-hoodie"]).toEqual({
+      productId: "g1",
+      productHandle: "gift-hoodie",
+      selectedColor: "olive",
+      selectedSize: "L",
+      image: "https://img/olive.png",
+    });
+  });
+
+  it("keeps the original color even when it looks 'unavailable' — preservation is deliberate", () => {
+    // قرار المالك: اللون الأصلي يُحفظ حتى لو خلص من المخزون (قد تكون القطعة جُهّزت).
+    // لا يوجد أي فحص توافر هنا؛ الفحص الوحيد في السيرفر هو وجود المتغيّر نفسه.
+    const stored = [
+      {
+        productId: "g1",
+        productHandle: "gift-hoodie",
+        selectedColor: "burgundy",
+        selectedSize: "",
+        image: "",
+        isAutoAddedOfferGift: true,
+        offerId: "offer-1",
+      },
+    ];
+    const map = buildOriginalAutoGiftSelections(stored);
+    expect(map["offer-gift:offer-1:gift-hoodie"].selectedColor).toBe("burgundy");
+  });
+
+  it("ignores paid lines, discounted paid units and non-gift lines", () => {
+    const stored = [
+      { productId: "p1", productHandle: "a", quantity: 1, price: 795 },
+      { productId: "p2", productHandle: "b", quantity: 1, price: 477, isOfferBenefit: true, isFree: false },
+      { productId: "g1", productHandle: "g", isAutoAddedOfferGift: true }, // بلا offerId — يُتجاهل
+    ];
+    expect(buildOriginalAutoGiftSelections(stored)).toEqual({});
+  });
+
+  it("keeps the first line when an offer gift appears twice", () => {
+    const stored = [
+      { productId: "g1", productHandle: "g", selectedColor: "olive", isAutoAddedOfferGift: true, offerId: "o" },
+      { productId: "g1", productHandle: "g", selectedColor: "black", isAutoAddedOfferGift: true, offerId: "o" },
+    ];
+    expect(buildOriginalAutoGiftSelections(stored)["offer-gift:o:g"].selectedColor).toBe("olive");
+  });
+});
+
+describe("buildOriginalSelectGiftSelections (chosen gifts stay chosen)", () => {
+  it("hydrates chosen gift lines with their identity and color", () => {
+    const stored = [
+      { productId: "p1", productHandle: "a", quantity: 1, price: 795 },
+      {
+        productId: "g9",
+        productHandle: "gift-cap",
+        productTitle: "كاب هدية",
+        giftSelectionId: "sel-1",
+        offerId: "offer-choice",
+        selectedColor: "beige",
+        selectedSize: "M",
+        image: "https://img/beige.png",
+        isCustomerChoiceGiftSelection: true,
+        isFree: true,
+      },
+    ];
+    const list = buildOriginalSelectGiftSelections(stored);
+    expect(list).toEqual([
+      {
+        selectionId: "sel-1",
+        offerId: "offer-choice",
+        productHandle: "gift-cap",
+        id: "g9",
+        title: "كاب هدية",
+        selectedColor: "beige",
+        selectedSize: "M",
+        image: "https://img/beige.png",
+      },
+    ]);
+  });
+
+  it("skips lines without a selection id and de-duplicates by selection id", () => {
+    const stored = [
+      { productId: "g9", productHandle: "gift-cap", giftSelectionId: "sel-1", selectedColor: "beige", isCustomerChoiceGiftSelection: true },
+      { productId: "g9", productHandle: "gift-cap", giftSelectionId: "sel-1", selectedColor: "black", isCustomerChoiceGiftSelection: true },
+      { productId: "g8", productHandle: "gift-mug", selectedColor: "white", isCustomerChoiceGiftSelection: true },
+    ];
+    const list = buildOriginalSelectGiftSelections(stored);
+    expect(list.map((g) => g.selectionId)).toEqual(["sel-1"]);
+    expect(list[0].selectedColor).toBe("beige");
+  });
+
+  it("returns empty for orders without chosen gifts", () => {
+    expect(buildOriginalSelectGiftSelections([{ productId: "p1", quantity: 1 }])).toEqual([]);
+    expect(buildOriginalSelectGiftSelections(null)).toEqual([]);
   });
 });

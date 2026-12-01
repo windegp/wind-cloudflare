@@ -347,7 +347,7 @@ describe("POST /api/admin/orders/[id]/edit", () => {
   });
 
   it("passes a staff-typed promo code and gift selections to the quote", async () => {
-    const offerGiftSelections = { "offer-gift:o1:p1": { selectedColor: "pink", selectedSize: "One Size" } };
+    const offerGiftSelections = { "offer-gift:o1:p1": { productId: "p1", productHandle: "half-zipped-sweater", selectedColor: "burgundy", selectedSize: "One Size" } };
     const customerChoiceGiftSelections = [
       { selectionId: "s1", id: "p2", selectedColor: "baby blue", selectedSize: "One Size" },
     ];
@@ -414,6 +414,8 @@ describe("POST /api/admin/orders/[id]/edit", () => {
       ],
       offerGiftSelections: {
         "offer1::half-zipped-sweater": {
+          productId: "p1",
+          productHandle: "half-zipped-sweater",
           selectedColor: "burgundy",
           selectedSize: "One Size",
           image: "https://cdn.example/gift-burgundy.jpg",
@@ -756,5 +758,168 @@ describe("POST /api/admin/orders/[id]/edit", () => {
     });
     const body2 = await res2.json();
     expect(body2.preview.eligibleSelectGiftOffers[0].satisfied).toBe(true);
+  });
+});
+
+describe("gift selection availability (admin edit only)", () => {
+  beforeEach(() => {
+    mocks.verifyAdminPermission.mockReset();
+    mocks.get.mockReset();
+    mocks.getData.mockReset();
+    mocks.query.mockReset();
+    mocks.commit.mockReset();
+    mocks.createServerCheckoutQuote.mockReset();
+    mocks.verifyAdminPermission.mockResolvedValue(ORDERS_AUTH);
+    mocks.get.mockResolvedValue({ data: baseOrder(), version: "v1" });
+    mocks.getData.mockImplementation(async (_collection, id) => PRODUCTS_BY_ID[id] || null);
+    mocks.query.mockResolvedValue([]);
+    mocks.commit.mockResolvedValue({});
+    mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
+      quoteFromCart(input.cartItems),
+    );
+  });
+  // طلب فيه هدية تلقائية أصلية لونها baby blue (نفد مخزونه: OUT_OF_STOCK/0)
+  const orderWithAutoGift = (giftColor = "baby blue") =>
+    baseOrder({
+      lineItems: [
+        ...baseOrder().lineItems,
+        {
+          productId: "p1",
+          productHandle: "half-zipped-sweater",
+          productTitle: "سويتر نصف سوستة",
+          price: 0,
+          quantity: 1,
+          selectedColor: giftColor,
+          selectedSize: "One Size",
+          image: "",
+          isAutoAddedOfferGift: true,
+          isOfferBenefit: true,
+          isFree: true,
+          offerId: "o1",
+        },
+      ],
+    });
+  const AUTO_KEY = "offer-gift:o1:half-zipped-sweater";
+
+  it("preserves the unchanged original auto-gift color even at stock zero", async () => {
+    mocks.get.mockResolvedValue({ data: orderWithAutoGift("baby blue"), version: "v1" });
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      offerGiftSelections: {
+        [AUTO_KEY]: { productId: "p1", productHandle: "half-zipped-sweater", selectedColor: "baby blue", selectedSize: "One Size" },
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.createServerCheckoutQuote).toHaveBeenCalled();
+  });
+
+  it("rejects a staff-changed auto-gift color that is sold out (409)", async () => {
+    mocks.get.mockResolvedValue({ data: orderWithAutoGift("burgundy"), version: "v1" });
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      offerGiftSelections: {
+        [AUTO_KEY]: { productId: "p1", productHandle: "half-zipped-sweater", selectedColor: "baby blue", selectedSize: "One Size" },
+      },
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("variant_not_purchasable");
+    expect(mocks.createServerCheckoutQuote).not.toHaveBeenCalled();
+  });
+
+  it("rejects a brand-new auto-gift selection that is sold out, accepts an available one", async () => {
+    const soldOut = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      offerGiftSelections: {
+        "offer-gift:o9:half-zipped-sweater": { productId: "p1", productHandle: "half-zipped-sweater", selectedColor: "baby blue", selectedSize: "One Size" },
+      },
+    });
+    expect(soldOut.status).toBe(409);
+    expect((await soldOut.json()).error).toBe("variant_not_purchasable");
+
+    const available = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      offerGiftSelections: {
+        "offer-gift:o9:half-zipped-sweater": { productId: "p1", productHandle: "half-zipped-sweater", selectedColor: "burgundy", selectedSize: "One Size" },
+      },
+    });
+    expect(available.status).toBe(200);
+  });
+
+  it("fails loudly when a staff-changed gift selection has no product identity (no silent skip)", async () => {
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      offerGiftSelections: {
+        "offer-gift:o9:x": { selectedColor: "burgundy", selectedSize: "One Size" },
+      },
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("gift_product_not_found");
+  });
+
+  const orderWithChoiceGift = (color = "baby blue", productId = "p1") =>
+    baseOrder({
+      lineItems: [
+        ...baseOrder().lineItems,
+        {
+          productId,
+          productHandle: "half-zipped-sweater",
+          productTitle: "سويتر نصف سوستة",
+          price: 0,
+          quantity: 1,
+          selectedColor: color,
+          selectedSize: "One Size",
+          image: "",
+          isCustomerChoiceGiftSelection: true,
+          isFree: true,
+          giftSelectionId: "sel1",
+          offerId: "offer-choice-1",
+        },
+      ],
+    });
+
+  it("preserves the unchanged original choice-gift even at stock zero", async () => {
+    mocks.get.mockResolvedValue({ data: orderWithChoiceGift("baby blue"), version: "v1" });
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      customerChoiceGiftSelections: [
+        { selectionId: "sel1", id: "p1", selectedColor: "baby blue", selectedSize: "One Size" },
+      ],
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("rejects a staff-changed choice-gift that is sold out", async () => {
+    mocks.get.mockResolvedValue({ data: orderWithChoiceGift("burgundy"), version: "v1" });
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      customerChoiceGiftSelections: [
+        { selectionId: "sel1", id: "p1", selectedColor: "baby blue", selectedSize: "One Size" },
+      ],
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("variant_not_purchasable");
+  });
+
+  it("fails loudly (not silently) when the original choice-gift variant was deleted", async () => {
+    // اللون الأصلي "violet" لم يعد موجودًا كمتغيّر في المنتج — لازم خطأ واضح
+    // بدل ما محرك الأسعار يسقط الهدية بصمت ويتحفظ الطلب من غيرها.
+    mocks.get.mockResolvedValue({ data: orderWithChoiceGift("violet"), version: "v1" });
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      customerChoiceGiftSelections: [
+        { selectionId: "sel1", id: "p1", selectedColor: "violet", selectedSize: "One Size" },
+      ],
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("gift_variant_not_found");
+    expect(mocks.createServerCheckoutQuote).not.toHaveBeenCalled();
   });
 });

@@ -50,6 +50,8 @@ import { resolveOrderDocId } from "@/lib/orderDocId";
 import {
   MAX_EDIT_LINES,
   MAX_QTY_PER_LINE,
+  buildOriginalAutoGiftSelections,
+  buildOriginalSelectGiftSelections,
   diffLines,
   discountPerUnit,
   hasBundleLine,
@@ -323,6 +325,85 @@ export async function POST(request, { params }) {
   } catch (error) {
     if (error instanceof OrderStoreError) {
       console.error("[admin/orders/:id/edit] product lookup failed:", error?.message || error);
+      return fail("order_edit_failed", 500);
+    }
+    throw error;
+  }
+
+  // ——— توافر هدايا العروض ———
+  // قرار المالك: اختيار العميل الأصلي للهدية (لون/مقاس) يُحفظ كما هو حتى لو
+  // نفد مخزونه الآن — القطعة قد تكون جُهزت للعميل فعلًا، والتعديل على أي
+  // بند آخر لا يجوز أن يسقطها. لذلك الاختيار الأصلي بلا تغيير لا يُفحص
+  // مخزونه أبدًا. أي اختيار جديد أو مغيَّر من الموظف يُفحص توافره كاملاً.
+  // والأصلي الذي حُذف منتجه/متغيّره نهائيًا يفشل برسالة واضحة هنا بدل أن
+  // يُسقطه محرك الأسعار بصمت (هدايا الاختيار تُسقط silently عند عدم التطابق).
+  try {
+    const originalAutoGifts = buildOriginalAutoGiftSelections(originalLines);
+    const originalChoiceBySelectionId = new Map(
+      buildOriginalSelectGiftSelections(originalLines).map((g) => [g.selectionId, g]),
+    );
+    const checkGiftSelection = async (productId, productHandle, color, size, existenceOnly) => {
+      const product = await resolveProduct(productId, productHandle);
+      if (!product) return fail("gift_product_not_found", 409);
+      const { variant, hasVariants } = findVariant(product, color, size);
+      if (hasVariants && !variant) return fail("gift_variant_not_found", 409);
+      if (variant && !existenceOnly) {
+        const availabilityError = checkAvailability(variant, 1);
+        if (availabilityError) return fail(availabilityError, 409);
+      }
+      return null;
+    };
+    if (
+      body.offerGiftSelections !== undefined &&
+      body.offerGiftSelections !== null &&
+      typeof body.offerGiftSelections === "object" &&
+      !Array.isArray(body.offerGiftSelections)
+    ) {
+      for (const [key, selection] of Object.entries(body.offerGiftSelections)) {
+        if (!selection || typeof selection !== "object") continue;
+        const color = String(selection.selectedColor || "");
+        const size = String(selection.selectedSize || "");
+        const original = originalAutoGifts[key];
+        const unchanged =
+          original &&
+          normalizeText(original.selectedColor) === normalizeText(color) &&
+          normalizeText(original.selectedSize) === normalizeText(size);
+        if (unchanged) continue; // اختيار العميل الأصلي — يُحفظ بلا فحص مخزون
+        const error = await checkGiftSelection(
+          selection.productId,
+          selection.productHandle,
+          color,
+          size,
+          false,
+        );
+        if (error) return error;
+      }
+    }
+    if (Array.isArray(body.customerChoiceGiftSelections)) {
+      for (const selection of body.customerChoiceGiftSelections) {
+        if (!selection || typeof selection !== "object") continue;
+        const color = String(selection.selectedColor || "");
+        const size = String(selection.selectedSize || "");
+        const original = originalChoiceBySelectionId.get(String(selection.selectionId || ""));
+        const unchanged =
+          original &&
+          String(original.id) === String(selection.id ?? "") &&
+          normalizeText(original.selectedColor) === normalizeText(color) &&
+          normalizeText(original.selectedSize) === normalizeText(size);
+        // الأصلي: وجود المنتج/المتغير فقط (حتى لا يُسقط silently)؛ غيره: توافر كامل.
+        const error = await checkGiftSelection(
+          selection.id,
+          selection.productHandle,
+          color,
+          size,
+          Boolean(unchanged),
+        );
+        if (error) return error;
+      }
+    }
+  } catch (error) {
+    if (error instanceof OrderStoreError) {
+      console.error("[admin/orders/:id/edit] gift availability lookup failed:", error?.message || error);
       return fail("order_edit_failed", 500);
     }
     throw error;
