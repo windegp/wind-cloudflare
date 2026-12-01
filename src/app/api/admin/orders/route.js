@@ -9,7 +9,7 @@
 // فتتخطى القواعد؛ والأدوار تُفرض بـ verifyAdminPermission
 // (orders.view) فقط — بلا أي تغيير في الـ Rules.
 //
-//   GET ?tab=wind|shopify|all|abandoned&limit&offset
+//   GET ?tab=wind|shopify|all|abandoned&limit&(offset | afterCreated&afterId)
 //       -> طلبات مرتبة بـ "Created at" تنازليًا (نفس ترتيب الصفحة)
 //   GET ?email=.. / ?phone=..
 //       -> بحث عن طلبات عميل واحد (تستخدمه صفحة العملاء عند الحذف؛
@@ -87,17 +87,28 @@ export async function GET(request) {
     // "all" و "abandoned" بلا فلتر data_source؛ والصفحة تفرّق السلات
     // المتروكة محليًا كما كانت تفعل مع استعلام المتصفح.
 
+    // Cursor paging (preferred): afterCreated + afterId = last row of the
+    // previous page. Exactly `limit` reads per page, no overlap. Rows always
+    // sort by (Created at, id) so equal timestamps keep a stable order.
+    // `offset` stays for the export loop and old callers.
+    const afterCreated = searchParams.get("afterCreated");
+    const afterId = searchParams.get("afterId");
+    const useCursor = afterCreated !== null && afterId !== null;
     const rows = await serverOrderStore.query("Orders", {
       ...(filters.length ? { filters } : {}),
       orderBy: { field: "Created at", direction: "DESCENDING" },
       limit,
-      offset,
+      ...(useCursor ? { startAfter: { value: afterCreated, id: afterId } } : { offset }),
     });
+    const last = rows[rows.length - 1];
     return NextResponse.json({
       success: true,
       orders: rows.map((r) => ({ id: r.id, ...r.data })),
       hasMore: rows.length === limit,
       nextOffset: offset + rows.length,
+      nextCursor: last && typeof last.data?.["Created at"] === "string"
+        ? { afterCreated: last.data["Created at"], afterId: last.id }
+        : null,
     });
   } catch (error) {
     console.error("[admin/orders] list failed:", error?.message || error);

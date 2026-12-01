@@ -8,6 +8,8 @@ import { doc, writeBatch, increment, updateDoc } from "firebase/firestore/lite";
 import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPayment, paymentPatchForFulfillment, normalizeFulfillment, paymentBadge, matchesStatusFilter } from "@/lib/fulfillmentStatus";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { compareOrdersDesc, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi } from "@/lib/ordersListState";
 import { ShoppingBag, Search, Filter, Monitor, Archive, Layers, ChevronLeft, ChevronRight, Trash2, AlertTriangle, X, Download } from '@/components/icons-extra';
 
 export const dynamic = 'force-dynamic';
@@ -53,8 +55,15 @@ export default function OrdersListPage() {
   const [isExporting, setIsExporting] = useState(false);
 
   // 🔥 In-memory cache للتابات — بيمنع إعادة الجلب لو رجعت لتاب اتجلب قبل كده
-  const tabCacheRef = useRef({});
-  const tabNextOffsetRef = useRef({});
+  // { [tab]: { orders, cursor, hasMore, fetchedAt } } — نفس الداتا محفوظة في sessionStorage
+  // فلما ترجع من صفحة طلب بتلاقي القائمة زي ما سبتها بدون أي read جديد.
+  const tabStateRef = useRef({});
+  const loadingRef = useRef(false);
+  const pendingPageRef = useRef(null);
+  const pendingScrollRef = useRef(null);
+  const filterKeyRef = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState(0);
 
   const router = useRouter();
 
@@ -64,71 +73,128 @@ export default function OrdersListPage() {
   // أضف هذا الـ State في الأعلى مع الـ States الأخرى
   const [initialLoadDone, setInitialLoadDone] = useState(false);
 
- const fetchOrders = useCallback(async (loadMore = false) => {
-    if (isLoading) return;
+  const persistTabs = () => {
+    try { saveTabs(window.sessionStorage, tabStateRef.current); } catch (_) {}
+  };
+  // يعدّل كل التابات المحفوظة (تغيير حالة/حذف) ويحفظها
+  const mapTabs = (fn) => {
+    Object.keys(tabStateRef.current).forEach((k) => {
+      tabStateRef.current[k] = { ...tabStateRef.current[k], orders: fn(tabStateRef.current[k].orders || []) };
+    });
+    persistTabs();
+  };
 
-    // ✅ لو مش loadMore وعندنا cache للتاب ده، استخدمه بدون أي read
-    if (!loadMore && tabCacheRef.current[activeTab]) {
-      setAllRawOrders(tabCacheRef.current[activeTab]);
-      setHasMore(false);
-      return;
-    }
-
+  // loadMore=false: أول صفحة (20 read). loadMore=true: الصفحة اللي بعد آخر طلب محمّل
+  // بمؤشر (Created at + id) — 20 read بالظبط وبدون تكرار.
+  const fetchOrders = useCallback(async (tab, loadMore = false) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setIsLoading(true);
     try {
       // القائمة تأتي من API السيرفر (/api/admin/orders) — قراءة المتصفح
       // المباشرة مرفوضة للموظفين في قواعد Firestore (للمالك فقط).
-      const offset = loadMore ? (tabNextOffsetRef.current[activeTab] ?? 0) : 0;
-      const res = await adminFetch(
-        `/api/admin/orders?tab=${encodeURIComponent(activeTab)}&limit=${fetchLimit}&offset=${offset}`,
-      );
+      const prev = tabStateRef.current[tab];
+      let url = `/api/admin/orders?tab=${encodeURIComponent(tab)}&limit=${fetchLimit}`;
+      if (loadMore && prev?.cursor) {
+        url += `&afterCreated=${encodeURIComponent(prev.cursor.afterCreated)}&afterId=${encodeURIComponent(prev.cursor.afterId)}`;
+      }
+      const res = await adminFetch(url);
       const body = await res.json();
       if (!res.ok || !body?.success) {
         throw new Error(body?.error || "orders_list_failed");
       }
       const newDocs = Array.isArray(body.orders) ? body.orders : [];
-
-      const updatedDocs = loadMore
-        ? [...(tabCacheRef.current[activeTab] || []), ...newDocs]
-        : newDocs;
-
-      // ✅ احفظ في الـ cache
-      tabCacheRef.current[activeTab] = updatedDocs;
-      tabNextOffsetRef.current[activeTab] = body.nextOffset ?? (offset + newDocs.length);
-
-      setAllRawOrders(updatedDocs);
-      setHasMore(body.hasMore === true);
-
+      const orders = loadMore ? mergeById(prev?.orders, newDocs) : mergeById([], newDocs);
+      const now = Date.now();
+      tabStateRef.current[tab] = {
+        orders,
+        cursor: body.nextCursor || (loadMore ? prev?.cursor || null : null),
+        hasMore: body.hasMore === true,
+        fetchedAt: loadMore ? (prev?.fetchedAt || now) : now,
+      };
+      persistTabs();
+      setFetchedAt(tabStateRef.current[tab].fetchedAt);
+      // لو المستخدم غيّر التاب أثناء التحميل ما نكتبش فوق شاشته
+      if (activeTabRef.current === tab) {
+        setAllRawOrders(orders);
+        setHasMore(body.hasMore === true);
+      }
     } catch (err) {
       console.error("WIND Error: Fetch failed", err);
     } finally {
+      loadingRef.current = false;
       setIsLoading(false);
     }
-  }, [activeTab, isLoading]);
+  }, []);
+
+  const activeTabRef = useRef('wind');
+  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
+
+  // استرجاع الحالة عند الدخول: التاب/الصفحة من الرابط، والداتا من sessionStorage
+  useEffect(() => {
+    const store = window.sessionStorage;
+    const url = parseListUrl(window.location.search);
+    const ui = loadUi(store) || {};
+    const tabs = loadTabs(store);
+    tabStateRef.current = tabs;
+    const tab = url.tab || (['wind', 'shopify', 'all', 'abandoned'].includes(ui.tab) ? ui.tab : 'wind');
+    activeTabRef.current = tab;
+    setActiveTab(tab);
+    const cached = tabs[tab];
+    if (cached) {
+      setAllRawOrders(cached.orders);
+      setHasMore(cached.hasMore);
+      setFetchedAt(cached.fetchedAt);
+      setIsArchiveVisible(true);
+      if (ui.tab === tab && typeof ui.statusFilter === 'string') setStatusFilter(ui.statusFilter);
+      if (ui.tab === tab && typeof ui.search === 'string') setSearch(ui.search);
+      pendingPageRef.current = url.page || (ui.tab === tab ? ui.page : null) || null;
+      if (ui.tab === tab && Number.isFinite(ui.scrollY)) pendingScrollRef.current = ui.scrollY;
+    } else {
+      setIsArchiveVisible(tab === 'wind' || tab === 'abandoned');
+    }
+    setReady(true);
+  }, []);
 
   // ==========================================
   // 🔥 2. التحكم الآمن في التابات (يمنع الـ Loop)
   // ==========================================
   useEffect(() => {
-    if (isArchiveVisible && allRawOrders.length === 0 && !isLoading) {
-      fetchOrders(false);
+    if (ready && isArchiveVisible && !tabStateRef.current[activeTab] && !loadingRef.current) {
+      fetchOrders(activeTab, false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, isArchiveVisible]);
+  }, [activeTab, isArchiveVisible, ready, fetchOrders]);
 
- const handleTabChange = (tab) => {
+  const handleTabChange = (tab) => {
     setActiveTab(tab);
+    activeTabRef.current = tab;
     setSearch("");
     setSelectedOrders([]);
-    setAllRawOrders([]); 
-    setHasMore(true); 
-    // لا نحتاج لتغيير initialLoadDone هنا لأن length بقت 0 وده كفاية للـ useEffect
-    
-    if (tab === 'shopify' || tab === 'all') {
-      setIsArchiveVisible(false);
-    } else {
+    pendingPageRef.current = null;
+    const cached = tabStateRef.current[tab];
+    if (cached) {
+      setAllRawOrders(cached.orders);
+      setHasMore(cached.hasMore);
+      setFetchedAt(cached.fetchedAt);
       setIsArchiveVisible(true);
+    } else {
+      setAllRawOrders([]);
+      setHasMore(true);
+      setFetchedAt(0);
+      setIsArchiveVisible(tab === 'wind' || tab === 'abandoned');
     }
+  };
+
+  // زرار التحديث: بيمسح تاب واحد ويجيب أول صفحة من جديد (20 read)
+  const refreshList = () => {
+    if (loadingRef.current) return;
+    delete tabStateRef.current[activeTab];
+    persistTabs();
+    pendingPageRef.current = null;
+    setAllRawOrders([]);
+    setSelectedOrders([]);
+    setCurrentPage(1);
+    fetchOrders(activeTab, false);
   };
 
   // ==========================================
@@ -169,15 +235,55 @@ export default function OrdersListPage() {
       );
     }
 
-    result.sort((a, b) => {
-      const dateA = new Date(a['Created at'] || 0).getTime();
-      const dateB = new Date(b['Created at'] || 0).getTime();
-      return dateB - dateA; 
-    });
+    // نفس ترتيب السيرفر بالظبط (Created at ثم id) — مفيش إعادة ترتيب بمعيار تاني
+    result.sort(compareOrdersDesc);
 
     setFilteredOrders(result);
-    setCurrentPage(1); 
+    // نرجع لأول صفحة فقط لما التاب/البحث/الفلتر يتغيّر — مش لما نحمّل المزيد
+    const key = `${activeTab}|${search}|${statusFilter}`;
+    const pages = Math.max(1, Math.ceil(result.length / itemsPerPage));
+    if (pendingPageRef.current && result.length === 0) {
+      // أول رندر قبل ما الداتا المحفوظة توصل: نسيب الصفحة المطلوبة لحد ما تظهر الصفوف
+    } else if (pendingPageRef.current) {
+      setCurrentPage(Math.min(pendingPageRef.current, pages));
+      pendingPageRef.current = null;
+    } else if (filterKeyRef.current !== key) {
+      setCurrentPage(1);
+    } else {
+      setCurrentPage((p) => Math.min(p, pages));
+    }
+    filterKeyRef.current = key;
   }, [search, activeTab, allRawOrders, isArchiveVisible, statusFilter]);
+
+  // حفظ مكان المستخدم: الرابط (?tab&page) + sessionStorage (فلتر/بحث/سكرول)
+  const scrollYRef = useRef(0);
+  useEffect(() => {
+    if (!ready) return;
+    try { window.history.replaceState(window.history.state, '', buildListUrl(activeTab, currentPage)); } catch (_) {}
+    saveUi(window.sessionStorage, { tab: activeTab, page: currentPage, statusFilter, search, scrollY: scrollYRef.current });
+  }, [ready, activeTab, currentPage, statusFilter, search]);
+  useEffect(() => {
+    let t = null;
+    const onScroll = () => {
+      scrollYRef.current = window.scrollY;
+      if (t) return;
+      t = setTimeout(() => {
+        t = null;
+        const ui = loadUi(window.sessionStorage) || {};
+        saveUi(window.sessionStorage, { ...ui, scrollY: scrollYRef.current });
+      }, 200);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); if (t) clearTimeout(t); };
+  }, []);
+  // رجوع السكرول بعد ما الصفوف تترسم
+  useEffect(() => {
+    if (pendingScrollRef.current !== null && filteredOrders.length > 0 && currentPage >= 1) {
+      const y = pendingScrollRef.current;
+      pendingScrollRef.current = null;
+      requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+  }, [filteredOrders, currentPage]);
 
   // تغيير سريع لحالة التجهيز من القائمة (نفس الحقل المستخدم في صفحة التفاصيل والتتبع)
   const changeFulfillment = async (order, value) => {
@@ -195,7 +301,7 @@ export default function OrdersListPage() {
       });
       const patch = (list) => (list || []).map((o) => (o.id === order.id ? { ...o, "Fulfillment Status": value, ...payPatch } : o));
       setAllRawOrders(patch);
-      Object.keys(tabCacheRef.current).forEach((k) => { tabCacheRef.current[k] = patch(tabCacheRef.current[k]); });
+      mapTabs(patch);
     } catch (e) {
       console.error("Failed to update fulfillment status:", e);
       alert("تعذر حفظ الحالة. حاول تاني.");
@@ -217,7 +323,7 @@ export default function OrdersListPage() {
       });
       const patch = (list) => (list || []).map((o) => (o.id === order.id ? { ...o, "Financial Status": value } : o));
       setAllRawOrders(patch);
-      Object.keys(tabCacheRef.current).forEach((k) => { tabCacheRef.current[k] = patch(tabCacheRef.current[k]); });
+      mapTabs(patch);
     } catch (e) {
       console.error("Failed to update payment status:", e);
       alert("تعذر حفظ حالة الدفع. حاول تاني.");
@@ -259,7 +365,7 @@ export default function OrdersListPage() {
       await batch.commit();
 
       const updated = allRawOrders.filter(o => !selectedOrders.includes(o.id));
-      tabCacheRef.current[activeTab] = updated;
+      mapTabs((list) => list.filter(o => !selectedOrders.includes(o.id)));
       setAllRawOrders(updated);
       setSelectedOrders([]);
       setShowDeleteModal(false);
@@ -286,12 +392,12 @@ export default function OrdersListPage() {
       // التصدير يسحب القسم الكامل من API السيرفر على دفعات —
       // قراءة المتصفح المباشرة مرفوضة للموظفين في قواعد Firestore.
       let allExportData = [];
-      let offset = 0;
+      let cursor = null;
       let fetchMore = true;
 
       while (fetchMore) {
         const res = await adminFetch(
-          `/api/admin/orders?tab=${encodeURIComponent(activeTab)}&limit=500&offset=${offset}`,
+          `/api/admin/orders?tab=${encodeURIComponent(activeTab)}&limit=500${cursor ? `&afterCreated=${encodeURIComponent(cursor.afterCreated)}&afterId=${encodeURIComponent(cursor.afterId)}` : ''}`,
         );
         const body = await res.json();
         if (!res.ok || !body?.success) {
@@ -302,8 +408,9 @@ export default function OrdersListPage() {
         if (docsData.length === 0) {
           fetchMore = false;
         } else {
-          allExportData = [...allExportData, ...docsData];
-          offset = body.nextOffset ?? (offset + docsData.length);
+          allExportData = mergeById(allExportData, docsData);
+          cursor = body.nextCursor || null;
+          if (!cursor) fetchMore = false;
 
           // لو الدفعة أقل من 500 يبقى خلصنا كل الداتا اللي في السيرفر للقسم ده
           if (docsData.length < 500) fetchMore = false;
@@ -382,7 +489,7 @@ export default function OrdersListPage() {
 
   const loadMore = () => {
     if (!isLoading && hasMore) {
-      fetchOrders(true);
+      fetchOrders(activeTab, true);
     }
   };
 
@@ -400,6 +507,14 @@ export default function OrdersListPage() {
             <span className="text-xs font-bold text-gray-500 bg-white px-4 py-2 rounded-xl border border-gray-200 shadow-sm hidden sm:block">
               إجمالي المعروض: <span className="text-[#008060] font-black">{filteredOrders.length}</span> طلب
             </span>
+            <button
+              onClick={refreshList}
+              disabled={isLoading}
+              title={fetchedAt ? `آخر تحديث ${new Date(fetchedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}` : 'تحديث'}
+              className="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm hover:bg-gray-50 transition-all disabled:opacity-50"
+            >
+              ↻ تحديث{fetchedAt ? <span className="text-[11px] font-semibold text-gray-400" dir="ltr">{new Date(fetchedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}</span> : null}
+            </button>
             <button 
               onClick={exportOrdersToExcel} 
               disabled={isExporting}
@@ -547,7 +662,13 @@ export default function OrdersListPage() {
                 ) : (
                   <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${PAYMENT_TONE[r.pay.tone]}`}>{r.pay.label}</span>
                 );
-                const open = (r) => router.push(`/admin/orders/${encodeURIComponent(r.orderLink)}`);
+                const hrefOf = (r) => `/admin/orders/${encodeURIComponent(r.orderLink)}`;
+                // ضغطة عادية على أي مكان فاضي في الصف تفتح الطلب؛ الروابط الحقيقية داخل الخلايا
+                // بتدّي right-click / فتح في تاب جديد.
+                const open = (r, e) => {
+                  if (e?.target?.closest?.('a,select,input,button,option')) return;
+                  router.push(hrefOf(r));
+                };
                 const toggle = (id, checked) => setSelectedOrders((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
                 if (isLoading && currentOrders.length === 0) {
                   return <div className="text-center py-20 text-[#008060] font-black animate-pulse">جاري سحب الداتا...</div>;
@@ -590,7 +711,7 @@ export default function OrdersListPage() {
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                           {rows.map((r) => (
-                            <tr key={r.order.id} className="hover:bg-[#fafafa] cursor-pointer" onClick={() => open(r)}>
+                            <tr key={r.order.id} className="hover:bg-[#fafafa] cursor-pointer" onClick={(e) => open(r, e)}>
                               <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
                                 <input
                                   type="checkbox"
@@ -599,14 +720,14 @@ export default function OrdersListPage() {
                                   onChange={(e) => toggle(r.order.id, e.target.checked)}
                                 />
                               </td>
-                              <td className="px-3 py-3 text-sm font-bold text-[#303030]">{orderDisplayLabel(r.order)}</td>
-                              <td className="px-3 py-3 text-xs text-[#616161]" dir="ltr" style={{ textAlign: 'right' }}>{r.created.slice(0, 16)}</td>
-                              <td className="px-3 py-3 text-sm text-[#303030]">{r.order['Billing Name'] || 'عميل مجهول'}</td>
-                              <td className="px-3 py-3 text-xs text-[#616161]">{r.isWind ? 'متجر WIND' : 'شوبيفاي'}</td>
-                              <td className="px-3 py-3 text-sm font-semibold text-[#303030]">{r.total.toLocaleString('en-EG')} EGP</td>
+                              <td className="p-0 text-sm font-bold text-[#303030]"><Link href={hrefOf(r)} className="block px-3 py-3">{orderDisplayLabel(r.order)}</Link></td>
+                              <td className="p-0 text-xs text-[#616161]" dir="ltr" style={{ textAlign: 'right' }}><Link href={hrefOf(r)} className="block px-3 py-3">{r.created.slice(0, 16)}</Link></td>
+                              <td className="p-0 text-sm text-[#303030]"><Link href={hrefOf(r)} className="block px-3 py-3">{r.order['Billing Name'] || 'عميل مجهول'}</Link></td>
+                              <td className="p-0 text-xs text-[#616161]"><Link href={hrefOf(r)} className="block px-3 py-3">{r.isWind ? 'متجر WIND' : 'شوبيفاي'}</Link></td>
+                              <td className="p-0 text-sm font-semibold text-[#303030]"><Link href={hrefOf(r)} className="block px-3 py-3">{r.total.toLocaleString('en-EG')} EGP</Link></td>
                               <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>{paySelect(r)}</td>
                               <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>{statusSelect(r)}</td>
-                              <td className="px-3 py-3 text-xs text-[#616161]">{r.pieces} عنصر</td>
+                              <td className="p-0 text-xs text-[#616161]"><Link href={hrefOf(r)} className="block px-3 py-3">{r.pieces} عنصر</Link></td>
                             </tr>
                           ))}
                         </tbody>
@@ -618,10 +739,7 @@ export default function OrdersListPage() {
                       {rows.map((r) => (
                         <div
                           key={r.order.id}
-                          role="link"
-                          tabIndex={0}
-                          onClick={() => open(r)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') open(r); }}
+                          onClick={(e) => open(r, e)}
                           className="flex items-stretch gap-3 px-4 py-4 bg-white active:bg-[#f1f1f1] cursor-pointer"
                         >
                           <div
@@ -637,6 +755,7 @@ export default function OrdersListPage() {
                             />
                           </div>
                           <div className="flex-1 min-w-0">
+                            <Link href={hrefOf(r)} className="block">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
                                 <div className="text-[15px] font-bold text-[#303030] leading-tight">{orderDisplayLabel(r.order)}</div>
@@ -652,6 +771,7 @@ export default function OrdersListPage() {
                               </div>
                               <ChevronLeft size={16} className="text-[#8a8a8a] shrink-0" />
                             </div>
+                            </Link>
                             <div className="flex flex-wrap items-center gap-1.5 mt-2.5" onClick={(e) => e.stopPropagation()}>
                               {paySelect(r)}
                               {statusSelect(r)}
