@@ -3,6 +3,17 @@
 // zero Firestore reads. No React, no network.
 
 export const LIST_TABS = ["wind", "shopify", "all", "abandoned"];
+// A saved list older than this is not shown: the tab is fetched again.
+// Back from an order inside this window still costs no reads.
+export const LIST_TTL_MS = 3 * 60 * 1000;
+// The abandoned tab changes constantly (carts are rewritten on every save), so it never restores.
+export const NEVER_RESTORE_TABS = ["abandoned"];
+export function isRestorable(tab, state, now = Date.now()) {
+  if (!state || NEVER_RESTORE_TABS.includes(tab)) return false;
+  const at = Number(state.fetchedAt) || 0;
+  return at > 0 && now - at >= 0 && now - at <= LIST_TTL_MS;
+}
+
 const DATA_KEY = "wind_admin_orders_list_v1";
 const UI_KEY = "wind_admin_orders_ui_v1";
 

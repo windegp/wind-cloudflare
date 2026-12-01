@@ -9,7 +9,7 @@ import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPaymen
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { compareOrdersDesc, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi } from "@/lib/ordersListState";
+import { compareOrdersDesc, isRestorable, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi } from "@/lib/ordersListState";
 import { ShoppingBag, Search, Filter, Monitor, Archive, Layers, ChevronLeft, ChevronRight, Trash2, AlertTriangle, X, Download } from '@/components/icons-extra';
 
 export const dynamic = 'force-dynamic';
@@ -136,7 +136,10 @@ export default function OrdersListPage() {
     const url = parseListUrl(window.location.search);
     const ui = loadUi(store) || {};
     const tabs = loadTabs(store);
+    // قائمة قديمة (أكتر من ~3 دقايق) أو تاب السلات المتروكة: ما نعرضهاش، نجيب من جديد
+    Object.keys(tabs).forEach((k) => { if (!isRestorable(k, tabs[k])) delete tabs[k]; });
     tabStateRef.current = tabs;
+    try { saveTabs(store, tabs); } catch (_) {}
     const tab = url.tab || (['wind', 'shopify', 'all', 'abandoned'].includes(ui.tab) ? ui.tab : 'wind');
     activeTabRef.current = tab;
     setActiveTab(tab);
@@ -171,7 +174,8 @@ export default function OrdersListPage() {
     setSearch("");
     setSelectedOrders([]);
     pendingPageRef.current = null;
-    const cached = tabStateRef.current[tab];
+    let cached = tabStateRef.current[tab];
+    if (cached && !isRestorable(tab, cached)) { delete tabStateRef.current[tab]; persistTabs(); cached = null; }
     if (cached) {
       setAllRawOrders(cached.orders);
       setHasMore(cached.hasMore);
@@ -513,8 +517,13 @@ export default function OrdersListPage() {
               title={fetchedAt ? `آخر تحديث ${new Date(fetchedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}` : 'تحديث'}
               className="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm hover:bg-gray-50 transition-all disabled:opacity-50"
             >
-              ↻ تحديث{fetchedAt ? <span className="text-[11px] font-semibold text-gray-400" dir="ltr">{new Date(fetchedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}</span> : null}
+              ↻ تحديث
             </button>
+            {fetchedAt ? (
+              <span className="text-xs font-bold text-gray-500 whitespace-nowrap">
+                آخر تحديث: <span dir="ltr">{new Date(fetchedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}</span>
+              </span>
+            ) : null}
             <button 
               onClick={exportOrdersToExcel} 
               disabled={isExporting}
