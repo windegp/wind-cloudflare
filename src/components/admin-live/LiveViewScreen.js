@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import "./liveView.css";
 import LiveGlobe from "./LiveGlobe";
 import {
@@ -11,17 +12,11 @@ import {
   orderDots,
   locationLabel,
   ageLabel,
+  STATUS_LABEL_AR,
 } from "@/lib/liveStats";
 
 const MAX_SESSIONS = 50;
 const fmt = n => Number(n || 0).toLocaleString("en-US");
-
-const STATUS_LABEL = {
-  browsing: "تصفّح",
-  active_cart: "سلة",
-  checkout: "تشيك أوت",
-  purchased: "اشترى",
-};
 
 const MobileIcon = () => (
   <svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.4h2" /></svg>
@@ -33,7 +28,7 @@ const PinIcon = () => (
   <svg viewBox="0 0 24 24"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.4" /></svg>
 );
 
-function Kpi({ label, value, unit, sub }) {
+function Kpi({ label, value, unit, sub, note }) {
   return (
     <div className="lv-kpi">
       <div className="lbl">{label}</div>
@@ -41,7 +36,8 @@ function Kpi({ label, value, unit, sub }) {
         {value}
         {unit ? <small>{unit}</small> : null}
       </div>
-      {sub ? <div className="sub">{sub}</div> : null}
+      {sub ? <div className="sub"><span className="lv-chipnote">{sub}</span></div> : null}
+      {note ? <div className="note">{note}</div> : null}
     </div>
   );
 }
@@ -90,6 +86,9 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
         <main className="lv-main">
           <div className="lv-head">
             <div>
+              <Link href="/admin" prefetch={false} className="lv-back">
+                <span aria-hidden="true">→</span> الرجوع للداشبورد
+              </Link>
               <h1 style={{ display: "inline" }}>الزيارات المباشرة</h1>
               <span className={`lv-now ${liveError ? "off" : ""}`}>
                 <i /> {liveError ? "الاتصال متوقف" : loading ? "جاري التحميل" : "الآن"}
@@ -102,33 +101,36 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
           ) : null}
 
           <div className="lv-kpis">
-            <Kpi label="زوار الآن" value={fmt(total)} sub={cartValue > 0 ? `قيمة السلات ${fmt(cartValue)} ج.م` : "آخر 90 ثانية"} />
+            <Kpi label="زوار" value={fmt(total)} sub={cartValue > 0 ? `قيمة السلات ${fmt(cartValue)} ج.م` : ""} />
             <Kpi
-              label="إجمالي المبيعات اليوم"
+              label="إجمالي المبيعات"
               value={showStats ? fmt(stats.today.sales) : "—"}
               unit={showStats ? "ج.م" : ""}
-              sub={showStats ? `أمس: ${fmt(stats.yesterday.sales)} ج.م` : statsError ? "تعذر التحميل" : ""}
+              sub={showStats ? `أمس: ${fmt(stats.yesterday.sales)} ج.م` : ""}
+              note={!showStats && statsError ? "تعذر التحميل" : ""}
             />
             <Kpi
-              label="الجلسات اليوم"
+              label="الجلسات"
               value={showStats ? fmt(stats.today.sessions) : "—"}
-              sub={showStats ? `أمس: ${fmt(stats.yesterday.sessions)} · زائر واحد = جلسة في اليوم` : statsError ? "تعذر التحميل" : ""}
+              sub={showStats ? `أمس: ${fmt(stats.yesterday.sessions)}` : ""}
+              note={showStats ? "زائر واحد = جلسة في اليوم" : statsError ? "تعذر التحميل" : ""}
             />
             <Kpi
-              label="الطلبات اليوم"
+              label="الطلبات"
               value={showStats ? fmt(todayOrders) : "—"}
-              sub={showStats ? `أمس: ${fmt(stats.yesterday.orders)}` : statsError ? "تعذر التحميل" : ""}
+              sub={showStats ? `أمس: ${fmt(stats.yesterday.orders)}` : ""}
+              note={!showStats && statsError ? "تعذر التحميل" : ""}
             />
           </div>
 
           <section className="lv-card">
             <h2>
-              سلوك العملاء <span className="cap">الآن · تراكمي</span>
+              سلوك العملاء
             </h2>
             <div className="lv-behchart">
               <FunnelCol name="سلات نشطة" value={funnel.carts} ratio={heights.carts} face />
-              <FunnelCol name="في التشيك أوت" value={funnel.checkout} ratio={heights.checkout} face />
-              <FunnelCol name="اشتروا" value={funnel.purchased} ratio={heights.purchased} />
+              <FunnelCol name="في صفحة الدفع" value={funnel.checkout} ratio={heights.checkout} face />
+              <FunnelCol name="تم الشراء" value={funnel.purchased} ratio={heights.purchased} />
             </div>
             {funnel.carts === 0 ? (
               <p className="lv-empty">لا توجد سلات نشطة الآن. الأعمدة تظهر عندما يضيف زائر منتجًا للسلة.</p>
@@ -157,12 +159,11 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
             {loc.rows.length > 0 && loc.unknown > 0 ? (
               <p className="lv-locnote">{fmt(loc.unknown)} جلسة بدون موقع (لم تُحدّث الصفحة بعد).</p>
             ) : null}
-            <p className="lv-locnote">الموقع تقريبي على مستوى المدينة، من Cloudflare.</p>
           </section>
 
           <section className="lv-card">
             <h2>
-              عملاء جدد مقابل عائدين <span className="cap">اليوم، حسب الطلبات</span>
+              عملاء جدد مقابل عائدين
             </h2>
             {!cust ? (
               <p className="lv-empty">لا توجد بيانات بعد.</p>
@@ -180,10 +181,6 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
                 </div>
               </>
             )}
-            <p className="lv-locnote">
-              العميل جديد لو رقم الموبايل والإيميل لم يُستخدما في أي طلب سابق. لو أحدهما استُخدم قبل كده يُحسب عائد.
-              الطلبات الملغاة والمتروكة غير محسوبة.
-            </p>
           </section>
         </main>
 
@@ -201,7 +198,7 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
         <section className="lv-sessions-wrap">
           <div className="lv-card">
             <h2>
-              الجلسات النشطة <span className="cap">آخر 90 ثانية · {fmt(total)} جلسة</span>
+              الجلسات النشطة
             </h2>
             {total === 0 ? (
               <p className="lv-empty">لا يوجد زوار نشطون في هذه اللحظة. الصفحة تتحدّث تلقائيًا.</p>
@@ -210,7 +207,7 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
                 {shown.map(v => (
                   <div className="lv-sess" key={v.id}>
                     <span className="lv-dev">{v.device === "Mobile" ? <MobileIcon /> : <DesktopIcon />}</span>
-                    <span className={`lv-chip lv-c-${v.status}`}>{STATUS_LABEL[v.status]}</span>
+                    <span className={`lv-chip lv-c-${v.status}`}>{STATUS_LABEL_AR[v.status]}</span>
                     <span className="lv-path">{v.path}</span>
                     <span className="lv-val">{v.cartValue > 0 ? `${fmt(v.cartValue)} ج.م` : "—"}</span>
                     <span className="lv-loc">
@@ -229,9 +226,6 @@ export default function LiveViewScreen({ visitors, stats, statsError = false, li
           </div>
         </section>
       </div>
-      <p className="lv-note" style={{ maxWidth: 1500, margin: "10px auto 0" }}>
-        الأرقام اللحظية من اتصال الزوار المباشر. المبيعات والطلبات من قاعدة الطلبات بتوقيت القاهرة، وتتحدّث كل دقيقة.
-      </p>
     </div>
   );
 }

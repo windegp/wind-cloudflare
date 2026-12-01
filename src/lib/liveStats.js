@@ -14,6 +14,14 @@ export const STATUS = {
   PURCHASED: "purchased",
 };
 
+/** Stage badge text for a session row; same words as the funnel columns. */
+export const STATUS_LABEL_AR = {
+  [STATUS.BROWSING]: "تصفّح",
+  [STATUS.CART]: "سلة",
+  [STATUS.CHECKOUT]: "صفحة الدفع",
+  [STATUS.PURCHASED]: "تم الشراء",
+};
+
 function sessionTime(session) {
   const server = session?.lastActive;
   const client = session?.lastActiveClient;
@@ -236,10 +244,11 @@ export function phoneVariants(key) {
 }
 
 /**
- * New vs returning CUSTOMERS from today's real orders. A customer is new only
- * when neither the phone nor the email appears on an earlier real order;
- * either one matching makes them returning. Several orders by the same
- * customer today count as one customer.
+ * New vs returning, one count per real ORDER placed today. An order is new
+ * only when neither its phone nor its email appears on an earlier real order;
+ * either one matching makes it returning. Earlier orders include the same
+ * day's: a customer's first order today is new, their next order today (same
+ * phone or email) is returning.
  *
  * `todayOrders`: [{ name, email, phone, ms }] real orders created today.
  * `hasEarlier({ email, phone })`: async, true when an earlier real order (not
@@ -259,7 +268,8 @@ export async function classifyCustomers(todayOrders, hasEarlier, maxLookups = 80
     if (!keys.length) continue; // no phone and no email: not a real order for this count
     if (keys.some(k => seen.has(k))) {
       keys.forEach(k => seen.add(k));
-      continue; // same customer already classified earlier today
+      out.returningCustomers++; // same phone or email already ordered earlier today
+      continue;
     }
     keys.forEach(k => seen.add(k));
     if (lookups >= maxLookups) {
