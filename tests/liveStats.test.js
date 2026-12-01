@@ -194,13 +194,31 @@ describe("customer new vs returning (by orders)", () => {
     expect(r).toEqual({ newCustomers: 1, returningCustomers: 2, failed: 0 });
   });
 
-  it("same customer with two orders today counts once, as their first classification", async () => {
-    const has = async () => false;
+  it("counts per order: a customer's first order today is new, their later orders today are returning", async () => {
+    let calls = 0;
+    const has = async () => { calls++; return false; };
     const r = await classifyCustomers(
       [o("1", "a@x.com", "01222222222", 1), o("2", "", "+20 122 222 2222", 2), o("3", "a@x.com", "01999999999", 3)],
       has,
     );
-    expect(r).toEqual({ newCustomers: 1, returningCustomers: 0, failed: 0 });
+    expect(r).toEqual({ newCustomers: 1, returningCustomers: 2, failed: 0 });
+    expect(calls).toBe(1); // later same-day orders need no database read
+  });
+
+  it("two orders minutes apart by one new customer = 1 new + 1 returning", async () => {
+    const r = await classifyCustomers(
+      [o("W-1", "z@x.com", "01011112222", 100), o("W-2", "z@x.com", "01011112222", 400)],
+      async () => false,
+    );
+    expect(r).toEqual({ newCustomers: 1, returningCustomers: 1, failed: 0 });
+  });
+
+  it("a customer with an earlier order (before today) is returning on every order today", async () => {
+    const r = await classifyCustomers(
+      [o("1", "old@x.com", "01011112222", 1), o("2", "old@x.com", "01011112222", 2)],
+      async () => true,
+    );
+    expect(r).toEqual({ newCustomers: 0, returningCustomers: 2, failed: 0 });
   });
 
   it("orders without phone or email are ignored; failed lookups and the lookup cap are counted as failed", async () => {
@@ -212,5 +230,16 @@ describe("customer new vs returning (by orders)", () => {
       2,
     );
     expect(r).toEqual({ newCustomers: 1, returningCustomers: 0, failed: 2 });
+  });
+});
+
+import { STATUS_LABEL_AR, STATUS } from "../src/lib/liveStats";
+
+describe("session stage badges", () => {
+  it("use the funnel wording", () => {
+    expect(STATUS_LABEL_AR[STATUS.BROWSING]).toBe("تصفّح");
+    expect(STATUS_LABEL_AR[STATUS.CART]).toBe("سلة");
+    expect(STATUS_LABEL_AR[STATUS.CHECKOUT]).toBe("صفحة الدفع");
+    expect(STATUS_LABEL_AR[STATUS.PURCHASED]).toBe("تم الشراء");
   });
 });
