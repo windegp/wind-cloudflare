@@ -94,6 +94,45 @@ function fieldPathForApi(field) {
     : `\`${field.replace(/\\/g, "\\\\").replace(/`/g, "\\`")}\``;
 }
 
+// Field paths allow dots for map fields (e.g. "counters.visitors"), which the
+// Firestore REST API accepts in fieldTransforms/updateMask dot notation.
+const TRANSFORM_FIELD = /^[A-Za-z][A-Za-z0-9_.]{0,99}$/;
+
+/**
+ * Pure encoder for commit() bodies — exported for unit tests.
+ * Each write is either:
+ *   { collection, id, data, create | version, merge? }  → an update with precondition, or
+ *   { collection, id, transform: [{ fieldPath, increment }] } → an atomic FieldTransform.
+ * A transform on a missing document creates it, which is what visitor_days relies on.
+ */
+export function encodeCommitWrites(writes) {
+  if (!Array.isArray(writes) || !writes.length || writes.length > 50) throw new OrderStoreError("INVALID_ORDER_BATCH", 400);
+  return writes.map(write => {
+    if (write.transform !== undefined) {
+      if (!Array.isArray(write.transform) || !write.transform.length || write.transform.length > 20 ||
+          !write.transform.every(t => t && TRANSFORM_FIELD.test(t.fieldPath) &&
+            Number.isSafeInteger(t.increment) && t.increment > 0 && t.increment <= 1000000)) {
+        throw new OrderStoreError("INVALID_ORDER_TRANSFORM", 400);
+      }
+      return {
+        transform: {
+          document: documentName(write.collection, write.id),
+          fieldTransforms: write.transform.map(t => ({
+            fieldPath: t.fieldPath,
+            increment: { integerValue: String(t.increment) },
+          })),
+        },
+      };
+    }
+    const result = { update: { name: documentName(write.collection, write.id), fields: encodeOrderFields(write.data) } };
+    if (write.create) result.currentDocument = { exists: false };
+    else if (write.version) result.currentDocument = { updateTime: write.version };
+    else throw new OrderStoreError("ORDER_PRECONDITION_REQUIRED", 400);
+    if (write.merge) result.updateMask = { fieldPaths: Object.keys(write.data).map(key => `\`${key.replace(/\\/g, "\\\\").replace(/`/g, "\\`")}\``) };
+    return result;
+  });
+}
+
 export const serverOrderStore = {
   async get(collection, id) {
     assertOrderStoreConfiguration();
@@ -173,15 +212,7 @@ export const serverOrderStore = {
   },
   async commit(writes) {
     assertOrderStoreConfiguration();
-    if (!Array.isArray(writes) || !writes.length || writes.length > 50) throw new OrderStoreError("INVALID_ORDER_BATCH", 400);
-    const body = { writes: writes.map(write => {
-      const result = { update: { name: documentName(write.collection, write.id), fields: encodeOrderFields(write.data) } };
-      if (write.create) result.currentDocument = { exists: false };
-      else if (write.version) result.currentDocument = { updateTime: write.version };
-      else throw new OrderStoreError("ORDER_PRECONDITION_REQUIRED", 400);
-      if (write.merge) result.updateMask = { fieldPaths: Object.keys(write.data).map(key => `\`${key.replace(/\\/g, "\\\\").replace(/`/g, "\\`")}\``) };
-      return result;
-    }) };
+    const body = { writes: encodeCommitWrites(writes) };
     return request(`projects/${process.env.FIREBASE_PROJECT_ID}/databases/(default)/documents:commit`, { method: "POST", body });
   },
 };
