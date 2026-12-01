@@ -156,7 +156,7 @@ export const serverOrderStore = {
   // `filters` may be omitted to list a whole collection (bounded by `limit`).
   // `orderBy` / `offset` mirror the client SDK's orderBy/startAfter paging:
   // the admin list pages page with limit+offset instead of document cursors.
-  async query(collection, { filters, limit, orderBy, offset } = {}) {
+  async query(collection, { filters, limit, orderBy, offset, startAfter } = {}) {
     assertOrderStoreConfiguration();
     documentName(collection, "validate");
     if ((filters !== undefined && (!Array.isArray(filters) || !filters.length || filters.length > 4 ||
@@ -166,9 +166,21 @@ export const serverOrderStore = {
         (orderBy !== undefined && (!orderBy || typeof orderBy.field !== "string" ||
           !/^[A-Za-z][A-Za-z0-9_ ]{0,49}$/.test(orderBy.field) ||
           !["ASCENDING", "DESCENDING"].includes(orderBy.direction))) ||
-        (offset !== undefined && (!Number.isInteger(offset) || offset < 0 || offset > 10000))) {
+        (offset !== undefined && (!Number.isInteger(offset) || offset < 0 || offset > 10000)) ||
+        (startAfter !== undefined && (!orderBy || offset !== undefined || !startAfter ||
+          typeof startAfter.value !== "string" || startAfter.value.length > 200 ||
+          typeof startAfter.id !== "string"))) {
       throw new OrderStoreError("INVALID_ORDER_QUERY", 400);
     }
+    // Cursor paging: `startAfter` = { value, id } is the last row's orderBy value
+    // plus its document id. Rows are ordered by (orderBy field, __name__) in the
+    // same direction, so ties on the field never repeat or skip a row, and the
+    // skipped rows are NOT billed (unlike `offset`). The implicit __name__
+    // ordering needs no extra index beyond the one the orderBy already uses.
+    const startAt = startAfter ? { values: [
+      encodeOrderValue(startAfter.value),
+      { referenceValue: documentName(collection, startAfter.id) },
+    ], before: false } : undefined;
     const fieldFilters = (filters || []).map(f => ({ fieldFilter: {
       field: { fieldPath: fieldPathForApi(f.field) }, op: f.op, value: encodeOrderValue(f.value),
     } }));
@@ -177,7 +189,11 @@ export const serverOrderStore = {
       ...(fieldFilters.length ? { where: fieldFilters.length === 1
         ? fieldFilters[0]
         : { compositeFilter: { op: "AND", filters: fieldFilters } } } : {}),
-      ...(orderBy ? { orderBy: [{ field: { fieldPath: fieldPathForApi(orderBy.field) }, direction: orderBy.direction }] } : {}),
+      ...(orderBy ? { orderBy: [
+        { field: { fieldPath: fieldPathForApi(orderBy.field) }, direction: orderBy.direction },
+        ...(startAfter ? [{ field: { fieldPath: "__name__" }, direction: orderBy.direction }] : []),
+      ] } : {}),
+      ...(startAt ? { startAt } : {}),
       ...(offset !== undefined ? { offset } : {}),
       ...(limit !== undefined ? { limit } : {}),
     };

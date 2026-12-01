@@ -86,6 +86,28 @@ describe("private server order REST store", () => {
     await expect(serverOrderStore.query("Customers", { filters: [{ field: "a", op: "EQUAL", value: "x" }], limit: 0 })).rejects.toMatchObject({ code: "INVALID_ORDER_QUERY" });
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("query cursor paging adds a __name__ tiebreaker and startAt after the last row", async () => {
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify([])));
+    await serverOrderStore.query("Orders", {
+      orderBy: { field: "Created at", direction: "DESCENDING" }, limit: 20,
+      startAfter: { value: "2026-11-28 10:00:00", id: "WIND-1" },
+    });
+    const q = JSON.parse(fetch.mock.calls[0][1].body).structuredQuery;
+    expect(q.orderBy).toEqual([
+      { field: { fieldPath: "`Created at`" }, direction: "DESCENDING" },
+      { field: { fieldPath: "__name__" }, direction: "DESCENDING" },
+    ]);
+    expect(q.startAt).toEqual({ before: false, values: [
+      { stringValue: "2026-11-28 10:00:00" },
+      { referenceValue: "projects/wind-reviews/databases/(default)/documents/Orders/WIND-1" },
+    ] });
+    expect(q.offset).toBeUndefined();
+  });
+  it("query cursor needs orderBy and cannot be mixed with offset", async () => {
+    await expect(serverOrderStore.query("Orders", { startAfter: { value: "x", id: "a" } })).rejects.toMatchObject({ code: "INVALID_ORDER_QUERY" });
+    await expect(serverOrderStore.query("Orders", { orderBy: { field: "Created at", direction: "DESCENDING" }, offset: 5, startAfter: { value: "x", id: "a" } })).rejects.toMatchObject({ code: "INVALID_ORDER_QUERY" });
+    await expect(serverOrderStore.query("Orders", { orderBy: { field: "Created at", direction: "DESCENDING" }, startAfter: { value: "x", id: "bad id!" } })).rejects.toMatchObject({ code: "INVALID_ORDER_DOCUMENT_ID" });
+  });
   it("query supports orderBy and offset for server-side admin paging", async () => {
     fetch.mockResolvedValueOnce(new Response(JSON.stringify([])));
     await serverOrderStore.query("Orders", {

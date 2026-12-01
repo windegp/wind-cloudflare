@@ -76,6 +76,21 @@ describe("GET /api/admin/orders", () => {
     }));
   });
 
+  it("uses cursor paging (no offset) and returns nextCursor", async () => {
+    mocks.query.mockResolvedValue(
+      Array.from({ length: 20 }, (_, i) => ({ id: `o${i}`, data: { "Created at": `2026-11-28 10:00:${String(59 - i).padStart(2, "0")}` } })),
+    );
+    const body = await (await call("?tab=wind&limit=20&afterCreated=2026-11-28%2011:00:00&afterId=oX")).json();
+    expect(mocks.query).toHaveBeenCalledWith("Orders", {
+      filters: [{ field: "data_source", op: "EQUAL", value: "WIND_Web" }],
+      orderBy: { field: "Created at", direction: "DESCENDING" },
+      limit: 20,
+      startAfter: { value: "2026-11-28 11:00:00", id: "oX" },
+    });
+    expect(body.hasMore).toBe(true);
+    expect(body.nextCursor).toEqual({ afterCreated: "2026-11-28 10:00:40", afterId: "o19" });
+  });
+
   it("omits the data_source filter for the all/abandoned tabs", async () => {
     await call("?tab=all&limit=20&offset=0");
     expect(mocks.query).toHaveBeenCalledWith("Orders", expect.objectContaining({
