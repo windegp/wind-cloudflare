@@ -156,34 +156,40 @@ function SuccessContent() {
       // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
       sessionStorage.setItem(purchaseGuardKey, '1');
 
-      fbTrack("Purchase", {
-        event_id: `Purchase-${parsed.orderId}`,   // ثابت → Meta تُلغي التكرار
-        value: parsed.total || 0,
-        currency: "EGP",
-        content_ids: purchaseContentIds,
-        content_type: "product",
-        contents: purchaseContents,
-        num_items: purchaseNumItems,
-        order_id: parsed.orderId || "",
-        ...buildCheckoutMetaUserData(parsed.formData, {
-          email: parsed.customerEmail,
-          phone: parsed.phone,
-        }),
-      });
-      // TikTok — مستقل تمامًا عن fbTrack أعلاه، بنفس فلسفة event_id المبني
-      // على order_id (يُبنى داخل ttTrack.js نفسها، وليس مُستوردًا من هنا).
-      ttTrack("CompletePayment", {
-        value: parsed.total || 0,
-        currency: "EGP",
-        content_ids: purchaseContentIds,
-        num_items: purchaseNumItems,
-        order_id: parsed.orderId || "",
-        ...buildTtUserData(parsed.formData, {
-          email: parsed.customerEmail,
-          phone: parsed.phone,
-        }),
-      });
-      gaPurchase(parsed.orderId || "", purchaseItems, parsed.total || 0);
+      // لا نرسل Purchase بقيمة صفر أبدًا: لو الإجمالي مش متوفر هنا، صفحة
+      // الشيك آوت بعتت نفس الطلب بنفس الـ event_id وبالقيمة الحقيقية،
+      // فتخطّي الإرسال الفارغ لا يضيّع الطلب — ويمنع عدّاد «مشتريات بقيمة 0».
+      const purchaseTotal = Number(parsed.total);
+      if (Number.isFinite(purchaseTotal) && purchaseTotal > 0) {
+        fbTrack("Purchase", {
+          event_id: `Purchase-${parsed.orderId}`,   // ثابت → Meta تُلغي التكرار
+          value: purchaseTotal,
+          currency: "EGP",
+          content_ids: purchaseContentIds,
+          content_type: "product",
+          contents: purchaseContents,
+          num_items: purchaseNumItems,
+          order_id: parsed.orderId || "",
+          ...buildCheckoutMetaUserData(parsed.formData, {
+            email: parsed.customerEmail,
+            phone: parsed.phone,
+          }),
+        });
+        // TikTok — مستقل تمامًا عن fbTrack أعلاه، بنفس فلسفة event_id المبني
+        // على order_id (يُبنى داخل ttTrack.js نفسها، وليس مُستوردًا من هنا).
+        ttTrack("CompletePayment", {
+          value: purchaseTotal,
+          currency: "EGP",
+          content_ids: purchaseContentIds,
+          num_items: purchaseNumItems,
+          order_id: parsed.orderId || "",
+          ...buildTtUserData(parsed.formData, {
+            email: parsed.customerEmail,
+            phone: parsed.phone,
+          }),
+        });
+        gaPurchase(parsed.orderId || "", purchaseItems, purchaseTotal);
+      }
     };
     attempt().catch(() => { if (!cancelled) setVerification("تعذر التحقق من الطلب. تواصل معنا قبل تكرار الدفع."); });
     return () => { cancelled = true; clearTimeout(timer); };
