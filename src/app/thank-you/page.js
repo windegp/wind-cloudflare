@@ -99,7 +99,9 @@ function SuccessContent() {
             if (remaining > 0) timer = setTimeout(() => attempt(remaining - 1), 5000);
             return;
           }
-          parsed.total = result.total;
+          // احتفظ بالإجمالي المحفوظ في الإيصال لو السيرفر لم يرجع إجماليًا —
+          // استبداله بـ undefined كان يضيّع قيمة صحيحة ويحوّل الإرسال لقيمة 0.
+          parsed.total = result.total ?? parsed.total;
           if (Number.isSafeInteger(result.orderNumber) && result.orderNumber >= 1001) parsed.orderNumber = result.orderNumber;
           setOrderData({ ...parsed });
           setVerification(null);
@@ -153,14 +155,17 @@ function SuccessContent() {
         qty: Number(item.quantity) || 1,
       }));
 
-      // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
-      sessionStorage.setItem(purchaseGuardKey, '1');
-
-      // لا نرسل Purchase بقيمة صفر أبدًا: لو الإجمالي مش متوفر هنا، صفحة
-      // الشيك آوت بعتت نفس الطلب بنفس الـ event_id وبالقيمة الحقيقية،
-      // فتخطّي الإرسال الفارغ لا يضيّع الطلب — ويمنع عدّاد «مشتريات بقيمة 0».
+      // نرسل Purchase فقط لو عندنا إجمالي صالح (رقم محدود). الصفر الحقيقي
+      // (خصم 100%) إجمالي شرعي ويُرسل — الممنوع هو الإرسال بلا إجمالي
+      // (undefined/NaN)، لأنه يظهر كمشتريات بقيمة 0 في ميتا. لو الإجمالي
+      // غير متوفر نتخطى الإرسال دون وضع علامة الإرسال، فيبقى الأوردر
+      // قابلًا للإبلاغ عند إعادة تحميل لاحقة يتوفر فيها الإجمالي — مهم
+      // لأن مسار الـ durable/الكارت لا يرسل Purchase من صفحة الشيك آوت،
+      // فصفحة الشكر هي الإرسال الوحيد له.
       const purchaseTotal = Number(parsed.total);
-      if (Number.isFinite(purchaseTotal) && purchaseTotal > 0) {
+      if (Number.isFinite(purchaseTotal)) {
+        // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
+        sessionStorage.setItem(purchaseGuardKey, '1');
         fbTrack("Purchase", {
           event_id: `Purchase-${parsed.orderId}`,   // ثابت → Meta تُلغي التكرار
           value: purchaseTotal,
