@@ -2,6 +2,7 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
 import { resolveThankYouState, resolveThankYouOrderId } from "@/lib/checkoutThankYouState";
+import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
 import { finishBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
 import { useEffect, Suspense, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -99,7 +100,11 @@ function SuccessContent() {
             if (remaining > 0) timer = setTimeout(() => attempt(remaining - 1), 5000);
             return;
           }
-          parsed.total = result.total;
+          // احتفظ بالإجمالي المحفوظ في الإيصال لو السيرفر لم يرجع إجماليًا —
+          // استبداله بـ undefined كان يضيّع قيمة صحيحة ويحوّل الإرسال لقيمة 0.
+          // والقبول صارم: رقم حقيقي محدود فقط؛ null و"" مرفوضان (Number() كان
+          // يحوّلهما لـ 0 بالغلط)، والصفر الحقيقي (خصم 100%) مقبول.
+          parsed.total = resolvePurchaseTotal(result.total, parsed.total);
           if (Number.isSafeInteger(result.orderNumber) && result.orderNumber >= 1001) parsed.orderNumber = result.orderNumber;
           setOrderData({ ...parsed });
           setVerification(null);
@@ -153,37 +158,47 @@ function SuccessContent() {
         qty: Number(item.quantity) || 1,
       }));
 
-      // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
-      sessionStorage.setItem(purchaseGuardKey, '1');
-
-      fbTrack("Purchase", {
-        event_id: `Purchase-${parsed.orderId}`,   // ثابت → Meta تُلغي التكرار
-        value: parsed.total || 0,
-        currency: "EGP",
-        content_ids: purchaseContentIds,
-        content_type: "product",
-        contents: purchaseContents,
-        num_items: purchaseNumItems,
-        order_id: parsed.orderId || "",
-        ...buildCheckoutMetaUserData(parsed.formData, {
-          email: parsed.customerEmail,
-          phone: parsed.phone,
-        }),
-      });
-      // TikTok — مستقل تمامًا عن fbTrack أعلاه، بنفس فلسفة event_id المبني
-      // على order_id (يُبنى داخل ttTrack.js نفسها، وليس مُستوردًا من هنا).
-      ttTrack("CompletePayment", {
-        value: parsed.total || 0,
-        currency: "EGP",
-        content_ids: purchaseContentIds,
-        num_items: purchaseNumItems,
-        order_id: parsed.orderId || "",
-        ...buildTtUserData(parsed.formData, {
-          email: parsed.customerEmail,
-          phone: parsed.phone,
-        }),
-      });
-      gaPurchase(parsed.orderId || "", purchaseItems, parsed.total || 0);
+      // نرسل Purchase فقط لو عندنا إجمالي صالح (رقم حقيقي محدود). الصفر
+      // الحقيقي (خصم 100%) إجمالي شرعي ويُرسل — الممنوع هو الإرسال بلا
+      // إجمالي (undefined)، لأنه يظهر كمشتريات بقيمة 0 في ميتا. بلا أي
+      // تحويل Number(): ‏null و"" كانا يتحولان لـ 0 بالغلط. لو الإجمالي
+      // غير متوفر نتخطى الإرسال دون وضع علامة الإرسال، فيبقى الأوردر
+      // قابلًا للإبلاغ عند إعادة تحميل لاحقة يتوفر فيها الإجمالي — مهم
+      // لأن مسار الـ durable/الكارت لا يرسل Purchase من صفحة الشيك آوت،
+      // فصفحة الشكر هي الإرسال الوحيد له.
+      const purchaseTotal = resolvePurchaseTotal(parsed.total);
+      if (purchaseTotal !== undefined) {
+        // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
+        sessionStorage.setItem(purchaseGuardKey, '1');
+        fbTrack("Purchase", {
+          event_id: `Purchase-${parsed.orderId}`,   // ثابت → Meta تُلغي التكرار
+          value: purchaseTotal,
+          currency: "EGP",
+          content_ids: purchaseContentIds,
+          content_type: "product",
+          contents: purchaseContents,
+          num_items: purchaseNumItems,
+          order_id: parsed.orderId || "",
+          ...buildCheckoutMetaUserData(parsed.formData, {
+            email: parsed.customerEmail,
+            phone: parsed.phone,
+          }),
+        });
+        // TikTok — مستقل تمامًا عن fbTrack أعلاه، بنفس فلسفة event_id المبني
+        // على order_id (يُبنى داخل ttTrack.js نفسها، وليس مُستوردًا من هنا).
+        ttTrack("CompletePayment", {
+          value: purchaseTotal,
+          currency: "EGP",
+          content_ids: purchaseContentIds,
+          num_items: purchaseNumItems,
+          order_id: parsed.orderId || "",
+          ...buildTtUserData(parsed.formData, {
+            email: parsed.customerEmail,
+            phone: parsed.phone,
+          }),
+        });
+        gaPurchase(parsed.orderId || "", purchaseItems, purchaseTotal);
+      }
     };
     attempt().catch(() => { if (!cancelled) setVerification("تعذر التحقق من الطلب. تواصل معنا قبل تكرار الدفع."); });
     return () => { cancelled = true; clearTimeout(timer); };
