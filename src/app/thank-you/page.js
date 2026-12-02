@@ -2,6 +2,7 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
 import { resolveThankYouState, resolveThankYouOrderId } from "@/lib/checkoutThankYouState";
+import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
 import { finishBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
 import { useEffect, Suspense, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -101,7 +102,9 @@ function SuccessContent() {
           }
           // احتفظ بالإجمالي المحفوظ في الإيصال لو السيرفر لم يرجع إجماليًا —
           // استبداله بـ undefined كان يضيّع قيمة صحيحة ويحوّل الإرسال لقيمة 0.
-          parsed.total = result.total ?? parsed.total;
+          // والقبول صارم: رقم حقيقي محدود فقط؛ null و"" مرفوضان (Number() كان
+          // يحوّلهما لـ 0 بالغلط)، والصفر الحقيقي (خصم 100%) مقبول.
+          parsed.total = resolvePurchaseTotal(result.total, parsed.total);
           if (Number.isSafeInteger(result.orderNumber) && result.orderNumber >= 1001) parsed.orderNumber = result.orderNumber;
           setOrderData({ ...parsed });
           setVerification(null);
@@ -155,15 +158,16 @@ function SuccessContent() {
         qty: Number(item.quantity) || 1,
       }));
 
-      // نرسل Purchase فقط لو عندنا إجمالي صالح (رقم محدود). الصفر الحقيقي
-      // (خصم 100%) إجمالي شرعي ويُرسل — الممنوع هو الإرسال بلا إجمالي
-      // (undefined/NaN)، لأنه يظهر كمشتريات بقيمة 0 في ميتا. لو الإجمالي
+      // نرسل Purchase فقط لو عندنا إجمالي صالح (رقم حقيقي محدود). الصفر
+      // الحقيقي (خصم 100%) إجمالي شرعي ويُرسل — الممنوع هو الإرسال بلا
+      // إجمالي (undefined)، لأنه يظهر كمشتريات بقيمة 0 في ميتا. بلا أي
+      // تحويل Number(): ‏null و"" كانا يتحولان لـ 0 بالغلط. لو الإجمالي
       // غير متوفر نتخطى الإرسال دون وضع علامة الإرسال، فيبقى الأوردر
       // قابلًا للإبلاغ عند إعادة تحميل لاحقة يتوفر فيها الإجمالي — مهم
       // لأن مسار الـ durable/الكارت لا يرسل Purchase من صفحة الشيك آوت،
       // فصفحة الشكر هي الإرسال الوحيد له.
-      const purchaseTotal = Number(parsed.total);
-      if (Number.isFinite(purchaseTotal)) {
+      const purchaseTotal = resolvePurchaseTotal(parsed.total);
+      if (purchaseTotal !== undefined) {
         // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
         sessionStorage.setItem(purchaseGuardKey, '1');
         fbTrack("Purchase", {
