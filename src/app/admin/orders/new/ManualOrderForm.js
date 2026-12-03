@@ -8,6 +8,7 @@
 // مفيش أي سعر بيتحسب هنا — السعر النهائي بيرجع من السيرفر بعد الإنشاء.
 
 import React from "react";
+import { manualOrderButtonState, manualOrderWarnings } from "@/lib/manualOrderFeedback";
 
 const FIELD_CLASS =
   "w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-800 outline-none transition focus:border-gray-400 placeholder:text-gray-400";
@@ -44,6 +45,10 @@ export default function ManualOrderForm({
     (sum, line) => sum + Number(line.price || 0) * Number(line.quantity || 0),
     0,
   );
+  // بعد إنشاء ناجح بنقفل الزر لحد ما البيانات تتغير، عشان مايتعملش طلب
+  // تاني بالغلط بنفس العميل ونفس السطور.
+  const button = manualOrderButtonState({ submitting, result });
+  const warnings = manualOrderWarnings(result);
 
   return (
     <div dir="rtl" className="mx-auto max-w-[860px] px-5 py-8">
@@ -250,16 +255,23 @@ export default function ManualOrderForm({
               <a href={`/admin/orders/${result.orderId}`} className="mt-2 inline-block font-semibold text-emerald-700 underline">
                 افتح الطلب
               </a>
+              {warnings.length ? (
+                <ul className="mt-2 space-y-1 border-t border-emerald-100 pt-2 text-[11px] font-semibold text-amber-700">
+                  {warnings.map((warning) => (
+                    <li key={warning.code}>⚠ {warning.message}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
 
           <button
             type="button"
             onClick={onCreate}
-            disabled={submitting}
+            disabled={button.disabled}
             className="mt-4 w-full rounded-xl bg-gray-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {submitting ? "جاري إنشاء الطلب…" : "إنشاء الطلب"}
+            {button.label}
           </button>
         </section>
       </div>

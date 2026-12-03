@@ -11,7 +11,7 @@
 // مفيش سعر بيتحسب هنا: أسعار السطور اللي بتظهر تقديرية من الكتالوج،
 // والإجمالي النهائي هو اللي بيرجع من السيرفر بعد الحفظ.
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import ProductPicker from "@/app/admin/orders/[id]/ProductPicker";
 import ManualOrderForm from "./ManualOrderForm";
@@ -50,6 +50,8 @@ export default function NewManualOrderPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const [requestId, setRequestId] = useState("");
+  // بصمة البيانات وقت آخر إنشاء ناجح (بدون مفتاح المحاولة).
+  const createdSnapshotRef = useRef(null);
 
   // مفتاح المحاولة: بيمنع تكرار الطلب لو الزر اتضغط مرتين. بيتجدد بعد
   // إنشاء ناجح أو لو البيانات اتغيرت بعد محاولة سابقة.
@@ -109,7 +111,7 @@ export default function NewManualOrderPage() {
   );
 
   const create = useCallback(async () => {
-    if (submitting) return;
+    if (submitting || result) return;
     setSubmitting(true);
     setError("");
     setResult(null);
@@ -131,13 +133,26 @@ export default function NewManualOrderPage() {
         return;
       }
       setResult(data);
+      // بصمة البيانات اللي اتعمل بيها الطلب: أي تعديل بعدها يفتح محاولة
+      // جديدة بدل ما الزر يفضل مقفول على طول.
+      createdSnapshotRef.current = JSON.stringify({ ...payload, requestId: "" });
       setRequestId(newRequestId());
     } catch {
       setError("تعذر الاتصال بالسيرفر. الطلب لم يُنشأ — حاول تاني.");
     } finally {
       setSubmitting(false);
     }
-  }, [payload, submitting]);
+  }, [payload, submitting, result]);
+
+  // تعديل البيانات بعد إنشاء ناجح = طلب جديد: بنشيل نتيجة النجاح ونولّد
+  // مفتاح محاولة جديد، فالطلب اللي اتعمل مايتكررش ومايتعدلش بالغلط.
+  useEffect(() => {
+    if (!result || !createdSnapshotRef.current) return;
+    if (JSON.stringify({ ...payload, requestId: "" }) === createdSnapshotRef.current) return;
+    createdSnapshotRef.current = null;
+    setResult(null);
+    setRequestId(newRequestId());
+  }, [payload, result]);
 
   return (
     <>
