@@ -144,7 +144,7 @@ export default function ManualOrderForm({
             <div className="relative">
               <Field label="المدينة / المنطقة">
                 <input
-                  className={`${FIELD_CLASS}${areaSearch.panelProps.open ? " !border-blue-600" : ""}`}
+                  className={`${FIELD_CLASS}${areaSearch.panelProps.open ? " !border-gray-300 !border-b-gray-100 !rounded-b-none ring-2 ring-blue-600" : ""}`}
                   name="city"
                   placeholder="اكتب المنطقة أو اختار من القايمة"
                   autoComplete="off"
