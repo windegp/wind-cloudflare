@@ -17,6 +17,7 @@
 // عشوائية، والرد بيتكاش على الحافة.
 
 import { NextResponse } from "next/server";
+import { enforceRateLimit } from "@/lib/apiGuards";
 import { getBostaDistricts } from "@/lib/bostaDistrictCache";
 import { toAreaSuggestions } from "@/lib/bostaAreaNames";
 import { findBostaCityById } from "@/lib/bostaZones";
@@ -34,6 +35,12 @@ function fail(error, status) {
 }
 
 export async function GET(request) {
+  // حد لكل IP: الراوت ده عام، وأي موجة طلبات على نسخ باردة بتتحول لنداءات
+  // بوسطة من IP بتاعنا. الحد سخي (المتصفح بيكاش نص ساعة لكل محافظة) والبلك
+  // قصير (دقيقة)، فأي عميل حقيقي ما بيتأثرش.
+  const limited = await enforceRateLimit(request, "BOSTA_AREAS");
+  if (limited) return limited;
+
   const cityId = String(
     new URL(request.url).searchParams.get("cityId") || "",
   ).trim();
