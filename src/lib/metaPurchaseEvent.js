@@ -1,0 +1,136 @@
+// ============================================
+// 📣 META PURCHASE — حدث شراء للطلبات اليدوية
+// ============================================
+//
+// الطلبات اللي بتتعمل من لوحة التحكم (عملاء الرسائل) مالهاش متصفح،
+// فحدث Purchase بتاعها بيتبعت من السيرفر مباشرة للـConversions API.
+//
+// - event_id ثابت `Purchase-<orderId>`: نفس الـid اللي المتصفح بيستخدمه
+//   في التشيك آوت، فلو الحدث اتبعت تاني Meta بتدمجه بدل ما تحسبه مرتين.
+// - action_source = "chat" لأن الطلب جاي من محادثة، مش من الموقع.
+// - مفيش fbp/fbc (مفيش متصفح)، فالمطابقة بتعتمد على الإيميل والتليفون
+//   المشفّرين + الاسم والمدينة والمحافظة.
+// - الفشل هنا ما بيفشّلش الطلب أبدًا: الطلب بيتم أولًا، والحدث محاولة
+//   إضافية، وأي خطأ بيترجع في الرد كتحذير.
+
+import { normalizePhoneForMetaHash } from "@/lib/metaEventData";
+
+// نفس البكسل المستخدم في src/app/api/fb-track/route.js.
+export const META_PIXEL_ID = "880930164288645";
+export const MANUAL_ORDER_META_ACTION_SOURCE = "chat";
+const GRAPH_VERSION = "v21.0";
+
+async function sha256(value) {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  if (!normalized) return undefined;
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function toAmount(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? amount : 0;
+}
+
+// بيبني جسم الحدث من سجل الطلب المحفوظ (نفس شكل الـOrders projection).
+export async function buildManualOrderPurchasePayload(order, { now = () => Date.now() } = {}) {
+  const orderId = String(order?.orderId || order?.Name || "").trim();
+  if (!orderId) throw new Error("manual_order_purchase_requires_order_id");
+  const customer = order.customer || {};
+  const financials = order.financials || {};
+  const lineItems = Array.isArray(financials.lineItems) ? financials.lineItems : [];
+
+  const [em, ph, fn, ln, ct, st] = await Promise.all([
+    sha256(customer.email),
+    sha256(normalizePhoneForMetaHash(customer.phone)),
+    sha256(customer.firstName),
+    sha256(customer.lastName),
+    sha256(customer.city),
+    sha256(customer.governorate),
+  ]);
+
+  const userData = {};
+  if (em) userData.em = em;
+  if (ph) userData.ph = ph;
+  if (fn) userData.fn = fn;
+  if (ln) userData.ln = ln;
+  if (ct) userData.ct = ct;
+  if (st) userData.st = st;
+  userData.country = await sha256("eg");
+
+  const contents = lineItems.slice(0, 100).flatMap((line) => {
+    const id = String(line?.productId || line?.id || line?.handle || "").trim();
+    const quantity = Number(line?.qty ?? line?.quantity);
+    if (!id || !Number.isFinite(quantity) || quantity <= 0) return [];
+    const item = { id, quantity };
+    const price = Number(line?.price);
+    if (Number.isFinite(price) && price >= 0) item.item_price = price;
+    return [item];
+  });
+
+  const customData = {
+    currency: String(financials.currency || "EGP").toUpperCase(),
+    value: toAmount(financials.total),
+    order_id: orderId,
+    content_type: "product",
+  };
+  if (contents.length) {
+    customData.contents = contents;
+    customData.content_ids = contents.map((item) => item.id);
+    customData.num_items = contents.reduce((sum, item) => sum + item.quantity, 0);
+  }
+
+  return {
+    data: [
+      {
+        event_name: "Purchase",
+        event_id: `Purchase-${orderId}`,
+        event_time: Math.floor(now() / 1000),
+        action_source: MANUAL_ORDER_META_ACTION_SOURCE,
+        user_data: userData,
+        custom_data: customData,
+      },
+    ],
+  };
+}
+
+// بيرسل الحدث. بيرجع نتيجة مختصرة بدل ما يرمي، عشان الطلب ما يتأثرش.
+export async function sendManualOrderPurchase(order, {
+  fetchImpl = fetch,
+  token = process.env.FB_CONVERSIONS_TOKEN,
+  now = () => Date.now(),
+} = {}) {
+  let payload;
+  try {
+    payload = await buildManualOrderPurchasePayload(order, { now });
+  } catch (error) {
+    return { sent: false, skipped: true, reason: "invalid_order", error: error?.message };
+  }
+  if (!token) return { sent: false, skipped: true, reason: "not_configured" };
+
+  const url = `https://graph.facebook.com/${GRAPH_VERSION}/${META_PIXEL_ID}/events?access_token=${token}`;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(8000),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        // 4xx رفض حقيقي: إعادة الإرسال مش هتصلحه.
+        if (response.status < 500) {
+          return { sent: false, status: response.status, eventsReceived: body?.events_received ?? null, error: "meta_rejected" };
+        }
+        if (attempt < 2) continue;
+        return { sent: false, status: response.status, error: "meta_unavailable" };
+      }
+      return { sent: true, status: response.status, eventsReceived: body?.events_received ?? null };
+    } catch (error) {
+      if (attempt < 2) continue;
+      return { sent: false, error: "meta_unreachable", message: error?.message };
+    }
+  }
+  return { sent: false, error: "meta_unavailable" };
+}
