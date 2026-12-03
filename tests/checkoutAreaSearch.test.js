@@ -108,10 +108,12 @@ describe("suggestions never block the customer", () => {
 });
 
 describe("the open list looks open", () => {
-  it("draws the panel with the page's blue focus border and a caret", () => {
-    expect(componentSource).toContain("border-2 border-blue-600");
+  it("joins the list to the field with a thin gray border and no blue frame", () => {
     expect(componentSource).toContain("area-suggest-panel");
-    expect(componentSource).toContain("rotate-45 border-l-2 border-t-2 border-blue-600");
+    expect(componentSource).toContain("rounded-b-xl border border-t-0 border-gray-300");
+    expect(componentSource).not.toContain("border-2 border-blue-600");
+    expect(componentSource).not.toContain("rotate-45");
+    expect(componentSource).toContain('index === highlight ? "bg-blue-50"');
   });
 
   it("highlights the field while the list is open", () => {
@@ -119,11 +121,12 @@ describe("the open list looks open", () => {
     const css = read("../src/app/globals.css");
     expect(css).toContain(".interactive-box.area-field-open");
     expect(css).toContain("#2563eb");
+    expect(css).toContain("border-bottom-left-radius: 0");
   });
 
   it("keeps the blue open border on the manual order page too", () => {
     const adminForm = read("../src/app/admin/orders/new/ManualOrderForm.js");
-    expect(adminForm).toContain('areaSearch.panelProps.open ? " !border-blue-600" : ""');
+    expect(adminForm).toContain("ring-2 ring-blue-600");
   });
 });
 
