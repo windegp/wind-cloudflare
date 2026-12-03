@@ -31,3 +31,15 @@ export function hasGovernorateShippingChange(previous, next) {
   const after = Number(next.shipping);
   return Math.abs(before - after) >= 0.01;
 }
+
+// الأساس اللي بنقارن بيه سعر السيرفر الجديد: السعر اللي كان معروض للعميل
+// وقت ما غيّر المحافظة. لو مش معروف (الصفحة لسه ما جابتش quote)، بنرجع
+// لآخر quote وصل. من غير الأساس ده الملاحظة ما كانتش بتظهر لو العميل
+// غيّر المحافظة قبل ما يدخل إيميله/تليفونه (مفيش quote قبلها).
+export function pickNoteBaseline({ seenShipping, fromGovernorate = "", previousQuote = null }) {
+  const hasSeen = seenShipping !== null && seenShipping !== undefined && seenShipping !== "";
+  if (hasSeen && Number.isFinite(Number(seenShipping))) {
+    return { governorate: String(fromGovernorate || ""), shipping: Number(seenShipping) };
+  }
+  return previousQuote || null;
+}

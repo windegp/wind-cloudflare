@@ -9,6 +9,7 @@ import {
   buildAreaDirectory,
   cityGovernorateLabel,
   getAreaDirectory,
+  listGovernorateAreas,
   resetAreaDirectoryCache,
   searchAreaDirectory,
   toDirectoryEntries,
@@ -201,5 +202,31 @@ describe("searchAreaDirectory", () => {
 
   it("survives a directory that never loaded", () => {
     expect(searchAreaDirectory(null, "سموحة")).toEqual({ items: [], total: 0, truncated: false });
+  });
+});
+
+describe("listGovernorateAreas", () => {
+  const entries = [
+    ...toDirectoryEntries(ALEX, [row("سموحة", "سموحة", "a"), row("المنتزه", "المنتزه", "b")]),
+    ...toDirectoryEntries(CAIRO, [row("المعادي", "المعادي", "c")]),
+  ];
+
+  it("returns the areas of one governorate", () => {
+    const { items } = listGovernorateAreas(entries, "الإسكندرية");
+    expect(items.map((entry) => entry.name).sort()).toEqual(["المنتزه", "سموحة"]);
+  });
+
+  it("matches the governorate with the same Arabic normalization", () => {
+    expect(listGovernorateAreas(entries, "الاسكندريه").items).toHaveLength(2);
+  });
+
+  it("returns nothing for an unknown or empty governorate", () => {
+    expect(listGovernorateAreas(entries, "").items).toEqual([]);
+    expect(listGovernorateAreas(entries, "أسوان").items).toEqual([]);
+    expect(listGovernorateAreas(null, "الإسكندرية").items).toEqual([]);
+  });
+
+  it("caps the list", () => {
+    expect(listGovernorateAreas(entries, "الإسكندرية", { limit: 1 }).items).toHaveLength(1);
   });
 });

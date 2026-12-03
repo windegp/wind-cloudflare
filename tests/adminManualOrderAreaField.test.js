@@ -82,6 +82,11 @@ describe("admin manual order — area then governorate", () => {
     expect(cityBlock.indexOf("<AreaSuggestions")).toBeGreaterThan(cityBlock.indexOf("</Field>"));
   });
 
+  it("falls back to the public route if the admin route refuses", () => {
+    expect(formSource).toContain('fallbackEndpoint: "/api/bosta/area-search"');
+    expect(formSource).toContain("governorate: values.governorate || \"\"");
+  });
+
   it("adds no area ids to the order, the route or checkout persistence", () => {
     expect(manualOrderSource).not.toContain("districtId");
     expect(manualOrderSource).not.toContain("bostaArea");

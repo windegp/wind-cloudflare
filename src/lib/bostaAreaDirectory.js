@@ -121,6 +121,23 @@ export async function getAreaDirectory({ now = Date.now, build = buildAreaDirect
   return entries;
 }
 
+// مناطق محافظة واحدة: بتتستخدم لما البحث نفسه ما يرجّعش حاجة (نص إنجليزي
+// جاي من تعبئة تلقائية مثلًا) — القايمة تفضل تفتح بمناطق المحافظة الحالية
+// بدل ما تختفي، والعميل يكمّل بنفسه.
+export function listGovernorateAreas(entries, governorate, { limit = AREA_DIRECTORY_LIMIT } = {}) {
+  const wanted = normalizeAreaQuery(governorate);
+  if (!wanted) return { items: [], total: 0, truncated: false };
+  const matched = (Array.isArray(entries) ? entries : []).filter(
+    (entry) => normalizeAreaQuery(entry?.governorate || "") === wanted,
+  );
+  const max = Number(limit) > 0 ? Math.floor(Number(limit)) : AREA_DIRECTORY_LIMIT;
+  return {
+    items: matched.slice(0, max),
+    total: matched.length,
+    truncated: matched.length > max,
+  };
+}
+
 // بحث: كل كلمة في الاستعلام لازم تظهر في اسم المنطقة أو الحي أو المحافظة.
 // بيرجّع { items, total, truncated } — items فاضية معناها مفيش مطابقة،
 // والواجهة ساعتها بتسيب المحافظة زي ما هي.
