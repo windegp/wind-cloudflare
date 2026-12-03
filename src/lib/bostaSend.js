@@ -1,0 +1,270 @@
+// ============================================
+// 📦 BOSTA SEND — بناء شحنة بوسطة من طلب WIND وإرسالها
+// ============================================
+//
+// هذه الوحدة هي نقطة الإرسال الوحيدة إلى بوسطة: يستخدمها مسار الأدمن
+// اليدوي الآن، وسيستخدمها لاحقًا الوضع التلقائي (عندما يصبح الطلب
+// "جاهز للشحن") دون أي تغيير في المنطق هنا.
+//
+// لا تقرأ هذه الوحدة أي مفتاح من أي مكان: المفتاح يُمرَّر من المتصل
+// (المسار يقرؤه من متغير البيئة BOSTA_API_KEY). لا يُسجَّل المفتاح
+// ولا بيانات العميل في أي log — فقط رموز الأخطاء وأرقام الطلبات.
+//
+// مرجع الحقول: docs.bosta.co — "Create Your First Delivery" و
+// "Format Bosta Address". الشحنة المنشأة حقيقية — لا تستدعِ create
+// في اختبار.
+
+export const BOSTA_API_BASE = "https://app.bosta.co/api/v2";
+export const BOSTA_DELIVERY_TYPE_DELIVER = 10;
+export const BOSTA_MAX_COD = 30000;
+// قفل الإرسال: يمنع شحنتين لنفس الطلب لو اتنين ضغطوا في نفس اللحظة.
+// بعد انتهاء المدة يُعتبر القفل مهجورًا (الطلب فشل في المنتصف) فيقدر
+// الموظف يعيد المحاولة أو يسجّل رقم التتبع يدويًا.
+export const BOSTA_SEND_LOCK_MS = 10 * 60 * 1000;
+
+export class BostaError extends Error {
+  constructor(code, status = 502, details = {}) {
+    super(code);
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function round2(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return 0;
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
+// تقريب المبلغ: رقم من Total (قد يأتي نصًا في طلبات Shopify القديمة).
+export function orderTotal(order) {
+  const raw = order?.Total;
+  if (typeof raw === "number") return raw;
+  const parsed = Number(String(raw ?? "").replace(/,/g, ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function paymentMethodOf(order) {
+  return String(order?.["Payment Method"] || "").trim().toLowerCase();
+}
+
+export function financialStatusOf(order) {
+  return String(order?.["Financial Status"] || "").trim().toLowerCase();
+}
+
+// إنستاباي دفع مسبق: العميل حوّل قبل الشحن. إرسال الطلب لبوسطة قبل
+// تأكيد التحويل معناه إن بوسطة هتحصّل نفس المبلغ كاش تاني من العميل.
+export function instapayAwaitingConfirmation(order) {
+  return paymentMethodOf(order) === "instapay" && financialStatusOf(order) !== "paid";
+}
+
+// COD: الطلب المدفوع أصلًا يُشحن بلا تحصيل؛ غير ذلك يُحصَّل إجمالي الطلب.
+// (إنستاباي غير المؤكد يُمنع قبل الوصول هنا — راجع instapayAwaitingConfirmation.)
+export function codForOrder(order) {
+  if (financialStatusOf(order) === "paid") return 0;
+  return round2(orderTotal(order));
+}
+
+// هل القفل الحالي لسه ساري؟ (قفل قديم = محاولة فشلت في المنتصف)
+export function bostaSendLockActive(order, nowMs = Date.now()) {
+  const lockedAt = Number(order?.bostaSendLockedAtMs);
+  if (!Number.isFinite(lockedAt) || lockedAt <= 0) return false;
+  return nowMs - lockedAt < BOSTA_SEND_LOCK_MS;
+}
+
+// تنظيف موبايل مصري: أرقام فقط، وتحويل 20xxxxxxxxxx إلى 01xxxxxxxxx.
+export function normalizeEgyptPhone(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("20")) {
+    return `0${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+export function isValidEgyptPhone(phone) {
+  return /^01[0-9]{9}$/.test(normalizeEgyptPhone(phone));
+}
+
+// تقسيم اسم العميل: أول كلمة اسم أول، والباقي اسم أخير؛ بوسطة نفسها
+// تخزّن "-" عندما لا يوجد اسم أخير (شوهد في بيانات حيّة).
+export function splitCustomerName(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return { firstName: "", lastName: "" };
+  if (parts.length === 1) return { firstName: parts[0], lastName: "-" };
+  return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
+}
+
+function orderItems(order) {
+  return Array.isArray(order?.lineItems) ? order.lineItems : [];
+}
+
+function itemsCount(order) {
+  return orderItems(order).reduce((sum, line) => {
+    const qty = Number(line?.quantity ?? line?.qty) || 0;
+    return sum + (qty > 0 ? qty : 0);
+  }, 0);
+}
+
+function itemsDescription(order) {
+  const names = orderItems(order).map((line) => {
+    const title =
+      line?.productTitle || line?.title || line?.name || "منتج";
+    const qty = Number(line?.quantity ?? line?.qty) || 1;
+    const color = line?.selectedColor ? ` (${line.selectedColor})` : "";
+    return `${title}${color} x ${qty}`;
+  });
+  const text = names.join(", ");
+  return text.length > 500 ? `${text.slice(0, 497)}...` : text;
+}
+
+// يبني حمولة إنشاء الشحنة. يرمي BostaError برمز واضح عند أي نقص.
+// area: نتيجة resolveBostaArea أو اختيار يدوي { cityId, cityName,
+// zoneId, districtId } — لا بد أن تحمل districtId.
+export function buildBostaDeliveryPayload(order, area) {
+  const name = String(order?.["Billing Name"] || "").trim();
+  if (!name) throw new BostaError("bosta_missing_customer_name", 400);
+  const { firstName, lastName } = splitCustomerName(name);
+
+  const phone = normalizeEgyptPhone(
+    order?.Phone || order?.["Shipping Phone"] || "",
+  );
+  if (!isValidEgyptPhone(phone)) {
+    throw new BostaError("bosta_invalid_phone", 400);
+  }
+
+  if (!area || !area.cityId || !area.cityName) {
+    throw new BostaError("bosta_zone_unmapped", 400);
+  }
+  if (!area.districtId) {
+    throw new BostaError("bosta_zone_unmapped", 400, {
+      cityId: area.cityId,
+      cityName: area.cityName,
+      zoneId: area.zoneId || null,
+      zoneName: area.zoneName || null,
+    });
+  }
+
+  const firstLine = String(order?.["Shipping Address1"] || "").trim();
+  if (firstLine.length <= 5) {
+    throw new BostaError("bosta_address_too_short", 400);
+  }
+  const secondLine = [
+    String(order?.["Shipping City"] || "").trim(),
+    String(order?.["Shipping Province"] || "").trim(),
+  ]
+    .filter(Boolean)
+    .join("، ");
+
+  const reference = String(order?.Name || order?.id || "");
+  if (!reference) throw new BostaError("bosta_missing_reference", 400);
+
+  const cod = codForOrder(order);
+  if (cod > BOSTA_MAX_COD) {
+    throw new BostaError("bosta_cod_over_limit", 400, { cod });
+  }
+
+  const count = itemsCount(order);
+  if (count < 1) throw new BostaError("bosta_no_items", 400);
+
+  const payload = {
+    type: BOSTA_DELIVERY_TYPE_DELIVER,
+    cod,
+    dropOffAddress: {
+      city: area.cityName,
+      districtId: area.districtId,
+      firstLine,
+      ...(area.zoneId ? { zoneId: area.zoneId } : {}),
+      ...(secondLine ? { secondLine } : {}),
+      isWorkAddress: false,
+    },
+    receiver: {
+      firstName,
+      lastName,
+      phone,
+      ...(String(order?.Email || "").trim()
+        ? { email: String(order.Email).trim().toLowerCase() }
+        : {}),
+    },
+    specs: {
+      packageType: "Small",
+      packageDetails: {
+        description: itemsDescription(order),
+        itemsCount: count,
+      },
+    },
+    // نفس المرجع يُرسل كـ uniqueBusinessReference حتى يرفض بوسطة أي
+    // شحنة ثانية لنفس الطلب (حماية إضافية بجانب القفل المحلي).
+    businessReference: reference,
+    uniqueBusinessReference: reference,
+    ...(String(order?.Notes || order?.Note || "").trim()
+      ? { notes: String(order.Notes || order.Note).trim() }
+      : {}),
+  };
+  return payload;
+}
+
+// يستدعي إنشاء الشحنة في بوسطة. fetchImpl قابل للحقن في الاختبارات.
+// يرجع { deliveryId, trackingNumber, message }.
+export async function createBostaDelivery(payload, { apiKey, fetchImpl } = {}) {
+  if (!apiKey) throw new BostaError("bosta_not_configured", 500);
+  const doFetch = fetchImpl || fetch;
+  let response;
+  try {
+    response = await doFetch(
+      `${BOSTA_API_BASE}/deliveries?apiVersion=1`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      },
+    );
+  } catch {
+    throw new BostaError("bosta_unavailable", 502);
+  }
+
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new BostaError("bosta_auth_failed", 500);
+  }
+  if (!response.ok || body?.success === false) {
+    const errorCode = Number(body?.errorCode) || null;
+    // رموز بوسطة الموثقة تُمرَّر كما هي ليظهر سبب الرفض بوضوح.
+    if (errorCode && [3001, 3002, 3003, 3004, 3007, 3009, 1073].includes(errorCode)) {
+      throw new BostaError(`bosta_error_${errorCode}`, 400, { errorCode });
+    }
+    throw new BostaError("bosta_api_error", 502, {
+      errorCode,
+      httpStatus: response.status,
+    });
+  }
+
+  const data = body?.data || {};
+  const deliveryId = String(data._id || "");
+  const trackingNumber = String(data.trackingNumber || "");
+  if (!deliveryId || !trackingNumber) {
+    throw new BostaError("bosta_bad_response", 502);
+  }
+  return { deliveryId, trackingNumber, message: String(data.message || "") };
+}
+
+// نقطة الإرسال الوحيدة: تبني الحمولة من الطلب والمنطقة المحلولة، ثم
+// تنشئ الشحنة. لا تكتب في Firestore — الكتابة مسؤولية المتصل (المسار
+// يكتب رقم التتبع مع شرط النسخة المتفائل). هذه الدالة نفسها هي ما
+// سيناديه الوضع التلقائي لاحقًا.
+// area: نتيجة resolveBostaArea أو اختيار يدوي من المنتقي
+// { cityId, cityName, zoneId, districtId } — لا بد أن تحمل districtId.
+export async function sendOrderToBosta({ order, area, apiKey, fetchImpl }) {
+  const payload = buildBostaDeliveryPayload(order, area);
+  const result = await createBostaDelivery(payload, { apiKey, fetchImpl });
+  return { ...result, cod: payload.cod };
+}

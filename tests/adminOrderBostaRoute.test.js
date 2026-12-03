@@ -1,0 +1,341 @@
+// Tests for POST /api/admin/orders/[id]/send-to-bosta.
+// serverOrderStore + permission checks + the Bosta send are mocked;
+// the gates, the zone resolution and the store write run for real.
+// No test here calls the real Bosta API.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  class BostaError extends Error {
+    constructor(code, status = 502, details = {}) {
+      super(code);
+      this.code = code;
+      this.status = status;
+      this.details = details;
+    }
+  }
+  class OrderStoreError extends Error {
+    constructor(code, status = 503) {
+      super(code);
+      this.code = code;
+      this.status = status;
+    }
+  }
+  return {
+    BostaError,
+    OrderStoreError,
+    verifyAdminPermission: vi.fn(),
+    get: vi.fn(),
+    commit: vi.fn(),
+    sendOrderToBosta: vi.fn(),
+  };
+});
+
+vi.mock("@/lib/verifyAdminIdToken", () => ({
+  verifyAdminPermission: mocks.verifyAdminPermission,
+}));
+
+vi.mock("@/lib/serverOrderStore", () => ({
+  OrderStoreError: mocks.OrderStoreError,
+  serverOrderStore: { get: mocks.get, commit: mocks.commit },
+}));
+
+vi.mock("@/lib/bostaSend", async () => {
+  const actual = await vi.importActual("@/lib/bostaSend");
+  return {
+    ...actual,
+    BostaError: mocks.BostaError,
+    sendOrderToBosta: mocks.sendOrderToBosta,
+  };
+});
+
+import { POST } from "@/app/api/admin/orders/[id]/send-to-bosta/route";
+
+const { BostaError, OrderStoreError } = mocks;
+
+const STAFF_AUTH = { ok: true, uid: "staff-1", role: "orders", status: 200 };
+
+function makeOrder(overrides = {}) {
+  return {
+    Name: "WIND-12345-AB",
+    data_source: "WIND_Web",
+    "Billing Name": "مريم أحمد علي",
+    Email: "mariam@example.com",
+    Phone: "01012345678",
+    "Shipping Address1": "15 شارع 9، المعادي",
+    "Shipping City": "المعادي",
+    "Shipping Province": "القاهرة",
+    "Payment Method": "cod",
+    "Financial Status": "pending",
+    "Fulfillment Status": "prepared",
+    Total: 500,
+    lineItems: [{ productTitle: "سويتر", price: 500, quantity: 1 }],
+    ...overrides,
+  };
+}
+
+function post(id, body = {}) {
+  return POST(
+    new Request(`https://windeg.com/api/admin/orders/${encodeURIComponent(id)}/send-to-bosta`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    { params: { id } },
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.verifyAdminPermission.mockResolvedValue(STAFF_AUTH);
+  mocks.sendOrderToBosta.mockResolvedValue({
+    deliveryId: "del-1",
+    trackingNumber: "12345678",
+    message: "Done",
+    cod: 500,
+  });
+  process.env.BOSTA_API_KEY = "test-key";
+});
+
+afterEach(() => {
+  delete process.env.BOSTA_API_KEY;
+});
+
+describe("gates", () => {
+  it("refuses unauthenticated and forbidden callers", async () => {
+    mocks.verifyAdminPermission.mockResolvedValueOnce({
+      ok: false,
+      reason: "missing_bearer_token",
+      status: 401,
+    });
+    const unauth = await post("WIND-12345-AB");
+    expect(unauth.status).toBe(401);
+
+    mocks.verifyAdminPermission.mockResolvedValueOnce({
+      ok: false,
+      reason: "forbidden_missing_permission",
+      status: 403,
+    });
+    const forbidden = await post("WIND-12345-AB");
+    expect(forbidden.status).toBe(403);
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for a missing order", async () => {
+    mocks.get.mockResolvedValueOnce(null);
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("order_not_found");
+  });
+
+  it("refuses non-WIND orders", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ data_source: "Shopify" }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("order_not_editable_source");
+  });
+
+  it("refuses orders that are not ready to ship", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ "Fulfillment Status": "unfulfilled" }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("order_not_ready_to_ship");
+  });
+
+  it("refuses orders already with a shipper", async () => {
+    for (const marker of [
+      { bostaTrackingNumber: "111" },
+      { magexShipmentId: "mx-1" },
+    ]) {
+      vi.clearAllMocks();
+      mocks.verifyAdminPermission.mockResolvedValue(STAFF_AUTH);
+      mocks.get.mockResolvedValueOnce({
+        data: makeOrder(marker),
+        version: "v1",
+      });
+      const res = await post("WIND-12345-AB");
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toBe("order_already_with_shipper");
+    }
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+});
+
+describe("zone resolution", () => {
+  it("returns 400 with the city when the address has no automatic match", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ "Shipping City": "التجمع الخامس" }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("bosta_zone_unmapped");
+    expect(body.cityId).toBe("FceDyHXwpSYYF9zGW");
+    expect(body.cityName).toBe("Cairo");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("accepts a staff-picked district for an unmapped address", async () => {
+    const order = makeOrder({ "Shipping City": "التجمع الخامس" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({
+      data: { ...order, bostaTrackingNumber: "12345678" },
+      version: "v3",
+    });
+    const res = await post("WIND-12345-AB", {
+      zoneId: "g3jl3V8FMN",
+      districtId: "district-5th-1",
+      zoneName: "New Cairo",
+      districtName: "5th Settlement - District 1",
+    });
+    expect(res.status).toBe(200);
+    const sentArea = mocks.sendOrderToBosta.mock.calls[0][0].area;
+    expect(sentArea.districtId).toBe("district-5th-1");
+    expect(sentArea.zoneId).toBe("g3jl3V8FMN");
+    expect(sentArea.cityId).toBe("FceDyHXwpSYYF9zGW");
+  });
+});
+
+describe("send and store", () => {
+  it("sends with the auto-resolved district, stores tracking and flips to shipped", async () => {
+    const order = makeOrder();
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({
+      data: { ...order, bostaTrackingNumber: "12345678" },
+      version: "v3",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.trackingNumber).toBe("12345678");
+    expect(body.deliveryId).toBe("del-1");
+
+    expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+    const call = mocks.sendOrderToBosta.mock.calls[0][0];
+    expect(call.apiKey).toBe("test-key");
+    expect(call.area.districtId).toBe("u4U-TSA_cG");
+    expect(call.area.level).toBe("district");
+
+    // كتابتان: قفل الإرسال أولًا (بنسخة الطلب)، ثم رقم التتبع (بنسخة القفل).
+    expect(mocks.commit).toHaveBeenCalledTimes(2);
+    const lockWrite = mocks.commit.mock.calls[0][0][0];
+    expect(lockWrite.version).toBe("v1");
+    expect(Number.isFinite(lockWrite.data.bostaSendLockedAtMs)).toBe(true);
+
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.collection).toBe("Orders");
+    expect(write.version).toBe("v2");
+    expect(write.merge).toBe(true);
+    expect(write.data.bostaTrackingNumber).toBe("12345678");
+    expect(write.data.bostaDeliveryId).toBe("del-1");
+    expect(write.data.bostaSubmittedBy).toBe("staff-1");
+    expect(write.data.bostaSendLockedAtMs).toBe(null);
+    expect(write.data["Fulfillment Status"]).toBe("shipped");
+    expect(write.data.bostaHistory).toHaveLength(1);
+    expect(write.data.bostaHistory[0].trackingNumber).toBe("12345678");
+  });
+
+  it("refuses to call Bosta when the server key is missing", async () => {
+    delete process.env.BOSTA_API_KEY;
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("bosta_not_configured");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("passes Bosta validation errors through without writing", async () => {
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v2" });
+    mocks.sendOrderToBosta.mockRejectedValueOnce(
+      new BostaError("bosta_error_3002", 400, { errorCode: 3002 }),
+    );
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_error_3002");
+    // القفل اتحرر ومفيش كتابة رقم تتبع.
+    const writes = mocks.commit.mock.calls.flatMap((call) => call[0]);
+    expect(writes.some((write) => write.data && write.data.bostaTrackingNumber)).toBe(false);
+  });
+
+  it("returns the tracking number on a write conflict instead of creating a second shipment", async () => {
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v2" });
+    mocks.commit
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new OrderStoreError("ORDER_WRITE_CONFLICT", 409));
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("order_write_conflict");
+    expect(body.trackingNumber).toBe("12345678");
+    expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("instapay guard", () => {
+  it("refuses to ship an InstaPay order before the transfer is confirmed", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ "Payment Method": "instapay", "Financial Status": "pending" }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("bosta_instapay_unconfirmed");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("ships an InstaPay order once the transfer is marked paid", async () => {
+    const order = makeOrder({ "Payment Method": "instapay", "Financial Status": "paid" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v3" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data.bostaTrackingNumber).toBe("12345678");
+  });
+});
+
+describe("send lock", () => {
+  it("refuses while another send holds a fresh lock", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ bostaSendLockedAtMs: Date.now() - 60 * 1000 }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_send_in_progress");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("takes over a stale lock left behind by a failed attempt", async () => {
+    const order = makeOrder({ bostaSendLockedAtMs: Date.now() - 11 * 60 * 1000 });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v3" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+  });
+
+  it("loses the race when two sends read the same version", async () => {
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
+    mocks.commit.mockRejectedValueOnce(new OrderStoreError("ORDER_WRITE_CONFLICT", 409));
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_send_in_progress");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+});

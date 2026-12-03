@@ -1,0 +1,360 @@
+"use client";
+
+import React, { useState } from "react";
+import { adminFetch } from "@/lib/adminFetch";
+import { profileHasPermission } from "@/lib/adminAccess";
+import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
+import { PERMISSIONS } from "@/lib/rbac";
+
+// شريط إرسال الطلب إلى بوسطة — يظهر تحت رأس صفحة تفاصيل الطلب.
+// زر يدوي فقط (الوضع التلقائي لاحقًا سينادي نفس دالة الإرسال في
+// السيرفر). إخفاء الواجهة هنا عرض فقط — السيرفر يعيد التحقق من
+// كل البوابات عند الإرسال.
+
+const toAmount = (value) => {
+  const parsed = Number(String(value ?? 0).replace(/,/g, "").replace(/[^\d.-]/g, ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const ERROR_MESSAGES = {
+  order_not_ready_to_ship: "الأوردر لازم يبقى جاهز للشحن الأول.",
+  order_already_with_shipper: "الأوردر ده اتبعت لشركة شحن قبل كده.",
+  order_not_editable_source: "الإرسال لبوسطة متاح لطلبات WIND فقط.",
+  bosta_invalid_phone: "رقم موبايل العميل مش صحيح — راجعه قبل الإرسال.",
+  bosta_address_too_short: "عنوان الشحن قصير جدًا — راجعه قبل الإرسال.",
+  bosta_missing_customer_name: "اسم العميل مش مسجل في الطلب.",
+  bosta_no_items: "الطلب مفيهوش منتجات.",
+  bosta_cod_over_limit: "مبلغ التحصيل أكبر من 30000 جنيه — بوسطة بترفضه.",
+  bosta_not_configured: "مفتاح بوسطة مش مضبوط في السيرفر — كلّم المالك.",
+  bosta_auth_failed: "مفتاح بوسطة مرفوض — كلّم المالك.",
+  bosta_error_3001: "المدينة مش معروفة عند بوسطة.",
+  bosta_error_3002: "المنطقة مش معروفة عند بوسطة.",
+  bosta_error_3003: "الحي مش معروف عند بوسطة.",
+  bosta_error_3009: "العنوان ناقص المدينة أو المنطقة أو الحي.",
+  bosta_error_1073: "مفيش موقع استلام مضبوط في حساب بوسطة.",
+  bosta_unavailable: "تعذر الوصول إلى بوسطة — حاول مرة أخرى.",
+  bosta_api_error: "بوسطة رفضت الشحنة — حاول مرة أخرى.",
+  bosta_bad_response: "رد بوسطة مش مفهوم — اتأكد من الشحنة في لوحة بوسطة قبل إعادة المحاولة.",
+  bosta_send_failed: "تعذر الإرسال — حاول مرة أخرى.",
+  invalid_bosta_payload: "بيانات غير صالحة.",
+  order_write_conflict: "حصل تعارض أثناء الحفظ — الشحنة اتعملت في بوسطة، سجّل رقم التتبع يدويًا.",
+  order_send_in_progress: "الأوردر ده بيتسجل عند بوسطة دلوقتي من مكان تاني — استنى شوية وجرب تاني.",
+  bosta_instapay_unconfirmed: "العميل دفع إنستاباي — أكّد التحويل الأول (الحالة: مدفوع) قبل الشحن، عشان مايتحصلش المبلغ مرتين.",
+  invalid_bosta_tracking: "رقم التتبع لازم يكون أرقام فقط (٣ إلى ٢٠ رقم).",
+  bosta_tracking_failed: "تعذر حفظ رقم التتبع — حاول تاني.",
+};
+
+function errorMessage(body) {
+  if (!body) return ERROR_MESSAGES.bosta_send_failed;
+  const base = ERROR_MESSAGES[body.error] || ERROR_MESSAGES.bosta_send_failed;
+  if (body.error === "order_write_conflict" && body.trackingNumber) {
+    return `${base} رقم التتبع: ${body.trackingNumber}.`;
+  }
+  return base;
+}
+
+export default function BostaSendPanel({ order, profile, onSent }) {
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [picker, setPicker] = useState(null);
+  const [districts, setDistricts] = useState([]);
+  const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const [selectedDistrictId, setSelectedDistrictId] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTracking, setManualTracking] = useState("");
+  const [manualDeliveryId, setManualDeliveryId] = useState("");
+  const [savingManual, setSavingManual] = useState(false);
+
+  if (!order) return null;
+
+  const hasShipPermission = profileHasPermission(profile, PERMISSIONS.ORDERS_EDIT);
+  if (!hasShipPermission) return null;
+
+  const trackingNumber = order.bostaTrackingNumber || "";
+  const isWind = order.data_source === "WIND_Web";
+  const fulfillment =
+    normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
+  const alreadyWithShipper = Boolean(
+    order.bostaDeliveryId || order.magexSubmittedAt || order.magexShipmentId,
+  );
+
+  // قفل إرسال موجود = محاولة بدأت (فشلت في المنتصف) → مسار الإنقاذ.
+  const hasSendAttempt = Number(order.bostaSendLockedAtMs) > 0;
+
+  const instapayUnconfirmed =
+    String(order["Payment Method"] || "").trim().toLowerCase() === "instapay" &&
+    String(order["Financial Status"] || "").trim().toLowerCase() !== "paid";
+
+  const blockedReason = !isWind
+    ? "الإرسال لبوسطة متاح لطلبات WIND فقط."
+    : fulfillment !== "prepared" && !(fulfillment === "shipped" && !trackingNumber)
+      ? "الإرسال لبوسطة متاح بعد ما يبقى الطلب جاهز للشحن."
+      : instapayUnconfirmed
+        ? "العميل حوّل إنستاباي — أكّد التحويل (الحالة: مدفوع) الأول قبل الشحن."
+        : alreadyWithShipper && !trackingNumber
+          ? "الأوردر ده اتبعت لشركة شحن قبل كده."
+          : "";
+
+  const cod =
+    String(order["Financial Status"] || "").toLowerCase() === "paid"
+      ? 0
+      : toAmount(order.Total);
+
+  const openPicker = async (cityId, cityName, zoneId, zoneName) => {
+    setLoadingDistricts(true);
+    setError("");
+    try {
+      const res = await adminFetch(
+        `/api/admin/bosta/districts?cityId=${encodeURIComponent(cityId)}`,
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success || !Array.isArray(body.districts)) {
+        setError(ERROR_MESSAGES.bosta_unavailable);
+        return;
+      }
+      const list = body.districts;
+      if (!list.length) {
+        setError("بوسطة مفيهاش مناطق للمدينة دي.");
+        return;
+      }
+      setDistricts(list);
+      const preselect =
+        list.find((d) => zoneId && d.zoneId === zoneId) || list[0];
+      setSelectedDistrictId(preselect.districtId);
+      setPicker({ cityId, cityName, zoneId: zoneId || "", zoneName: zoneName || "" });
+    } catch {
+      setError(ERROR_MESSAGES.bosta_unavailable);
+    } finally {
+      setLoadingDistricts(false);
+    }
+  };
+
+  const send = async (override) => {
+    if (sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const res = await adminFetch(
+        `/api/admin/orders/${encodeURIComponent(String(order.id))}/send-to-bosta`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(override || {}),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) {
+        if (body?.error === "bosta_zone_unmapped" && body.cityId) {
+          await openPicker(body.cityId, body.cityName, body.zoneId, body.zoneName);
+          return;
+        }
+        // بوسطة أنشأت الشحنة والكتابة فشلت: الرقم موجود في الرد —
+        // نعرضه جاهزًا لتسجيله بدل إنشاء شحنة تانية.
+        if (body?.trackingNumber) {
+          setManualTracking(String(body.trackingNumber));
+          setManualDeliveryId(String(body.deliveryId || ""));
+          setManualOpen(true);
+        }
+        setError(errorMessage(body));
+        return;
+      }
+      setPicker(null);
+      if (onSent) onSent(body.order);
+    } catch {
+      setError(ERROR_MESSAGES.bosta_unavailable);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const confirmPicker = async () => {
+    const selected = districts.find((d) => d.districtId === selectedDistrictId);
+    if (!selected) return;
+    await send({
+      zoneId: selected.zoneId,
+      districtId: selected.districtId,
+      zoneName: selected.zoneName,
+      districtName: selected.districtName,
+    });
+  };
+
+  const saveManualTracking = async () => {
+    if (savingManual) return;
+    setSavingManual(true);
+    setError("");
+    try {
+      const res = await adminFetch(
+        `/api/admin/orders/${encodeURIComponent(String(order.id))}/bosta-tracking`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            trackingNumber: manualTracking.trim(),
+            ...(manualDeliveryId.trim() ? { deliveryId: manualDeliveryId.trim() } : {}),
+          }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) {
+        setError(errorMessage(body));
+        return;
+      }
+      setManualOpen(false);
+      setManualTracking("");
+      setManualDeliveryId("");
+      if (onSent) onSent(body.order);
+    } catch {
+      setError(ERROR_MESSAGES.bosta_tracking_failed);
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
+  const zones = [];
+  for (const district of districts) {
+    if (!zones.some((zone) => zone.zoneId === district.zoneId)) {
+      zones.push({ zoneId: district.zoneId, name: district.zoneOtherName || district.zoneName });
+    }
+  }
+
+  return (
+    <div className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm px-4 py-3 mb-5 print:hidden" dir="rtl">
+      {trackingNumber ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-black text-gray-900">تم الإرسال إلى بوسطة</span>
+          <span className="text-gray-500">رقم التتبع:</span>
+          <span className="font-mono font-bold text-gray-900" dir="ltr">
+            {trackingNumber}
+          </span>
+          {order.bostaSubmittedAt && (
+            <span className="text-xs text-gray-500">{order.bostaSubmittedAt}</span>
+          )}
+        </div>
+      ) : blockedReason ? (
+        <p className="text-xs font-bold text-gray-500">{blockedReason}</p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => send()}
+            disabled={sending || loadingDistricts}
+            className="flex items-center gap-2 px-4 py-2.5 bg-[#7a1f3d] hover:bg-[#641831] disabled:opacity-50 text-white rounded-lg text-sm font-bold transition-colors"
+          >
+            {sending ? "جارٍ الإرسال إلى بوسطة..." : "إرسال إلى بوسطة"}
+          </button>
+          <p className="text-xs text-gray-500">
+            مبلغ التحصيل:{" "}
+            <strong className="text-gray-800">
+              {cod === 0 ? "مدفوع — بلا تحصيل" : `${cod.toLocaleString("en-EG")} EGP`}
+            </strong>
+          </p>
+          {error && <p className="text-xs font-bold text-red-600 w-full">{error}</p>}
+          {hasSendAttempt && (
+            <button
+              type="button"
+              onClick={() => setManualOpen((open) => !open)}
+              className="text-xs font-bold text-gray-500 underline"
+            >
+              الشحنة اتعملت في بوسطة ومحتاجة تسجيل رقم التتبع؟
+            </button>
+          )}
+        </div>
+      )}
+
+      {manualOpen && !trackingNumber && !blockedReason && (hasSendAttempt || manualTracking) && (
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <p className="text-sm font-bold text-gray-800 mb-1">تسجيل رقم تتبع بوسطة يدويًا</p>
+          <p className="text-xs text-gray-500 mb-3">
+            استخدمه لو الشحنة اتعملت في بوسطة لكن الأوردر ماسجّلش الرقم — عشان ما تتعملش شحنة تانية.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={manualTracking}
+              onChange={(e) => setManualTracking(e.target.value)}
+              placeholder="رقم التتبع"
+              disabled={savingManual}
+              className="w-40 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-800"
+              dir="ltr"
+            />
+            <input
+              type="text"
+              value={manualDeliveryId}
+              onChange={(e) => setManualDeliveryId(e.target.value)}
+              placeholder="معرف الشحنة (اختياري)"
+              disabled={savingManual}
+              className="w-48 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-700"
+              dir="ltr"
+            />
+            <button
+              type="button"
+              onClick={saveManualTracking}
+              disabled={savingManual || !manualTracking.trim()}
+              className="px-4 py-2.5 bg-[#7a1f3d] hover:bg-[#641831] disabled:opacity-50 text-white rounded-lg text-sm font-bold transition-colors"
+            >
+              {savingManual ? "جارٍ الحفظ..." : "حفظ رقم التتبع"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setManualOpen(false)}
+              disabled={savingManual}
+              className="px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-50"
+            >
+              إلغاء
+            </button>
+          </div>
+        </div>
+      )}
+
+      {picker && !trackingNumber && (
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <p className="text-sm font-bold text-gray-800 mb-1">
+            العنوان مش متطابق مع مناطق بوسطة تلقائيًا
+          </p>
+          <p className="text-xs text-gray-500 mb-3">
+            اختر الحي الصحيح في {picker.cityName || "المدينة"} — بوسطة بترفض
+            العنوان من غير حي صحيح.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedDistrictId}
+              onChange={(e) => setSelectedDistrictId(e.target.value)}
+              disabled={sending}
+              className="flex-1 min-w-[220px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-800"
+            >
+              {zones.map((zone) => (
+                <optgroup key={zone.zoneId} label={zone.name}>
+                  {districts
+                    .filter((d) => d.zoneId === zone.zoneId)
+                    .map((d) => (
+                      <option key={d.districtId} value={d.districtId}>
+                        {d.districtOtherName || d.districtName}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={confirmPicker}
+              disabled={sending || !selectedDistrictId}
+              className="px-4 py-2.5 bg-[#7a1f3d] hover:bg-[#641831] disabled:opacity-50 text-white rounded-lg text-sm font-bold transition-colors"
+            >
+              {sending ? "جارٍ الإرسال..." : "تأكيد المنطقة والإرسال"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPicker(null)}
+              disabled={sending}
+              className="px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-50"
+            >
+              إلغاء
+            </button>
+          </div>
+          {error && <p className="text-xs font-bold text-red-600 mt-2">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
