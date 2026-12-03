@@ -8,6 +8,7 @@
 // مفيش أي سعر بيتحسب هنا — السعر النهائي بيرجع من السيرفر بعد الإنشاء.
 
 import React from "react";
+import CityAreaSuggestions, { useCityAreaSuggestions } from "@/components/checkout/CityAreaSuggestions";
 import { manualOrderButtonState, manualOrderWarnings } from "@/lib/manualOrderFeedback";
 
 const FIELD_CLASS =
@@ -49,6 +50,15 @@ export default function ManualOrderForm({
   // تاني بالغلط بنفس العميل ونفس السطور.
   const button = manualOrderButtonState({ submitting, result });
   const warnings = manualOrderWarnings(result);
+
+  // نفس اقتراحات مناطق بوسطة اللي في الشيك آوت (#107): الحقل يفضل نص حر،
+  // والاختيار بيكتب اسم المنطقة العربي في نفس الحقل. مفيش ids بتتخزن هنا
+  // ومفيش أي تغيير في التسعير أو الحفظ.
+  const areaSearch = useCityAreaSuggestions({
+    governorate: values.governorate || "",
+    value: values.city || "",
+    onPick: (areaName) => onChange("city", areaName),
+  });
 
   return (
     <div dir="rtl" className="mx-auto max-w-[860px] px-5 py-8">
@@ -124,14 +134,22 @@ export default function ManualOrderForm({
                 onChange={(event) => onChange("landmark", event.target.value)}
               />
             </Field>
-            <Field label="المدينة / المنطقة">
-              <input
-                className={FIELD_CLASS}
-                name="city"
-                value={values.city || ""}
-                onChange={(event) => onChange("city", event.target.value)}
-              />
-            </Field>
+            <div className="relative">
+              <Field label="المدينة / المنطقة">
+                <input
+                  className={FIELD_CLASS}
+                  name="city"
+                  placeholder="اكتب المنطقة أو اختار من القايمة"
+                  autoComplete="off"
+                  value={values.city || ""}
+                  onChange={(event) => onChange("city", event.target.value)}
+                  {...areaSearch.inputProps}
+                />
+              </Field>
+              {/* اللوحة برة الـlabel: لو جوه، ضغطة على اقتراح بترجع تفوّس الحقل
+                  وتفتح القايمة تاني بعد الاختيار. */}
+              <CityAreaSuggestions {...areaSearch.panelProps} />
+            </div>
             <Field label="المحافظة">
               <input
                 className={FIELD_CLASS}
