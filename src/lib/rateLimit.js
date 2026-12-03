@@ -47,6 +47,16 @@ const RATE_LIMITS = {
     blockDuration: 300
   },
 
+  // Public Bosta area suggestions for the checkout city field. The browser
+  // caches a governorate's list for 30 minutes and the server caches it for 6
+  // hours, so real use is a handful of calls per visit. This ceiling only
+  // stops a flood that would turn into Bosta traffic from our own IPs.
+  BOSTA_AREAS: {
+    requests: 120,
+    window: 60,
+    blockDuration: 60
+  },
+
   // Pixel / Conversions API relays (a page view plus a few events per visit).
   // Meta and TikTok use separate counters so one pixel never uses up the other's allowance.
   // Same limit as before, now per relay. TRACKING is kept for any caller that still uses it.
