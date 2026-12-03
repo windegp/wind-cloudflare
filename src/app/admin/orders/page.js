@@ -294,9 +294,12 @@ export default function OrdersListPage() {
     setSavingId(order.id);
     try {
       const payPatch = paymentPatchForFulfillment(order, value);
+      // fulfillmentUpdatedAtMs = وقت التغيير اليدوي. ويب هوك بوسطة بيستخدمه
+      // عشان ما يغطّيش على تغيير عمله موظف بعد الحدث.
       await updateDoc(doc(getDb(), "Orders", order.id), {
         "Fulfillment Status": value,
         ...payPatch,
+        fulfillmentUpdatedAtMs: Date.now(),
         "Status Updated At": getCairoTimestamp(),
       });
       const patch = (list) => (list || []).map((o) => (o.id === order.id ? { ...o, "Fulfillment Status": value, ...payPatch } : o));

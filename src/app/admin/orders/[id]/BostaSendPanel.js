@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import { profileHasPermission } from "@/lib/adminAccess";
+import { bostaStateLabel } from "@/lib/bostaWebhook";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -228,6 +229,13 @@ export default function BostaSendPanel({ order, profile, onSent }) {
           </span>
           {order.bostaSubmittedAt && (
             <span className="text-xs text-gray-500">{order.bostaSubmittedAt}</span>
+          )}
+          {Number(order.bostaState) > 0 && (
+            <span className="w-full text-xs font-bold text-[#7a1f3d]">
+              حالة بوسطة: {bostaStateLabel(Number(order.bostaState), order.bostaStateName)}
+              {order.bostaStateSyncedAt ? ` · ${order.bostaStateSyncedAt}` : ""}
+              {order.bostaExceptionReason ? ` · ${order.bostaExceptionReason}` : ""}
+            </span>
           )}
         </div>
       ) : blockedReason ? (
