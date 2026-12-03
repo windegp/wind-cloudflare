@@ -150,6 +150,13 @@ describe("POST bosta-unlink — what it writes", () => {
     expect(write.data).not.toHaveProperty("Total");
   });
 
+  it("keeps the stored Bosta area so the re-send reuses it", async () => {
+    mocks.get.mockResolvedValue(makeOrder({ bostaAreaCityId: "0064Qb0OgcA", bostaAreaDistrictId: "d" }));
+    await post({ reason: "الشحنة اتلغت" });
+    const write = mocks.commit.mock.calls[0][0][0];
+    expect(Object.keys(write.data).some((key) => key.startsWith("bostaArea"))).toBe(false);
+  });
+
   it("puts a shipped order back to ready-to-ship", async () => {
     const res = await post({ reason: "الشحنة اتلغت" });
     const write = mocks.commit.mock.calls[0][0][0];

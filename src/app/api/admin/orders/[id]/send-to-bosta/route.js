@@ -35,7 +35,7 @@
 import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { BostaError, bostaSendLockActive, instapayAwaitingConfirmation, sendOrderToBosta } from "@/lib/bostaSend";
-import { findBostaCityById, resolveBostaArea } from "@/lib/bostaZones";
+import { bostaAreaFields, findBostaCityById, resolveBostaArea, storedBostaArea } from "@/lib/bostaZones";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { resolveOrderDocId } from "@/lib/orderDocId";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
@@ -139,12 +139,17 @@ export async function POST(request, { params }) {
     province: order["Shipping Province"],
     city: order["Shipping City"],
   });
+  // معرّفات محفوظة على الطلب (من إرسال سابق أو من الشيك أوت): بتغلب
+  // التخمين، واختيار الموظف اليدوي بيغلبها.
+  const stored = override ? null : storedBostaArea(order);
   // محافظة مش معروفة: لازم الموظف يختار المدينة صراحة من المنتقي.
-  if (!resolved && !override?.city) {
+  if (!resolved && !override?.city && !stored) {
     return fail("bosta_zone_unmapped", 400);
   }
   let area;
+  let areaSource = "auto";
   if (override) {
+    areaSource = "admin";
     const cityPart = override.city
       ? { cityId: override.city.cityId, cityName: override.city.name }
       : {};
@@ -159,6 +164,9 @@ export async function POST(request, { params }) {
       districtName: override.districtName || fallback?.districtName || null,
       level: "manual",
     };
+  } else if (stored) {
+    area = stored;
+    areaSource = String(order.bostaAreaSource || "") || "auto";
   } else if (resolved.level === "district") {
     area = resolved;
   } else {
@@ -269,6 +277,7 @@ export async function POST(request, { params }) {
     bostaSubmittedAt: cairoNow,
     bostaSubmittedBy: auth.uid,
     bostaHistory,
+    ...bostaAreaFields(area, areaSource),
     bostaSendLockedAtMs: null,
     bostaSendLockAt: null,
     bostaSendLockBy: null,

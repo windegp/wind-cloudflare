@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import {
   BOSTA_ALL_CITIES,
+  bostaAreaFields,
+  storedBostaArea,
   BOSTA_CITIES_BY_PROVINCE,
   filterBostaDistricts,
   findBostaCityById,
@@ -143,5 +145,39 @@ describe("filterBostaDistricts", () => {
 
   it("copes with a missing list", () => {
     expect(filterBostaDistricts(null, "دق")).toEqual([]);
+  });
+});
+
+describe("stored Bosta area", () => {
+  const ids = {
+    bostaAreaCityId: "0064Qb0OgcA",
+    bostaAreaZoneId: "RV-5b2tDKm-",
+    bostaAreaDistrictId: "ILMhxwMgTrH",
+    bostaAreaZoneName: "Dokki",
+    bostaAreaDistrictName: "Dokki",
+  };
+
+  it("reads a valid stored area", () => {
+    const area = storedBostaArea(ids);
+    expect(area).toMatchObject({ cityId: "0064Qb0OgcA", cityName: "Giza", districtId: "ILMhxwMgTrH", level: "stored" });
+  });
+
+  it("returns null for missing, unknown-city or malformed ids", () => {
+    expect(storedBostaArea({})).toBeNull();
+    expect(storedBostaArea(null)).toBeNull();
+    expect(storedBostaArea({ ...ids, bostaAreaCityId: "nope" })).toBeNull();
+    expect(storedBostaArea({ ...ids, bostaAreaDistrictId: "" })).toBeNull();
+    expect(storedBostaArea({ ...ids, bostaAreaZoneId: "bad id!" })).toBeNull();
+    expect(storedBostaArea({ ...ids, bostaAreaDistrictId: "x".repeat(65) })).toBeNull();
+  });
+
+  it("builds the fields to store and round-trips", () => {
+    const fields = bostaAreaFields(
+      { cityId: "0064Qb0OgcA", cityName: "Giza", zoneId: "z", zoneName: "Z", districtId: "d", districtName: null },
+      "admin",
+    );
+    expect(fields.bostaAreaSource).toBe("admin");
+    expect(fields.bostaAreaDistrictName).toBeNull();
+    expect(storedBostaArea(fields)).toMatchObject({ cityName: "Giza", zoneId: "z", districtId: "d" });
   });
 });
