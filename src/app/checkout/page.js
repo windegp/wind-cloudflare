@@ -28,6 +28,7 @@ import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
+import CityAreaSuggestions, { useCityAreaSuggestions } from '@/components/checkout/CityAreaSuggestions';
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
 
@@ -456,6 +457,19 @@ export default function CheckoutPage() {
 
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
+
+  // ── اقتراحات مناطق بوسطة فوق حقل المدينة (اختيارية) ──
+  // العميل بيكتب أي حاجة ويكمّل عادي، أو يختار منطقة فيتكتب اسمها العربي
+  // في نفس الحقل النصي. مفيش ids بتتخزن ومفيش تغيير في التسعير أو حفظ
+  // الطلب: اللي بيتحفظ هو نفس نص المدينة اللي كان بيتحفظ قبل كده.
+  const areaSearch = useCityAreaSuggestions({
+    governorate: formData.governorate,
+    value: formData.city,
+    onPick: (areaName) => {
+      setFormData((prev) => ({ ...prev, city: areaName }));
+      setErrors((prev) => (prev.city ? { ...prev, city: false } : prev));
+    },
+  });
 
   // Signal readiness for GlobalLoader
   const checkoutEventSentRef = useRef(false);
@@ -1635,15 +1649,19 @@ router.push(`/thank-you?orderId=${orderId}`);
                   />
                 </div>
 
-                <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
-                  <input
-                    type="text" name="city"
-                    enterKeyHint="next"
-                    placeholder="المدينة"
-                    value={formData.city} onChange={handleInputChange}
-                    className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
-                    style={{ border:'none', boxShadow:'none' }}
-                  />
+                <div className="relative">
+                  <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
+                    <input
+                      type="text" name="city"
+                      enterKeyHint="next"
+                      placeholder="المدينة أو المنطقة"
+                      value={formData.city} onChange={handleInputChange}
+                      {...areaSearch.inputProps}
+                      className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
+                      style={{ border:'none', boxShadow:'none' }}
+                    />
+                  </div>
+                  <CityAreaSuggestions {...areaSearch.panelProps} />
                 </div>
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative">

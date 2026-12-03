@@ -47,6 +47,25 @@ html {
     scrollbar-width: none;
 }
 
+/* شريط تمرير ظاهر وخفيف لقائمة اقتراحات المناطق في الشيك آوت */
+.area-suggest-list {
+    scrollbar-width: thin;
+    scrollbar-color: #d1d5db transparent;
+}
+.area-suggest-list::-webkit-scrollbar {
+    width: 6px;
+}
+.area-suggest-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+.area-suggest-list::-webkit-scrollbar-button {
+    display: none;
+}
+.area-suggest-list::-webkit-scrollbar-thumb {
+    background-color: #d1d5db;
+    border-radius: 9999px;
+}
+
 /* ============================================
    🎨 BACKWARD-COMPATIBLE ASPECT RATIOS
    CSS aspect-ratio property (CSS spec) is NOT supported
