@@ -29,6 +29,7 @@ import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
 import { createSubmitGuard } from "@/lib/submitGuard";
+import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
 
 // Helper function to handle Firebase errors
 async function hashSHA256(text) {
@@ -1324,6 +1325,27 @@ router.push(`/thank-you?orderId=${orderId}`);
     return submitGuard.run(() => handleSubmitInner(e));
   };
 
+  const handleFormKeyDown = (e) => {
+    if (e.key !== "Enter") return;
+    const action = resolveCheckoutEnterAction({
+      tagName: e.target.tagName,
+      type: e.target.type,
+      name: e.target.name,
+    });
+    if (action.kind === "none") return;
+    e.preventDefault();
+    if (action.kind === "promo") {
+      if (!promoLoading) applyPromoCode(discountCode, formData.email, formData.phone);
+      return;
+    }
+    if (action.kind === "blur") {
+      e.target.blur();
+      return;
+    }
+    const nextEl = e.currentTarget.elements.namedItem(action.next);
+    if (nextEl && typeof nextEl.focus === "function") nextEl.focus();
+  };
+
 
   const inputClass = (field) =>
     `w-full px-4 py-3 border rounded-lg outline-none transition-all text-sm bg-white placeholder-gray-400 text-gray-800
@@ -1513,7 +1535,7 @@ router.push(`/thank-you?orderId=${orderId}`);
 
         {/* LEFT COLUMN — Form */}
         <div className="w-full lg:w-[58%] px-5 py-8 lg:px-10 lg:py-10 order-2 lg:order-1">
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown}>
 
             {/* SECTION: Contact */}
             <div className="mb-8">
@@ -1523,6 +1545,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   <InputField error={errors.email}>
                     <input
                       type="email" name="email"
+                      enterKeyHint="next"
                       placeholder="البريد الإلكتروني"
                       value={formData.email} onChange={handleInputChange}
                       className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1571,6 +1594,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
                     type="text" name="firstName"
+                    enterKeyHint="next"
                     placeholder="الاسم الأول"
                     value={formData.firstName} onChange={handleInputChange}
                     className={`w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0 ${errors.firstName ? 'placeholder-red-300' : ''}`}
@@ -1581,6 +1605,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
                     type="text" name="lastName"
+                    enterKeyHint="next"
                     placeholder="اسم العائلة (اختياري)"
                     value={formData.lastName} onChange={handleInputChange}
                     className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1591,6 +1616,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
                     type="text" name="address"
+                    enterKeyHint="next"
                     placeholder="العنوان بالتفصيل (الشارع، رقم المبنى)"
                     value={formData.address} onChange={handleInputChange}
                     className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1601,6 +1627,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
                     type="text" name="landmark"
+                    enterKeyHint="next"
                     placeholder="علامة مميزة للموقع (اختياري)"
                     value={formData.landmark} onChange={handleInputChange}
                     className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1611,6 +1638,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
                     type="text" name="city"
+                    enterKeyHint="next"
                     placeholder="المدينة"
                     value={formData.city} onChange={handleInputChange}
                     className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1632,6 +1660,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
                     type="text" name="postalCode"
+                    enterKeyHint="next"
                     placeholder="الرمز البريدي (اختياري)"
                     value={formData.postalCode} onChange={handleInputChange}
                     className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1642,6 +1671,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative">
                   <input
                     type="tel" name="phone"
+                    enterKeyHint="next"
                     placeholder="رقم الهاتف"
                     value={formData.phone} onChange={handleInputChange}
                     className="w-full py-3 pl-8 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1664,6 +1694,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
                     type="tel" name="altPhone"
+                    enterKeyHint="done"
                     placeholder="رقم هاتف بديل (اختياري)"
                     value={formData.altPhone} onChange={handleInputChange}
                     className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
@@ -1901,7 +1932,8 @@ router.push(`/thank-you?orderId=${orderId}`);
                       <div className="relative flex-1">
                         <Tag size={13} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
                         <input
-                          type="text" placeholder="كود الخصم"
+                          type="text" name="discountCode" placeholder="كود الخصم"
+                          enterKeyHint="go"
                           value={discountCode} onChange={e => setDiscountCode(e.target.value)}
                           className="rounded-focus w-full pr-8 pl-3 py-3.5 border border-gray-200 rounded-lg text-sm outline-none placeholder-gray-400 bg-gray-100 uppercase transition"
                         />
