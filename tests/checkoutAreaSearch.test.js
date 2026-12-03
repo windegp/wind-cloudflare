@@ -1,5 +1,6 @@
-// Guards for PR "checkout area search": the city field keeps its free-text
-// behaviour, and nothing about pricing, the quote or order persistence moved.
+// Guards for the checkout city field: free text stays free text, an optional
+// pick fills the area and the governorate, and nothing about pricing, the
+// quote or order persistence moved.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -8,25 +9,40 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const pageSource = read("../src/app/checkout/page.js");
 const pricingSource = read("../src/lib/serverCheckoutPricing.js");
 const durableSource = read("../src/lib/durableCheckout.js");
-const componentSource = read("../src/components/checkout/CityAreaSuggestions.jsx");
+const componentSource = read("../src/components/checkout/AreaSuggestions.jsx");
 
 describe("checkout city field wiring", () => {
-  it("renders the suggestions on the city field", () => {
-    expect(pageSource).toContain("useCityAreaSuggestions");
-    expect(pageSource).toContain("<CityAreaSuggestions {...areaSearch.panelProps} />");
+  it("renders the all-governorate suggestions on the city field", () => {
+    expect(pageSource).toContain("useAreaSearch({");
+    expect(pageSource).toContain('endpoint: "/api/bosta/area-search"');
+    expect(pageSource).toContain("<AreaSuggestions {...areaSearch.panelProps} />");
+  });
+
+  it("fills the governorate from the picked area", () => {
+    expect(pageSource).toContain("const governorate = String(area?.governorate || \"\");");
+    expect(pageSource).toContain("setSelectedGovernorate(governorate);");
+    expect(pageSource).toContain("beginGovernorateRequote();");
   });
 
   it("keeps the city a free-text field posted as name=\"city\"", () => {
-    const block = pageSource.slice(
-      pageSource.indexOf('name="city"') - 200,
-      pageSource.indexOf('name="city"') + 900,
-    );
+    const at = pageSource.indexOf('name="city"');
+    const block = pageSource.slice(at - 200, at + 900);
     expect(block).toContain("onChange={handleInputChange}");
     expect(block).toContain("value={formData.city}");
     expect(block).toContain('enterKeyHint="next"');
     // مفيش required ولا pattern بيمنع الكتابة الحرة
     expect(block).not.toContain("required");
     expect(block).not.toContain("pattern=");
+  });
+
+  it("keeps the governorate editable by the customer", () => {
+    const at = pageSource.indexOf('name="governorate"');
+    expect(at).toBeGreaterThan(-1);
+    const block = pageSource.slice(at - 200, at + 700);
+    expect(block).toContain("onChange={handleInputChange}");
+    expect(block).toContain("governorates.map");
+    expect(block).not.toContain("disabled");
+    expect(block).not.toContain("readOnly");
   });
 
   it("still moves focus from the city field to the governorate on Enter", () => {
@@ -51,6 +67,11 @@ describe("pricing and quote are untouched", () => {
     expect(keyLine).not.toContain("formData.city");
   });
 
+  it("still sends the governorate to the quote endpoint", () => {
+    expect(pageSource).toContain('fetchWithTimeout("/api/checkout-quote"');
+    expect(pageSource).toContain("governorate: formData.governorate,");
+  });
+
   it("shipping is priced from the governorate and never from the city", () => {
     expect(pricingSource).toContain("shippingCostByGovernorate[input.governorate]");
     expect(pricingSource).not.toContain("input.city");
@@ -61,6 +82,7 @@ describe("pricing and quote are untouched", () => {
     expect(durableSource).not.toContain("bostaArea");
     expect(pageSource).not.toContain("bostaAreaDistrictId");
     expect(componentSource).not.toContain("districtId");
+    expect(pageSource).not.toContain("districtId");
   });
 });
 
@@ -72,9 +94,8 @@ describe("suggestions never block the customer", () => {
   });
 
   it("falls back to free text when the request fails", () => {
-    // فشل الجلب بيتمسك في catch ويسيب القايمة null، فاللوحة بتختفي.
     expect(componentSource).toContain(".catch(() => {})");
-    expect(componentSource).toContain("if (!list) return;");
+    expect(componentSource).toContain("if (!areas) return;");
   });
 
   it("offers a scroll cue: visible scrollbar class, partial row and a fade", () => {

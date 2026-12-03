@@ -1,27 +1,31 @@
 "use client";
 
 // ============================================
-// 🔎 ADMIN AREA SUGGESTIONS — اقتراحات المنطقة + المحافظة
+// 🔎 AREA SUGGESTIONS — اقتراحات المنطقة + المحافظة
 // ============================================
 //
-// حقل المدينة في صفحة الطلب اليدوي: الموظف بيكتب اسم المنطقة، فيلاقي
-// اقتراحات من كل محافظات مصر (مش محافظة واحدة زي الشيك آوت)، وكل اقتراح
-// معاه محافظته. اختيار اقتراح بيكتب اسم المنطقة ويحدد المحافظة، والمحافظة
+// حقل المدينة في الشيك آوت وصفحة الطلب اليدوي: اللي بيكتب اسم المنطقة
+// بيلاقي اقتراحات من كل محافظات مصر (مش محافظة واحدة)، وكل اقتراح معاه
+// محافظته. اختيار اقتراح بيكتب اسم المنطقة ويحدد المحافظة، والمحافظة
 // تفضل قابلة للتعديل زي أي حقل نصي.
 //
-// البحث على السيرفر (/api/admin/bosta/area-search) لأن الفهرس كبير،
-// والكتابة بتتأخر 250ms. لو الخدمة وقعت أو مفيش نتائج، القايمة بتختفي
-// والحقل يفضل نص حر عادي من غير أي رسالة خطأ.
+// البحث على السيرفر لأن الفهرس كبير، والكتابة بتتأخر 250ms. المسار
+// بيتحدد من اللي بيستخدم المكوّن:
+//   - الشيك آوت: /api/bosta/area-search (عام، من غير معرّفات بوسطة)
+//   - الطلب اليدوي: /api/admin/bosta/area-search (أدمن، بيرجّع المعرّفات)
+// لو الخدمة وقعت أو مفيش نتائج، القايمة بتختفي والحقل يفضل نص حر عادي من
+// غير أي رسالة خطأ.
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 const SEARCH_DELAY_MS = 250;
+export const DEFAULT_AREA_SEARCH_ENDPOINT = "/api/admin/bosta/area-search";
 const MIN_QUERY = 2;
 const CLOSE_DELAY_MS = 150;
 const RESULT_TTL_MS = 10 * 60 * 1000;
 const resultsByQuery = new Map(); // query -> { at, areas }
 
-export function resetAdminAreaCache() {
+export function resetAreaSearchCache() {
   resultsByQuery.clear();
 }
 
@@ -35,7 +39,7 @@ function readCached(query) {
   return entry.areas;
 }
 
-export function useAdminAreaSearch({ value = "", onPick } = {}) {
+export function useAreaSearch({ value = "", onPick, endpoint = DEFAULT_AREA_SEARCH_ENDPOINT } = {}) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState({ query: "", areas: [] });
@@ -68,7 +72,7 @@ export function useAdminAreaSearch({ value = "", onPick } = {}) {
     let cancelled = false;
     setLoading(true);
     const timer = setTimeout(() => {
-      fetch(`/api/admin/bosta/area-search?q=${encodeURIComponent(query)}`, {
+      fetch(`${endpoint}?q=${encodeURIComponent(query)}`, {
         headers: { Accept: "application/json" },
       })
         .then((response) => (response.ok ? response.json() : null))

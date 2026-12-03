@@ -28,7 +28,8 @@ import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
-import CityAreaSuggestions, { useCityAreaSuggestions } from '@/components/checkout/CityAreaSuggestions';
+import AreaSuggestions, { useAreaSearch } from '@/components/checkout/AreaSuggestions';
+import { SHIPPING_NOTE_TEXT, hasGovernorateShippingChange } from '@/lib/checkoutShippingNote';
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
 
@@ -459,15 +460,26 @@ export default function CheckoutPage() {
   const [submitError, setSubmitError] = useState('');
 
   // ── اقتراحات مناطق بوسطة فوق حقل المدينة (اختيارية) ──
-  // العميل بيكتب أي حاجة ويكمّل عادي، أو يختار منطقة فيتكتب اسمها العربي
-  // في نفس الحقل النصي. مفيش ids بتتخزن ومفيش تغيير في التسعير أو حفظ
-  // الطلب: اللي بيتحفظ هو نفس نص المدينة اللي كان بيتحفظ قبل كده.
-  const areaSearch = useCityAreaSuggestions({
-    governorate: formData.governorate,
+  // العميل بيكتب أي حاجة ويكمّل عادي، أو يختار منطقة من كل المحافظات
+  // فيتكتب اسمها العربي في نفس الحقل النصي، والمحافظة تتحدد معاها.
+  // المحافظة تفضل قابلة للتعديل، ومفيش ids بتتخزن ومفيش تغيير في حفظ
+  // الطلب. تغيير المحافظة بيعمل quote جديد من السيرفر (شوف تحت).
+  const areaSearch = useAreaSearch({
     value: formData.city,
-    onPick: (areaName) => {
-      setFormData((prev) => ({ ...prev, city: areaName }));
+    endpoint: "/api/bosta/area-search",
+    onPick: (area) => {
+      const name = String(area?.name || "");
+      const governorate = String(area?.governorate || "");
+      setFormData((prev) => ({
+        ...prev,
+        city: name || prev.city,
+        governorate: governorate || prev.governorate,
+      }));
       setErrors((prev) => (prev.city ? { ...prev, city: false } : prev));
+      if (governorate) {
+        setSelectedGovernorate(governorate);
+        beginGovernorateRequote();
+      }
     },
   });
 
@@ -647,6 +659,38 @@ export default function CheckoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteInputKey, liveEligibleInput]);
 
+  // ── تغيير المحافظة → quote جديد، ومن غير عرض سعر قديم في النص ──
+  // السيرفر هو اللي بيحسب الشحن؛ طول ما الquote الجديد في الطريق بنعرض
+  // «…» بدل رقم قديم، وبنقفل زر التأكيد لحد ما يوصل. الملاحظة تحت سطر
+  // الشحن بتظهر بس لو السعر اتغيّر فعلاً (مش مع كل تغيير محافظة).
+  const [requotingShipping, setRequotingShipping] = useState(false);
+  const [shippingNoteVisible, setShippingNoteVisible] = useState(false);
+  const lastQuotedShippingRef = useRef(null);
+  const requoteFallbackRef = useRef(null);
+  const beginGovernorateRequote = () => {
+    setShippingNoteVisible(false);
+    setRequotingShipping(true);
+    if (requoteFallbackRef.current) clearTimeout(requoteFallbackRef.current);
+    // لو الquote ما رجعش (شبكة/خدمة)، منقفلش الصفحة على العميل للأبد.
+    requoteFallbackRef.current = setTimeout(() => setRequotingShipping(false), 12000);
+  };
+  useEffect(() => () => {
+    if (requoteFallbackRef.current) clearTimeout(requoteFallbackRef.current);
+  }, []);
+  useEffect(() => {
+    if (!currentLiveQuote) return;
+    const next = { governorate: formData.governorate || "", shipping: currentLiveQuote.shipping };
+    const previous = lastQuotedShippingRef.current;
+    lastQuotedShippingRef.current = next;
+    if (!requotingShipping) return;
+    setRequotingShipping(false);
+    if (requoteFallbackRef.current) {
+      clearTimeout(requoteFallbackRef.current);
+      requoteFallbackRef.current = null;
+    }
+    setShippingNoteVisible(hasGovernorateShippingChange(previous, next));
+  }, [currentLiveQuote, requotingShipping, formData.governorate]);
+
   const promoLineLabel = appliedPromo?.type === 'coupon_fixed'
     ? `قسيمة شراء: ${appliedPromo.code || ''}`
     : 'خصم الكود';
@@ -662,6 +706,11 @@ export default function CheckoutPage() {
   const shownTotal = liveDisplay.total;
   const shownShipping = liveDisplay.shipping ?? shipping;
   const shownProductsAfter = Math.max(0, Number(subtotal || 0) - Number(shownDiscount || 0));
+  // السعر المعروض للشحن والإجمالي: «…» طول ما الquote الجديد في الطريق.
+  const shippingPending = requotingShipping && liveEligibleInput && cartItems.length > 0;
+  const shippingText = shippingPending ? "…" : shownShipping === 0 ? "مجاناً" : `ج.م ${shownShipping}.00`;
+  const totalText = shippingPending ? "…" : `ج.م ${shownTotal}.00`;
+  const showShippingNote = shippingNoteVisible && !shippingPending;
   
   // 🔥 متغير لإيقاف رادار السلة المتروكة بمجرد ضغط زر الدفع
   const isOrderSubmittedRef = useRef(false);
@@ -899,7 +948,10 @@ export default function CheckoutPage() {
     setFormData({ ...formData, [name]: value });
     if (errors[name]) setErrors({ ...errors, [name]: false });
     // 🔥 تحديث فوري لسعر الشحن حسب المحافظة — نفس event handler، React بيعمل batch للـ state updates مع بعض
-    if (name === 'governorate') setSelectedGovernorate(value);
+    if (name === 'governorate') {
+      setSelectedGovernorate(value);
+      beginGovernorateRequote();
+    }
   };
 
   const submitDurableAttempt = async (payload) => {
@@ -1535,10 +1587,16 @@ router.push(`/thank-you?orderId=${orderId}`);
                 </div>
               ))}
               <div className="flex justify-between text-gray-700 font-semibold"><span>سعر المنتجات</span><span>ج.م {shownProductsAfter}.00</span></div>
-              <div className="flex justify-between text-red-700 font-semibold text-sm"><span>تكلفة الشحن</span><span>{shownShipping === 0 ? 'مجاناً' : `ج.م ${shownShipping}.00`}</span></div>
+              <div className="flex justify-between text-red-700 font-semibold text-sm"><span>تكلفة الشحن</span><span>{shippingText}</span></div>
+              {showShippingNote && (
+                <div className="shipping-note flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
+                  <Truck size={13} className="text-blue-600 shrink-0 mt-[2px]" />
+                  <span className="text-[11px] leading-5 text-gray-700">{SHIPPING_NOTE_TEXT}</span>
+                </div>
+              )}
               <div className="flex justify-between font-black text-lg pt-2 border-t border-gray-100">
                 <span>الإجمالي</span>
-                <span>ج.م {shownTotal}.00</span>
+                <span>{totalText}</span>
               </div>
             </div>
           </div>
@@ -1661,7 +1719,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                       style={{ border:'none', boxShadow:'none' }}
                     />
                   </div>
-                  <CityAreaSuggestions {...areaSearch.panelProps} />
+                  <AreaSuggestions {...areaSearch.panelProps} />
                 </div>
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative">
@@ -1742,10 +1800,12 @@ router.push(`/thank-you?orderId=${orderId}`);
                     <p className="text-xs text-gray-400">٣ - ٥ أيام عمل</p>
                   </div>
                 </div>
-                {shownShipping === 0 ? (
+                {shippingPending ? (
+                  <span className="font-bold text-gray-400 text-sm">…</span>
+                ) : shownShipping === 0 ? (
                   <span className="font-bold text-green-600 text-sm">مجاناً</span>
                 ) : (
-                  <span className="font-bold text-gray-800 text-sm">{shownShipping === 0 ? "مجاناً" : `ج.م ${shownShipping}.00`}</span>
+                  <span className="font-bold text-gray-800 text-sm">{`ج.م ${shownShipping}.00`}</span>
                 )}
               </div>
             </div>
@@ -1870,7 +1930,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                       <ol className="text-xs text-gray-600 space-y-1.5 leading-relaxed list-decimal list-inside">
                         <li>افتح تطبيق إنستا باي</li>
                         <li>
-                          حوّل المبلغ <strong>ج.م {shownTotal}.00</strong> للرقم:{' '}
+                          حوّل المبلغ <strong>{totalText}</strong> للرقم:{' '}
                           <span className="font-mono font-black text-white bg-gray-900 px-2 py-0.5 rounded select-all">01026628476</span>
                         </li>
                         <li>أرسل صورة الإيصال على واتساب للتأكيد</li>
@@ -1912,7 +1972,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   <div className="text-right">
                     <span className="block font-black text-xl text-gray-900">ج.م {shownProductsAfter}.00</span>
                     <span className="block text-[11px] font-semibold text-red-700">
-                      تكلفة الشحن: {shownShipping === 0 ? 'مجاناً' : `ج.م ${shownShipping}.00`}
+                      تكلفة الشحن: {shippingText}
                     </span>
                   </div>
                   <span className="bg-gray-100 text-gray-500 text-[11px] font-bold px-2 py-1 rounded-full">EGP</span>
@@ -1979,11 +2039,11 @@ router.push(`/thank-you?orderId=${orderId}`);
                     <div className="flex justify-between text-gray-700 font-semibold"><span>سعر المنتجات</span><span>ج.م {shownProductsAfter}.00</span></div>
                     <div className="flex justify-between text-red-700 font-semibold text-sm">
                       <span>تكلفة الشحن</span>
-                      <span>{shownShipping === 0 ? 'مجاناً' : `ج.م ${shownShipping}.00`}</span>
+                      <span>{shippingText}</span>
                     </div>
                     <div className="flex justify-between font-black text-base pt-2 border-t border-gray-100">
                       <span>الإجمالي</span>
-                      <span>ج.م {shownTotal}.00</span>
+                      <span>{totalText}</span>
                     </div>
                   </div>
                 </div>
@@ -1993,7 +2053,7 @@ router.push(`/thank-you?orderId=${orderId}`);
             {/* SUBMIT BUTTON */}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || shippingPending}
               className="pay-btn rounded-focus w-full font-black py-4 rounded-xl text-base transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed mb-6"
             >
               {loading ? (
@@ -2002,9 +2062,9 @@ router.push(`/thank-you?orderId=${orderId}`);
                   {paymentMethod === 'card' ? 'جارٍ تحضير بوابة الدفع...' : 'جارٍ المعالجة...'}
                 </>
               ) : paymentMethod === 'card' ? (
-                <>ادفع الآن — ج.م {shownTotal}.00</>
+                <>ادفع الآن — {totalText}</>
               ) : (
-                <>تأكيد الطلب — ج.م {shownTotal}.00</>
+                <>تأكيد الطلب — {totalText}</>
               )}
             </button>
 
@@ -2095,16 +2155,20 @@ router.push(`/thank-you?orderId=${orderId}`);
               </div>
               <div className="flex justify-between items-center text-sm font-semibold text-red-700">
                 <span>تكلفة الشحن</span>
-                <span>
-                  {shownShipping === 0 ? 'مجاناً' : `ج.م ${shownShipping}.00`}
-                </span>
+                <span>{shippingText}</span>
               </div>
+              {showShippingNote && (
+                <div className="shipping-note flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
+                  <Truck size={13} className="text-blue-600 shrink-0 mt-[2px]" />
+                  <span className="text-[11px] leading-5 text-gray-700">{SHIPPING_NOTE_TEXT}</span>
+                </div>
+              )}
               <div className="flex justify-between items-center pt-4 border-t border-gray-300">
                 <div>
                   <span className="text-xl font-black text-gray-900">الإجمالي</span>
                   <span className="text-xs text-gray-400 mr-1.5">• جنيه مصري</span>
                 </div>
-                <span className="text-3xl font-black text-gray-900">ج.م {shownTotal}.00</span>
+                <span className="text-3xl font-black text-gray-900">{totalText}</span>
               </div>
             </div>
 
