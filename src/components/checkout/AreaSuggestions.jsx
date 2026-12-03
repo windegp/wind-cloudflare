@@ -221,17 +221,13 @@ export default function AreaSuggestions({
   const showFade = items.length > 6 && !atBottom;
 
   return (
-    // حواف زرقا زي حقول الصفحة لما تبقى مفعّلة + سهم صغير فوق بيوصّل
-    // القايمة بالحقل، عشان يبان إن فيه قائمة مفتوحة مش مجرد أرقام تحت الحقل.
-    <div dir="rtl" className="area-suggest-panel absolute inset-x-0 top-full z-40 mt-2">
-      <span
-        aria-hidden="true"
-        className="absolute -top-[7px] right-6 h-3 w-3 rotate-45 border-l-2 border-t-2 border-blue-600 bg-white"
-      />
-      <div className="overflow-hidden rounded-2xl border-2 border-blue-600 bg-white shadow-[0_18px_44px_-16px_rgba(15,23,42,0.28)]">
+    // لوحة متصلة بالحقل: الحقل بس هو اللي عليه الحد الأزرق، والقايمة بيضاء
+    // بحد رمادي رفيع وظل خفيف، ملزوقة في الحقل من غير فراغ.
+    <div dir="rtl" className="area-suggest-panel absolute inset-x-0 top-full z-40">
+      <div className="overflow-hidden rounded-b-xl border border-t-0 border-gray-300 bg-white shadow-[0_10px_24px_-16px_rgba(15,23,42,0.25)]">
         <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2">
           <span className="truncate text-[11px] font-medium text-gray-400">كل المحافظات</span>
-          <span className="shrink-0 text-[10px] text-gray-300">الاختيار بيحدد المحافظة</span>
+          <span className="shrink-0 text-[10px] text-gray-400">{showSkeleton ? "" : `${items.length} مناطق`}</span>
         </div>
 
         <div className="relative">
@@ -258,7 +254,7 @@ export default function AreaSuggestions({
                     onClick={() => onPick?.(area)}
                     onMouseEnter={() => onHighlight?.(index)}
                     className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-right transition-colors ${
-                      index === highlight ? "bg-gray-50" : "bg-white"
+                      index === highlight ? "bg-blue-50" : "bg-white"
                     }`}
                   >
                     <span className="truncate text-[13px] font-medium text-gray-800">{area.name}</span>
@@ -277,7 +273,7 @@ export default function AreaSuggestions({
         <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
           اكتب حرفين على الأقل — النتائج من كل المحافظات
         </div>
-        </div>
+      </div>
     </div>
   );
 }

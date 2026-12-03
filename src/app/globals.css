@@ -70,6 +70,11 @@ html {
    عشان يبان إن فيه قائمة منسدلة شغالة تحته مش مجرد أرقام. */
 .interactive-box.area-field-open {
     outline-color: #2563eb !important;
+    box-shadow: 0 0 0 2px #2563eb;
+    border-color: #d1d5db;
+    border-bottom-color: #f3f4f6;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
 }
 .area-suggest-panel .area-suggest-list {
     scrollbar-color: #93b4f5 transparent;
