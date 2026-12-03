@@ -17,6 +17,7 @@
 // غير أي رسالة خطأ.
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { isLatinQuery, translateAreaQuery } from "@/lib/areaQueryAliases";
 
 const SEARCH_DELAY_MS = 250;
 export const DEFAULT_AREA_SEARCH_ENDPOINT = "/api/admin/bosta/area-search";
@@ -39,7 +40,13 @@ function readCached(query) {
   return entry.areas;
 }
 
-export function useAreaSearch({ value = "", onPick, endpoint = DEFAULT_AREA_SEARCH_ENDPOINT } = {}) {
+export function useAreaSearch({
+  value = "",
+  onPick,
+  endpoint = DEFAULT_AREA_SEARCH_ENDPOINT,
+  fallbackEndpoint = "",
+  governorate = "",
+} = {}) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState({ query: "", areas: [] });
@@ -60,28 +67,42 @@ export function useAreaSearch({ value = "", onPick, endpoint = DEFAULT_AREA_SEAR
 
   const query = String(value || "").trim();
   const active = query.length >= MIN_QUERY;
+  // النص اللي بنبحث بيه: لو جاي إنجليزي من تعبئة تلقائية (Cairo) بنترجمه
+  // للعربي، لكن اللي في الحقل واللي بيتحفظ على الطلب بيفضل زي ما العميل
+  // شايفه.
+  const searchQuery = translateAreaQuery(query);
+  const cacheKey = `${endpoint}|${searchQuery}|${governorate}`;
 
   useEffect(() => {
     if (!active) return undefined;
-    const cached = readCached(query);
+    const cached = readCached(cacheKey);
     if (cached) {
-      setResult({ query, areas: cached });
+      setResult({ query: cacheKey, areas: cached });
       setLoading(false);
       return undefined;
     }
     let cancelled = false;
     setLoading(true);
     const timer = setTimeout(() => {
-      fetch(`${endpoint}?q=${encodeURIComponent(query)}`, {
-        headers: { Accept: "application/json" },
-      })
-        .then((response) => (response.ok ? response.json() : null))
+      const buildUrl = (base) => {
+        const params = new URLSearchParams({ q: searchQuery });
+        if (governorate) params.set("governorate", governorate);
+        return `${base}?${params.toString()}`;
+      };
+      const load = (base) =>
+        fetch(buildUrl(base), { headers: { Accept: "application/json" } }).then((response) =>
+          response.ok ? response.json() : Promise.reject(new Error("http")),
+        );
+      load(endpoint)
+        // مسار الأدمن ممكن يرفض (صلاحية/خدمة واقعة): بنجرب المسار العام
+        // عشان القايمة ما تختفيش على الموظف.
+        .catch(() => (fallbackEndpoint ? load(fallbackEndpoint) : Promise.reject(new Error("http"))))
         .then((data) => {
           if (cancelled) return;
           const areas = Array.isArray(data?.areas) ? data.areas : null;
           if (!areas) return; // فشل صامت: الحقل يفضل نص حر
-          resultsByQuery.set(query, { at: Date.now(), areas });
-          setResult({ query, areas });
+          resultsByQuery.set(cacheKey, { at: Date.now(), areas });
+          setResult({ query: cacheKey, areas });
         })
         .catch(() => {})
         .finally(() => {
@@ -92,10 +113,10 @@ export function useAreaSearch({ value = "", onPick, endpoint = DEFAULT_AREA_SEAR
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [active, query]);
+  }, [active, cacheKey, endpoint, fallbackEndpoint, governorate, searchQuery]);
 
   // نتايج استعلام قديم ما تظهرش للحقل الجديد
-  const areas = result.query === query ? result.areas : [];
+  const areas = result.query === cacheKey ? result.areas : [];
   const items = useMemo(() => (active ? areas : []), [active, areas]);
   const visible = open && (loading || items.length > 0);
 
@@ -106,11 +127,27 @@ export function useAreaSearch({ value = "", onPick, endpoint = DEFAULT_AREA_SEAR
   };
 
   const inputProps = {
+    // تعبئة تلقائية من مواقع تانية بتكتب "Cairo" في الحقل وتخفي القايمة،
+    // فبنقفل الـautocomplete، ولو النص إنجليزي بنحدده كله عند الوقوف عليه
+    // عشان العميل يكتب فوقه على طول.
     autoComplete: "off",
+    autoCorrect: "off",
+    autoCapitalize: "off",
+    spellCheck: false,
+    "data-form-type": "other",
     role: "combobox",
     "aria-autocomplete": "list",
     "aria-expanded": visible,
-    onFocus: () => setOpen(true),
+    onFocus: (event) => {
+      setOpen(true);
+      if (event?.target && isLatinQuery(event.target.value)) {
+        try {
+          event.target.select();
+        } catch {
+          /* بعض المتصفحات بترفض select */
+        }
+      }
+    },
     onBlur: () => {
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       closeTimerRef.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
@@ -184,58 +221,63 @@ export default function AreaSuggestions({
   const showFade = items.length > 6 && !atBottom;
 
   return (
-    <div
-      dir="rtl"
-      className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-[0_18px_44px_-16px_rgba(15,23,42,0.28)]"
-    >
-      <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2">
-        <span className="truncate text-[11px] font-medium text-gray-400">كل المحافظات</span>
-        <span className="shrink-0 text-[10px] text-gray-300">الاختيار بيحدد المحافظة</span>
-      </div>
-
-      <div className="relative">
-        <div
-          ref={listRef}
-          onScroll={handleScroll}
-          role="listbox"
-          aria-label="مناطق بوسطة"
-          className="area-suggest-list max-h-[288px] divide-y divide-gray-50 overflow-y-auto overscroll-contain"
-        >
-          {showSkeleton
-            ? [0, 1, 2].map((row) => (
-                <div key={row} className="px-4 py-3">
-                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-gray-100" />
-                </div>
-              ))
-            : items.map((area, index) => (
-                <button
-                  key={`${area.name}-${area.governorate}-${index}`}
-                  type="button"
-                  role="option"
-                  aria-selected={index === highlight}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => onPick?.(area)}
-                  onMouseEnter={() => onHighlight?.(index)}
-                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-right transition-colors ${
-                    index === highlight ? "bg-gray-50" : "bg-white"
-                  }`}
-                >
-                  <span className="truncate text-[13px] font-medium text-gray-800">{area.name}</span>
-                  <span className="shrink-0 truncate text-[11px] text-gray-400">
-                    {area.governorate}
-                    {area.zone && area.zone !== area.name ? ` • ${area.zone}` : ""}
-                  </span>
-                </button>
-              ))}
+    // حواف زرقا زي حقول الصفحة لما تبقى مفعّلة + سهم صغير فوق بيوصّل
+    // القايمة بالحقل، عشان يبان إن فيه قائمة مفتوحة مش مجرد أرقام تحت الحقل.
+    <div dir="rtl" className="area-suggest-panel absolute inset-x-0 top-full z-40 mt-2">
+      <span
+        aria-hidden="true"
+        className="absolute -top-[7px] right-6 h-3 w-3 rotate-45 border-l-2 border-t-2 border-blue-600 bg-white"
+      />
+      <div className="overflow-hidden rounded-2xl border-2 border-blue-600 bg-white shadow-[0_18px_44px_-16px_rgba(15,23,42,0.28)]">
+        <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2">
+          <span className="truncate text-[11px] font-medium text-gray-400">كل المحافظات</span>
+          <span className="shrink-0 text-[10px] text-gray-300">الاختيار بيحدد المحافظة</span>
         </div>
-        {showFade ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white via-white/85 to-transparent" />
-        ) : null}
-      </div>
 
-      <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
-        اكتب حرفين على الأقل — النتائج من كل المحافظات
-      </div>
+        <div className="relative">
+          <div
+            ref={listRef}
+            onScroll={handleScroll}
+            role="listbox"
+            aria-label="مناطق بوسطة"
+            className="area-suggest-list max-h-[288px] divide-y divide-gray-50 overflow-y-auto overscroll-contain"
+          >
+            {showSkeleton
+              ? [0, 1, 2].map((row) => (
+                  <div key={row} className="px-4 py-3">
+                    <div className="h-3.5 w-2/3 animate-pulse rounded bg-gray-100" />
+                  </div>
+                ))
+              : items.map((area, index) => (
+                  <button
+                    key={`${area.name}-${area.governorate}-${index}`}
+                    type="button"
+                    role="option"
+                    aria-selected={index === highlight}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onPick?.(area)}
+                    onMouseEnter={() => onHighlight?.(index)}
+                    className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-right transition-colors ${
+                      index === highlight ? "bg-gray-50" : "bg-white"
+                    }`}
+                  >
+                    <span className="truncate text-[13px] font-medium text-gray-800">{area.name}</span>
+                    <span className="shrink-0 truncate text-[11px] text-gray-400">
+                      {area.governorate}
+                      {area.zone && area.zone !== area.name ? ` • ${area.zone}` : ""}
+                    </span>
+                  </button>
+                ))}
+          </div>
+          {showFade ? (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white via-white/85 to-transparent" />
+          ) : null}
+        </div>
+
+        <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
+          اكتب حرفين على الأقل — النتائج من كل المحافظات
+        </div>
+        </div>
     </div>
   );
 }

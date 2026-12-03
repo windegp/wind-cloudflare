@@ -66,6 +66,18 @@ html {
     border-radius: 9999px;
 }
 
+/* الحقل بيلبس نفس حدّ التركيز الأزرق بتاع الصفحة طول ما القايمة مفتوحة،
+   عشان يبان إن فيه قائمة منسدلة شغالة تحته مش مجرد أرقام. */
+.interactive-box.area-field-open {
+    outline-color: #2563eb !important;
+}
+.area-suggest-panel .area-suggest-list {
+    scrollbar-color: #93b4f5 transparent;
+}
+.area-suggest-panel .area-suggest-list::-webkit-scrollbar-thumb {
+    background-color: #93b4f5;
+}
+
 /* ============================================
    🎨 BACKWARD-COMPATIBLE ASPECT RATIOS
    CSS aspect-ratio property (CSS spec) is NOT supported

@@ -22,6 +22,7 @@ import { enforceRateLimit } from "@/lib/apiGuards";
 import {
   AREA_DIRECTORY_MIN_QUERY,
   getAreaDirectory,
+  listGovernorateAreas,
   searchAreaDirectory,
 } from "@/lib/bostaAreaDirectory";
 
@@ -48,24 +49,37 @@ export async function GET(request) {
       ? Math.min(Math.floor(requested), CUSTOMER_LIMIT)
       : CUSTOMER_LIMIT;
 
-  if (query.length < AREA_DIRECTORY_MIN_QUERY) {
+  const governorate = String(params.get("governorate") || "").trim().slice(0, 60);
+  const canSearch = query.length >= AREA_DIRECTORY_MIN_QUERY;
+  // مفيش حاجة نرجّعها: نص قصير من غير محافظة — رد فاضي من غير أي نداء لبوسطة.
+  if (!canSearch && !governorate) {
     return NextResponse.json(
-      { success: true, query, areas: [], count: 0, truncated: false },
+      { success: true, query, source: "none", areas: [], count: 0, truncated: false },
       { headers: { "Cache-Control": "no-store, private" } },
     );
   }
 
   try {
     const entries = await getAreaDirectory();
-    const { items, total, truncated } = searchAreaDirectory(entries, query, { limit });
+    let result = canSearch
+      ? searchAreaDirectory(entries, query, { limit })
+      : { items: [], total: 0, truncated: false };
+    let source = "query";
+    // مفيش مطابقة للكتابة (نص إنجليزي جاي من تعبئة تلقائية مثلًا): نعرض
+    // مناطق المحافظة الحالية بدل قايمة فاضية، من غير أي رسالة خطأ.
+    if (result.items.length === 0 && governorate) {
+      result = listGovernorateAreas(entries, governorate, { limit });
+      source = "governorate";
+    }
     return NextResponse.json(
       {
         success: true,
         query,
-        areas: items.map(publicArea),
-        count: items.length,
-        total,
-        truncated,
+        source,
+        areas: result.items.map(publicArea),
+        count: result.items.length,
+        total: result.total,
+        truncated: result.truncated,
       },
       { headers: { "Cache-Control": "no-store, private" } },
     );

@@ -119,3 +119,43 @@ describe("GET /api/bosta/area-search", () => {
     expect((await res.json()).error).toBe("bosta_unavailable");
   });
 });
+
+describe("fallback when the typed text matches nothing", () => {
+  const cairo = {
+    name: "المعادي",
+    zone: "المعادي",
+    governorate: "القاهرة",
+    cityId: "FceDyHXwpSYYF9zGW",
+    zoneId: "z",
+    districtId: "d",
+  };
+
+  beforeEach(() => {
+    mocks.getAreaDirectory.mockResolvedValue([...ENTRIES, cairo]);
+  });
+
+  it("lists the current governorate's areas instead of an empty panel", async () => {
+    const body = await (
+      await get("?q=Nowhereville&governorate=%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9")
+    ).json();
+    expect(body.source).toBe("governorate");
+    expect(body.areas.map((area) => area.name)).toEqual(["سموحة", "المعادي"]);
+    expect(body.areas.every((area) => area.governorate === "القاهرة")).toBe(true);
+  });
+
+  it("keeps the query results when the text does match", async () => {
+    const body = await (
+      await get("?q=%D8%B3%D9%85%D9%88%D8%AD%D8%A9&governorate=%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9")
+    ).json();
+    expect(body.source).toBe("query");
+    expect(body.areas).toHaveLength(2);
+  });
+
+  it("returns nothing for a one-letter query with no governorate, without calling Bosta", async () => {
+    mocks.getAreaDirectory.mockClear();
+    const body = await (await get("?q=%D8%B3")).json();
+    expect(body.areas).toEqual([]);
+    expect(body.source).toBe("none");
+    expect(mocks.getAreaDirectory).not.toHaveBeenCalled();
+  });
+});

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   SHIPPING_NOTE_TEXT,
   hasGovernorateShippingChange,
+  pickNoteBaseline,
 } from "@/lib/checkoutShippingNote";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -83,9 +84,9 @@ describe("checkout wiring", () => {
   });
 
   it("marks a re-quote from both the picker and the governorate select", () => {
-    const pickIndex = pageSource.indexOf("beginGovernorateRequote();");
-    expect(pickIndex).toBeGreaterThan(-1);
-    expect((pageSource.match(/beginGovernorateRequote\(\);/g) || []).length).toBe(2);
+    const calls = pageSource.match(/beginGovernorateRequote\([^)]*\);/g) || [];
+    expect(calls.length).toBe(2);
+    expect(calls.some((call) => call.includes("shownShipping"))).toBe(true);
     expect(pageSource).toContain("if (name === 'governorate') {");
   });
 
@@ -96,5 +97,47 @@ describe("checkout wiring", () => {
   it("takes every displayed price from the server quote, not from the client", () => {
     expect(pageSource).toContain("const shownShipping = liveDisplay.shipping ?? shipping;");
     expect(pageSource).toContain("const shownTotal = liveDisplay.total;");
+  });
+});
+
+describe("regression: the note must show when the price really moved", () => {
+  // البلاغ: العميل غيّر المحافظة والشحن اتغيّر والسعر اتغيّر، والملاحظة ما
+  // ظهرتش. السبب إن المقارنة كانت quote-ضد-quote، ومفيش quote سابق أصلًا
+  // لو العميل كتب العنوان قبل الإيميل/التليفون. الأساس بقى السعر اللي كان
+  // معروض قدام العميل وقت التغيير.
+  it("shows the note with no earlier quote, using the price the customer saw", () => {
+    const baseline = pickNoteBaseline({
+      seenShipping: 50,
+      fromGovernorate: "القاهرة",
+      previousQuote: null,
+    });
+    expect(baseline).toEqual({ governorate: "القاهرة", shipping: 50 });
+    expect(
+      hasGovernorateShippingChange(baseline, { governorate: "الإسكندرية", shipping: 65 }),
+    ).toBe(true);
+  });
+
+  it("still stays quiet when the seen price equals the new quote", () => {
+    const baseline = pickNoteBaseline({ seenShipping: 50, fromGovernorate: "القاهرة" });
+    expect(
+      hasGovernorateShippingChange(baseline, { governorate: "الإسكندرية", shipping: 50 }),
+    ).toBe(false);
+  });
+
+  it("falls back to the last quote when the seen price is unknown", () => {
+    const previousQuote = { governorate: "القاهرة", shipping: 50 };
+    expect(pickNoteBaseline({ seenShipping: undefined, previousQuote })).toBe(previousQuote);
+    expect(pickNoteBaseline({ seenShipping: null, previousQuote })).toBe(previousQuote);
+    expect(pickNoteBaseline({ seenShipping: "" , previousQuote })).toBe(previousQuote);
+  });
+
+  it("returns nothing to compare against when neither side is known", () => {
+    expect(pickNoteBaseline({})).toBe(null);
+    expect(hasGovernorateShippingChange(pickNoteBaseline({}), { governorate: "الإسكندرية", shipping: 65 })).toBe(false);
+  });
+
+  it("uses that baseline in the page", () => {
+    expect(pageSource).toContain("pickNoteBaseline({");
+    expect(pageSource).toContain("seenShipping: pending.previousShipping");
   });
 });

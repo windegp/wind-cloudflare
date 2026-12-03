@@ -29,7 +29,7 @@ import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
 import AreaSuggestions, { useAreaSearch } from '@/components/checkout/AreaSuggestions';
-import { SHIPPING_NOTE_TEXT, hasGovernorateShippingChange } from '@/lib/checkoutShippingNote';
+import { SHIPPING_NOTE_TEXT, hasGovernorateShippingChange, pickNoteBaseline } from '@/lib/checkoutShippingNote';
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
 
@@ -467,6 +467,7 @@ export default function CheckoutPage() {
   const areaSearch = useAreaSearch({
     value: formData.city,
     endpoint: "/api/bosta/area-search",
+    governorate: formData.governorate,
     onPick: (area) => {
       const name = String(area?.name || "");
       const governorate = String(area?.governorate || "");
@@ -477,8 +478,10 @@ export default function CheckoutPage() {
       }));
       setErrors((prev) => (prev.city ? { ...prev, city: false } : prev));
       if (governorate) {
+        // بنسجّل السعر اللي العميل شايفه دلوقتي قبل ما المحافظة تتغيّر،
+        // عشان نقارن بيه سعر السيرفر الجديد بعد كده.
+        beginGovernorateRequote(formData.governorate, shownShipping);
         setSelectedGovernorate(governorate);
-        beginGovernorateRequote();
       }
     },
   });
@@ -666,8 +669,15 @@ export default function CheckoutPage() {
   const [requotingShipping, setRequotingShipping] = useState(false);
   const [shippingNoteVisible, setShippingNoteVisible] = useState(false);
   const lastQuotedShippingRef = useRef(null);
+  const governorateChangeRef = useRef(null);
   const requoteFallbackRef = useRef(null);
-  const beginGovernorateRequote = () => {
+  // from: المحافظة القديمة، previousShipping: الشحن اللي كان معروض للعميل
+  // قبل التغيير (من quote السيرفر لو موجود، أو من إعدادات المتجر).
+  const beginGovernorateRequote = (fromGovernorate = "", previousShipping = null) => {
+    governorateChangeRef.current = {
+      from: String(fromGovernorate || ""),
+      previousShipping,
+    };
     setShippingNoteVisible(false);
     setRequotingShipping(true);
     if (requoteFallbackRef.current) clearTimeout(requoteFallbackRef.current);
@@ -680,16 +690,23 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!currentLiveQuote) return;
     const next = { governorate: formData.governorate || "", shipping: currentLiveQuote.shipping };
-    const previous = lastQuotedShippingRef.current;
+    const previousQuote = lastQuotedShippingRef.current;
     lastQuotedShippingRef.current = next;
-    if (!requotingShipping) return;
+    const pending = governorateChangeRef.current;
+    if (!pending) return;
+    governorateChangeRef.current = null;
     setRequotingShipping(false);
     if (requoteFallbackRef.current) {
       clearTimeout(requoteFallbackRef.current);
       requoteFallbackRef.current = null;
     }
+    const previous = pickNoteBaseline({
+      seenShipping: pending.previousShipping,
+      fromGovernorate: pending.from,
+      previousQuote,
+    });
     setShippingNoteVisible(hasGovernorateShippingChange(previous, next));
-  }, [currentLiveQuote, requotingShipping, formData.governorate]);
+  }, [currentLiveQuote]);
 
   const promoLineLabel = appliedPromo?.type === 'coupon_fixed'
     ? `قسيمة شراء: ${appliedPromo.code || ''}`
@@ -949,8 +966,8 @@ export default function CheckoutPage() {
     if (errors[name]) setErrors({ ...errors, [name]: false });
     // 🔥 تحديث فوري لسعر الشحن حسب المحافظة — نفس event handler، React بيعمل batch للـ state updates مع بعض
     if (name === 'governorate') {
+      beginGovernorateRequote(formData.governorate, shownShipping);
       setSelectedGovernorate(value);
-      beginGovernorateRequote();
     }
   };
 
@@ -1708,7 +1725,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 </div>
 
                 <div className="relative">
-                  <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
+                  <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${areaSearch.panelProps.open ? " area-field-open" : ""}`}>
                     <input
                       type="text" name="city"
                       enterKeyHint="next"

@@ -21,7 +21,7 @@ describe("checkout city field wiring", () => {
   it("fills the governorate from the picked area", () => {
     expect(pageSource).toContain("const governorate = String(area?.governorate || \"\");");
     expect(pageSource).toContain("setSelectedGovernorate(governorate);");
-    expect(pageSource).toContain("beginGovernorateRequote();");
+    expect(pageSource).toContain("beginGovernorateRequote(formData.governorate, shownShipping);");
   });
 
   it("keeps the city a free-text field posted as name=\"city\"", () => {
@@ -104,5 +104,49 @@ describe("suggestions never block the customer", () => {
     expect(componentSource).toContain("bg-gradient-to-t from-white");
     const css = read("../src/app/globals.css");
     expect(css).toContain(".area-suggest-list::-webkit-scrollbar-thumb");
+  });
+});
+
+describe("the open list looks open", () => {
+  it("draws the panel with the page's blue focus border and a caret", () => {
+    expect(componentSource).toContain("border-2 border-blue-600");
+    expect(componentSource).toContain("area-suggest-panel");
+    expect(componentSource).toContain("rotate-45 border-l-2 border-t-2 border-blue-600");
+  });
+
+  it("highlights the field while the list is open", () => {
+    expect(pageSource).toContain('areaSearch.panelProps.open ? " area-field-open" : ""');
+    const css = read("../src/app/globals.css");
+    expect(css).toContain(".interactive-box.area-field-open");
+    expect(css).toContain("#2563eb");
+  });
+
+  it("keeps the blue open border on the manual order page too", () => {
+    const adminForm = read("../src/app/admin/orders/new/ManualOrderForm.js");
+    expect(adminForm).toContain('areaSearch.panelProps.open ? " !border-blue-600" : ""');
+  });
+});
+
+describe("autofill from other sites", () => {
+  it("turns autocomplete off and marks the field as not an address form", () => {
+    expect(componentSource).toContain('autoComplete: "off"');
+    expect(componentSource).toContain('autoCorrect: "off"');
+    expect(componentSource).toContain('spellCheck: false');
+    expect(componentSource).toContain('"data-form-type": "other"');
+  });
+
+  it("selects a prefilled English value on focus so the customer can type over it", () => {
+    expect(componentSource).toContain("if (event?.target && isLatinQuery(event.target.value))");
+    expect(componentSource).toContain("event.target.select();");
+  });
+
+  it("searches with the Arabic alias but never rewrites the field", () => {
+    expect(componentSource).toContain("const searchQuery = translateAreaQuery(query);");
+    expect(pageSource).toContain("value={formData.city}");
+  });
+
+  it("falls back to the current governorate's areas when nothing matches", () => {
+    expect(pageSource).toContain("governorate: formData.governorate,");
+    expect(componentSource).toContain('params.set("governorate", governorate)');
   });
 });

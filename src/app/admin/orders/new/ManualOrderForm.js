@@ -57,6 +57,10 @@ export default function ManualOrderForm({
   // أو التسعير.
   const areaSearch = useAreaSearch({
     value: values.city || "",
+    // المسار العام احتياطي: لو مسار الأدمن رفض (صلاحية أو خدمة واقعة)
+    // القايمة تفضل تشتغل بأسماء المناطق والمحافظة، من غير معرّفات.
+    fallbackEndpoint: "/api/bosta/area-search",
+    governorate: values.governorate || "",
     onPick: (area) => {
       onChange("city", area.name);
       if (area.governorate) onChange("governorate", area.governorate);
@@ -140,7 +144,7 @@ export default function ManualOrderForm({
             <div className="relative">
               <Field label="المدينة / المنطقة">
                 <input
-                  className={FIELD_CLASS}
+                  className={`${FIELD_CLASS}${areaSearch.panelProps.open ? " !border-blue-600" : ""}`}
                   name="city"
                   placeholder="اكتب المنطقة أو اختار من القايمة"
                   autoComplete="off"
