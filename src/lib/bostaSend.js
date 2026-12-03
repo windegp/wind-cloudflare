@@ -17,6 +17,10 @@
 export const BOSTA_API_BASE = "https://app.bosta.co/api/v2";
 export const BOSTA_DELIVERY_TYPE_DELIVER = 10;
 export const BOSTA_MAX_COD = 30000;
+// قفل الإرسال: يمنع شحنتين لنفس الطلب لو اتنين ضغطوا في نفس اللحظة.
+// بعد انتهاء المدة يُعتبر القفل مهجورًا (الطلب فشل في المنتصف) فيقدر
+// الموظف يعيد المحاولة أو يسجّل رقم التتبع يدويًا.
+export const BOSTA_SEND_LOCK_MS = 10 * 60 * 1000;
 
 export class BostaError extends Error {
   constructor(code, status = 502, details = {}) {
@@ -41,11 +45,32 @@ export function orderTotal(order) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+export function paymentMethodOf(order) {
+  return String(order?.["Payment Method"] || "").trim().toLowerCase();
+}
+
+export function financialStatusOf(order) {
+  return String(order?.["Financial Status"] || "").trim().toLowerCase();
+}
+
+// إنستاباي دفع مسبق: العميل حوّل قبل الشحن. إرسال الطلب لبوسطة قبل
+// تأكيد التحويل معناه إن بوسطة هتحصّل نفس المبلغ كاش تاني من العميل.
+export function instapayAwaitingConfirmation(order) {
+  return paymentMethodOf(order) === "instapay" && financialStatusOf(order) !== "paid";
+}
+
 // COD: الطلب المدفوع أصلًا يُشحن بلا تحصيل؛ غير ذلك يُحصَّل إجمالي الطلب.
+// (إنستاباي غير المؤكد يُمنع قبل الوصول هنا — راجع instapayAwaitingConfirmation.)
 export function codForOrder(order) {
-  const financial = String(order?.["Financial Status"] || "").toLowerCase();
-  if (financial === "paid") return 0;
+  if (financialStatusOf(order) === "paid") return 0;
   return round2(orderTotal(order));
+}
+
+// هل القفل الحالي لسه ساري؟ (قفل قديم = محاولة فشلت في المنتصف)
+export function bostaSendLockActive(order, nowMs = Date.now()) {
+  const lockedAt = Number(order?.bostaSendLockedAtMs);
+  if (!Number.isFinite(lockedAt) || lockedAt <= 0) return false;
+  return nowMs - lockedAt < BOSTA_SEND_LOCK_MS;
 }
 
 // تنظيف موبايل مصري: أرقام فقط، وتحويل 20xxxxxxxxxx إلى 01xxxxxxxxx.
@@ -131,6 +156,9 @@ export function buildBostaDeliveryPayload(order, area) {
     .filter(Boolean)
     .join("، ");
 
+  const reference = String(order?.Name || order?.id || "");
+  if (!reference) throw new BostaError("bosta_missing_reference", 400);
+
   const cod = codForOrder(order);
   if (cod > BOSTA_MAX_COD) {
     throw new BostaError("bosta_cod_over_limit", 400, { cod });
@@ -165,7 +193,10 @@ export function buildBostaDeliveryPayload(order, area) {
         itemsCount: count,
       },
     },
-    businessReference: String(order?.Name || order?.id || ""),
+    // نفس المرجع يُرسل كـ uniqueBusinessReference حتى يرفض بوسطة أي
+    // شحنة ثانية لنفس الطلب (حماية إضافية بجانب القفل المحلي).
+    businessReference: reference,
+    uniqueBusinessReference: reference,
     ...(String(order?.Notes || order?.Note || "").trim()
       ? { notes: String(order.Notes || order.Note).trim() }
       : {}),

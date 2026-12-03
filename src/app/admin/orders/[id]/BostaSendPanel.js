@@ -38,6 +38,10 @@ const ERROR_MESSAGES = {
   bosta_send_failed: "تعذر الإرسال — حاول مرة أخرى.",
   invalid_bosta_payload: "بيانات غير صالحة.",
   order_write_conflict: "حصل تعارض أثناء الحفظ — الشحنة اتعملت في بوسطة، سجّل رقم التتبع يدويًا.",
+  order_send_in_progress: "الأوردر ده بيتسجل عند بوسطة دلوقتي من مكان تاني — استنى شوية وجرب تاني.",
+  bosta_instapay_unconfirmed: "العميل دفع إنستاباي — أكّد التحويل الأول (الحالة: مدفوع) قبل الشحن، عشان مايتحصلش المبلغ مرتين.",
+  invalid_bosta_tracking: "رقم التتبع لازم يكون أرقام فقط (٣ إلى ٢٠ رقم).",
+  bosta_tracking_failed: "تعذر حفظ رقم التتبع — حاول تاني.",
 };
 
 function errorMessage(body) {
@@ -56,6 +60,10 @@ export default function BostaSendPanel({ order, profile, onSent }) {
   const [districts, setDistricts] = useState([]);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [selectedDistrictId, setSelectedDistrictId] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTracking, setManualTracking] = useState("");
+  const [manualDeliveryId, setManualDeliveryId] = useState("");
+  const [savingManual, setSavingManual] = useState(false);
 
   if (!order) return null;
 
@@ -70,13 +78,22 @@ export default function BostaSendPanel({ order, profile, onSent }) {
     order.bostaDeliveryId || order.magexSubmittedAt || order.magexShipmentId,
   );
 
+  // قفل إرسال موجود = محاولة بدأت (فشلت في المنتصف) → مسار الإنقاذ.
+  const hasSendAttempt = Number(order.bostaSendLockedAtMs) > 0;
+
+  const instapayUnconfirmed =
+    String(order["Payment Method"] || "").trim().toLowerCase() === "instapay" &&
+    String(order["Financial Status"] || "").trim().toLowerCase() !== "paid";
+
   const blockedReason = !isWind
     ? "الإرسال لبوسطة متاح لطلبات WIND فقط."
-    : fulfillment !== "prepared"
+    : fulfillment !== "prepared" && !(fulfillment === "shipped" && !trackingNumber)
       ? "الإرسال لبوسطة متاح بعد ما يبقى الطلب جاهز للشحن."
-      : alreadyWithShipper && !trackingNumber
-        ? "الأوردر ده اتبعت لشركة شحن قبل كده."
-        : "";
+      : instapayUnconfirmed
+        ? "العميل حوّل إنستاباي — أكّد التحويل (الحالة: مدفوع) الأول قبل الشحن."
+        : alreadyWithShipper && !trackingNumber
+          ? "الأوردر ده اتبعت لشركة شحن قبل كده."
+          : "";
 
   const cod =
     String(order["Financial Status"] || "").toLowerCase() === "paid"
@@ -131,6 +148,13 @@ export default function BostaSendPanel({ order, profile, onSent }) {
           await openPicker(body.cityId, body.cityName, body.zoneId, body.zoneName);
           return;
         }
+        // بوسطة أنشأت الشحنة والكتابة فشلت: الرقم موجود في الرد —
+        // نعرضه جاهزًا لتسجيله بدل إنشاء شحنة تانية.
+        if (body?.trackingNumber) {
+          setManualTracking(String(body.trackingNumber));
+          setManualDeliveryId(String(body.deliveryId || ""));
+          setManualOpen(true);
+        }
         setError(errorMessage(body));
         return;
       }
@@ -152,6 +176,38 @@ export default function BostaSendPanel({ order, profile, onSent }) {
       zoneName: selected.zoneName,
       districtName: selected.districtName,
     });
+  };
+
+  const saveManualTracking = async () => {
+    if (savingManual) return;
+    setSavingManual(true);
+    setError("");
+    try {
+      const res = await adminFetch(
+        `/api/admin/orders/${encodeURIComponent(String(order.id))}/bosta-tracking`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            trackingNumber: manualTracking.trim(),
+            ...(manualDeliveryId.trim() ? { deliveryId: manualDeliveryId.trim() } : {}),
+          }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) {
+        setError(errorMessage(body));
+        return;
+      }
+      setManualOpen(false);
+      setManualTracking("");
+      setManualDeliveryId("");
+      if (onSent) onSent(body.order);
+    } catch {
+      setError(ERROR_MESSAGES.bosta_tracking_failed);
+    } finally {
+      setSavingManual(false);
+    }
   };
 
   const zones = [];
@@ -193,6 +249,61 @@ export default function BostaSendPanel({ order, profile, onSent }) {
             </strong>
           </p>
           {error && <p className="text-xs font-bold text-red-600 w-full">{error}</p>}
+          {hasSendAttempt && (
+            <button
+              type="button"
+              onClick={() => setManualOpen((open) => !open)}
+              className="text-xs font-bold text-gray-500 underline"
+            >
+              الشحنة اتعملت في بوسطة ومحتاجة تسجيل رقم التتبع؟
+            </button>
+          )}
+        </div>
+      )}
+
+      {manualOpen && !trackingNumber && !blockedReason && (hasSendAttempt || manualTracking) && (
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <p className="text-sm font-bold text-gray-800 mb-1">تسجيل رقم تتبع بوسطة يدويًا</p>
+          <p className="text-xs text-gray-500 mb-3">
+            استخدمه لو الشحنة اتعملت في بوسطة لكن الأوردر ماسجّلش الرقم — عشان ما تتعملش شحنة تانية.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={manualTracking}
+              onChange={(e) => setManualTracking(e.target.value)}
+              placeholder="رقم التتبع"
+              disabled={savingManual}
+              className="w-40 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-800"
+              dir="ltr"
+            />
+            <input
+              type="text"
+              value={manualDeliveryId}
+              onChange={(e) => setManualDeliveryId(e.target.value)}
+              placeholder="معرف الشحنة (اختياري)"
+              disabled={savingManual}
+              className="w-48 px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-700"
+              dir="ltr"
+            />
+            <button
+              type="button"
+              onClick={saveManualTracking}
+              disabled={savingManual || !manualTracking.trim()}
+              className="px-4 py-2.5 bg-[#7a1f3d] hover:bg-[#641831] disabled:opacity-50 text-white rounded-lg text-sm font-bold transition-colors"
+            >
+              {savingManual ? "جارٍ الحفظ..." : "حفظ رقم التتبع"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setManualOpen(false)}
+              disabled={savingManual}
+              className="px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-50"
+            >
+              إلغاء
+            </button>
+          </div>
         </div>
       )}
 

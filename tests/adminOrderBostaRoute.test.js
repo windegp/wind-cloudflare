@@ -39,10 +39,14 @@ vi.mock("@/lib/serverOrderStore", () => ({
   serverOrderStore: { get: mocks.get, commit: mocks.commit },
 }));
 
-vi.mock("@/lib/bostaSend", () => ({
-  BostaError: mocks.BostaError,
-  sendOrderToBosta: mocks.sendOrderToBosta,
-}));
+vi.mock("@/lib/bostaSend", async () => {
+  const actual = await vi.importActual("@/lib/bostaSend");
+  return {
+    ...actual,
+    BostaError: mocks.BostaError,
+    sendOrderToBosta: mocks.sendOrderToBosta,
+  };
+});
 
 import { POST } from "@/app/api/admin/orders/[id]/send-to-bosta/route";
 
@@ -180,9 +184,10 @@ describe("zone resolution", () => {
   it("accepts a staff-picked district for an unmapped address", async () => {
     const order = makeOrder({ "Shipping City": "التجمع الخامس" });
     mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
     mocks.get.mockResolvedValueOnce({
       data: { ...order, bostaTrackingNumber: "12345678" },
-      version: "v2",
+      version: "v3",
     });
     const res = await post("WIND-12345-AB", {
       zoneId: "g3jl3V8FMN",
@@ -202,9 +207,10 @@ describe("send and store", () => {
   it("sends with the auto-resolved district, stores tracking and flips to shipped", async () => {
     const order = makeOrder();
     mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
     mocks.get.mockResolvedValueOnce({
       data: { ...order, bostaTrackingNumber: "12345678" },
-      version: "v2",
+      version: "v3",
     });
     const res = await post("WIND-12345-AB");
     expect(res.status).toBe(200);
@@ -218,14 +224,20 @@ describe("send and store", () => {
     expect(call.area.districtId).toBe("u4U-TSA_cG");
     expect(call.area.level).toBe("district");
 
-    expect(mocks.commit).toHaveBeenCalledTimes(1);
-    const write = mocks.commit.mock.calls[0][0][0];
+    // كتابتان: قفل الإرسال أولًا (بنسخة الطلب)، ثم رقم التتبع (بنسخة القفل).
+    expect(mocks.commit).toHaveBeenCalledTimes(2);
+    const lockWrite = mocks.commit.mock.calls[0][0][0];
+    expect(lockWrite.version).toBe("v1");
+    expect(Number.isFinite(lockWrite.data.bostaSendLockedAtMs)).toBe(true);
+
+    const write = mocks.commit.mock.calls[1][0][0];
     expect(write.collection).toBe("Orders");
-    expect(write.version).toBe("v1");
+    expect(write.version).toBe("v2");
     expect(write.merge).toBe(true);
     expect(write.data.bostaTrackingNumber).toBe("12345678");
     expect(write.data.bostaDeliveryId).toBe("del-1");
     expect(write.data.bostaSubmittedBy).toBe("staff-1");
+    expect(write.data.bostaSendLockedAtMs).toBe(null);
     expect(write.data["Fulfillment Status"]).toBe("shipped");
     expect(write.data.bostaHistory).toHaveLength(1);
     expect(write.data.bostaHistory[0].trackingNumber).toBe("12345678");
@@ -242,25 +254,88 @@ describe("send and store", () => {
 
   it("passes Bosta validation errors through without writing", async () => {
     mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v2" });
     mocks.sendOrderToBosta.mockRejectedValueOnce(
       new BostaError("bosta_error_3002", 400, { errorCode: 3002 }),
     );
     const res = await post("WIND-12345-AB");
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("bosta_error_3002");
-    expect(mocks.commit).not.toHaveBeenCalled();
+    // القفل اتحرر ومفيش كتابة رقم تتبع.
+    const writes = mocks.commit.mock.calls.flatMap((call) => call[0]);
+    expect(writes.some((write) => write.data && write.data.bostaTrackingNumber)).toBe(false);
   });
 
   it("returns the tracking number on a write conflict instead of creating a second shipment", async () => {
     mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
-    mocks.commit.mockRejectedValueOnce(
-      new OrderStoreError("ORDER_WRITE_CONFLICT", 409),
-    );
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v2" });
+    mocks.commit
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new OrderStoreError("ORDER_WRITE_CONFLICT", 409));
     const res = await post("WIND-12345-AB");
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toBe("order_write_conflict");
     expect(body.trackingNumber).toBe("12345678");
     expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("instapay guard", () => {
+  it("refuses to ship an InstaPay order before the transfer is confirmed", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ "Payment Method": "instapay", "Financial Status": "pending" }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("bosta_instapay_unconfirmed");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("ships an InstaPay order once the transfer is marked paid", async () => {
+    const order = makeOrder({ "Payment Method": "instapay", "Financial Status": "paid" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v3" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data.bostaTrackingNumber).toBe("12345678");
+  });
+});
+
+describe("send lock", () => {
+  it("refuses while another send holds a fresh lock", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ bostaSendLockedAtMs: Date.now() - 60 * 1000 }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_send_in_progress");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("takes over a stale lock left behind by a failed attempt", async () => {
+    const order = makeOrder({ bostaSendLockedAtMs: Date.now() - 11 * 60 * 1000 });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v3" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+  });
+
+  it("loses the race when two sends read the same version", async () => {
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
+    mocks.commit.mockRejectedValueOnce(new OrderStoreError("ORDER_WRITE_CONFLICT", 409));
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_send_in_progress");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
   });
 });

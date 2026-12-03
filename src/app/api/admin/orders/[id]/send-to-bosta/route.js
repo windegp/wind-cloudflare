@@ -21,6 +21,10 @@
 //      bostaDeliveryId / magexSubmittedAt / magexShipmentId.
 //   5. المنطقة محلولة (تلقائيًا أو باختيار يدوي) — لا تخمين.
 //   6. مفتاح Bosta مضبوط في السيرفر (BOSTA_API_KEY).
+//   7. إنستاباي غير المؤكد ممنوع: العميل حوّل فعلًا، والشحن بتحصيل
+//      كاش معناه إنه يدفع مرتين (instapayAwaitingConfirmation).
+//   8. قفل إرسال ذري (bostaSendLockedAtMs) يمنع شحنتين متزامنتين،
+//      وينتهي من نفسه بعد ١٠ دقايق لو المحاولة فشلت في المنتصف.
 // الكتابة بشرط النسخة المتفائل (409 عند التعارض) مثل مسار التعديل.
 //
 // المفتاح يُقرأ من متغير البيئة BOSTA_API_KEY (سر Cloudflare) فقط —
@@ -28,7 +32,7 @@
 
 import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
-import { BostaError, sendOrderToBosta } from "@/lib/bostaSend";
+import { BostaError, bostaSendLockActive, instapayAwaitingConfirmation, sendOrderToBosta } from "@/lib/bostaSend";
 import { resolveBostaArea } from "@/lib/bostaZones";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { resolveOrderDocId } from "@/lib/orderDocId";
@@ -95,6 +99,11 @@ export async function POST(request, { params }) {
   ) {
     return fail("order_already_with_shipper", 403);
   }
+  // إنستاباي: العميل حوّل فعلًا. لو التحويل لسه مش متأكد، شحن الطلب
+  // بتحصيل كاش معناه إن العميل هيدفع مرتين.
+  if (instapayAwaitingConfirmation(order)) {
+    return fail("bosta_instapay_unconfirmed", 403);
+  }
 
   let body = {};
   try {
@@ -153,11 +162,70 @@ export async function POST(request, { params }) {
     return fail("bosta_not_configured", 500);
   }
 
+  // ——— قفل الإرسال ———
+  // أي محاولة متزامنة تانية بتفشل هنا قبل ما تلمس بوسطة (بدل ما تطلع
+  // شحنتين لنفس الطلب). القفل القديم (أكثر من ١٠ دقايق) يُعتبر مهجورًا.
+  if (bostaSendLockActive(order)) {
+    return fail("order_send_in_progress", 409);
+  }
+
+  const releaseLock = async (version) => {
+    if (!version) return;
+    try {
+      await serverOrderStore.commit([
+        {
+          collection: "Orders",
+          id: docId,
+          data: { bostaSendLockedAtMs: null, bostaSendLockAt: null, bostaSendLockBy: null },
+          version,
+          merge: true,
+        },
+      ]);
+    } catch {
+      // القفل القديم ينتهي من نفسه بعد ١٠ دقايق.
+    }
+  };
+
+  try {
+    await serverOrderStore.commit([
+      {
+        collection: "Orders",
+        id: docId,
+        data: {
+          bostaSendLockedAtMs: Date.now(),
+          bostaSendLockAt: getCairoTimestamp(),
+          bostaSendLockBy: auth.uid,
+        },
+        version: currentVersion,
+        merge: true,
+      },
+    ]);
+  } catch (error) {
+    if (error instanceof OrderStoreError && error.code === "ORDER_WRITE_CONFLICT") {
+      return fail("order_send_in_progress", 409);
+    }
+    console.error("[admin/orders/:id/send-to-bosta] lock failed:", error?.message || error);
+    return fail("bosta_send_failed", 500);
+  }
+
+  // نسخة ما بعد القفل: كل الكتابات التالية مشروطة بيها.
+  let lockedVersion = null;
+  try {
+    const locked = await serverOrderStore.get("Orders", docId);
+    lockedVersion = locked?.version || null;
+  } catch {
+    lockedVersion = null;
+  }
+  if (!lockedVersion) {
+    return fail("bosta_send_failed", 500);
+  }
+
   // ——— الإرسال إلى بوسطة ———
   let sent;
   try {
     sent = await sendOrderToBosta({ order, area, apiKey });
   } catch (error) {
+    await releaseLock(lockedVersion);
     return bostaFail(error);
   }
 
@@ -188,12 +256,15 @@ export async function POST(request, { params }) {
     bostaSubmittedAt: cairoNow,
     bostaSubmittedBy: auth.uid,
     bostaHistory,
+    bostaSendLockedAtMs: null,
+    bostaSendLockAt: null,
+    bostaSendLockBy: null,
     "Fulfillment Status": "shipped",
   };
 
   try {
     await serverOrderStore.commit([
-      { collection: "Orders", id: docId, data: writeData, version: currentVersion, merge: true },
+      { collection: "Orders", id: docId, data: writeData, version: lockedVersion, merge: true },
     ]);
   } catch (error) {
     if (error instanceof OrderStoreError && error.code === "ORDER_WRITE_CONFLICT") {

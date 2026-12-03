@@ -89,3 +89,23 @@ Call `sendOrderToBosta` from a watcher that picks up `prepared` orders
 automatic). The route and the UI need no change for that; the watcher
 reuses the same gates by loading the order and checking the same
 conditions before calling send.
+
+## Guards before merge (PR #100 review)
+
+- **InstaPay never ships with COD.** An InstaPay order is created with
+  `Financial Status: pending` (`src/lib/durableCheckout.js`), so sending
+  it to Bosta before the transfer is confirmed would make Bosta collect
+  the same money again as cash. The route answers
+  `bosta_instapay_unconfirmed` (403) until the order is marked `paid`.
+- **One shipment per order.** The route writes `bostaSendLockedAtMs` with
+  a version precondition before calling Bosta, so two concurrent clicks
+  cannot create two shipments (`order_send_in_progress`, 409). A lock
+  older than 10 minutes is treated as abandoned and can be taken over.
+  The payload also sends `uniqueBusinessReference`, so Bosta can refuse a
+  duplicate of the same order number.
+- **Recovery when the write fails.** If Bosta created the shipment but the
+  Firestore write failed, the send route returns the tracking number and
+  the panel opens a manual form. `POST /api/admin/orders/[id]/bosta-tracking`
+  writes the same fields as a successful send (tracking number, delivery
+  id, history entry marked `manual`, `Fulfillment Status: shipped`) and
+  never calls Bosta.
