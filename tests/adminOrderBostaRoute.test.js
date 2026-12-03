@@ -267,6 +267,71 @@ describe("explicit city choice", () => {
   });
 });
 
+describe("area ids stored on the order", () => {
+  const storedIds = {
+    bostaAreaCityId: "0064Qb0OgcA",
+    bostaAreaCityName: "Giza",
+    bostaAreaZoneId: "RV-5b2tDKm-",
+    bostaAreaZoneName: "Dokki",
+    bostaAreaDistrictId: "ILMhxwMgTrH",
+    bostaAreaDistrictName: "Dokki",
+    bostaAreaSource: "customer",
+  };
+
+  function mockSend(order) {
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: { ...order, bostaTrackingNumber: "12345678" }, version: "v3" });
+  }
+
+  it("sends with the stored ids instead of guessing from the free text", async () => {
+    mockSend(makeOrder({ "Shipping City": "حاجة مش معروفة", ...storedIds }));
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    const area = mocks.sendOrderToBosta.mock.calls[0][0].area;
+    expect(area.cityId).toBe("0064Qb0OgcA");
+    expect(area.districtId).toBe("ILMhxwMgTrH");
+    expect(area.level).toBe("stored");
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data.bostaAreaSource).toBe("customer");
+    expect(write.data.bostaAreaDistrictId).toBe("ILMhxwMgTrH");
+  });
+
+  it("lets a staff pick win over the stored ids and records it as admin", async () => {
+    mockSend(makeOrder(storedIds));
+    const res = await post("WIND-12345-AB", {
+      cityId: "FceDyHXwpSYYF9zGW",
+      zoneId: "g3jl3V8FMN",
+      districtId: "M7I3JaKpde",
+      zoneName: "New Cairo",
+      districtName: "1st Settlement",
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].area.districtId).toBe("M7I3JaKpde");
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data.bostaAreaSource).toBe("admin");
+    expect(write.data.bostaAreaCityId).toBe("FceDyHXwpSYYF9zGW");
+  });
+
+  it("ignores stored ids with an unknown city or a malformed id and falls back to matching", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ "Shipping City": "التجمع الخامس", ...storedIds, bostaAreaCityId: "made-up" }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_zone_unmapped");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("works for an unknown province when the ids are stored", async () => {
+    mockSend(makeOrder({ "Shipping Province": "غير معروفة", ...storedIds }));
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].area.cityName).toBe("Giza");
+  });
+});
+
 describe("send and store", () => {
   it("sends with the auto-resolved district, stores tracking and flips to shipped", async () => {
     const order = makeOrder();
@@ -305,6 +370,10 @@ describe("send and store", () => {
     expect(write.data["Fulfillment Status"]).toBe("shipped");
     expect(write.data.bostaHistory).toHaveLength(1);
     expect(write.data.bostaHistory[0].trackingNumber).toBe("12345678");
+    // المنطقة المحلولة بتتحفظ على الطلب.
+    expect(write.data.bostaAreaDistrictId).toBe("u4U-TSA_cG");
+    expect(write.data.bostaAreaCityId).toBe("FceDyHXwpSYYF9zGW");
+    expect(write.data.bostaAreaSource).toBe("auto");
   });
 
   it("refuses to call Bosta when the server key is missing", async () => {

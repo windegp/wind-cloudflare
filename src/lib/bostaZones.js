@@ -304,3 +304,40 @@ export function filterBostaDistricts(districts, query) {
     return tokens.every((token) => haystack.includes(token));
   });
 }
+
+// ——— مناطق بوسطة المحفوظة على الطلب ———
+// بعد أي إرسال ناجح (أو من الشيك أوت لاحقًا) الطلب بيحتفظ بمعرّفات
+// مدينة/منطقة/حي بوسطة. الإرسال بيستخدمها مباشرة بدل تخمين النص الحر،
+// واختيار الموظف اليدوي بيغلبها دايمًا.
+const BOSTA_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function storedBostaArea(order) {
+  const city = findBostaCityById(order?.bostaAreaCityId);
+  const zoneId = String(order?.bostaAreaZoneId || "");
+  const districtId = String(order?.bostaAreaDistrictId || "");
+  if (!city || !BOSTA_ID_PATTERN.test(zoneId) || !BOSTA_ID_PATTERN.test(districtId)) {
+    return null;
+  }
+  return {
+    cityId: city.cityId,
+    cityName: city.name,
+    zoneId,
+    zoneName: String(order.bostaAreaZoneName || "") || null,
+    districtId,
+    districtName: String(order.bostaAreaDistrictName || "") || null,
+    level: "stored",
+  };
+}
+
+// الحقول اللي بتتكتب على الطلب. source: "auto" | "admin" | "customer".
+export function bostaAreaFields(area, source) {
+  return {
+    bostaAreaCityId: area.cityId,
+    bostaAreaCityName: area.cityName || null,
+    bostaAreaZoneId: area.zoneId,
+    bostaAreaZoneName: area.zoneName || null,
+    bostaAreaDistrictId: area.districtId,
+    bostaAreaDistrictName: area.districtName || null,
+    bostaAreaSource: source,
+  };
+}
