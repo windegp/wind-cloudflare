@@ -8,7 +8,7 @@
 // مفيش أي سعر بيتحسب هنا — السعر النهائي بيرجع من السيرفر بعد الإنشاء.
 
 import React from "react";
-import CityAreaSuggestions, { useCityAreaSuggestions } from "@/components/checkout/CityAreaSuggestions";
+import AreaSuggestions, { useAdminAreaSearch } from "./AreaSuggestions";
 import { manualOrderButtonState, manualOrderWarnings } from "@/lib/manualOrderFeedback";
 
 const FIELD_CLASS =
@@ -51,13 +51,16 @@ export default function ManualOrderForm({
   const button = manualOrderButtonState({ submitting, result });
   const warnings = manualOrderWarnings(result);
 
-  // نفس اقتراحات مناطق بوسطة اللي في الشيك آوت (#107): الحقل يفضل نص حر،
-  // والاختيار بيكتب اسم المنطقة العربي في نفس الحقل. مفيش ids بتتخزن هنا
-  // ومفيش أي تغيير في التسعير أو الحفظ.
-  const areaSearch = useCityAreaSuggestions({
-    governorate: values.governorate || "",
+  // اقتراحات المنطقة من كل المحافظات: الموظف بيكتب اسم المنطقة، والاختيار
+  // بيكتب الاسم ويحدد المحافظة أوتوماتيك (سموحة -> الإسكندرية). المحافظة
+  // تفضل حقل نصي عادي يتعدل. مفيش أي ids بتتخزن ومفيش تغيير في الحفظ
+  // أو التسعير.
+  const areaSearch = useAdminAreaSearch({
     value: values.city || "",
-    onPick: (areaName) => onChange("city", areaName),
+    onPick: (area) => {
+      onChange("city", area.name);
+      if (area.governorate) onChange("governorate", area.governorate);
+    },
   });
 
   return (
@@ -148,7 +151,7 @@ export default function ManualOrderForm({
               </Field>
               {/* اللوحة برة الـlabel: لو جوه، ضغطة على اقتراح بترجع تفوّس الحقل
                   وتفتح القايمة تاني بعد الاختيار. */}
-              <CityAreaSuggestions {...areaSearch.panelProps} />
+              <AreaSuggestions {...areaSearch.panelProps} />
             </div>
             <Field label="المحافظة">
               <input
