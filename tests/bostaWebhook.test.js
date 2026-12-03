@@ -7,9 +7,11 @@ import {
   canApplyFulfillment,
   eventKey,
   fulfillmentForBostaState,
+  isUnlinkedShipment,
   normalizeBostaEvent,
   planBostaEvent,
   safeEqual,
+  unlinkBlockedReason,
 } from "@/lib/bostaWebhook";
 
 const baseEvent = {
@@ -162,5 +164,68 @@ describe("planBostaEvent", () => {
 describe("BOSTA_WEBHOOK_IPS", () => {
   it("lists Bosta's two published egress addresses", () => {
     expect(BOSTA_WEBHOOK_IPS).toEqual(["34.89.199.241", "35.246.223.19"]);
+  });
+});
+
+describe("isUnlinkedShipment", () => {
+  const order = {
+    bostaUnlinkedTrackingNumbers: ["48089608"],
+    bostaUnlinkedDeliveryIds: ["15LmfpKYp0YILntA3jbyd"],
+  };
+
+  it("ignores an event for a tracking number we unlinked", () => {
+    expect(isUnlinkedShipment(order, { trackingNumber: "48089608", deliveryId: "" })).toBe(true);
+  });
+
+  it("ignores an event for a delivery id we unlinked", () => {
+    expect(isUnlinkedShipment(order, { trackingNumber: "", deliveryId: "15LmfpKYp0YILntA3jbyd" })).toBe(true);
+  });
+
+  it("blocks unlinking final states and lets open ones through", () => {
+    expect(unlinkBlockedReason({ bostaState: 45 })).toBe("order_already_delivered");
+    expect(unlinkBlockedReason({ bostaState: 46 })).toBe("order_already_returned");
+    expect(unlinkBlockedReason({ "Fulfillment Status": "delivered" })).toBe("order_already_delivered");
+    expect(unlinkBlockedReason({ "Fulfillment Status": "returned" })).toBe("order_already_returned");
+    expect(unlinkBlockedReason({ bostaState: 100 })).toBe("order_lost");
+    expect(unlinkBlockedReason({ bostaState: 101 })).toBe("order_damaged");
+    // المفتوحة والملغية بتعدي: الملغي مش نهائي بالمعنى ده.
+    expect(unlinkBlockedReason({ bostaState: 20, "Fulfillment Status": "shipped" })).toBe("");
+    expect(unlinkBlockedReason({ bostaState: 49, "Fulfillment Status": "cancelled" })).toBe("");
+    expect(unlinkBlockedReason({})).toBe("");
+    expect(unlinkBlockedReason(null)).toBe("");
+  });
+
+  it("ignores an event that arrives with only the unlinked reference", () => {
+    expect(
+      isUnlinkedShipment(
+        { bostaUnlinkedReferences: ["WIND-12345-AB"] },
+        { trackingNumber: "", deliveryId: "", businessReference: "WIND-12345-AB" },
+      ),
+    ).toBe(true);
+    expect(
+      isUnlinkedShipment(
+        { bostaUnlinkedReferences: ["WIND-12345-AB"] },
+        { trackingNumber: "55555555", deliveryId: "x", businessReference: "WIND-12345-AB-R2" },
+      ),
+    ).toBe(false);
+  });
+
+  it("does not ignore a different shipment", () => {
+    expect(isUnlinkedShipment(order, { trackingNumber: "99999999", deliveryId: "other" })).toBe(false);
+    expect(isUnlinkedShipment({}, { trackingNumber: "48089608" })).toBe(false);
+  });
+
+  it("plans such an event as unlinked, with no write", () => {
+    const event = normalizeBostaEvent(baseEvent);
+    const plan = planBostaEvent(order, event);
+    expect(plan.kind).toBe("unlinked");
+    expect(plan.data).toBeNull();
+  });
+
+  it("still applies an event from the replacement shipment", () => {
+    const event = normalizeBostaEvent({ ...baseEvent, trackingNumber: 55555555, _id: "replacement-delivery" });
+    const plan = planBostaEvent({ ...order, "Fulfillment Status": "shipped" }, event);
+    expect(plan.kind).toBe("apply");
+    expect(plan.fulfillment).toBe("delivered");
   });
 });

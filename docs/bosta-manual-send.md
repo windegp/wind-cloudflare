@@ -109,3 +109,40 @@ conditions before calling send.
   writes the same fields as a successful send (tracking number, delivery
   id, history entry marked `manual`, `Fulfillment Status: shipped`) and
   never calls Bosta.
+
+## Unlink a shipment and send again (فك ارتباط الشحنة)
+
+When a shipment is deleted or terminated on Bosta's side, the tracking
+number stays on the order and blocks every new send. The order page has
+a "فك ارتباط الشحنة وإعادة الإرسال" link under the tracking number:
+
+- It asks for a **reason** (required, kept in `bostaHistory`) and has a
+  checkbox "إلغاء الشحنة في بوسطة كمان" (on by default). Unticking it
+  skips the Bosta call entirely.
+- If the Bosta call fails — a rejected key, a network error, or a 404
+  because the shipment is already gone — the unlink still completes.
+  A 404 counts as "already deleted", not as a failure. The outcome is
+  stored on the history entry (`terminated`, `not_found`, `failed`,
+  `skipped`, `skipped_no_key`).
+- It is **blocked for final states**: when Bosta's state is delivered
+  (45), returned (46), lost (100) or damaged (101), or `Fulfillment
+  Status` is already "تم التسليم" or "مرتجع", the route answers 409
+  (`order_already_delivered` / `order_already_returned` / `order_lost` /
+  `order_damaged`) and the order page shows the reason instead of the
+  link. Unlinking there would wipe the only proof of what
+  happened to the shipment.
+- Otherwise it clears `bostaTrackingNumber`, `bostaDeliveryId`,
+  `bostaSubmittedAt` and every `bostaState*` field, and moves the order
+  back to "جاهز للشحن" **only if it was "تم الشحن"**. A cancelled order
+  keeps its status; a human decides those.
+- It never touches `Financial Status`.
+- The old tracking number and delivery id go into
+  `bostaUnlinkedTrackingNumbers` / `bostaUnlinkedDeliveryIds`, and the
+  status webhook ignores any late event for them. Without that, a late
+  "delivered" event would re-attach a shipment the order no longer has.
+- `bostaRetryCount` goes up by one. The next send uses
+  `<order name>-R2` as both `businessReference` and
+  `uniqueBusinessReference` (then `-R3`, …), so Bosta never sees a
+  duplicate reference. The first send still uses the bare order number.
+- The write is version-checked: if the order changed in the meantime the
+  route answers 409 and the admin refreshes.

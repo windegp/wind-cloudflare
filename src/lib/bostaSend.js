@@ -156,7 +156,7 @@ export function buildBostaDeliveryPayload(order, area) {
     .filter(Boolean)
     .join("، ");
 
-  const reference = String(order?.Name || order?.id || "");
+  const reference = bostaReferenceForOrder(order);
   if (!reference) throw new BostaError("bosta_missing_reference", 400);
 
   const cod = codForOrder(order);
@@ -202,6 +202,45 @@ export function buildBostaDeliveryPayload(order, area) {
       : {}),
   };
   return payload;
+}
+
+// مرجع الشحنة عند بوسطة. المحاولة الأولى بالاسم المجرد، وبعد كل فك
+// ارتباط بنزيد R2 و R3 … عشان بوسطة ما ترفضش الشحنة الجديدة كمرجع
+// مكرر (uniqueBusinessReference لازم يكون فريد).
+export function bostaReferenceForOrder(order) {
+  const base = String(order?.Name || order?.id || "").trim();
+  if (!base) return "";
+  const unlinks = Number(order?.bostaRetryCount);
+  const attempt = Number.isFinite(unlinks) && unlinks > 0 ? Math.floor(unlinks) + 1 : 1;
+  return attempt === 1 ? base : `${base}-R${attempt}`;
+}
+
+// إلغاء شحنة في بوسطة (DELETE /deliveries/business/{trackingNumber}/terminate).
+// ما بترميش استثناء للفشل العادي: المسار بيسجل النتيجة ويكمل فك
+// الارتباط حتى لو بوسطة رفضت أو الشحنة مش موجودة أصلًا.
+export async function terminateBostaDelivery(trackingNumber, { apiKey, fetchImpl } = {}) {
+  if (!apiKey) throw new BostaError("bosta_not_configured", 500);
+  const tracking = String(trackingNumber || "").trim();
+  if (!tracking) return { ok: false, outcome: "skipped" };
+  const doFetch = fetchImpl || fetch;
+  let response;
+  try {
+    response = await doFetch(
+      `${BOSTA_API_BASE}/deliveries/business/${encodeURIComponent(tracking)}/terminate`,
+      { method: "DELETE", headers: { Authorization: apiKey } },
+    );
+  } catch {
+    return { ok: false, outcome: "failed" };
+  }
+  if (response.status === 404) {
+    // الشحنة مش موجودة عند بوسطة (اتلغت أو اتمسحت) — ده مش خطأ.
+    return { ok: true, outcome: "not_found" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { ok: false, outcome: "auth_failed" };
+  }
+  if (!response.ok) return { ok: false, outcome: "failed", status: response.status };
+  return { ok: true, outcome: "terminated" };
 }
 
 // يستدعي إنشاء الشحنة في بوسطة. fetchImpl قابل للحقن في الاختبارات.

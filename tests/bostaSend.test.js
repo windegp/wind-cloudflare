@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BOSTA_SEND_LOCK_MS,
   BostaError,
+  bostaReferenceForOrder,
   bostaSendLockActive,
   buildBostaDeliveryPayload,
   codForOrder,
@@ -13,6 +14,7 @@ import {
   normalizeEgyptPhone,
   sendOrderToBosta,
   splitCustomerName,
+  terminateBostaDelivery,
 } from "@/lib/bostaSend";
 
 const AREA = {
@@ -270,5 +272,76 @@ describe("bostaSendLockActive", () => {
     expect(bostaSendLockActive({}, 1)).toBe(false);
     expect(bostaSendLockActive(null, 1)).toBe(false);
     expect(bostaSendLockActive({ bostaSendLockedAtMs: "not-a-number" }, 1)).toBe(false);
+  });
+});
+
+describe("bostaReferenceForOrder", () => {
+  it("uses the bare order number on the first attempt", () => {
+    expect(bostaReferenceForOrder({ Name: "WIND-12345-AB" })).toBe("WIND-12345-AB");
+    expect(bostaReferenceForOrder({ Name: "WIND-12345-AB", bostaRetryCount: 0 })).toBe("WIND-12345-AB");
+  });
+
+  it("adds R2, R3 … after each unlink so Bosta never sees a duplicate reference", () => {
+    expect(bostaReferenceForOrder({ Name: "WIND-12345-AB", bostaRetryCount: 1 })).toBe("WIND-12345-AB-R2");
+    expect(bostaReferenceForOrder({ Name: "WIND-12345-AB", bostaRetryCount: 2 })).toBe("WIND-12345-AB-R3");
+  });
+
+  it("falls back to the document id and returns empty when there is nothing to use", () => {
+    expect(bostaReferenceForOrder({ id: "doc-1" })).toBe("doc-1");
+    expect(bostaReferenceForOrder({})).toBe("");
+  });
+
+  it("is what the create payload actually sends", () => {
+    const payload = buildBostaDeliveryPayload(makeOrder({ bostaRetryCount: 1 }), AREA);
+    expect(payload.businessReference).toBe("WIND-12345-AB-R2");
+    expect(payload.uniqueBusinessReference).toBe("WIND-12345-AB-R2");
+  });
+});
+
+describe("terminateBostaDelivery", () => {
+  function response(status) {
+    return vi.fn().mockResolvedValue({ ok: status >= 200 && status < 300, status });
+  }
+
+  it("calls Bosta's terminate endpoint with the tracking number", async () => {
+    const fetchImpl = response(200);
+    const result = await terminateBostaDelivery("64666798", { apiKey: "key", fetchImpl });
+    expect(result).toEqual({ ok: true, outcome: "terminated" });
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe("https://app.bosta.co/api/v2/deliveries/business/64666798/terminate");
+    expect(init.method).toBe("DELETE");
+    expect(init.headers.Authorization).toBe("key");
+  });
+
+  it("treats 404 as already gone, not as a failure", async () => {
+    const result = await terminateBostaDelivery("64666798", { apiKey: "key", fetchImpl: response(404) });
+    expect(result).toEqual({ ok: true, outcome: "not_found" });
+  });
+
+  it("reports a rejected key and a server error without throwing", async () => {
+    expect(await terminateBostaDelivery("1", { apiKey: "key", fetchImpl: response(401) })).toEqual({
+      ok: false,
+      outcome: "auth_failed",
+    });
+    expect(await terminateBostaDelivery("1", { apiKey: "key", fetchImpl: response(500) })).toEqual({
+      ok: false,
+      outcome: "failed",
+      status: 500,
+    });
+  });
+
+  it("reports a network failure instead of throwing", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("offline"));
+    expect(await terminateBostaDelivery("1", { apiKey: "key", fetchImpl })).toEqual({ ok: false, outcome: "failed" });
+  });
+
+  it("skips an empty tracking number", async () => {
+    const fetchImpl = vi.fn();
+    expect(await terminateBostaDelivery("", { apiKey: "key", fetchImpl })).toEqual({ ok: false, outcome: "skipped" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("refuses to run without an API key", async () => {
+    await expect(terminateBostaDelivery("1", { apiKey: "" })).rejects.toMatchObject({ code: "bosta_not_configured" });
   });
 });
