@@ -6,7 +6,7 @@ vi.mock("@/lib/kv-cache", () => ({
   getKV: vi.fn(async () => {
     if (kvMode === "none") return null;
     if (kvMode === "throw") return { get: async () => { throw new Error("kv down"); }, put: async () => {} };
-    return { get: async (k) => store.get(k) ?? null, put: async (k, v) => { store.set(k, v); } };
+    return { get: async (k) => store.get(k) ?? null, put: async (k, v) => { store.set(k, v); }, delete: async (k) => { store.delete(k); } };
   }),
 }));
 vi.mock("@/lib/apiGuards", async (importOriginal) => ({
@@ -14,9 +14,10 @@ vi.mock("@/lib/apiGuards", async (importOriginal) => ({
   enforceRateLimit: vi.fn(async () => null),
 }));
 vi.mock("@/lib/fcmAdmin", () => ({ sendNewOrderNotification: vi.fn(async () => {}) }));
+vi.mock("@/lib/orderRequestGuard", () => ({ assertStoredOrderMatches: vi.fn(async () => ({})) }));
 
 import { POST } from "@/app/api/create-order/route";
-import { claimOrderSend } from "@/lib/orderSendCap";
+import { claimOrderSend, releaseOrderSend } from "@/lib/orderSendCap";
 import { signCheckoutQuote } from "@/lib/checkoutQuoteToken";
 
 const quote = { subtotal: 500, shipping: 50, total: 550, cartItems: [{ id: "p1", price: 500, qty: 1 }], lineItems: [{ productTitle: "P", price: 500, quantity: 1 }] };
@@ -52,6 +53,17 @@ describe("per-order send cap", () => {
   it("counts each order ID separately", async () => {
     await send("WND-1"); await send("WND-1");
     expect((await send("WND-2")).status).toBe(200);
+  });
+
+  it("supports a one-send cap for paid legacy card confirmations", async () => {
+    expect(await claimOrderSend("WND-4", 1)).toBe(true);
+    expect(await claimOrderSend("WND-4", 1)).toBe(false);
+  });
+
+  it("releases a one-send claim after a failed email", async () => {
+    expect(await claimOrderSend("WND-5", 1)).toBe(true);
+    await releaseOrderSend("WND-5");
+    expect(await claimOrderSend("WND-5", 1)).toBe(true);
   });
 
   it("fails open when KV is missing or errors", async () => {

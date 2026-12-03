@@ -15,6 +15,9 @@ import { sendNewOrderNotification } from '@/lib/fcmAdmin';
 import { verifyCheckoutQuote } from '@/lib/checkoutQuoteToken';
 import { enforceRateLimit, escapeHtml, safeHttpUrl } from '@/lib/apiGuards';
 import { claimOrderSend } from '@/lib/orderSendCap';
+import { verifyLegacyCardPaid } from '@/lib/legacyCardPayment';
+import { assertStoredOrderMatches } from '@/lib/orderRequestGuard';
+import { OrderStoreError } from '@/lib/serverOrderStore';
 
 // Generate unique order number with format: WND-YYYYMMDD-TTTT
 function generateOrderNumber() {
@@ -61,7 +64,7 @@ export async function POST(req) {
       );
     }
     try {
-      signedQuote = await verifyCheckoutQuote(quoteToken, orderId);
+      signedQuote = await verifyCheckoutQuote(quoteToken, orderId, { allowExpired: paymentMethod === "card_success" });
     } catch (error) {
       console.error("[create-order] Checkout quote verification failed:", error);
     }
@@ -71,6 +74,10 @@ export async function POST(req) {
         { status: 409 }
       );
     }
+
+    // The browser must not be able to turn one stored order into another
+    // method's confirmation. Read the order before any iframe/email/push.
+    const storedOrder = await assertStoredOrderMatches({ orderId, paymentMethod });
 
     {
       const matches = (provided, trusted) =>
@@ -150,7 +157,7 @@ export async function POST(req) {
           currency: CURRENCY,
           mode,
           merchantRedirect: `${baseUrl}/thank-you`,
-          failureRedirect: `${baseUrl}/failed`,
+          failureRedirect: "true",
           allowedMethods: KASHIER_CONFIG.ALLOWED_METHODS,
           display: KASHIER_CONFIG.DISPLAY_LANGUAGE,
           brandColor: BRAND_COLOR,
@@ -161,9 +168,32 @@ export async function POST(req) {
    // ============================================
     // 2. COD أو InstaPay أو Card_Success — إرسال الإيميل
     // ============================================
+    // The legacy card_success callback is not payment proof. It is only allowed
+    // after the Kashier webhook has written paid + a provider transaction
+    // reference to this exact order. Otherwise a browser that lands on
+    // /thank-you with a stale pendingOrder could send a false "paid" email.
+    if (paymentMethod === "card_success") {
+      const proof = await verifyLegacyCardPaid({ orderId, quote: signedQuote, order: storedOrder });
+      if (!proof.paid) {
+        return NextResponse.json(
+          { success: false, code: "PAYMENT_NOT_CONFIRMED", error: "لم يتم تأكيد الدفع بعد. لا يتم إرسال تأكيد الطلب قبل تأكيد كاشير." },
+          { status: 409 }
+        );
+      }
+    }
+
     // Each order ID may trigger the emails and push only twice, so one signed quote
     // cannot be replayed to spam the admin or a customer address. Nothing is sent when blocked.
-    if (!(await claimOrderSend(orderId))) {
+    // A paid legacy card confirmation is allowed exactly once; a replay returns success
+    // so the thank-you page can still fire its deduplicated Purchase event.
+    const sendLimit = paymentMethod === "card_success" ? 1 : undefined;
+    if (!(await claimOrderSend(orderId, sendLimit))) {
+      if (paymentMethod === "card_success") {
+        return NextResponse.json(
+          { success: true, alreadySent: true, data: { orderNumber: orderId } },
+          { status: 200 }
+        );
+      }
       return NextResponse.json(
         { success: false, error: "تم إرسال تأكيد هذا الطلب بالفعل. لا حاجة لإعادة المحاولة." },
         { status: 429 }
@@ -183,6 +213,9 @@ export async function POST(req) {
     
     const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, signedQuote });
     const displayPaymentMethod = PAYMENT_METHOD_DISPLAY[paymentMethod?.toUpperCase()?.replace('-', '_')] || paymentMethod;
+    const emailKeyPrefix = paymentMethod === "card_success"
+      ? `order-${orderNumber}-card-paid`
+      : `order-${orderNumber}-order`;
 
     // ============================================
     // 3. إرسال الإيميلات عبر Resend REST API — Edge-compatible
@@ -193,7 +226,8 @@ export async function POST(req) {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `${emailKeyPrefix}-admin`
         },
         body: JSON.stringify({
           from: EMAIL_FROM, 
@@ -248,7 +282,8 @@ export async function POST(req) {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `${emailKeyPrefix}-customer`
           },
           body: JSON.stringify({
             from: EMAIL_FROM,
@@ -290,6 +325,13 @@ export async function POST(req) {
     }, { status: 200 });
 
   } catch (error) {
+    if (error instanceof OrderStoreError) {
+      return NextResponse.json({
+        success: false,
+        error: error.code,
+        code: error.code
+      }, { status: error.status });
+    }
     console.error('Server Error:', error.message);
     return NextResponse.json({
       success: false,

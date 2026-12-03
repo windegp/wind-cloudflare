@@ -1,14 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const kvState = vi.hoisted(() => ({ store: new Map() }));
+
 vi.mock("@/lib/apiGuards", async (importOriginal) => ({
   ...(await importOriginal()),
   enforceRateLimit: vi.fn(async () => null),
 }));
 vi.mock("@/lib/fcmAdmin", () => ({ sendNewOrderNotification: vi.fn(async () => {}) }));
+vi.mock("@/lib/kv-cache", () => ({
+  getKV: vi.fn(async () => ({
+    get: async (key) => kvState.store.get(key) ?? null,
+    put: async (key, value) => { kvState.store.set(key, value); },
+  })),
+}));
+vi.mock("@/lib/legacyCardPayment", () => ({ verifyLegacyCardPaid: vi.fn() }));
+vi.mock("@/lib/orderRequestGuard", () => ({ assertStoredOrderMatches: vi.fn(async () => ({})) }));
 
 import { POST } from "@/app/api/create-order/route";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 import { signCheckoutQuote } from "@/lib/checkoutQuoteToken";
+import { verifyLegacyCardPaid } from "@/lib/legacyCardPayment";
+import { assertStoredOrderMatches } from "@/lib/orderRequestGuard";
 
 const quote = {
   subtotal: 500,
@@ -48,6 +60,11 @@ const call = (body) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  kvState.store.clear();
+  verifyLegacyCardPaid.mockReset();
+  verifyLegacyCardPaid.mockResolvedValue({ paid: false, reason: "NOT_PAID" });
+  assertStoredOrderMatches.mockReset();
+  assertStoredOrderMatches.mockResolvedValue({});
   process.env.CHECKOUT_QUOTE_SECRET = "test-checkout-quote-secret-0123456789abcdef";
   process.env.RESEND_API_KEY = "re_test";
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "m1" }), { status: 200 })));
@@ -89,7 +106,41 @@ describe("POST /api/create-order", () => {
     }
   });
 
-  it("card_success sends both emails but skips the admin push (webhook already pushed)", async () => {
+  it("rejects before sending when the stored order does not match the request", async () => {
+    const { OrderStoreError } = await import("@/lib/serverOrderStore");
+    assertStoredOrderMatches.mockRejectedValueOnce(new OrderStoreError("ORDER_STATE_MISMATCH", 409));
+    const quoteToken = await signCheckoutQuote(quote, "WND-5");
+    const res = await call({
+      paymentMethod: "cod",
+      orderId: "WND-5",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(409);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("unpaid card_success is rejected before any email", async () => {
+    const quoteToken = await signCheckoutQuote(quote, "WND-2");
+    const res = await call({
+      paymentMethod: "card_success",
+      orderId: "WND-2",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "PAYMENT_NOT_CONFIRMED" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("paid card_success sends both emails once but skips the admin push (webhook already pushed)", async () => {
+    verifyLegacyCardPaid.mockResolvedValue({ paid: true, quote });
     const quoteToken = await signCheckoutQuote(quote, "WND-2");
     const res = await call({
       paymentMethod: "card_success",
@@ -104,6 +155,28 @@ describe("POST /api/create-order", () => {
     const emails = fetch.mock.calls.filter(([url]) => String(url).includes("resend.com"));
     expect(emails.length).toBe(2);
     expect(sendNewOrderNotification).not.toHaveBeenCalled();
+  });
+
+  it("paid card_success replay does not send a second email", async () => {
+    verifyLegacyCardPaid.mockResolvedValue({ paid: true, quote });
+    const quoteToken = await signCheckoutQuote(quote, "WND-4");
+    const body = {
+      paymentMethod: "card_success",
+      orderId: "WND-4",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    };
+    const first = await call(body);
+    expect(first.status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    fetch.mockClear();
+    const second = await call(body);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ success: true, alreadySent: true });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("cod still sends the admin push exactly once", async () => {

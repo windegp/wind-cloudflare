@@ -1,8 +1,9 @@
 "use client";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
-import { resolveThankYouState, resolveThankYouOrderId } from "@/lib/checkoutThankYouState";
+import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
 import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
+import { confirmLegacyCardThankYou } from "@/lib/legacyCardThankYou";
 import { finishBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
 import { useEffect, Suspense, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -38,6 +39,7 @@ function SuccessContent() {
   // اللينك يخلص من المعاملات أصلاً). تغيير عرض فقط — لا يمس إنشاء الأوردر
   // ولا الدفع ولا الويب هوك.
   const orderId = resolveThankYouOrderId(searchParams.get('orderId'), searchParams.get('merchantOrderId'));
+  const failedKashierRedirect = isKashierFailureRedirect(searchParams.get('paymentStatus'));
   const [orderData, setOrderData] = useState(null);
   const [verification, setVerification] = useState(orderId?.startsWith("WIND-D-") ? "جاري التحقق من بيانات الطلب." : null);
   const [statusRefresh, setStatusRefresh] = useState(0);
@@ -86,41 +88,10 @@ function SuccessContent() {
     setOrderData(parsed);
     let cancelled = false;
     let timer;
-    const attempt = async (remaining = 6) => {
-      if (parsed.durable) {
-        setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع.");
-        try {
-          const response = await fetch("/api/checkout-status", { method: "POST", signal: AbortSignal.timeout(10000),
-            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken }) });
-          const result = await response.json();
-          if (cancelled) return;
-          const confirmed = result.status === "paid" || (parsed.paymentMethod !== "card" && result.status === "confirmed");
-          if (!response.ok || !confirmed) {
-            setVerification("الطلب محفوظ وحالة الدفع لسه قيد التحقق. لو اتخصم المبلغ ما تدفعش تاني. تواصل معنا برقم الطلب.");
-            if (remaining > 0) timer = setTimeout(() => attempt(remaining - 1), 5000);
-            return;
-          }
-          // احتفظ بالإجمالي المحفوظ في الإيصال لو السيرفر لم يرجع إجماليًا —
-          // استبداله بـ undefined كان يضيّع قيمة صحيحة ويحوّل الإرسال لقيمة 0.
-          // والقبول صارم: رقم حقيقي محدود فقط؛ null و"" مرفوضان (Number() كان
-          // يحوّلهما لـ 0 بالغلط)، والصفر الحقيقي (خصم 100%) مقبول.
-          parsed.total = resolvePurchaseTotal(result.total, parsed.total);
-          if (Number.isSafeInteger(result.orderNumber) && result.orderNumber >= 1001) parsed.orderNumber = result.orderNumber;
-          setOrderData({ ...parsed });
-          setVerification(null);
-          sessionStorage.setItem("wind_last_confirmed_order_v1", JSON.stringify(parsed));
-          finishBrowserCheckoutAttempt(sessionStorage);
-          sessionStorage.removeItem("wind_durable_request_v1");
-        } catch (_) {
-          if (!cancelled) setVerification("تعذر التحقق من حالة الطلب الآن. سلتك محفوظة. لا تكرر الدفع قبل التواصل معنا.");
-          return;
-        }
-      } else {
-        // Preserve legacy processing for orders created before the durable rollout.
-        await fetch('/api/create-order', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...parsed, paymentMethod: 'card_success' }) });
-      }
+
+    const finishPurchase = () => {
       if (cancelled) return;
+      setVerification(null);
       clearCart();
       localStorage.removeItem('pendingOrder');
 
@@ -200,9 +171,71 @@ function SuccessContent() {
         gaPurchase(parsed.orderId || "", purchaseItems, purchaseTotal);
       }
     };
+
+    const attempt = async (remaining = 6) => {
+      if (parsed.durable) {
+        setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع.");
+        try {
+          const response = await fetch("/api/checkout-status", { method: "POST", signal: AbortSignal.timeout(10000),
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken }) });
+          const result = await response.json();
+          if (cancelled) return;
+          const confirmed = result.status === "paid" || (parsed.paymentMethod !== "card" && result.status === "confirmed");
+          if (!response.ok || !confirmed) {
+            if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
+            setVerification("الطلب محفوظ وحالة الدفع لسه قيد التحقق. لو اتخصم المبلغ ما تدفعش تاني. تواصل معنا برقم الطلب.");
+            if (remaining > 0) timer = setTimeout(() => attempt(remaining - 1), 5000);
+            return;
+          }
+          // احتفظ بالإجمالي المحفوظ في الإيصال لو السيرفر لم يرجع إجماليًا —
+          // استبداله بـ undefined كان يضيّع قيمة صحيحة ويحوّل الإرسال لقيمة 0.
+          // والقبول صارم: رقم حقيقي محدود فقط؛ null و"" مرفوضان (Number() كان
+          // يحوّلهما لـ 0 بالغلط)، والصفر الحقيقي (خصم 100%) مقبول.
+          parsed.total = resolvePurchaseTotal(result.total, parsed.total);
+          if (Number.isSafeInteger(result.orderNumber) && result.orderNumber >= 1001) parsed.orderNumber = result.orderNumber;
+          setOrderData({ ...parsed });
+          setVerification(null);
+          sessionStorage.setItem("wind_last_confirmed_order_v1", JSON.stringify(parsed));
+          finishBrowserCheckoutAttempt(sessionStorage);
+          sessionStorage.removeItem("wind_durable_request_v1");
+          finishPurchase();
+        } catch (_) {
+          if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
+          if (!cancelled) setVerification("تعذر التحقق من حالة الطلب الآن. سلتك محفوظة. لا تكرر الدفع قبل التواصل معنا.");
+          return;
+        }
+      } else if (isLegacyCardReceipt(parsed)) {
+        // Legacy card orders must be confirmed by the server before any paid
+        // email or Purchase event. A stale pendingOrder alone is not payment.
+        setVerification("جاري تأكيد الدفع مع كاشير...");
+        const result = await confirmLegacyCardThankYou({
+          receipt: parsed,
+          attempts: failedKashierRedirect ? 1 : 6,
+          intervalMs: 5000,
+          onPaid: (serverResult) => {
+            parsed.total = resolvePurchaseTotal(serverResult?.total, parsed.total);
+            finishPurchase();
+          },
+          purchaseAlreadySent: Boolean(sessionStorage.getItem(purchaseGuardKey)),
+        });
+        if (cancelled || result.status === "paid") return;
+        if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
+        if (result.status === "invalid") {
+          setVerification("تعذر التحقق من بيانات الطلب. تواصل معنا برقم الطلب قبل تكرار الدفع.");
+        } else if (result.status === "email_failed") {
+          setVerification("تم تأكيد الدفع، لكن تعذر إرسال تأكيد الطلب الآن. تواصل معنا برقم الطلب.");
+        } else {
+          setVerification("الطلب محفوظ وحالة الدفع لسه قيد التحقق. لو اتخصم المبلغ ما تدفعش تاني. تواصل معنا برقم الطلب.");
+        }
+      } else {
+        // COD / InstaPay receipts are display-only on this page; their order and
+        // confirmation email were already handled at checkout.
+        setVerification(null);
+      }
+    };
     attempt().catch(() => { if (!cancelled) setVerification("تعذر التحقق من الطلب. تواصل معنا قبل تكرار الدفع."); });
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [statusRefresh]);
+  }, [statusRefresh, failedKashierRedirect]);
 
   // Signal readiness for GlobalLoader (thank you page is ready immediately)
   useEffect(() => {

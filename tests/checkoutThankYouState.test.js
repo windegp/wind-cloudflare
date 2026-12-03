@@ -20,7 +20,7 @@ it("durable order with no receipt still requires verification even when creation
 it("valid durable receipt and no-url provider redirect retains verification", () => {
   expect(resolveThankYouState(null, [JSON.stringify({ orderId: durable, durable: true })]).durable).toBe(true);
 });
-import { resolveThankYouOrderId } from "@/lib/checkoutThankYouState";
+import { resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
 it("prefers merchantOrderId when Kashier's redirect orderId is Kashier's own UUID (wallet payments)", () => {
   expect(resolveThankYouOrderId("c1adc31d-6b61-4426-b56c-42e710cffd8c", "WIND-70866-7G")).toBe("WIND-70866-7G");
 });
@@ -33,4 +33,23 @@ it("keeps durable ids", () => {
 it("returns null when no param looks like our id, so the stored receipt is used", () => {
   expect(resolveThankYouOrderId("c1adc31d-6b61-4426-b56c-42e710cffd8c", null)).toBe(null);
   expect(resolveThankYouOrderId(null, null)).toBe(null);
+});
+
+it("recognizes Kashier's failure redirect, including case differences", () => {
+  expect(isKashierFailureRedirect("FAILURE")).toBe(true);
+  expect(isKashierFailureRedirect("failure")).toBe(true);
+  expect(isKashierFailureRedirect("SUCCESS")).toBe(false);
+  expect(isKashierFailureRedirect(null)).toBe(false);
+});
+
+it("uses the real failure page path", () => {
+  expect(CHECKOUT_FAILURE_PATH).toBe("/failure");
+});
+
+it("only treats card receipts as legacy card confirmations", () => {
+  expect(isLegacyCardReceipt({ paymentMethod: "card" })).toBe(true);
+  expect(isLegacyCardReceipt({ paymentMethod: "card_success" })).toBe(true);
+  expect(isLegacyCardReceipt({ paymentMethod: "cod" })).toBe(false);
+  expect(isLegacyCardReceipt({ paymentMethod: "instapay" })).toBe(false);
+  expect(isLegacyCardReceipt(null)).toBe(false);
 });

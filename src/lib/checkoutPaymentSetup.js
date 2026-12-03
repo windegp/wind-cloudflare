@@ -16,6 +16,6 @@ export async function checkoutIframeData(orderId, total) {
   const result = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`/?payment=${merchantId}.${orderId}.${amount}.${CURRENCY}`));
   const hash = [...new Uint8Array(result)].map(byte => byte.toString(16).padStart(2, "0")).join("");
   return { merchantId, hash, orderId, amount, currency: CURRENCY, mode: KASHIER_CONFIG.MODE,
-    merchantRedirect: `${process.env.NEXT_PUBLIC_BASE_URL}/thank-you`, failureRedirect: `${process.env.NEXT_PUBLIC_BASE_URL}/failed`,
+    merchantRedirect: `${process.env.NEXT_PUBLIC_BASE_URL}/thank-you`, failureRedirect: "true",
     allowedMethods: KASHIER_CONFIG.ALLOWED_METHODS, display: KASHIER_CONFIG.DISPLAY_LANGUAGE, brandColor: BRAND_COLOR };
 }

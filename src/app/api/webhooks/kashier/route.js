@@ -8,6 +8,7 @@ import { getDb } from "@/lib/firebase";
 import { doc, setDoc, updateDoc, increment } from "firebase/firestore/lite";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { sendNewOrderNotification } from '@/lib/fcmAdmin';
+import { sendLegacyCardPaidEmails } from '@/lib/legacyCardPaidEmail';
 
 // Helper: Cairo-local ISO timestamp matching dashboard query format "YYYY-MM-DD HH:MM:SS"
 
@@ -236,6 +237,15 @@ export async function POST(request) {
                     }
                 } else {
                     console.log(`Order ${orderId} is already marked as paid. Skipping counters.`);
+                }
+
+                // A real payer can close the thank-you page before this webhook lands.
+                // Send the paid confirmation here once; the shared send claim stops the
+                // page from sending a second copy if it is still open.
+                try {
+                    await sendLegacyCardPaidEmails({ orderId, orderData, signedQuote });
+                } catch (emailError) {
+                    console.error("[Kashier webhook] Paid confirmation email failed:", emailError);
                 }
             } else {
                 // Signature was valid but no order doc has this merchantOrderId.

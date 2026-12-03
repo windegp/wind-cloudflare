@@ -22,6 +22,8 @@ vi.mock("@/lib/kashier", () => ({ verifyWebhookSignature: vi.fn(async (d, sig) =
 vi.mock("@/lib/checkoutQuoteToken", () => ({ verifyCheckoutQuote: vi.fn(async () => null) }));
 const notify = vi.fn(async () => {});
 vi.mock("@/lib/fcmAdmin", () => ({ sendNewOrderNotification: (...a) => notify(...a) }));
+const paidEmail = vi.fn(async () => ({ sent: true }));
+vi.mock("@/lib/legacyCardPaidEmail", () => ({ sendLegacyCardPaidEmails: (...a) => paidEmail(...a) }));
 
 import { POST } from "@/app/api/webhooks/kashier/route";
 
@@ -35,6 +37,7 @@ const pay = (id) => ({ merchantOrderId: id, status: "SUCCESS", amount: 100, curr
 beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
   setDocMock.mockClear(); notify.mockReset(); notify.mockResolvedValue(undefined);
+  paidEmail.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
@@ -72,6 +75,21 @@ it("still ignores an amount mismatch (order stays unpaid) and a retry is not dro
   store["Orders/A4"].Total = 100;
   await call(pay("A4"));
   expect(store["Orders/A4"]["Financial Status"]).toBe("paid");
+});
+
+it("sends the paid email from the webhook so closing thank-you early does not lose it", async () => {
+  store["Orders/A5"] = { "Financial Status": "pending_payment", Total: 100, Currency: "EGP", Email: "e@f.com" };
+  expect((await call(pay("A5"))).status).toBe(200);
+  expect(paidEmail).toHaveBeenCalledWith(expect.objectContaining({
+    orderId: "A5",
+    orderData: expect.objectContaining({ Email: "e@f.com", "Financial Status": "paid" }),
+  }));
+});
+
+it("still asks the email helper for an already-paid order so a missed email can be sent", async () => {
+  store["Orders/A6"] = { "Financial Status": "paid", Total: 100, Currency: "EGP", Email: "g@h.com" };
+  expect((await call(pay("A6"))).status).toBe(200);
+  expect(paidEmail).toHaveBeenCalledTimes(1);
 });
 
 it("logs ORDER_NOT_FOUND for an unknown merchantOrderId", async () => {
