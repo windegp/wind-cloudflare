@@ -530,6 +530,12 @@ export default function OrdersListPage() {
                 آخر تحديث: <span dir="ltr">{new Date(fetchedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}</span>
               </span>
             ) : null}
+            <a
+              href="/admin/orders/new"
+              className="bg-[#008060] text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm hover:bg-[#006e52] transition-all"
+            >
+              + طلب جديد
+            </a>
             <button 
               onClick={exportOrdersToExcel} 
               disabled={isExporting}

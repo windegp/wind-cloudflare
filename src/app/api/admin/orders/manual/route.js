@@ -1,0 +1,146 @@
+// ============================================
+// 🧾 ADMIN MANUAL ORDER API — إنشاء طلب يدوي (عملاء الرسائل)
+// ============================================
+//
+// الطلب بيتعمل بنفس مسار التشيك آوت بالظبط، من غير أي لمس لكوده:
+//   1. التسعير: createServerCheckoutQuote (نفس محرك الموقع: العروض،
+//      الكود، خصم أول طلب، الشحن بالمحافظة). مفيش أي سعر من المتصفح.
+//   2. التوكن: signCheckoutQuote — نفس توقيع /api/checkout-quote.
+//   3. الحفظ: persistVerifiedCheckout — نفس رقم الطلب، نفس الـOrders
+//      projection، ونفس وظايف التسليم في الـoutbox.
+//   4. التسليم: بنشغّل وظايف الطلب فورًا (إيميل الأدمن + إيميل تأكيد
+//      العميل + إشعار FCM + عدّادات العميل) بدل ما نستنى الـcron.
+//   5. Meta: Purchase من السيرفر بـaction_source=chat وevent_id ثابت.
+//
+// التكرار: الصفحة بتبعت مفتاح محاولة (requestId)، والـorderId مشتق منه،
+// فإعادة الإرسال بنفس المفتاح بترجع نفس الطلب (replay) ومش بتنشئ طلب
+// تاني ولا بتستهلك عدّاد تاني.
+//
+// COD وInstaPay بس: طلب بطاقة يدوي هيفضل pending_payment للأبد.
+
+import { NextResponse } from "next/server";
+import { enforceRateLimit } from "@/lib/apiGuards";
+import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
+import { CheckoutPersistenceError, persistVerifiedCheckout } from "@/lib/durableCheckout";
+import { signCheckoutQuote } from "@/lib/checkoutQuoteToken";
+import { createServerCheckoutQuote, CheckoutQuoteError } from "@/lib/serverCheckoutPricing";
+import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
+import { processCheckoutJob } from "@/lib/checkoutOutbox";
+import { sendManualOrderPurchase } from "@/lib/metaPurchaseEvent";
+import { ManualOrderError, normalizeManualOrderInput } from "@/lib/manualOrder";
+
+export const dynamic = "force-dynamic";
+
+const DELIVERY_JOBS = ["customer_counters", "admin_email", "customer_email", "admin_push"];
+
+function fail(error, status, message) {
+  return NextResponse.json({ success: false, error, message }, { status, headers: { "Cache-Control": "no-store, private" } });
+}
+
+export async function POST(request) {
+  const auth = await verifyAdminPermission(request, "orders.edit");
+  if (!auth.ok) return fail(auth.reason || "unauthorized", auth.status === 403 ? 403 : 401);
+
+  const limited = await enforceRateLimit(request, "CREATE_ORDER");
+  if (limited) return limited;
+
+  let input;
+  try {
+    input = normalizeManualOrderInput(await request.json().catch(() => ({})));
+  } catch (error) {
+    if (error instanceof ManualOrderError) return fail(error.code, error.status, error.message);
+    throw error;
+  }
+
+  let quote;
+  try {
+    quote = await createServerCheckoutQuote({
+      cartItems: input.cartItems,
+      governorate: input.customer.governorate,
+      customerEmail: input.customer.email,
+      customerPhone: input.customer.phone,
+      promoCode: input.promoCode,
+      offersEnvironment: "production",
+    });
+    // نفس ربط الهوية اللي بيعمله /api/checkout-quote قبل التوقيع.
+    quote.customerIdentity = {
+      email: input.customer.email,
+      phone: input.customer.phone.replace(/\D/g, ""),
+      governorate: input.customer.governorate,
+    };
+  } catch (error) {
+    if (error instanceof CheckoutQuoteError) {
+      return fail("quote_rejected", error.status || 400, error.message);
+    }
+    console.error("[admin/manual-order] quote failed:", error?.message || error);
+    return fail("quote_failed", 500, "تعذر حساب سعر الطلب. حاول تاني.");
+  }
+
+  let persisted;
+  try {
+    const quoteToken = await signCheckoutQuote(quote, input.orderId);
+    persisted = await persistVerifiedCheckout({
+      orderId: input.orderId,
+      paymentMethod: input.paymentMethod,
+      quoteToken,
+      formData: input.customer,
+    });
+  } catch (error) {
+    if (error instanceof CheckoutPersistenceError) {
+      return fail(error.code, error.status, error.message);
+    }
+    console.error("[admin/manual-order] persist failed:", error?.message || error);
+    return fail("order_persist_failed", 503, "تعذر حفظ الطلب. لم يتم إنشاء أي طلب — حاول تاني.");
+  }
+
+  // ——— التسليم الفوري (أفضل جهد) ———
+  // أي فشل هنا ما بيلغيش الطلب: الوظايف لسه في الـoutbox والـcron بيعيدها.
+  const delivery = { attempted: 0, sent: 0, failed: 0 };
+  if (!persisted.replay) {
+    const handlers = checkoutDeliveryHandlers();
+    for (const type of DELIVERY_JOBS) {
+      delivery.attempted += 1;
+      try {
+        const result = await processCheckoutJob(`${input.orderId}.${type}`, { handlers });
+        if (["sent", "done"].includes(result?.state)) delivery.sent += 1;
+        else delivery.failed += 1;
+      } catch (error) {
+        delivery.failed += 1;
+        console.error("[admin/manual-order] delivery job failed:", type, error?.message || error);
+      }
+    }
+  }
+
+  // ——— Meta Purchase (أفضل جهد، مش بيفشّل الطلب) ———
+  const meta = persisted.replay
+    ? { sent: false, skipped: true, reason: "replay" }
+    : await sendManualOrderPurchase({
+        orderId: input.orderId,
+        customer: input.customer,
+        financials: {
+          total: quote.total,
+          currency: "EGP",
+          lineItems: quote.lineItems || [],
+        },
+      });
+
+  return NextResponse.json(
+    {
+      success: true,
+      orderId: input.orderId,
+      orderNumber: persisted.orderNumber ?? null,
+      status: persisted.status,
+      replay: Boolean(persisted.replay),
+      paymentMethod: input.paymentMethod,
+      totals: {
+        subtotal: quote.subtotal,
+        discount: quote.discount ?? 0,
+        shipping: quote.shipping,
+        total: quote.total,
+      },
+      delivery,
+      meta,
+    },
+    { headers: { "Cache-Control": "no-store, private" } },
+  );
+}
