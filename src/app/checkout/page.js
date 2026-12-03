@@ -28,6 +28,7 @@ import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
+import { createSubmitGuard } from "@/lib/submitGuard";
 
 // Helper function to handle Firebase errors
 async function hashSHA256(text) {
@@ -430,7 +431,7 @@ export default function CheckoutPage() {
 
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState('card');
+  const [paymentMethod, setPaymentMethod] = useState('cod');
   const [showAllIcons, setShowAllIcons] = useState(false);
   const [discountCode, setDiscountCode] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -649,6 +650,8 @@ export default function CheckoutPage() {
   
   // 🔥 متغير لإيقاف رادار السلة المتروكة بمجرد ضغط زر الدفع
   const isOrderSubmittedRef = useRef(false);
+  // A second submit while the first is still in flight must be a no-op.
+  const submitGuard = useRef(createSubmitGuard()).current;
 
   // ============================================================
   // 🚀 رادار السلة المتروكة المطور (استراتيجية المستند الواحد)
@@ -914,7 +917,7 @@ export default function CheckoutPage() {
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmitInner = async (e) => {
     e.preventDefault();
     if (durableCheckout) {
       setSubmitError("");
@@ -1316,6 +1319,11 @@ router.push(`/thank-you?orderId=${orderId}`);
     }
   };
 
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    return submitGuard.run(() => handleSubmitInner(e));
+  };
+
 
   const inputClass = (field) =>
     `w-full px-4 py-3 border rounded-lg outline-none transition-all text-sm bg-white placeholder-gray-400 text-gray-800
@@ -1700,6 +1708,17 @@ router.push(`/thank-you?orderId=${orderId}`);
 
               <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
 
+                <label className={`pay-opt flex items-center gap-3 px-4 py-4 cursor-pointer ${paymentMethod === 'cod' ? 'active' : ''}`}>
+                  <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMethod === 'cod' ? 'border-blue-600' : 'border-gray-300'}`}>
+                    {paymentMethod === 'cod' && <div className="w-2 h-2 rounded-full bg-blue-600"></div>}
+                  </div>
+                  <input type="radio" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} className="sr-only" style={{ accentColor: '#2563eb' }} />
+                  <div>
+                    <p className="font-semibold text-sm text-gray-800">الدفع عند الاستلام</p>
+                    <p className="text-xs text-gray-400">ادفع كاش لدى استلام طلبك</p>
+                  </div>
+                </label>
+
                 <label className={`pay-opt flex flex-col px-4 py-4 cursor-pointer relative !overflow-visible ${paymentMethod === 'card' ? 'active' : ''}`}>
                   <div className="flex items-center justify-between">
                    <div className="flex items-center gap-3">
@@ -1783,17 +1802,6 @@ router.push(`/thank-you?orderId=${orderId}`);
                       ستظهر بوابة الدفع الآمنة مباشرةً في نفس الصفحة
                     </div>
                   )}
-                </label>
-
-                <label className={`pay-opt flex items-center gap-3 px-4 py-4 cursor-pointer ${paymentMethod === 'cod' ? 'active' : ''}`}>
-                  <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMethod === 'cod' ? 'border-blue-600' : 'border-gray-300'}`}>
-                    {paymentMethod === 'cod' && <div className="w-2 h-2 rounded-full bg-blue-600"></div>}
-                  </div>
-                  <input type="radio" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} className="sr-only" style={{ accentColor: '#2563eb' }} />
-                  <div>
-                    <p className="font-semibold text-sm text-gray-800">الدفع عند الاستلام</p>
-                    <p className="text-xs text-gray-400">ادفع كاش لدى استلام طلبك</p>
-                  </div>
                 </label>
 
                 <label className={`pay-opt flex flex-col px-4 py-4 cursor-pointer ${paymentMethod === 'instapay' ? 'active' : ''}`}>

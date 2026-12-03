@@ -22,3 +22,22 @@ export function resolveThankYouOrderId(orderIdParam, merchantOrderIdParam) {
     (value) => typeof value === "string" && value.startsWith("WIND-")
   ) ?? null;
 }
+
+/**
+ * Kashier's hosted checkout has one redirect target (`merchantRedirect`) and a
+ * boolean `failureRedirect` switch. On a failed attempt it still lands on the
+ * merchant redirect, with `paymentStatus=FAILURE`. Treat that as a failure
+ * redirect so the thank-you page sends the customer to the failure page
+ * instead of showing a confirmation page.
+ */
+export const CHECKOUT_FAILURE_PATH = "/failure";
+
+export function isKashierFailureRedirect(paymentStatus) {
+  return String(paymentStatus || "").toUpperCase() === "FAILURE";
+}
+
+/** Only legacy card receipts belong to the Kashier paid-confirmation branch. */
+export function isLegacyCardReceipt(receipt) {
+  const method = String(receipt?.paymentMethod || "").toLowerCase();
+  return method === "card" || method === "card_success";
+}

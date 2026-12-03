@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildKashierCheckoutUrl, KASHIER_SERVER_WEBHOOK_URL } from "@/lib/kashierCheckoutUrl";
 
-const data = { merchantId: "MID-1", orderId: "WIND-1-AB", amount: "450.00", currency: "EGP", hash: "abc123", merchantRedirect: "https://windeg.com/thank-you?x=1&y=2", failureRedirect: "https://windeg.com/checkout", allowedMethods: "card,wallet", display: "ar", brandColor: "#000000", mode: "live" };
+const data = { merchantId: "MID-1", orderId: "WIND-1-AB", amount: "450.00", currency: "EGP", hash: "abc123", merchantRedirect: "https://windeg.com/thank-you?x=1&y=2", failureRedirect: "true", allowedMethods: "card,wallet", display: "ar", brandColor: "#000000", mode: "live" };
 
 describe("buildKashierCheckoutUrl", () => {
   const url = buildKashierCheckoutUrl(data);
@@ -10,6 +10,7 @@ describe("buildKashierCheckoutUrl", () => {
     expect(url.startsWith("https://checkout.kashier.io?merchantId=MID-1&orderId=WIND-1-AB&amount=450.00&currency=EGP&hash=abc123&")).toBe(true);
     expect(q.get("hash")).toBe("abc123");
     expect(q.get("merchantRedirect")).toBe("https://windeg.com/thank-you?x=1&y=2");
+    expect(q.get("failureRedirect")).toBe("true");
     expect(q.get("redirectMethod")).toBe("get");
     expect(q.get("mode")).toBe("live");
     expect(q.get("metaData")).toBe("embedded");
