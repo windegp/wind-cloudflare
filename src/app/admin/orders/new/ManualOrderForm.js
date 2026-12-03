@@ -8,7 +8,7 @@
 // مفيش أي سعر بيتحسب هنا — السعر النهائي بيرجع من السيرفر بعد الإنشاء.
 
 import React from "react";
-import AreaSuggestions, { useAdminAreaSearch } from "./AreaSuggestions";
+import AreaSuggestions, { useAreaSearch } from "@/components/checkout/AreaSuggestions";
 import { manualOrderButtonState, manualOrderWarnings } from "@/lib/manualOrderFeedback";
 
 const FIELD_CLASS =
@@ -55,7 +55,7 @@ export default function ManualOrderForm({
   // بيكتب الاسم ويحدد المحافظة أوتوماتيك (سموحة -> الإسكندرية). المحافظة
   // تفضل حقل نصي عادي يتعدل. مفيش أي ids بتتخزن ومفيش تغيير في الحفظ
   // أو التسعير.
-  const areaSearch = useAdminAreaSearch({
+  const areaSearch = useAreaSearch({
     value: values.city || "",
     onPick: (area) => {
       onChange("city", area.name);

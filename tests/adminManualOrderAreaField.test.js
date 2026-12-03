@@ -9,7 +9,7 @@ const formSource = readFileSync(
   "utf8",
 );
 const fieldSource = readFileSync(
-  new URL("../src/app/admin/orders/new/AreaSuggestions.jsx", import.meta.url),
+  new URL("../src/components/checkout/AreaSuggestions.jsx", import.meta.url),
   "utf8",
 );
 const pageSource = readFileSync(
@@ -34,10 +34,10 @@ describe("admin manual order — area then governorate", () => {
   });
 
   it("searches every governorate through the admin route", () => {
-    expect(fieldSource).toContain("/api/admin/bosta/area-search?q=");
+    expect(fieldSource).toContain("DEFAULT_AREA_SEARCH_ENDPOINT = \"/api/admin/bosta/area-search\"");
     expect(fieldSource).toContain("const MIN_QUERY = 2;");
-    expect(formSource).toContain('import AreaSuggestions, { useAdminAreaSearch } from "./AreaSuggestions";');
-    expect(formSource).toContain("useAdminAreaSearch({");
+    expect(formSource).toContain('import AreaSuggestions, { useAreaSearch } from "@/components/checkout/AreaSuggestions";');
+    expect(formSource).toContain("useAreaSearch({");
     expect(formSource).toContain("value: values.city || \"\"");
   });
 
