@@ -265,3 +265,42 @@ export function resolveBostaArea({ province, city } = {}) {
   }
   return base;
 }
+
+// كل مدن بوسطة (28): الـ27 محافظة + الساحل الشمالي (مدينة عند بوسطة
+// مالهاش محافظة مقابلة). المنتقي في الأدمن بيعرضهم كلهم، والسيرفر
+// بيقبل cityId من القائمة دي بس.
+export const BOSTA_NORTH_COAST_CITY = {
+  cityId: "2hGtNLfRgqGrJjnW9",
+  name: "North Coast",
+  nameAr: "الساحل الشمالي",
+  code: "",
+};
+
+export const BOSTA_ALL_CITIES = [
+  ...Object.values(BOSTA_CITIES_BY_PROVINCE),
+  BOSTA_NORTH_COAST_CITY,
+];
+
+export function findBostaCityById(cityId) {
+  const id = String(cityId || "");
+  return BOSTA_ALL_CITIES.find((city) => city.cityId === id) || null;
+}
+
+function searchText(text) {
+  return normalizeAreaName(text).toLowerCase();
+}
+
+// بحث في أحياء مدينة بوسطة بالعربي أو الإنجليزي. كل كلمة في الاستعلام
+// لازم تظهر في اسم الحي أو المنطقة (عربي/إنجليزي) — "دق" تجيب "الدقي"،
+// "new cairo" تجيب القاهرة الجديدة. استعلام فاضي يرجّع القائمة كلها.
+export function filterBostaDistricts(districts, query) {
+  const list = Array.isArray(districts) ? districts : [];
+  const tokens = searchText(query).split(" ").filter(Boolean);
+  if (!tokens.length) return list;
+  return list.filter((row) => {
+    const haystack = searchText(
+      [row.districtName, row.districtOtherName, row.zoneName, row.zoneOtherName].join(" "),
+    );
+    return tokens.every((token) => haystack.includes(token));
+  });
+}
