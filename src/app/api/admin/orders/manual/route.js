@@ -27,6 +27,7 @@ import { createServerCheckoutQuote, CheckoutQuoteError } from "@/lib/serverCheck
 import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
 import { processCheckoutJob } from "@/lib/checkoutOutbox";
 import { sendManualOrderPurchase } from "@/lib/metaPurchaseEvent";
+import { recordManualOrderCreator } from "@/lib/manualOrderAudit";
 import { ManualOrderError, normalizeManualOrderInput } from "@/lib/manualOrder";
 
 export const dynamic = "force-dynamic";
@@ -93,6 +94,16 @@ export async function POST(request) {
     return fail("order_persist_failed", 503, "تعذر حفظ الطلب. لم يتم إنشاء أي طلب — حاول تاني.");
   }
 
+  // ——— مين أنشأ الطلب ———
+  // كتابة إضافية على نفس مستند الطلب (merge + شرط النسخة). بتحاول كمان
+  // في حالة الإعادة، لأن محاولة سابقة ممكن تكون حفظت الطلب ووقعت قبل
+  // ما تكتب الأثر. أي فشل هنا ما بيفشّلش الطلب.
+  const audit = await recordManualOrderCreator({
+    orderId: input.orderId,
+    uid: auth.uid,
+    role: auth.role,
+  });
+
   // ——— التسليم الفوري (أفضل جهد) ———
   // أي فشل هنا ما بيلغيش الطلب: الوظايف لسه في الـoutbox والـcron بيعيدها.
   const delivery = { attempted: 0, sent: 0, failed: 0 };
@@ -140,6 +151,7 @@ export async function POST(request) {
       },
       delivery,
       meta,
+      audit,
     },
     { headers: { "Cache-Control": "no-store, private" } },
   );

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   checkoutDeliveryHandlers: vi.fn(),
   processCheckoutJob: vi.fn(),
   sendManualOrderPurchase: vi.fn(),
+  recordManualOrderCreator: vi.fn(),
 }));
 
 vi.mock("@/lib/verifyAdminIdToken", () => ({
@@ -47,6 +48,9 @@ vi.mock("@/lib/checkoutDeliveryHandlers", () => ({
 vi.mock("@/lib/checkoutOutbox", () => ({ processCheckoutJob: mocks.processCheckoutJob }));
 vi.mock("@/lib/metaPurchaseEvent", () => ({
   sendManualOrderPurchase: mocks.sendManualOrderPurchase,
+}));
+vi.mock("@/lib/manualOrderAudit", () => ({
+  recordManualOrderCreator: mocks.recordManualOrderCreator,
 }));
 
 import { POST } from "@/app/api/admin/orders/manual/route";
@@ -106,6 +110,7 @@ beforeEach(() => {
   mocks.checkoutDeliveryHandlers.mockReturnValue({ handlers: true });
   mocks.processCheckoutJob.mockResolvedValue({ state: "sent" });
   mocks.sendManualOrderPurchase.mockResolvedValue({ sent: true, status: 200, eventsReceived: 1 });
+  mocks.recordManualOrderCreator.mockResolvedValue({ recorded: true, existing: false, sameStaff: true });
 });
 
 describe("POST /api/admin/orders/manual", () => {
@@ -187,6 +192,40 @@ describe("POST /api/admin/orders/manual", () => {
     expect(body.success).toBe(true);
     expect(body.delivery).toEqual({ attempted: 4, sent: 0, failed: 4 });
     expect(body.meta.sent).toBe(false);
+  });
+
+  it("records which staff member created the order", async () => {
+    const body = await (await post()).json();
+    expect(mocks.recordManualOrderCreator).toHaveBeenCalledTimes(1);
+    expect(mocks.recordManualOrderCreator.mock.calls[0][0]).toEqual({
+      orderId: ORDER_ID,
+      uid: "staff-1",
+      role: "orders",
+    });
+    expect(body.audit).toEqual({ recorded: true, existing: false, sameStaff: true });
+  });
+
+  it("still fills the audit on a replay, without touching delivery or Meta", async () => {
+    mocks.persistVerifiedCheckout.mockResolvedValue({
+      persisted: true,
+      replay: true,
+      orderId: ORDER_ID,
+      orderNumber: 1005,
+      status: "confirmed",
+      paymentMethod: "cod",
+    });
+    await post();
+    expect(mocks.recordManualOrderCreator).toHaveBeenCalledTimes(1);
+    expect(mocks.processCheckoutJob).not.toHaveBeenCalled();
+  });
+
+  it("keeps the order when the audit write fails", async () => {
+    mocks.recordManualOrderCreator.mockResolvedValue({ recorded: false, reason: "ORDER_WRITE_CONFLICT" });
+    const res = await post();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.audit).toEqual({ recorded: false, reason: "ORDER_WRITE_CONFLICT" });
   });
 
   it("rejects a card manual order before any pricing", async () => {
