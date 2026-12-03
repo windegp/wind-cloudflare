@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
+import { BOSTA_ALL_CITIES, filterBostaDistricts, resolveBostaCity } from "@/lib/bostaZones";
 import { profileHasPermission } from "@/lib/adminAccess";
 import {
   UNLINK_BLOCKED_DAMAGED,
@@ -87,6 +88,7 @@ export default function BostaSendPanel({ order, profile, onSent }) {
   const [districts, setDistricts] = useState([]);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [selectedDistrictId, setSelectedDistrictId] = useState("");
+  const [districtQuery, setDistrictQuery] = useState("");
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTracking, setManualTracking] = useState("");
   const [manualDeliveryId, setManualDeliveryId] = useState("");
@@ -135,6 +137,7 @@ export default function BostaSendPanel({ order, profile, onSent }) {
   const openPicker = async (cityId, cityName, zoneId, zoneName) => {
     setLoadingDistricts(true);
     setError("");
+    setDistrictQuery("");
     try {
       const res = await adminFetch(
         `/api/admin/bosta/districts?cityId=${encodeURIComponent(cityId)}`,
@@ -176,8 +179,15 @@ export default function BostaSendPanel({ order, profile, onSent }) {
       );
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body?.success) {
-        if (body?.error === "bosta_zone_unmapped" && body.cityId) {
-          await openPicker(body.cityId, body.cityName, body.zoneId, body.zoneName);
+        if (body?.error === "bosta_zone_unmapped") {
+          // المحافظة مش معروفة: نفتح المنتقي على القاهرة وكل المدن متاحة فيه.
+          const fallbackCity = BOSTA_ALL_CITIES[0];
+          await openPicker(
+            body.cityId || fallbackCity.cityId,
+            body.cityName || fallbackCity.name,
+            body.zoneId,
+            body.zoneName,
+          );
           return;
         }
         // بوسطة أنشأت الشحنة والكتابة فشلت: الرقم موجود في الرد —
@@ -199,10 +209,18 @@ export default function BostaSendPanel({ order, profile, onSent }) {
     }
   };
 
+  const openManualPicker = () => {
+    const city = resolveBostaCity(order["Shipping Province"]) || BOSTA_ALL_CITIES[0];
+    return openPicker(city.cityId, city.name);
+  };
+
+  const filteredDistricts = filterBostaDistricts(districts, districtQuery);
+
   const confirmPicker = async () => {
     const selected = districts.find((d) => d.districtId === selectedDistrictId);
     if (!selected) return;
     await send({
+      cityId: picker.cityId,
       zoneId: selected.zoneId,
       districtId: selected.districtId,
       zoneName: selected.zoneName,
@@ -275,7 +293,7 @@ export default function BostaSendPanel({ order, profile, onSent }) {
   const unlinkBlocked = unlinkBlockedReason(order);
 
   const zones = [];
-  for (const district of districts) {
+  for (const district of filteredDistricts) {
     if (!zones.some((zone) => zone.zoneId === district.zoneId)) {
       zones.push({ zoneId: district.zoneId, name: district.zoneOtherName || district.zoneName });
     }
@@ -333,6 +351,14 @@ export default function BostaSendPanel({ order, profile, onSent }) {
               {cod === 0 ? "مدفوع — بلا تحصيل" : `${cod.toLocaleString("en-EG")} EGP`}
             </strong>
           </p>
+          <button
+            type="button"
+            onClick={openManualPicker}
+            disabled={sending || loadingDistricts}
+            className="text-xs font-bold text-gray-500 underline"
+          >
+            اختيار المدينة والحي يدويًا
+          </button>
           {error && <p className="text-xs font-bold text-red-600 w-full">{error}</p>}
           {hasSendAttempt && (
             <button
@@ -442,22 +468,58 @@ export default function BostaSendPanel({ order, profile, onSent }) {
       {picker && !trackingNumber && (
         <div className="mt-4 pt-4 border-t border-gray-100">
           <p className="text-sm font-bold text-gray-800 mb-1">
-            العنوان مش متطابق مع مناطق بوسطة تلقائيًا
+            اختيار مدينة وحي بوسطة
+          </p>
+          <p className="text-xs text-gray-500 mb-1">
+            العنوان: {order["Shipping City"] || "—"}، {order["Shipping Province"] || "—"}
           </p>
           <p className="text-xs text-gray-500 mb-3">
-            اختر الحي الصحيح في {picker.cityName || "المدينة"} — بوسطة بترفض
-            العنوان من غير حي صحيح.
+            اختر أقرب حي لعنوان العميل — بوسطة بترفض العنوان من غير حي صحيح. ابحث
+            بالعربي أو بالإنجليزي.
           </p>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <select
+              value={picker.cityId}
+              onChange={(e) => {
+                const city = BOSTA_ALL_CITIES.find((c) => c.cityId === e.target.value);
+                if (city) openPicker(city.cityId, city.name);
+              }}
+              disabled={sending || loadingDistricts}
+              className="min-w-[160px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-800"
+            >
+              {BOSTA_ALL_CITIES.map((city) => (
+                <option key={city.cityId} value={city.cityId}>
+                  {city.nameAr} ({city.name})
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={districtQuery}
+              onChange={(e) => {
+                const query = e.target.value;
+                setDistrictQuery(query);
+                const next = filterBostaDistricts(districts, query);
+                if (!next.some((d) => d.districtId === selectedDistrictId)) {
+                  setSelectedDistrictId(next[0]?.districtId || "");
+                }
+              }}
+              placeholder="ابحث عن الحي أو المنطقة"
+              disabled={sending}
+              className="flex-1 min-w-[180px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm"
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={selectedDistrictId}
               onChange={(e) => setSelectedDistrictId(e.target.value)}
-              disabled={sending}
+              disabled={sending || loadingDistricts}
               className="flex-1 min-w-[220px] px-3 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-800"
             >
+              {!filteredDistricts.length && <option value="">مفيش نتائج للبحث</option>}
               {zones.map((zone) => (
                 <optgroup key={zone.zoneId} label={zone.name}>
-                  {districts
+                  {filteredDistricts
                     .filter((d) => d.zoneId === zone.zoneId)
                     .map((d) => (
                       <option key={d.districtId} value={d.districtId}>

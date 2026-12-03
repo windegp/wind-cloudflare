@@ -4,7 +4,10 @@
 // out on purpose and must fall back to the staff picker.
 import { describe, expect, it } from "vitest";
 import {
+  BOSTA_ALL_CITIES,
   BOSTA_CITIES_BY_PROVINCE,
+  filterBostaDistricts,
+  findBostaCityById,
   BOSTA_DISTRICT_SEED,
   BOSTA_ZONE_SEED,
   normalizeAreaName,
@@ -96,5 +99,49 @@ describe("resolveBostaArea", () => {
 
   it("returns null when the province itself is unknown", () => {
     expect(resolveBostaArea({ province: "غير معروفة", city: "المعادي" })).toBeNull();
+  });
+});
+
+describe("all Bosta cities", () => {
+  it("lists every Bosta city: 27 governorates plus the North Coast", () => {
+    expect(BOSTA_ALL_CITIES).toHaveLength(28);
+    expect(new Set(BOSTA_ALL_CITIES.map((c) => c.cityId)).size).toBe(28);
+    expect(findBostaCityById("2hGtNLfRgqGrJjnW9").name).toBe("North Coast");
+    expect(findBostaCityById("0064Qb0OgcA").name).toBe("Giza");
+  });
+
+  it("rejects an unknown city id", () => {
+    expect(findBostaCityById("nope")).toBeNull();
+    expect(findBostaCityById("")).toBeNull();
+    expect(findBostaCityById(undefined)).toBeNull();
+  });
+});
+
+describe("filterBostaDistricts", () => {
+  const rows = [
+    { zoneId: "z1", zoneName: "Dokki", zoneOtherName: "الدقي", districtId: "d1", districtName: "Dokki", districtOtherName: "الدقي" },
+    { zoneId: "z1", zoneName: "Dokki", zoneOtherName: "الدقي", districtId: "d2", districtName: "Mesaha Square", districtOtherName: "ميدان المساحة" },
+    { zoneId: "z2", zoneName: "New Cairo", zoneOtherName: "القاهره الجديده", districtId: "d3", districtName: "1st Settlement", districtOtherName: "التجمع الاول" },
+  ];
+
+  it("returns everything for an empty query", () => {
+    expect(filterBostaDistricts(rows, "")).toHaveLength(3);
+    expect(filterBostaDistricts(rows, "   ")).toHaveLength(3);
+  });
+
+  it("matches Arabic partials ignoring hamza, ta marbuta and ال", () => {
+    expect(filterBostaDistricts(rows, "دق").map((r) => r.districtId)).toEqual(["d1", "d2"]);
+    expect(filterBostaDistricts(rows, "القاهرة الجديدة").map((r) => r.districtId)).toEqual(["d3"]);
+    expect(filterBostaDistricts(rows, "التجمع الأول").map((r) => r.districtId)).toEqual(["d3"]);
+  });
+
+  it("matches English case-insensitively and needs every word", () => {
+    expect(filterBostaDistricts(rows, "NEW cairo").map((r) => r.districtId)).toEqual(["d3"]);
+    expect(filterBostaDistricts(rows, "dokki square").map((r) => r.districtId)).toEqual(["d2"]);
+    expect(filterBostaDistricts(rows, "zzz")).toEqual([]);
+  });
+
+  it("copes with a missing list", () => {
+    expect(filterBostaDistricts(null, "دق")).toEqual([]);
   });
 });

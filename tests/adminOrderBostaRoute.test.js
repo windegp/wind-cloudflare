@@ -203,6 +203,70 @@ describe("zone resolution", () => {
   });
 });
 
+describe("explicit city choice", () => {
+  const pick = {
+    cityId: "0064Qb0OgcA",
+    zoneId: "RV-5b2tDKm-",
+    districtId: "ILMhxwMgTrH",
+    zoneName: "Dokki",
+    districtName: "Dokki",
+  };
+
+  function mockSend(order) {
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: { ...order, bostaTrackingNumber: "12345678" }, version: "v3" });
+  }
+
+  it("sends to a city other than the province's city when staff picks one", async () => {
+    mockSend(makeOrder({ "Shipping City": "الدقي" , "Shipping Province": "القاهرة" }));
+    const res = await post("WIND-12345-AB", pick);
+    expect(res.status).toBe(200);
+    const sentArea = mocks.sendOrderToBosta.mock.calls[0][0].area;
+    expect(sentArea.cityId).toBe("0064Qb0OgcA");
+    expect(sentArea.cityName).toBe("Giza");
+    expect(sentArea.districtId).toBe("ILMhxwMgTrH");
+    expect(sentArea.level).toBe("manual");
+  });
+
+  it("accepts the North Coast, which has no governorate of its own", async () => {
+    mockSend(makeOrder({ "Shipping Province": "مطروح", "Shipping City": "مارينا" }));
+    const res = await post("WIND-12345-AB", { ...pick, cityId: "2hGtNLfRgqGrJjnW9" });
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].area.cityName).toBe("North Coast");
+  });
+
+  it("works when the province is unknown but the staff picked a city", async () => {
+    mockSend(makeOrder({ "Shipping Province": "غير معروفة" }));
+    const res = await post("WIND-12345-AB", pick);
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].area.cityId).toBe("0064Qb0OgcA");
+  });
+
+  it("still refuses an unknown province with no city choice", async () => {
+    mocks.get.mockResolvedValueOnce({ data: makeOrder({ "Shipping Province": "غير معروفة" }), version: "v1" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_zone_unmapped");
+  });
+
+  it("rejects a city id Bosta does not have, before calling Bosta", async () => {
+    mocks.get.mockResolvedValueOnce({ data: makeOrder(), version: "v1" });
+    const res = await post("WIND-12345-AB", { ...pick, cityId: "made-up-city" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("invalid_bosta_payload");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("does not borrow the auto-resolved names for a different city", async () => {
+    mockSend(makeOrder({ "Shipping City": "المعادي", "Shipping Province": "القاهرة" }));
+    await post("WIND-12345-AB", { cityId: "0064Qb0OgcA", zoneId: "zz", districtId: "dd" });
+    const sentArea = mocks.sendOrderToBosta.mock.calls[0][0].area;
+    expect(sentArea.cityName).toBe("Giza");
+    expect(sentArea.districtName).toBeNull();
+  });
+});
+
 describe("send and store", () => {
   it("sends with the auto-resolved district, stores tracking and flips to shipped", async () => {
     const order = makeOrder();

@@ -146,3 +146,21 @@ a "فك ارتباط الشحنة وإعادة الإرسال" link under the tr
   duplicate reference. The first send still uses the bare order number.
 - The write is version-checked: if the order changed in the meantime the
   route answers 409 and the admin refreshes.
+
+## Choosing the city and district yourself (اختيار المدينة والحي)
+
+The order stores the governorate (a list) and the city (free text typed by
+the customer). The automatic match only knows a small seed of districts, so
+many addresses need a manual pick.
+
+- When the match fails, or when you press "اختيار المدينة والحي يدويًا",
+  the panel opens a picker with **all 28 Bosta cities** (27 governorates
+  plus the North Coast), a search box (Arabic or English, e.g. "دق" or
+  "new cairo") and the district list of the chosen city.
+- Pick the nearest district to the customer's address. The send route gets
+  `cityId`, `zoneId`, `districtId` (and names). `cityId` must be one of the
+  28 known Bosta cities, otherwise the route answers 400
+  `invalid_bosta_payload` before calling Bosta.
+- The customer's checkout is unchanged: they type free text and continue.
+- The server does not check that the district belongs to the chosen city;
+  Bosta does that when it creates the shipment.

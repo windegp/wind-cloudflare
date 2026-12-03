@@ -7,8 +7,10 @@
 // "تم الشحن" — نفس قاعدة Magex القائمة (أُرسل -> تم الشحن).
 //
 //   POST /api/admin/orders/[id]/send-to-bosta
-//     body (كله اختياري): { zoneId?, districtId?, zoneName?, districtName? }
+//     body (كله اختياري): { cityId?, zoneId?, districtId?, zoneName?, districtName? }
 //       اختيار يدوي من المنتقي عندما لا تطابق بذرة المناطق العنوان.
+//       cityId اختياري: بيخلّي الموظف يختار مدينة غير مدينة المحافظة
+//       (لازم من مدن بوسطة المعروفة، وإلا 400 invalid_bosta_payload).
 //     -> { success, trackingNumber, deliveryId, order }
 //     بلا منطقة محلولة: 400 bosta_zone_unmapped مع { cityId, cityName,
 //       zoneId?, zoneName? } ليفتح المنتقي مفلترًا.
@@ -33,7 +35,7 @@
 import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { BostaError, bostaSendLockActive, instapayAwaitingConfirmation, sendOrderToBosta } from "@/lib/bostaSend";
-import { resolveBostaArea } from "@/lib/bostaZones";
+import { findBostaCityById, resolveBostaArea } from "@/lib/bostaZones";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { resolveOrderDocId } from "@/lib/orderDocId";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
@@ -122,9 +124,13 @@ export async function POST(request, { params }) {
           districtId: String(body.districtId || ""),
           zoneName: String(body.zoneName || ""),
           districtName: String(body.districtName || ""),
+          city: body.cityId !== undefined ? findBostaCityById(body.cityId) : null,
         }
       : null;
   if (override && (!override.zoneId || !override.districtId)) {
+    return fail("invalid_bosta_payload", 400);
+  }
+  if (override && body.cityId !== undefined && !override.city) {
     return fail("invalid_bosta_payload", 400);
   }
 
@@ -133,17 +139,24 @@ export async function POST(request, { params }) {
     province: order["Shipping Province"],
     city: order["Shipping City"],
   });
-  if (!resolved) {
+  // محافظة مش معروفة: لازم الموظف يختار المدينة صراحة من المنتقي.
+  if (!resolved && !override?.city) {
     return fail("bosta_zone_unmapped", 400);
   }
   let area;
   if (override) {
+    const cityPart = override.city
+      ? { cityId: override.city.cityId, cityName: override.city.name }
+      : {};
+    // أسماء المنطقة/الحي الاحتياطية من الحل التلقائي بس لو نفس المدينة.
+    const fallback = !override.city || override.city.cityId === resolved?.cityId ? resolved : null;
     area = {
-      ...resolved,
+      ...(resolved || {}),
+      ...cityPart,
       zoneId: override.zoneId,
-      zoneName: override.zoneName || resolved.zoneName,
+      zoneName: override.zoneName || fallback?.zoneName || null,
       districtId: override.districtId,
-      districtName: override.districtName || resolved.districtName,
+      districtName: override.districtName || fallback?.districtName || null,
       level: "manual",
     };
   } else if (resolved.level === "district") {
