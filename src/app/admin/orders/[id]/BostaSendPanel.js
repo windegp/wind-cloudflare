@@ -3,7 +3,14 @@
 import React, { useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import { profileHasPermission } from "@/lib/adminAccess";
-import { bostaStateLabel } from "@/lib/bostaWebhook";
+import {
+  UNLINK_BLOCKED_DAMAGED,
+  UNLINK_BLOCKED_DELIVERED,
+  UNLINK_BLOCKED_LOST,
+  UNLINK_BLOCKED_RETURNED,
+  bostaStateLabel,
+  unlinkBlockedReason,
+} from "@/lib/bostaWebhook";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -15,6 +22,25 @@ import { PERMISSIONS } from "@/lib/rbac";
 const toAmount = (value) => {
   const parsed = Number(String(value ?? 0).replace(/,/g, "").replace(/[^\d.-]/g, ""));
   return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const UNLINK_BLOCKED_LABELS = {
+  [UNLINK_BLOCKED_DELIVERED]: "الشحنة اتسلّمت — فك الارتباط مش مسموح لحالة نهائية.",
+  [UNLINK_BLOCKED_RETURNED]: "الشحنة رجعت — فك الارتباط مش مسموح لحالة نهائية.",
+  [UNLINK_BLOCKED_LOST]: "الشحنة مفقودة — فك الارتباط مش مسموح.",
+  [UNLINK_BLOCKED_DAMAGED]: "الشحنة تالفة — فك الارتباط مش مسموح.",
+};
+
+const UNLINK_ERRORS = {
+  [UNLINK_BLOCKED_DELIVERED]: UNLINK_BLOCKED_LABELS[UNLINK_BLOCKED_DELIVERED],
+  [UNLINK_BLOCKED_RETURNED]: UNLINK_BLOCKED_LABELS[UNLINK_BLOCKED_RETURNED],
+  [UNLINK_BLOCKED_LOST]: UNLINK_BLOCKED_LABELS[UNLINK_BLOCKED_LOST],
+  [UNLINK_BLOCKED_DAMAGED]: UNLINK_BLOCKED_LABELS[UNLINK_BLOCKED_DAMAGED],
+  order_has_no_shipment: "الأوردر ده مفيهوش شحنة مرتبطة أصلًا.",
+  order_send_in_progress: "فيه محاولة إرسال شغالة دلوقتي — استنى دقيقة وحاول تاني.",
+  invalid_bosta_unlink_reason: "اكتب سبب فك الارتباط (٤ حروف على الأقل).",
+  order_write_conflict: "الطلب اتغيّر في نفس اللحظة — حدّث الصفحة وحاول تاني.",
+  order_not_editable_source: "فك الارتباط متاح لطلبات WIND فقط.",
 };
 
 const ERROR_MESSAGES = {
@@ -65,6 +91,11 @@ export default function BostaSendPanel({ order, profile, onSent }) {
   const [manualTracking, setManualTracking] = useState("");
   const [manualDeliveryId, setManualDeliveryId] = useState("");
   const [savingManual, setSavingManual] = useState(false);
+  const [unlinkOpen, setUnlinkOpen] = useState(false);
+  const [unlinkReason, setUnlinkReason] = useState("");
+  const [unlinkTerminate, setUnlinkTerminate] = useState(true);
+  const [unlinking, setUnlinking] = useState(false);
+  const [unlinkError, setUnlinkError] = useState("");
 
   if (!order) return null;
 
@@ -211,6 +242,38 @@ export default function BostaSendPanel({ order, profile, onSent }) {
     }
   };
 
+  // فك ارتباط شحنة من بوسطة: بيمسح رقم التتبع والحالة من الطلب عشان
+  // الإرسال يبقى متاح تاني. الاسم بعدها بياخد R2 و R3 … عند بوسطة.
+  const unlink = async () => {
+    const reason = unlinkReason.trim();
+    if (reason.length < 4) {
+      setUnlinkError("اكتب سبب فك الارتباط (٤ حروف على الأقل).");
+      return;
+    }
+    setUnlinking(true);
+    setUnlinkError("");
+    try {
+      const res = await adminFetch(`/api/admin/orders/${encodeURIComponent(String(order.id))}/bosta-unlink`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason, terminate: unlinkTerminate }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) {
+        setUnlinkError(UNLINK_ERRORS[body?.error] || "تعذر فك الارتباط — حاول تاني.");
+        return;
+      }
+      window.location.reload();
+    } catch (_) {
+      setUnlinkError("تعذر فك الارتباط — حاول تاني.");
+    } finally {
+      setUnlinking(false);
+    }
+  };
+
+  // حالات نهائية (اتسلّم / رجع): مفيش فك ارتباط — بنعرض السبب بدل الزرار.
+  const unlinkBlocked = unlinkBlockedReason(order);
+
   const zones = [];
   for (const district of districts) {
     if (!zones.some((zone) => zone.zoneId === district.zoneId)) {
@@ -236,6 +299,20 @@ export default function BostaSendPanel({ order, profile, onSent }) {
               {order.bostaStateSyncedAt ? ` · ${order.bostaStateSyncedAt}` : ""}
               {order.bostaExceptionReason ? ` · ${order.bostaExceptionReason}` : ""}
             </span>
+          )}
+          {unlinkBlocked ? (
+            <span className="text-xs font-bold text-gray-500">{UNLINK_BLOCKED_LABELS[unlinkBlocked]}</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setUnlinkOpen((open) => !open);
+                setUnlinkError("");
+              }}
+              className="text-xs font-bold text-gray-500 underline"
+            >
+              فك ارتباط الشحنة وإعادة الإرسال
+            </button>
           )}
         </div>
       ) : blockedReason ? (
@@ -308,6 +385,53 @@ export default function BostaSendPanel({ order, profile, onSent }) {
               onClick={() => setManualOpen(false)}
               disabled={savingManual}
               className="px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-50"
+            >
+              إلغاء
+            </button>
+          </div>
+        </div>
+      )}
+
+      {unlinkOpen && trackingNumber && !unlinkBlocked && (
+        <div className="mt-3 rounded-lg border border-[#e1e3e5] bg-[#fafafa] p-3 space-y-2">
+          <p className="text-xs text-gray-600">
+            استخدمها لو الشحنة اتلغت أو اتمسحت من ناحية بوسطة. رقم التتبع والحالة هيتشالوا من الطلب،
+            والإرسال هيرجع متاح بمرجع جديد (R2، R3 …) عشان بوسطة ما ترفضهوش كمرجع مكرر.
+          </p>
+          <label className="block text-xs font-bold text-gray-700">
+            سبب فك الارتباط (إجباري)
+            <input
+              type="text"
+              value={unlinkReason}
+              onChange={(event) => setUnlinkReason(event.target.value)}
+              maxLength={300}
+              className="mt-1 w-full rounded-lg border border-[#e1e3e5] px-3 py-2 text-sm font-normal"
+              placeholder="مثال: الشحنة اتلغت من لوحة بوسطة"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs font-bold text-gray-700">
+            <input
+              type="checkbox"
+              checked={unlinkTerminate}
+              onChange={(event) => setUnlinkTerminate(event.target.checked)}
+            />
+            إلغاء الشحنة في بوسطة كمان (لو كانت لسه موجودة)
+          </label>
+          {unlinkError && <p className="text-xs font-bold text-red-600">{unlinkError}</p>}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={unlink}
+              disabled={unlinking}
+              className="px-4 py-2 rounded-lg bg-[#7a1f3d] hover:bg-[#641831] disabled:opacity-50 text-white text-sm font-bold"
+            >
+              {unlinking ? "جارٍ فك الارتباط..." : "تأكيد فك الارتباط"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setUnlinkOpen(false)}
+              disabled={unlinking}
+              className="px-4 py-2 rounded-lg border border-[#e1e3e5] text-sm font-bold text-gray-700"
             >
               إلغاء
             </button>

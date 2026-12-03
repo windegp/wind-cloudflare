@@ -77,6 +77,27 @@ export function fulfillmentForBostaState(state) {
   return null;
 }
 
+// حالات نهائية ممنوع معاها فك ارتباط الشحنة: الطلب خلص خلاص (اتسلّم،
+// رجع، مفقود، تالف)، وفك الارتباط بيمسح أثر الحالة من غير ما يرجّعه خطوة لورا — يعني
+// بيمحي دليل التسليم أو المرتجع. القرار فيها لبني آدم من حالة الطلب نفسه.
+export const UNLINK_BLOCKED_DELIVERED = "order_already_delivered";
+export const UNLINK_BLOCKED_RETURNED = "order_already_returned";
+export const UNLINK_BLOCKED_LOST = "order_lost";
+export const UNLINK_BLOCKED_DAMAGED = "order_damaged";
+
+export function unlinkBlockedReason(order) {
+  const fulfillment = normalizeFulfillment(order?.["Fulfillment Status"]);
+  if (fulfillment === "delivered") return UNLINK_BLOCKED_DELIVERED;
+  if (fulfillment === "returned") return UNLINK_BLOCKED_RETURNED;
+  const state = Number(order?.bostaState);
+  if (state === 45) return UNLINK_BLOCKED_DELIVERED;
+  if (state === 46) return UNLINK_BLOCKED_RETURNED;
+  // مفقود / تالف: الحالة أسوأ من التسليم، ومسحها بيمحي أثر مطالبة مفتوحة.
+  if (state === 100) return UNLINK_BLOCKED_LOST;
+  if (state === 101) return UNLINK_BLOCKED_DAMAGED;
+  return "";
+}
+
 // الانتقالات المسموحة. الحالات النهائية (delivered/returned/cancelled)
 // ما بتتبدلش بحالة نهائية تانية تلقائيًا: طلب اتسلم ووصلت شحنة مرتجعة
 // قرار بشري، مش ويب هوك.
@@ -141,10 +162,35 @@ export function eventKey(event) {
   return `${event.trackingNumber || event.deliveryId}:${event.state}:${event.timeStamp}`;
 }
 
+// شحنة اتلغى ارتباطها من الأدمن: أي حدث متأخر عليها لازم يتجاهل، وإلا
+// رجع يكتب حالة على طلب بقى من غير شحنة أصلًا.
+export function isUnlinkedShipment(order, event) {
+  const tracking = String(event?.trackingNumber || "");
+  const deliveryId = String(event?.deliveryId || "");
+  const trackingList = Array.isArray(order?.bostaUnlinkedTrackingNumbers)
+    ? order.bostaUnlinkedTrackingNumbers.map(String)
+    : [];
+  const deliveryList = Array.isArray(order?.bostaUnlinkedDeliveryIds)
+    ? order.bostaUnlinkedDeliveryIds.map(String)
+    : [];
+  const referenceList = Array.isArray(order?.bostaUnlinkedReferences)
+    ? order.bostaUnlinkedReferences.map(String)
+    : [];
+  if (tracking && trackingList.includes(tracking)) return true;
+  if (deliveryId && deliveryList.includes(deliveryId)) return true;
+  // المرجع كذلك: لو بوسطة أنشأت شحنة وضاعت قبل ما نحفظ رقمها، الحدث
+  // المتأخر بيوصل بالمرجع بس — ولازم يتجاهل برضه.
+  if (event?.businessReference && referenceList.includes(String(event.businessReference))) return true;
+  return false;
+}
+
 // قرار المعالجة لحدث على طلب موجود. بيرجع:
-//   { kind: "duplicate" | "stale" | "apply", data, fulfillment }
+//   { kind: "duplicate" | "stale" | "unlinked" | "apply", data, fulfillment }
 // data هي الحقول اللي هتتكتب (دايمًا حالة بوسطة ووقتها).
 export function planBostaEvent(order, event) {
+  if (isUnlinkedShipment(order, event)) {
+    return { kind: "unlinked", data: null, fulfillment: null };
+  }
   const key = eventKey(event);
   if (String(order?.bostaStateEventKey || "") === key) {
     return { kind: "duplicate", data: null, fulfillment: null };

@@ -181,6 +181,17 @@ describe("POST /api/webhooks/bosta — idempotency and ordering", () => {
     expect(mocks.commit).not.toHaveBeenCalled();
   });
 
+  it("ignores a late event for a shipment that was unlinked", async () => {
+    mocks.query.mockResolvedValue([
+      makeOrder({ bostaTrackingNumber: null, bostaUnlinkedTrackingNumbers: ["48089608"] }),
+    ]);
+    const res = await post(payload());
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.ignored).toBe("unlinked");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
   it("ignores an older event", async () => {
     mocks.query.mockResolvedValue([makeOrder({ bostaStateUpdatedAt: 1689252908261 + 5000 })]);
     const res = await post(payload());

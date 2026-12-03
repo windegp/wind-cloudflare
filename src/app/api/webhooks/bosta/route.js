@@ -128,6 +128,7 @@ export async function POST(request) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const plan = planBostaEvent(current.data || {}, event);
     if (plan.kind !== "apply") {
+      // مكرر / قديم / شحنة اتلغى ارتباطها: 200 عشان بوسطة ما تعيدش الإرسال.
       return reply({ ok: true, ignored: plan.kind, state: event.state });
     }
     const data = { ...plan.data, bostaStateSyncedAt: getCairoTimestamp() };
