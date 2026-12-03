@@ -3,10 +3,13 @@
 // A created delivery is a real shipment.
 import { describe, expect, it, vi } from "vitest";
 import {
+  BOSTA_SEND_LOCK_MS,
   BostaError,
+  bostaSendLockActive,
   buildBostaDeliveryPayload,
   codForOrder,
   createBostaDelivery,
+  instapayAwaitingConfirmation,
   normalizeEgyptPhone,
   sendOrderToBosta,
   splitCustomerName,
@@ -103,6 +106,12 @@ describe("buildBostaDeliveryPayload", () => {
     expect(payload.specs.packageType).toBe("Small");
     expect(payload.specs.packageDetails.itemsCount).toBe(2);
     expect(payload.specs.packageDetails.description).toContain("سويتر (burgundy) x 1");
+  });
+
+  it("uses the order number as both businessReference and uniqueBusinessReference", () => {
+    const payload = buildBostaDeliveryPayload(makeOrder(), AREA);
+    expect(payload.businessReference).toBe("WIND-12345-AB");
+    expect(payload.uniqueBusinessReference).toBe("WIND-12345-AB");
   });
 
   it("sends zero COD for a paid card order", () => {
@@ -230,5 +239,36 @@ describe("sendOrderToBosta", () => {
       message: "Done",
       cod: 1250,
     });
+  });
+});
+
+describe("instapayAwaitingConfirmation", () => {
+  it("blocks an InstaPay order until the transfer is marked paid", () => {
+    expect(
+      instapayAwaitingConfirmation({ "Payment Method": "instapay", "Financial Status": "pending" }),
+    ).toBe(true);
+    expect(
+      instapayAwaitingConfirmation({ "Payment Method": "InstaPay", "Financial Status": "paid" }),
+    ).toBe(false);
+  });
+
+  it("never blocks cash-on-delivery or card orders", () => {
+    expect(instapayAwaitingConfirmation({ "Payment Method": "cod", "Financial Status": "pending" })).toBe(false);
+    expect(instapayAwaitingConfirmation({ "Payment Method": "card", "Financial Status": "pending_payment" })).toBe(false);
+    expect(instapayAwaitingConfirmation(null)).toBe(false);
+  });
+});
+
+describe("bostaSendLockActive", () => {
+  it("treats a fresh lock as active and an old one as abandoned", () => {
+    const now = 1_700_000_000_000;
+    expect(bostaSendLockActive({ bostaSendLockedAtMs: now - 1000 }, now)).toBe(true);
+    expect(bostaSendLockActive({ bostaSendLockedAtMs: now - BOSTA_SEND_LOCK_MS - 1 }, now)).toBe(false);
+  });
+
+  it("is inactive when the order was never locked", () => {
+    expect(bostaSendLockActive({}, 1)).toBe(false);
+    expect(bostaSendLockActive(null, 1)).toBe(false);
+    expect(bostaSendLockActive({ bostaSendLockedAtMs: "not-a-number" }, 1)).toBe(false);
   });
 });
