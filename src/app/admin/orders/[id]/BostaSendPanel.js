@@ -89,6 +89,7 @@ export default function BostaSendPanel({ order, profile, onSent }) {
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [selectedDistrictId, setSelectedDistrictId] = useState("");
   const [districtQuery, setDistrictQuery] = useState("");
+  const [districtsStale, setDistrictsStale] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTracking, setManualTracking] = useState("");
   const [manualDeliveryId, setManualDeliveryId] = useState("");
@@ -153,6 +154,7 @@ export default function BostaSendPanel({ order, profile, onSent }) {
         return;
       }
       setDistricts(list);
+      setDistrictsStale(body.stale === true);
       const preselect =
         list.find((d) => zoneId && d.zoneId === zoneId) || list[0];
       setSelectedDistrictId(preselect.districtId);
@@ -477,6 +479,11 @@ export default function BostaSendPanel({ order, profile, onSent }) {
             اختر أقرب حي لعنوان العميل — بوسطة بترفض العنوان من غير حي صحيح. ابحث
             بالعربي أو بالإنجليزي.
           </p>
+          {districtsStale && (
+            <p className="text-xs font-bold text-amber-700 mb-2">
+              بوسطة مش متاحة دلوقتي — القايمة من آخر نسخة محفوظة وممكن تكون قديمة شوية.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <select
               value={picker.cityId}

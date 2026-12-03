@@ -10,11 +10,14 @@
 //   GET /api/admin/bosta/districts?cityId=<bosta-city-id>
 //     -> { success, cityId, districts: [{ zoneId, zoneName,
 //          zoneOtherName, districtId, districtName, districtOtherName }] }
-//     (الأحياء المتاح التوصيل إليها فقط.)
+//     (الأحياء المتاح التوصيل إليها فقط.) مع source: fresh | cache | stale
+//     و stale: true لما بوسطة مش متاحة والقائمة من آخر نسخة محفوظة
+//     (src/lib/bostaDistrictCache.js).
 
 import { NextResponse } from "next/server";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
-import { BOSTA_API_BASE } from "@/lib/bostaSend";
+import { getBostaDistricts } from "@/lib/bostaDistrictCache";
+import { findBostaCityById } from "@/lib/bostaZones";
 
 export const dynamic = "force-dynamic";
 
@@ -34,37 +37,21 @@ export async function GET(request) {
   const cityId = String(
     new URL(request.url).searchParams.get("cityId") || "",
   ).trim();
-  if (!cityId || !/^[A-Za-z0-9_-]{1,64}$/.test(cityId)) {
+  // مدن بوسطة المعروفة فقط (28): بيمنع تخزين ids عشوائية في الكاش.
+  if (!cityId || !/^[A-Za-z0-9_-]{1,64}$/.test(cityId) || !findBostaCityById(cityId)) {
     return fail("invalid_city_id", 400);
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(
-      `${BOSTA_API_BASE}/cities/${encodeURIComponent(cityId)}/districts`,
-      { signal: controller.signal },
-    );
-    if (!response.ok) {
-      return fail("bosta_unavailable", 502);
-    }
-    const body = await response.json().catch(() => ({}));
-    const rows = Array.isArray(body?.data) ? body.data : [];
-    const districts = rows
-      .filter((row) => row && row.dropOffAvailability !== false)
-      .map((row) => ({
-        zoneId: String(row.zoneId || ""),
-        zoneName: String(row.zoneName || ""),
-        zoneOtherName: String(row.zoneOtherName || ""),
-        districtId: String(row.districtId || ""),
-        districtName: String(row.districtName || ""),
-        districtOtherName: String(row.districtOtherName || ""),
-      }))
-      .filter((row) => row.zoneId && row.districtId);
-    return NextResponse.json({ success: true, cityId, districts });
+    const { districts, source } = await getBostaDistricts(cityId);
+    return NextResponse.json({
+      success: true,
+      cityId,
+      districts,
+      source,
+      stale: source === "stale",
+    });
   } catch {
     return fail("bosta_unavailable", 502);
-  } finally {
-    clearTimeout(timeout);
   }
 }
