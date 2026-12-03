@@ -13,6 +13,7 @@ import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { hasBundleLine } from "@/lib/orderEdit";
 import { PERMISSIONS } from "@/lib/rbac";
 import OrderEditPanel from "./OrderEditPanel";
+import BostaSendPanel from "./BostaSendPanel";
 import { buildOrderConfirmationMessage, buildTrackOrderUrl, buildWhatsAppBusinessIntentUrl, buildWhatsAppUrl, formatArrivalWindow } from "@/lib/whatsappConfirmation";
 import { buildAbandonedCartMessage, buildCartRestoreTokenUrl, buildCartRestoreUrl } from "@/lib/abandonedCartMessage";
 import { ArrowRight, Package, User, MapPin, Printer, Phone, MessageCircle } from '@/components/icons-extra';
@@ -302,6 +303,13 @@ export default function OrderDetailsPage() {
     setOrderDocId(updatedOrder.id);
     setProductsList(Array.isArray(updatedOrder.lineItems) ? updatedOrder.lineItems : []);
     setIsEditing(false);
+  };
+
+  const handleBostaSent = (updatedOrder) => {
+    setOrder(updatedOrder);
+    setOrderVersion(updatedOrder._version || null);
+    setOrderDocId(updatedOrder.id);
+    setProductsList(Array.isArray(updatedOrder.lineItems) ? updatedOrder.lineItems : []);
   };
 
   const itemsSubtotal = order.Subtotal != null
@@ -608,6 +616,9 @@ export default function OrderDetailsPage() {
             ))}
           </div>
         </div>
+
+        {/* إرسال إلى بوسطة */}
+        <BostaSendPanel order={order} profile={profile} onSent={handleBostaSent} />
 
         {/* تنبيه السلة المتروكة */}
         {isAbandoned && (
