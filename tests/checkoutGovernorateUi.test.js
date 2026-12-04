@@ -80,9 +80,13 @@ describe("suggestion box", () => {
     expect(page).toContain("ref={areaSearch.containerRef}");
   });
 
-  it("has no close row; a check inside the field confirms the typed text as the customer's own", () => {
-    expect(component).not.toContain('data-testid="area-suggest-close"');
-    expect(component).not.toContain("AREA_CLOSE_LABEL");
+  it("keeps the إغلاق row (closes only) and has the in-field check (confirms the text as the customer's own)", () => {
+    expect(component).toContain('data-testid="area-suggest-close"');
+    expect(component).toContain('AREA_CLOSE_LABEL = "إغلاق"');
+    expect(component).toContain("onClose: close,");
+    const closeFn = component.slice(component.indexOf("const close = () => {"), component.indexOf("const confirmText = () => {"));
+    expect(closeFn).not.toContain("onConfirmRef");
+    expect(closeFn).not.toContain("onPickRef");
     expect(component).toContain('data-testid="area-confirm"');
     expect(component).toContain("visible: visible && query.length > 0");
     const confirm = component.slice(component.indexOf("const confirmText = () => {"), component.indexOf("const pick = (area)"));

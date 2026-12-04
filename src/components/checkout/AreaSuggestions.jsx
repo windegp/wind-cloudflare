@@ -31,6 +31,7 @@ export function areaCountLabel(count) {
   if (n >= 3 && n <= 10) return `${n} مناطق`;
   return `${n} منطقة`;
 }
+export const AREA_CLOSE_LABEL = "إغلاق";
 export const AREA_CONFIRM_LABEL = "تأكيد النص المكتوب";
 export const AREA_OTHER_GOVERNORATE_NOTE = "اختيار مدينة من محافظة أخرى سيغيّر المحافظة";
 const RESULT_TTL_MS = 10 * 60 * 1000;
@@ -154,6 +155,7 @@ export function useAreaSearch({
     };
   }, [open]);
 
+  // صف "إغلاق": بيقفل القايمة من غير ما يأكّد أي نص ولا يغيّره.
   // علامة التأكيد جوه الحقل: بتقفل القايمة وتفضّي الكيبورد، والنص يفضل زي ما هو
   // وبيتحسب نص العميل نفسه.
   const close = () => {
@@ -244,6 +246,7 @@ export function useAreaSearch({
     },
     panelProps: {
       open: visible,
+      onClose: close,
       loading,
       items,
       highlight,
@@ -266,6 +269,7 @@ export default function AreaSuggestions({
   governorateLabel = "",
   // المحافظة المختارة الآن: لو في اقتراح من محافظة تانية بنعرض التنبيه.
   selectedGovernorate = "",
+  onClose,
 }) {
   const listRef = useRef(null);
   const panelRef = useRef(null);
@@ -366,6 +370,18 @@ export default function AreaSuggestions({
           >
             {AREA_OTHER_GOVERNORATE_NOTE}
           </div>
+        ) : null}
+
+        {inline && onClose ? (
+          <button
+            type="button"
+            data-testid="area-suggest-close"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onClose}
+            className="w-full border-t border-gray-100 bg-white px-4 py-3 text-center text-[13px] font-semibold text-gray-600"
+          >
+            {AREA_CLOSE_LABEL}
+          </button>
         ) : null}
 
         <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
