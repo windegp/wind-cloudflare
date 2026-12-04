@@ -1831,8 +1831,8 @@ router.push(`/thank-you?orderId=${orderId}`);
               </div>
               {showShippingNote && (
                 <div className="shipping-note mt-2 flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
-                  <Truck size={13} className="text-blue-600 shrink-0 mt-[2px]" />
-                  <span className="text-[11px] leading-5 text-gray-700">{SHIPPING_NOTE_TEXT}</span>
+                  <Truck size={13} className="text-black shrink-0 mt-[2px]" />
+                  <span className="text-[11px] leading-5 text-black">{SHIPPING_NOTE_TEXT}</span>
                 </div>
               )}
             </div>

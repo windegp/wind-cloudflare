@@ -148,6 +148,10 @@ export function useAreaSearch({
         }
       }
     },
+    // بعد الاختيار الحقل بيفضل واقف عليه الفوكس، فرجوع العميل ليه بالضغط أو
+    // بالكتابة ما بيطلعش onFocus تاني. بنفتح القايمة من الضغط والكتابة كمان.
+    onClick: () => setOpen(true),
+    onInput: () => setOpen(true),
     onBlur: () => {
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       closeTimerRef.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
