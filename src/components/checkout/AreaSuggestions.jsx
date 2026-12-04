@@ -23,9 +23,9 @@ const SEARCH_DELAY_MS = 250;
 export const DEFAULT_AREA_SEARCH_ENDPOINT = "/api/admin/bosta/area-search";
 const MIN_QUERY = 2;
 const CLOSE_DELAY_MS = 150;
-// نصوص مقترحة (محتاجة موافقة): لما مفيش مطابقة جوه المحافظة المختارة.
-export const AREA_FALLBACK_HEADER = (governorate) => `مفيش نتائج في ${governorate || "المحافظة المختارة"} — دي مناطق من محافظات تانية`;
-export const AREA_FALLBACK_FOOTER = "لو اخترت منطقة منهم، المحافظة هتتغيّر لمحافظتها";
+// نصوص معتمدة (فصحى): لما مفيش مطابقة جوه المحافظة المختارة.
+export const AREA_FALLBACK_HEADER = (governorate) => `لا توجد نتائج في ${governorate || "المحافظة المختارة"}، وهذه مدن من محافظات أخرى`;
+export const AREA_FALLBACK_FOOTER = "عند اختيار إحدى هذه المدن ستتغير المحافظة إلى المحافظة التابعة لها";
 export const AREA_CLOSE_LABEL = "إغلاق";
 const RESULT_TTL_MS = 10 * 60 * 1000;
 const resultsByQuery = new Map(); // query -> { at, areas }

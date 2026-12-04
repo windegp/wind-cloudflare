@@ -89,8 +89,13 @@ describe("pricing and quote are untouched", () => {
 
 describe("suggestions never block the customer", () => {
   it("shows no 'not found' message in the component", () => {
-    expect(componentSource).not.toContain("لا توجد");
-    expect(componentSource).not.toContain("لا نتائج");
+    // الاستثناء الوحيد: عنوان القايمة البديلة المعتمد ("لا توجد نتائج في X، وهذه مدن من
+    // محافظات أخرى")، وبيظهر بس ومعاه صفوف فعلية، مش رسالة "مش لاقي" لوحدها.
+    const withoutApprovedHeader = componentSource.replace(/export const AREA_FALLBACK_HEADER[^\n]*\n/, "");
+    expect(withoutApprovedHeader).not.toContain("لا توجد");
+    expect(withoutApprovedHeader).not.toContain("لا نتائج");
+    // الهيدر البديل مرتبط بوجود صفوف: القايمة نفسها بترجع null لو مفيش صفوف
+    expect(componentSource).toContain("if (!showSkeleton && items.length === 0) return null;");
     expect(componentSource).not.toContain("غير موجود");
   });
 

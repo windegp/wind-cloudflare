@@ -132,3 +132,12 @@ describe("fallback to other governorates and closing", () => {
     expect(close).not.toContain("onPickRef");
   });
 });
+
+describe("approved fallback wording (formal Arabic)", () => {
+  const comp2 = read("../src/components/checkout/AreaSuggestions.jsx");
+  it("uses the approved header, footer and close label", () => {
+    expect(comp2).toContain("`لا توجد نتائج في ${governorate || \"المحافظة المختارة\"}، وهذه مدن من محافظات أخرى`");
+    expect(comp2).toContain('"عند اختيار إحدى هذه المدن ستتغير المحافظة إلى المحافظة التابعة لها"');
+    expect(comp2).toContain('AREA_CLOSE_LABEL = "إغلاق"');
+  });
+});
