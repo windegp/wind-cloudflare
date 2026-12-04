@@ -242,4 +242,9 @@ describe("session stage badges", () => {
     expect(STATUS_LABEL_AR[STATUS.CHECKOUT]).toBe("صفحة الدفع");
     expect(STATUS_LABEL_AR[STATUS.PURCHASED]).toBe("تم الشراء");
   });
+
+  it("keeps test orders out of the live numbers", () => {
+    expect(isCountedOrder({ "Financial Status": "pending", Name: "W-1", isTest: true })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "pending", Name: "W-1", isTest: false })).toBe(true);
+  });
 });

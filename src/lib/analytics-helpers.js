@@ -5,6 +5,15 @@
 /**
  * Get Cairo date string "YYYY-MM-DD" from any Date object
  */
+/**
+ * Orders placed through the admin test window carry isTest: true (set by the
+ * checkout or the manual-order form). They stay visible in the orders list
+ * with a badge, but they never count in a report, a total or an export.
+ */
+export function isTestOrder(order) {
+  return order?.isTest === true;
+}
+
 export function getCairoDateStr(date) {
   const cairoStr = date.toLocaleString('en-US', { timeZone: 'Africa/Cairo' });
   const cairoDate = new Date(cairoStr);

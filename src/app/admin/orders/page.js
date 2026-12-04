@@ -7,7 +7,7 @@ import { adminFetch } from "@/lib/adminFetch";
 import TestModeToggle from "@/components/admin/TestModeToggle";
 import { doc, writeBatch, increment, updateDoc } from "firebase/firestore/lite";
 import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPayment, paymentPatchForFulfillment, normalizeFulfillment, paymentBadge, matchesStatusFilter } from "@/lib/fulfillmentStatus";
-import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { getCairoTimestamp, isTestOrder } from "@/lib/analytics-helpers";
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { compareOrdersDesc, fillVisible, isRestorable, isVisibleInTab, nextTarget, pageRows, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi } from "@/lib/ordersListState";
@@ -428,7 +428,11 @@ export default function OrdersListPage() {
         o.Name?.startsWith('DRAFT-')
       );
 
-      let finalFilteredData = allExportData.filter(o => {
+      // 🧪 الطلبات التجريبية بتتشال من الملف المصدَّر (تقارير ومراجعة حسابات).
+      const exportableData = allExportData.filter(o => !isTestOrder(o));
+      const testRowsSkipped = allExportData.length - exportableData.length;
+
+      let finalFilteredData = exportableData.filter(o => {
         if (o['Financial Status'] === 'deleted') return false;
         
         if (activeTab === 'abandoned') return isAbandonedDraft(o);
@@ -441,6 +445,10 @@ export default function OrdersListPage() {
         alert("لا توجد بيانات لتصديرها في هذا القسم.");
         setIsExporting(false);
         return;
+      }
+
+      if (testRowsSkipped > 0) {
+        alert(`تم استبعاد ${testRowsSkipped} طلب تجريبي من الملف.`);
       }
 
       // 3. 📄 توليد ملف الـ CSV
