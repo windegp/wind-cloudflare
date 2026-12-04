@@ -32,6 +32,7 @@ export function areaCountLabel(count) {
   return `${n} منطقة`;
 }
 export const AREA_CLOSE_LABEL = "إغلاق";
+export const AREA_OTHER_GOVERNORATE_NOTE = "اختيار مدينة من محافظة أخرى سيغيّر المحافظة";
 const RESULT_TTL_MS = 10 * 60 * 1000;
 const resultsByQuery = new Map(); // query -> { at, areas }
 
@@ -251,6 +252,8 @@ export default function AreaSuggestions({
   // حاجة بتتغطى. بتتمرر لمكانها لو الكيبورد هيغطيها.
   inline = false,
   governorateLabel = "",
+  // المحافظة المختارة الآن: لو في اقتراح من محافظة تانية بنعرض التنبيه.
+  selectedGovernorate = "",
   onClose,
 }) {
   const listRef = useRef(null);
@@ -282,6 +285,11 @@ export default function AreaSuggestions({
     if (!node) return;
     setAtBottom(node.scrollTop + node.clientHeight >= node.scrollHeight - 4);
   };
+
+  const showOtherGovNote =
+    !showSkeleton &&
+    Boolean(selectedGovernorate) &&
+    items.some((area) => area?.governorate && area.governorate !== selectedGovernorate);
 
   const showFade = items.length > 6 && !atBottom;
 
@@ -339,6 +347,15 @@ export default function AreaSuggestions({
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white via-white/85 to-transparent" />
           ) : null}
         </div>
+
+        {showOtherGovNote ? (
+          <div
+            data-testid="area-other-governorate-note"
+            className="border-t border-gray-100 bg-amber-50 px-4 py-2 text-[11px] text-amber-700"
+          >
+            {AREA_OTHER_GOVERNORATE_NOTE}
+          </div>
+        ) : null}
 
         {inline && onClose ? (
           <button

@@ -15,7 +15,7 @@ describe("checkout city field wiring", () => {
   it("renders the all-governorate suggestions on the city field", () => {
     expect(pageSource).toContain("useAreaSearch({");
     expect(pageSource).toContain('endpoint: "/api/bosta/area-search"');
-    expect(pageSource).toContain("<AreaSuggestions {...areaSearch.panelProps} inline />");
+    expect(pageSource).toContain("<AreaSuggestions {...areaSearch.panelProps} inline selectedGovernorate={formData.governorate} />");
   });
 
   it("fills the governorate from the picked area", () => {
