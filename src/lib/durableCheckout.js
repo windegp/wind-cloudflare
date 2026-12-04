@@ -2,6 +2,7 @@ import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
+import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 
 export const CHECKOUT_ATTEMPTS = "WindCheckoutAttempts";
 export const CHECKOUT_OUTBOX = "WindCheckoutOutbox";
@@ -34,6 +35,9 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   const { orderId, paymentMethod, quoteToken } = input || {};
   if (typeof orderId !== "string" || !/^WIND-[A-Za-z0-9-]{8,100}$/.test(orderId)) fail("INVALID_CHECKOUT_ID");
   if (!["card", "cod", "instapay"].includes(paymentMethod)) fail("INVALID_PAYMENT_METHOD");
+  // معرّفات منطقة بوسطة: بتحددها الراوت على السيرفر (مش من المتصفح) وبتتكتب
+  // على الطلب بس. مش داخلة في البصمة ولا التسعير ولا الدفع.
+  const bostaArea = sanitizeBostaAreaFields(input.bostaAreaFields);
   const form = input.formData || {};
   const customer = {
     email: text(form.email, 120).toLowerCase(), phone: text(form.phone, 30),
@@ -106,6 +110,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         "Discount Amount": financials.discount, "Discount Type": financials.discountSource,
         "Discount Label": financials.discountLines.map(line => line.label).join(" + "), "Discount Breakdown": financials.discountLines,
         "Free Shipping Applied": financials.shipping === 0, lineItems: financials.lineItems,
+        ...bostaArea,
       };
       const jobs = paymentMethod === "card" ? [] : ["customer_counters", "admin_email", "customer_email", "admin_push"];
       const writes = [

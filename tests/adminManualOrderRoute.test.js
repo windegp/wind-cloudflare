@@ -42,6 +42,7 @@ vi.mock("@/lib/durableCheckout", () => ({
     }
   },
 }));
+vi.mock("@/lib/bostaCheckoutArea", () => ({ resolveCheckoutBostaArea: vi.fn(async () => null) }));
 vi.mock("@/lib/checkoutDeliveryHandlers", () => ({
   checkoutDeliveryHandlers: mocks.checkoutDeliveryHandlers,
 }));

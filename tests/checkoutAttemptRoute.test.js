@@ -3,6 +3,7 @@ vi.mock("@/lib/apiGuards", () => ({ enforceRateLimit: vi.fn(async () => null) })
 vi.mock("@/lib/durableCheckout", () => ({ persistVerifiedCheckout: vi.fn(), CheckoutPersistenceError: class extends Error {} }));
 vi.mock("@/lib/serverOrderStore", () => ({ assertOrderStoreConfiguration: vi.fn() }));
 vi.mock("@/lib/checkoutPaymentSetup", () => ({ assertCheckoutPaymentConfiguration: vi.fn(), checkoutIframeData: vi.fn(async () => ({ hash: "hash" })) }));
+vi.mock("@/lib/bostaCheckoutArea", () => ({ resolveCheckoutBostaArea: vi.fn(async () => null) }));
 import { POST } from "@/app/api/checkout-attempt/route";
 import { persistVerifiedCheckout } from "@/lib/durableCheckout";
 import { checkoutIframeData } from "@/lib/checkoutPaymentSetup";
