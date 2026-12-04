@@ -100,3 +100,35 @@ describe("governorate scope on the search route", () => {
     expect(searchAreaDirectory(entries, "جناكليس", { limit: 5 }).items[0].governorate).toBe("الإسكندرية");
   });
 });
+
+describe("fallback to other governorates and closing", () => {
+  const route2 = read("../src/app/api/bosta/area-search/route.js");
+  const comp = read("../src/components/checkout/AreaSuggestions.jsx");
+
+  it("route falls back to all governorates only when the chosen one has no match", () => {
+    expect(route2).toContain("scopedResult.items.length === 0");
+    expect(route2).toContain("searchAreaDirectory(entries, query, { limit })");
+    expect(route2).toContain("governorate-scope-fallback");
+    expect(route2).toContain("fallback,");
+  });
+
+  it("component labels the fallback case and keeps cached fallback flag", () => {
+    expect(comp).toContain("AREA_FALLBACK_HEADER(governorateLabel)");
+    expect(comp).toContain("AREA_FALLBACK_FOOTER");
+    expect(comp).toContain("fallback: Boolean(cached.fallback)");
+  });
+
+  it("closes on any pointer or touch down outside the field and list", () => {
+    expect(comp).toContain('document.addEventListener("pointerdown", onDown, true)');
+    expect(comp).toContain('document.addEventListener("touchstart", onDown, true)');
+    expect(comp).toContain("box.contains(event.target)");
+    expect(page).toContain("ref={areaSearch.containerRef}");
+  });
+
+  it("has an explicit close row that only closes", () => {
+    expect(comp).toContain('data-testid="area-suggest-close"');
+    expect(comp).toContain("onClick={onClose}");
+    const close = comp.slice(comp.indexOf("const close = () => {"), comp.indexOf("const pick = (area)"));
+    expect(close).not.toContain("onPickRef");
+  });
+});

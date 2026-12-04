@@ -1765,7 +1765,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   />
                 </div>
 
-                <div className="relative">
+                <div className="relative" ref={areaSearch.containerRef}>
                   <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${errors.city && !areaSearch.panelProps.open ? " !border-red-400" : ""}`}>
                     <input
                       type="text" name="city"
