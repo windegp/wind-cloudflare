@@ -25,6 +25,7 @@ import {
   listGovernorateAreas,
   searchAreaDirectory,
 } from "@/lib/bostaAreaDirectory";
+import { normalizeAreaQuery } from "@/lib/bostaAreaSearch";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,29 @@ export async function GET(request) {
 
   try {
     const entries = await getAreaDirectory();
+    // scope=governorate: الاقتراحات من المحافظة المختارة بس، ومن غير بديل لو
+    // مفيش مطابقة (الحقل يفضل نص حر).
+    if (governorate && params.get("scope") === "governorate") {
+      const wanted = normalizeAreaQuery(governorate);
+      const inGovernorate = entries.filter(
+        (entry) => normalizeAreaQuery(entry?.governorate || "") === wanted,
+      );
+      const scopedResult = canSearch
+        ? searchAreaDirectory(inGovernorate, query, { limit })
+        : { items: [], total: 0, truncated: false };
+      return NextResponse.json(
+        {
+          success: true,
+          query,
+          source: "governorate-scope",
+          areas: scopedResult.items.map(publicArea),
+          count: scopedResult.items.length,
+          total: scopedResult.total,
+          truncated: scopedResult.truncated,
+        },
+        { headers: { "Cache-Control": "no-store, private" } },
+      );
+    }
     let result = canSearch
       ? searchAreaDirectory(entries, query, { limit })
       : { items: [], total: 0, truncated: false };
