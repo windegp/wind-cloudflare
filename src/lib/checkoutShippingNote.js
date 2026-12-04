@@ -43,3 +43,18 @@ export function pickNoteBaseline({ seenShipping, fromGovernorate = "", previousQ
   }
   return previousQuote || null;
 }
+
+// إعادة حساب الشحن بس لو المحافظة اتغيّرت فعلاً. نفس المحافظة = مفيش quote
+// جديد هيجي، فلو بدأنا إعادة حساب هيفضل «…» لحد المهلة والملاحظة تتخبّى.
+export function governorateReallyChanged(current, next) {
+  const after = String(next || "").trim();
+  if (!after) return false;
+  return String(current || "").trim() !== after;
+}
+
+// لو فيه إعادة حساب معلّقة، بنحتفظ بالأساس الأصلي (اللي العميل شافه فعلاً)
+// بدل ما نستبدله بسعر مؤقت من وسط الطريق.
+export function mergePendingBaseline(pending, from, previousShipping) {
+  if (pending) return pending;
+  return { from: String(from || ""), previousShipping };
+}

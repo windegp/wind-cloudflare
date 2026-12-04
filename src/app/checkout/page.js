@@ -30,7 +30,7 @@ import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
 import AreaSuggestions, { useAreaSearch } from '@/components/checkout/AreaSuggestions';
 import { CHECKOUT_FIELD_MESSAGES, focusCheckoutField, getCheckoutFieldErrors } from '@/lib/checkoutFieldErrors';
-import { SHIPPING_NOTE_TEXT, hasGovernorateShippingChange, pickNoteBaseline } from '@/lib/checkoutShippingNote';
+import { SHIPPING_NOTE_TEXT, governorateReallyChanged, hasGovernorateShippingChange, mergePendingBaseline, pickNoteBaseline } from '@/lib/checkoutShippingNote';
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
 
@@ -486,7 +486,7 @@ export default function CheckoutPage() {
         governorate: governorate || prev.governorate,
       }));
       setErrors((prev) => (prev.city ? { ...prev, city: false } : prev));
-      if (governorate) {
+      if (governorate && governorateReallyChanged(formData.governorate, governorate)) {
         // بنسجّل السعر اللي العميل شايفه دلوقتي قبل ما المحافظة تتغيّر،
         // عشان نقارن بيه سعر السيرفر الجديد بعد كده.
         beginGovernorateRequote(formData.governorate, shownShipping);
@@ -683,10 +683,7 @@ export default function CheckoutPage() {
   // from: المحافظة القديمة، previousShipping: الشحن اللي كان معروض للعميل
   // قبل التغيير (من quote السيرفر لو موجود، أو من إعدادات المتجر).
   const beginGovernorateRequote = (fromGovernorate = "", previousShipping = null) => {
-    governorateChangeRef.current = {
-      from: String(fromGovernorate || ""),
-      previousShipping,
-    };
+    governorateChangeRef.current = mergePendingBaseline(governorateChangeRef.current, fromGovernorate, previousShipping);
     setShippingNoteVisible(false);
     setRequotingShipping(true);
     if (requoteFallbackRef.current) clearTimeout(requoteFallbackRef.current);
@@ -976,7 +973,9 @@ export default function CheckoutPage() {
     if (errors[name]) setErrors({ ...errors, [name]: false });
     // 🔥 تحديث فوري لسعر الشحن حسب المحافظة — نفس event handler، React بيعمل batch للـ state updates مع بعض
     if (name === 'governorate') {
-      beginGovernorateRequote(formData.governorate, shownShipping);
+      if (governorateReallyChanged(formData.governorate, value)) {
+        beginGovernorateRequote(formData.governorate, shownShipping);
+      }
       setSelectedGovernorate(value);
     }
   };
@@ -1615,12 +1614,6 @@ router.push(`/thank-you?orderId=${orderId}`);
               ))}
               <div className="flex justify-between text-gray-700 font-semibold"><span>سعر المنتجات</span><span>ج.م {shownProductsAfter}.00</span></div>
               <div className="flex justify-between text-red-700 font-semibold text-sm"><span>تكلفة الشحن</span><span>{shippingText}</span></div>
-              {showShippingNote && (
-                <div className="shipping-note flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
-                  <Truck size={13} className="text-blue-600 shrink-0 mt-[2px]" />
-                  <span className="text-[11px] leading-5 text-gray-700">{SHIPPING_NOTE_TEXT}</span>
-                </div>
-              )}
               <div className="flex justify-between font-black text-lg pt-2 border-t border-gray-100">
                 <span>الإجمالي</span>
                 <span>{totalText}</span>
@@ -1836,6 +1829,12 @@ router.push(`/thank-you?orderId=${orderId}`);
                   <span className="font-bold text-gray-800 text-sm">{`ج.م ${shownShipping}.00`}</span>
                 )}
               </div>
+              {showShippingNote && (
+                <div className="shipping-note mt-2 flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
+                  <Truck size={13} className="text-blue-600 shrink-0 mt-[2px]" />
+                  <span className="text-[11px] leading-5 text-gray-700">{SHIPPING_NOTE_TEXT}</span>
+                </div>
+              )}
             </div>
 
             {/* SECTION: Payment */}
@@ -2185,12 +2184,6 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <span>تكلفة الشحن</span>
                 <span>{shippingText}</span>
               </div>
-              {showShippingNote && (
-                <div className="shipping-note flex items-start gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
-                  <Truck size={13} className="text-blue-600 shrink-0 mt-[2px]" />
-                  <span className="text-[11px] leading-5 text-gray-700">{SHIPPING_NOTE_TEXT}</span>
-                </div>
-              )}
               <div className="flex justify-between items-center pt-4 border-t border-gray-300">
                 <div>
                   <span className="text-xl font-black text-gray-900">الإجمالي</span>
