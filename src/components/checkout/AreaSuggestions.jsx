@@ -46,6 +46,10 @@ export function useAreaSearch({
   endpoint = DEFAULT_AREA_SEARCH_ENDPOINT,
   fallbackEndpoint = "",
   governorate = "",
+  // صفّي الاقتراحات على المحافظة المختارة (بدل ما تكون بس بديل لما البحث
+  // مايلاقيش حاجة). من غير محافظة بيبحث في كل المحافظات.
+  scopeToGovernorate = false,
+  limit = 0,
 } = {}) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -71,7 +75,8 @@ export function useAreaSearch({
   // للعربي، لكن اللي في الحقل واللي بيتحفظ على الطلب بيفضل زي ما العميل
   // شايفه.
   const searchQuery = translateAreaQuery(query);
-  const cacheKey = `${endpoint}|${searchQuery}|${governorate}`;
+  const scoped = Boolean(scopeToGovernorate && governorate);
+  const cacheKey = `${endpoint}|${searchQuery}|${governorate}|${scoped ? 1 : 0}|${limit}`;
 
   useEffect(() => {
     if (!active) return undefined;
@@ -87,6 +92,8 @@ export function useAreaSearch({
       const buildUrl = (base) => {
         const params = new URLSearchParams({ q: searchQuery });
         if (governorate) params.set("governorate", governorate);
+        if (scoped) params.set("scope", "governorate");
+        if (limit > 0) params.set("limit", String(limit));
         return `${base}?${params.toString()}`;
       };
       const load = (base) =>
@@ -113,11 +120,11 @@ export function useAreaSearch({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [active, cacheKey, endpoint, fallbackEndpoint, governorate, searchQuery]);
+  }, [active, cacheKey, endpoint, fallbackEndpoint, governorate, scoped, limit, searchQuery]);
 
   // نتايج استعلام قديم ما تظهرش للحقل الجديد
   const areas = result.query === cacheKey ? result.areas : [];
-  const items = useMemo(() => (active ? areas : []), [active, areas]);
+  const items = useMemo(() => (active ? (limit > 0 ? areas.slice(0, limit) : areas) : []), [active, areas, limit]);
   const visible = open && (loading || items.length > 0);
 
   const pick = (area) => {
@@ -204,13 +211,30 @@ export default function AreaSuggestions({
   highlight = -1,
   onPick,
   onHighlight,
+  // inline: القايمة جوه تدفق الصفحة (بتزق اللي تحتها) بدل ما تطفو فوقه، فمفيش
+  // حاجة بتتغطى. بتتمرر لمكانها لو الكيبورد هيغطيها.
+  inline = false,
+  governorateLabel = "",
 }) {
   const listRef = useRef(null);
+  const panelRef = useRef(null);
   const [atBottom, setAtBottom] = useState(false);
 
   useEffect(() => {
     setAtBottom(false);
   }, [items]);
+
+  const shown = open && (loading || items.length > 0);
+  useEffect(() => {
+    if (!inline || !shown) return;
+    const node = panelRef.current;
+    if (!node || typeof node.scrollIntoView !== "function") return;
+    try {
+      node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } catch {
+      node.scrollIntoView();
+    }
+  }, [inline, shown, items.length]);
 
   if (!open) return null;
   const showSkeleton = loading && items.length === 0;
@@ -227,10 +251,15 @@ export default function AreaSuggestions({
   return (
     // لوحة متصلة بالحقل: الحقل بس هو اللي عليه الحد الأزرق، والقايمة بيضاء
     // بحد رمادي رفيع وظل خفيف، ملزوقة في الحقل من غير فراغ.
-    <div dir="rtl" className="area-suggest-panel absolute inset-x-0 top-full z-40">
-      <div className="overflow-hidden rounded-b-xl border border-t-0 border-gray-300 bg-white shadow-[0_10px_24px_-16px_rgba(15,23,42,0.25)]">
+    <div
+      ref={panelRef}
+      dir="rtl"
+      data-testid="area-suggest-panel"
+      className={inline ? "area-suggest-panel mt-1 scroll-mb-24" : "area-suggest-panel absolute inset-x-0 top-full z-40"}
+    >
+      <div className={`overflow-hidden bg-white shadow-[0_10px_24px_-16px_rgba(15,23,42,0.25)] ${inline ? "rounded-xl border border-gray-300" : "rounded-b-xl border border-t-0 border-gray-300"}`}>
         <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2">
-          <span className="truncate text-[11px] font-medium text-gray-400">كل المحافظات</span>
+          <span className="truncate text-[11px] font-medium text-gray-400">{governorateLabel || "كل المحافظات"}</span>
           <span className="shrink-0 text-[10px] text-gray-400">{showSkeleton ? "" : `${items.length} مناطق`}</span>
         </div>
 
@@ -275,7 +304,7 @@ export default function AreaSuggestions({
         </div>
 
         <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
-          اكتب حرفين على الأقل — النتائج من كل المحافظات
+          {governorateLabel ? `اكتب حرفين على الأقل — النتائج من ${governorateLabel}` : "اكتب حرفين على الأقل — النتائج من كل المحافظات"}
         </div>
       </div>
     </div>
