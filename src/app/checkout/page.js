@@ -1,5 +1,6 @@
 "use client";
 
+import { CITY_CLEARED_NOTE, cityAfterGovernorateChange } from "@/lib/checkoutCityClear";
 import { buildKashierCheckoutUrl } from "@/lib/kashierCheckoutUrl";
 import { getKashierMessageName, isKashierCloseMessage } from "@/lib/kashierModalMessage";
 import { durableCheckoutEnabled, getBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
@@ -474,6 +475,9 @@ export default function CheckoutPage() {
   // فيتكتب اسمها العربي في نفس الحقل النصي، والمحافظة تتحدد معاها.
   // المحافظة تفضل قابلة للتعديل، ومفيش ids بتتخزن ومفيش تغيير في حفظ
   // الطلب. تغيير المحافظة بيعمل quote جديد من السيرفر (شوف تحت).
+  // هل نص المدينة جه من اختيار اقتراح؟ ولو اتمسحت بسبب تغيير المحافظة نعرض تنبيه.
+  const [cityFromPick, setCityFromPick] = useState(false);
+  const [cityClearedNote, setCityClearedNote] = useState(false);
   const areaSearch = useAreaSearch({
     value: formData.city,
     endpoint: "/api/bosta/area-search",
@@ -488,6 +492,8 @@ export default function CheckoutPage() {
         governorate: governorate || prev.governorate,
       }));
       setErrors((prev) => (prev.city ? { ...prev, city: false } : prev));
+      setCityFromPick(Boolean(name));
+      setCityClearedNote(false);
       if (governorate && governorateReallyChanged(formData.governorate, governorate)) {
         // بنسجّل السعر اللي العميل شايفه دلوقتي قبل ما المحافظة تتغيّر،
         // عشان نقارن بيه سعر السيرفر الجديد بعد كده.
@@ -972,7 +978,23 @@ export default function CheckoutPage() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
+    if (name === 'city') {
+      // أول حرف بيكتبه العميل: النص بقى نصه هو، والتنبيه يختفي.
+      setCityFromPick(false);
+      setCityClearedNote(false);
+    }
+    let next = { ...formData, [name]: value };
+    if (name === 'governorate') {
+      const cleared = cityAfterGovernorateChange({
+        city: formData.city,
+        cityFromPick,
+        changed: governorateReallyChanged(formData.governorate, value),
+      });
+      next = { ...next, city: cleared.city };
+      setCityFromPick(cleared.cityFromPick);
+      setCityClearedNote(cleared.showNote);
+    }
+    setFormData(next);
     if (errors[name]) setErrors({ ...errors, [name]: false });
     // 🔥 تحديث فوري لسعر الشحن حسب المحافظة — نفس event handler، React بيعمل batch للـ state updates مع بعض
     if (name === 'governorate') {
@@ -1768,6 +1790,11 @@ router.push(`/thank-you?orderId=${orderId}`);
                   </div>
                   <AreaSuggestions {...areaSearch.panelProps} inline />
                   <FieldError message={errors.city && !areaSearch.panelProps.open ? CHECKOUT_FIELD_MESSAGES.city : ""} />
+                  {cityClearedNote && !errors.city && !formData.city ? (
+                    <p role="status" data-testid="city-cleared-note" className="text-amber-700 bg-amber-50 border border-amber-200 rounded-lg text-xs mt-1 px-2 py-1 flex items-center gap-1">
+                      <span aria-hidden="true">ℹ</span> {CITY_CLEARED_NOTE}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative">
