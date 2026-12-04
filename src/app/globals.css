@@ -419,3 +419,20 @@ html {
   .flex > * { margin-left: 0; margin-right: 0; }
   .inline-flex > * { margin-left: 0; margin-right: 0; }
 }
+
+/* الحقول اللي المتصفح بيعبّيها تلقائياً: التظليل الأزرق الخفيف كان بيظهر
+   جوه الـinput بس (ناقص من اليمين والشمال بسبب الحشو). بنلغيه من الـinput
+   ونلوّن الصندوق كله بنفس اللون عشان يملأ الحقل بالكامل. */
+.interactive-box:has(input:-webkit-autofill, select:-webkit-autofill, textarea:-webkit-autofill),
+.interactive-box:has(input:autofill, select:autofill, textarea:autofill) {
+    background-color: #e8f0fe !important;
+}
+.interactive-box input:-webkit-autofill,
+.interactive-box select:-webkit-autofill,
+.interactive-box textarea:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px #e8f0fe inset !important;
+    box-shadow: 0 0 0 1000px #e8f0fe inset !important;
+    -webkit-text-fill-color: #1f2937 !important;
+    caret-color: #1f2937;
+    background-color: transparent !important;
+}
