@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 import {
   SHIPPING_NOTE_TEXT,
   hasGovernorateShippingChange,
+  governorateReallyChanged,
+  mergePendingBaseline,
   pickNoteBaseline,
 } from "@/lib/checkoutShippingNote";
 
@@ -61,12 +63,16 @@ describe("checkout wiring", () => {
     expect(pageSource).not.toContain("تم تحديث سعر الشحن حسب محافظتك");
   });
 
-  it("renders the note right under the shipping line, in both summaries", () => {
-    expect((pageSource.match(/shipping-note/g) || []).length).toBe(2);
-    const noteBlocks = pageSource.split("shipping-note").slice(1);
-    for (const block of noteBlocks) {
-      expect(block.slice(0, 400)).toContain("SHIPPING_NOTE_TEXT");
-    }
+  it("renders the note once, right under the shipping method row", () => {
+    expect((pageSource.match(/shipping-note/g) || []).length).toBe(1);
+    const rowStart = pageSource.indexOf("طريقة الشحن</p>");
+    const noteAt = pageSource.indexOf("shipping-note");
+    expect(rowStart).toBeGreaterThan(-1);
+    expect(noteAt).toBeGreaterThan(rowStart);
+    expect(noteAt - rowStart).toBeLessThan(2200);
+    expect(pageSource.slice(noteAt, noteAt + 400)).toContain("SHIPPING_NOTE_TEXT");
+    // the payment section starts after the note
+    expect(pageSource.indexOf("SECTION: Payment")).toBeGreaterThan(noteAt);
   });
 
   it("hides shipping and total while the new quote is in flight", () => {
@@ -87,6 +93,10 @@ describe("checkout wiring", () => {
     const calls = pageSource.match(/beginGovernorateRequote\([^)]*\);/g) || [];
     expect(calls.length).toBe(2);
     expect(calls.some((call) => call.includes("shownShipping"))).toBe(true);
+    // both are guarded by a real governorate change
+    expect(pageSource).toContain("governorate && governorateReallyChanged(formData.governorate, governorate)");
+    expect(pageSource).toContain("if (governorateReallyChanged(formData.governorate, value)) {");
+    expect(pageSource).toContain("mergePendingBaseline(governorateChangeRef.current");
     expect(pageSource).toContain("if (name === 'governorate') {");
   });
 
@@ -139,5 +149,35 @@ describe("regression: the note must show when the price really moved", () => {
   it("uses that baseline in the page", () => {
     expect(pageSource).toContain("pickNoteBaseline({");
     expect(pageSource).toContain("seenShipping: pending.previousShipping");
+  });
+});
+
+describe("regression: re-picking the area must not freeze the price or hide the note", () => {
+  it("a same-governorate pick or select does not start a requote", () => {
+    expect(governorateReallyChanged("الإسكندرية", "الإسكندرية")).toBe(false);
+    expect(governorateReallyChanged(" الإسكندرية ", "الإسكندرية")).toBe(false);
+    expect(governorateReallyChanged("القاهرة", "")).toBe(false);
+    expect(governorateReallyChanged("القاهرة", undefined)).toBe(false);
+  });
+
+  it("a real governorate change (or the first one) starts a requote", () => {
+    expect(governorateReallyChanged("القاهرة", "الإسكندرية")).toBe(true);
+    expect(governorateReallyChanged("", "الإسكندرية")).toBe(true);
+  });
+
+  it("keeps the original baseline when a requote is already pending", () => {
+    const original = { from: "القاهرة", previousShipping: 50 };
+    expect(mergePendingBaseline(original, "الجيزة", 65)).toBe(original);
+  });
+
+  it("records a new baseline when nothing is pending", () => {
+    expect(mergePendingBaseline(null, "القاهرة", 50)).toEqual({ from: "القاهرة", previousShipping: 50 });
+  });
+
+  it("chained change keeps comparing to the price the customer first saw", () => {
+    const first = mergePendingBaseline(null, "القاهرة", 50);
+    const second = mergePendingBaseline(first, "الجيزة", 65);
+    const baseline = pickNoteBaseline({ seenShipping: second.previousShipping, fromGovernorate: second.from, previousQuote: null });
+    expect(hasGovernorateShippingChange(baseline, { governorate: "الإسكندرية", shipping: 65 })).toBe(true);
   });
 });
