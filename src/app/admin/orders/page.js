@@ -4,6 +4,7 @@ import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getDb } from "@/lib/firebase";
 import { adminFetch } from "@/lib/adminFetch";
+import TestModeToggle from "@/components/admin/TestModeToggle";
 import { doc, writeBatch, increment, updateDoc } from "firebase/firestore/lite";
 import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPayment, paymentPatchForFulfillment, normalizeFulfillment, paymentBadge, matchesStatusFilter } from "@/lib/fulfillmentStatus";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
@@ -513,7 +514,8 @@ export default function OrdersListPage() {
           <h1 className="text-2xl font-black flex items-center gap-2">
             <ShoppingBag className="text-[#008060]" /> جميع الطلبات
           </h1>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <TestModeToggle />
             <span className="text-xs font-bold text-gray-500 bg-white px-4 py-2 rounded-xl border border-gray-200 shadow-sm hidden sm:block">
               إجمالي المعروض: <span className="text-[#008060] font-black">{filteredOrders.length}</span> طلب
             </span>
@@ -741,7 +743,14 @@ export default function OrdersListPage() {
                                   onChange={(e) => toggle(r.order.id, e.target.checked)}
                                 />
                               </td>
-                              <td className="p-0 text-sm font-bold text-[#303030]"><Link href={hrefOf(r)} className="block px-3 py-3">{orderDisplayLabel(r.order)}</Link></td>
+                              <td className="p-0 text-sm font-bold text-[#303030]"><Link href={hrefOf(r)} className="block px-3 py-3">
+                                <span className="flex items-center gap-2">
+                                  <span>{orderDisplayLabel(r.order)}</span>
+                                  {r.order.isTest ? (
+                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">تجربة</span>
+                                  ) : null}
+                                </span>
+                              </Link></td>
                               <td className="p-0 text-xs text-[#616161]" dir="ltr" style={{ textAlign: 'right' }}><Link href={hrefOf(r)} className="block px-3 py-3">{r.created.slice(0, 16)}</Link></td>
                               <td className="p-0 text-sm text-[#303030]"><Link href={hrefOf(r)} className="block px-3 py-3">{r.order['Billing Name'] || 'عميل مجهول'}</Link></td>
                               <td className="p-0 text-xs text-[#616161]"><Link href={hrefOf(r)} className="block px-3 py-3">{r.isWind ? 'متجر WIND' : 'شوبيفاي'}</Link></td>
@@ -779,7 +788,12 @@ export default function OrdersListPage() {
                             <Link href={hrefOf(r)} className="block">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <div className="text-[15px] font-bold text-[#303030] leading-tight">{orderDisplayLabel(r.order)}</div>
+                                <div className="flex items-center gap-2 text-[15px] font-bold text-[#303030] leading-tight">
+                                  <span>{orderDisplayLabel(r.order)}</span>
+                                  {r.order.isTest ? (
+                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">تجربة</span>
+                                  ) : null}
+                                </div>
                                 <div className="text-[13px] text-[#303030] mt-1 truncate">{r.order['Billing Name'] || 'عميل مجهول'}</div>
                               </div>
                               <div className="text-[15px] font-semibold text-[#303030] whitespace-nowrap leading-tight" dir="ltr">{r.total.toLocaleString('en-EG')} EGP</div>

@@ -37,6 +37,8 @@ export default function ManualOrderForm({
   onPromoChange = () => {},
   paymentMethod = "cod",
   onPaymentMethodChange = () => {},
+  isTest = false,
+  onIsTestChange = () => {},
   submitting = false,
   error = "",
   result = null,
@@ -250,6 +252,22 @@ export default function ManualOrderForm({
                 ))}
               </div>
             </Field>
+            <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(isTest)}
+                  onChange={(e) => onIsTestChange(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-amber-600 rounded cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-amber-900">
+                  طلب تجريبي
+                  <span className="mt-0.5 block text-[11px] font-normal text-amber-800">
+                    بيتعلم «تجربة» في قائمة الطلبات، وبيتخطى Meta Purchase وعدّاد العميل. الإيميلات بتوصل عادي.
+                  </span>
+                </span>
+              </label>
+            </div>
           </div>
         </section>
 

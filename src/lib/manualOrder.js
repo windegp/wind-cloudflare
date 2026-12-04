@@ -112,5 +112,7 @@ export function normalizeManualOrderInput(body = {}) {
     customer,
     cartItems,
     promoCode: text(body.promoCode, 60).toUpperCase(),
+    // 🧪 طلب تجريبي: بوليان صريح بس — أي قيمة تانية = false.
+    isTest: body?.isTest === true,
   };
 }

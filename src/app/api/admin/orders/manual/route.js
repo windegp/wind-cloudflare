@@ -29,6 +29,7 @@ import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
 import { processCheckoutJob } from "@/lib/checkoutOutbox";
 import { sendManualOrderPurchase } from "@/lib/metaPurchaseEvent";
 import { recordManualOrderCreator } from "@/lib/manualOrderAudit";
+import { firestoreAdminSet } from "@/lib/firestoreAdmin";
 import { ManualOrderError, normalizeManualOrderInput } from "@/lib/manualOrder";
 
 export const dynamic = "force-dynamic";
@@ -112,12 +113,30 @@ export async function POST(request) {
     role: auth.role,
   });
 
+  // ——— 🧪 علامة الطلب التجريبي ———
+  // كتابة إضافية (merge) على نفس مستند الطلب. مش بتلمس الحفظ ولا التسعير.
+  // أي فشل هنا ما بيفشّلش الطلب — أسوأ حالة: طلب تجريبي من غير شارة.
+  let testMarked = false;
+  if (input.isTest) {
+    try {
+      await firestoreAdminSet("Orders", input.orderId, { isTest: true });
+      testMarked = true;
+    } catch (error) {
+      console.error("[admin/manual-order] test flag failed:", error?.message || error);
+    }
+  }
+
   // ——— التسليم الفوري (أفضل جهد) ———
   // أي فشل هنا ما بيلغيش الطلب: الوظايف لسه في الـoutbox والـcron بيعيدها.
+  // الطلب التجريبي بيتخطى عدّاد العميل (customer_counters) بس؛ الإيميلات
+  // والإشعار بيفضلوا شغالين عشان تتجرب الدورة كاملة.
+  const deliveryJobs = input.isTest
+    ? DELIVERY_JOBS.filter((type) => type !== "customer_counters")
+    : DELIVERY_JOBS;
   const delivery = { attempted: 0, sent: 0, failed: 0 };
   if (!persisted.replay) {
     const handlers = checkoutDeliveryHandlers();
-    for (const type of DELIVERY_JOBS) {
+    for (const type of deliveryJobs) {
       delivery.attempted += 1;
       try {
         const result = await processCheckoutJob(`${input.orderId}.${type}`, { handlers });
@@ -131,7 +150,9 @@ export async function POST(request) {
   }
 
   // ——— Meta Purchase (أفضل جهد، مش بيفشّل الطلب) ———
-  const meta = persisted.replay
+  const meta = input.isTest
+    ? { sent: false, skipped: true, reason: "test" }
+    : persisted.replay
     ? { sent: false, skipped: true, reason: "replay" }
     : await sendManualOrderPurchase({
         orderId: input.orderId,
@@ -150,6 +171,8 @@ export async function POST(request) {
       orderNumber: persisted.orderNumber ?? null,
       status: persisted.status,
       replay: Boolean(persisted.replay),
+      test: input.isTest,
+      testMarked,
       paymentMethod: input.paymentMethod,
       totals: {
         subtotal: quote.subtotal,

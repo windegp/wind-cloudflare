@@ -45,6 +45,8 @@ export default function NewManualOrderPage() {
   const [lines, setLines] = useState([]);
   const [promoCode, setPromoCode] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cod");
+  // 🧪 طلب تجريبي: بيتخطى Meta وعدّاد العميل، وبيظهر بشارة في قائمة الطلبات.
+  const [isTest, setIsTest] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -96,6 +98,7 @@ export default function NewManualOrderPage() {
     () => ({
       requestId,
       paymentMethod,
+      isTest,
       customer,
       promoCode,
       lines: lines.map((line) => ({
@@ -107,7 +110,7 @@ export default function NewManualOrderPage() {
         image: line.image,
       })),
     }),
-    [requestId, paymentMethod, customer, promoCode, lines],
+    [requestId, paymentMethod, isTest, customer, promoCode, lines],
   );
 
   const create = useCallback(async () => {
@@ -167,6 +170,8 @@ export default function NewManualOrderPage() {
         onPromoChange={setPromoCode}
         paymentMethod={paymentMethod}
         onPaymentMethodChange={setPaymentMethod}
+        isTest={isTest}
+        onIsTestChange={setIsTest}
         submitting={submitting}
         error={error}
         result={result}
