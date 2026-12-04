@@ -137,7 +137,9 @@ function SuccessContent() {
       // قابلًا للإبلاغ عند إعادة تحميل لاحقة يتوفر فيها الإجمالي — مهم
       // لأن مسار الـ durable/الكارت لا يرسل Purchase من صفحة الشيك آوت،
       // فصفحة الشكر هي الإرسال الوحيد له.
-      const purchaseTotal = resolvePurchaseTotal(parsed.total);
+      // 🧪 طلب تجريبي: ما يتبعتش Purchase ولا CompletePayment ولا GA، حتى لو
+      // وصل هنا من مسار قديم. العلامة بتيجي من الشيك آوت.
+      const purchaseTotal = parsed.isTest ? undefined : resolvePurchaseTotal(parsed.total);
       if (purchaseTotal !== undefined) {
         // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
         sessionStorage.setItem(purchaseGuardKey, '1');

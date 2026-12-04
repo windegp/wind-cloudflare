@@ -1190,6 +1190,27 @@ export default function CheckoutPage() {
     };
 
     try {
+      // 🧪 وضع التجربة: قبل أي كتابة نسأل السيرفر لو الهوية دي جوه نافذة
+      // التجربة. أي فشل أو تعطّل = طلب عادي (false)، عشان وضع التجربة ما
+      // يوقفش البيع لو المستند أو القراءة وقعت. البطاقة مستثناة تمامًا:
+      // مسار الدفع ما بيتلمسش.
+      let isTest = false;
+      if (paymentMethod !== 'card') {
+        try {
+          const testRes = await fetchWithTimeout('/api/test-mode/check', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: formData.phone, email: formData.email }),
+          }, 4000);
+          if (testRes.ok) {
+            const testData = await testRes.json().catch(() => ({}));
+            isTest = testData?.test === true;
+          }
+        } catch (_) {
+          isTest = false;
+        }
+      }
+
       const orderData = {
         Name: orderId,
                 Email: formData.email ? formData.email.toLowerCase() : '',
@@ -1210,6 +1231,7 @@ export default function CheckoutPage() {
         "Checkout Quote Token": quoteToken,
         "Created at": getCairoTimestamp(),
         data_source: "WIND_Web",
+        ...(isTest ? { isTest: true } : {}),
                 ...trustedFinancialSnapshot,
         lineItems: quote.lineItems
       };
@@ -1218,7 +1240,7 @@ export default function CheckoutPage() {
       try {
         await setDoc(doc(getDb(), "Orders", orderId), orderData, { merge: true });
 
-        if (paymentMethod !== 'card') {
+        if (paymentMethod !== 'card' && !isTest) {
           const orderCountKey = `counted_${orderId}`;
           const isAlreadyCounted = sessionStorage.getItem(orderCountKey);
 
@@ -1239,7 +1261,7 @@ export default function CheckoutPage() {
         return;
       }
 
-      if (paymentMethod !== 'card') {
+      if (paymentMethod !== 'card' && !isTest) {
         const cleanPhone = formData.phone.replace(/[^0-9]/g, '');
         const customerId = formData.email ? formData.email.toLowerCase().trim() : cleanPhone;
         // تحديث ملف العميل بدون قراءة (قراءة Customers مقفولة بالقواعد).
@@ -1351,7 +1373,7 @@ export default function CheckoutPage() {
         localStorage.removeItem('pendingOrder');
 
         // ── تسجيل استخدام الكود في Firestore ──
-        if (quote.appliedPromo?.valid && quote.appliedPromo.code) {
+        if (!isTest && quote.appliedPromo?.valid && quote.appliedPromo.code) {
           const identifier = formData.email?.toLowerCase().trim() || formData.phone?.replace(/\D/g, '');
           try {
             const { doc: fsDoc, updateDoc: fsUpdateDoc, arrayUnion, increment: fsIncrement } = await import('firebase/firestore/lite');
@@ -1366,7 +1388,7 @@ export default function CheckoutPage() {
 
         clearCart();
         setLoading(false);
-        fbTrack("Purchase", {
+        if (!isTest) fbTrack("Purchase", {
           // 🔥 event_id ثابت مبني على orderId (مثل مسار الدفع الإلكتروني في
           // thank-you/page.js) — لو تكرر تنفيذ هذا الفرع لأي سبب (رجوع
           // للخلف، إعادة تحميل)، تُلغي Meta التكرار تلقائياً بدل احتساب
@@ -1384,7 +1406,7 @@ export default function CheckoutPage() {
         // TikTok — مستقل تمامًا عن fbTrack أعلاه. event_id الخاص بـ TikTok
         // يُبنى داخل ttTrack.js نفسها من order_id (وليس من event_id الممرَّر
         // هنا، الذي يُتجاهَل عمداً لأنه خاص بـ Meta فقط).
-        ttTrack("CompletePayment", {
+        if (!isTest) ttTrack("CompletePayment", {
           value: quote.total,
           currency: "EGP",
           content_ids: purchaseContentIds,
@@ -1392,7 +1414,7 @@ export default function CheckoutPage() {
           order_id: orderId,
           ...buildTtUserData(formData),
         });
-        gaPurchase(orderId, purchaseCartSnapshot, quote.total);
+        if (!isTest) gaPurchase(orderId, purchaseCartSnapshot, quote.total);
         // Display-only copy for the thank-you page (cash / InstaPay have no saved receipt).
         // Not used for tracking, emails or payment checks.
         try {

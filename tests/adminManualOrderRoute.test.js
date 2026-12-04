@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   processCheckoutJob: vi.fn(),
   sendManualOrderPurchase: vi.fn(),
   recordManualOrderCreator: vi.fn(),
+  firestoreAdminSet: vi.fn(),
 }));
 
 vi.mock("@/lib/verifyAdminIdToken", () => ({
@@ -52,6 +53,11 @@ vi.mock("@/lib/metaPurchaseEvent", () => ({
 }));
 vi.mock("@/lib/manualOrderAudit", () => ({
   recordManualOrderCreator: mocks.recordManualOrderCreator,
+}));
+vi.mock("@/lib/firestoreAdmin", () => ({
+  firestoreAdminSet: mocks.firestoreAdminSet,
+  firestoreAdminGet: vi.fn(),
+  parseFirestoreDoc: vi.fn(),
 }));
 
 import { POST } from "@/app/api/admin/orders/manual/route";
@@ -112,6 +118,7 @@ beforeEach(() => {
   mocks.processCheckoutJob.mockResolvedValue({ state: "sent" });
   mocks.sendManualOrderPurchase.mockResolvedValue({ sent: true, status: 200, eventsReceived: 1 });
   mocks.recordManualOrderCreator.mockResolvedValue({ recorded: true, existing: false, sameStaff: true });
+  mocks.firestoreAdminSet.mockResolvedValue({ ok: true });
 });
 
 describe("POST /api/admin/orders/manual", () => {
@@ -261,5 +268,50 @@ describe("POST /api/admin/orders/manual", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("CHECKOUT_ID_REUSED");
     expect(mocks.processCheckoutJob).not.toHaveBeenCalled();
+  });
+});
+
+// 🧪 Test orders: the admin ticks "طلب تجريبي" so the order exists for real
+// but never reaches Meta and never moves the customer's counters.
+describe("POST /api/admin/orders/manual — test order", () => {
+  const TEST_BODY = { ...BODY, isTest: true };
+
+  it("skips the Meta Purchase and the customer counters", async () => {
+    const body = await (await post(TEST_BODY)).json();
+    expect(body.success).toBe(true);
+    expect(body.test).toBe(true);
+    expect(mocks.sendManualOrderPurchase).not.toHaveBeenCalled();
+    expect(body.meta).toEqual({ sent: false, skipped: true, reason: "test" });
+    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(3);
+    expect(mocks.processCheckoutJob.mock.calls.map((call) => call[0])).toEqual([
+      `${ORDER_ID}.admin_email`,
+      `${ORDER_ID}.customer_email`,
+      `${ORDER_ID}.admin_push`,
+    ]);
+    expect(body.delivery).toEqual({ attempted: 3, sent: 3, failed: 0 });
+  });
+
+  it("still persists the order through the canonical path, then marks it", async () => {
+    const body = await (await post(TEST_BODY)).json();
+    expect(mocks.persistVerifiedCheckout).toHaveBeenCalledTimes(1);
+    expect(body.testMarked).toBe(true);
+    expect(mocks.firestoreAdminSet).toHaveBeenCalledWith("Orders", ORDER_ID, { isTest: true });
+  });
+
+  it("keeps the order when the test flag cannot be written", async () => {
+    mocks.firestoreAdminSet.mockRejectedValue(new Error("firestore down"));
+    const res = await post(TEST_BODY);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.test).toBe(true);
+    expect(body.testMarked).toBe(false);
+  });
+
+  it("treats anything other than a boolean true as a normal order", async () => {
+    await post({ ...BODY, isTest: "true" });
+    expect(mocks.sendManualOrderPurchase).toHaveBeenCalledTimes(1);
+    expect(mocks.firestoreAdminSet).not.toHaveBeenCalled();
+    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(4);
   });
 });

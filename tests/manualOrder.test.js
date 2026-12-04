@@ -110,3 +110,13 @@ describe("normalizeManualOrderInput", () => {
     expect(normalizeManualOrderInput(input()).promoCode).toBe("");
   });
 });
+
+describe("normalizeManualOrderInput — test order flag", () => {
+  it("keeps isTest only when it is a boolean true", () => {
+    expect(normalizeManualOrderInput(input({ isTest: true })).isTest).toBe(true);
+    expect(normalizeManualOrderInput(input({ isTest: false })).isTest).toBe(false);
+    expect(normalizeManualOrderInput(input({ isTest: "true" })).isTest).toBe(false);
+    expect(normalizeManualOrderInput(input({ isTest: 1 })).isTest).toBe(false);
+    expect(normalizeManualOrderInput(input()).isTest).toBe(false);
+  });
+});
