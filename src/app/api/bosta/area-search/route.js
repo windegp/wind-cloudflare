@@ -62,21 +62,30 @@ export async function GET(request) {
 
   try {
     const entries = await getAreaDirectory();
-    // scope=governorate: الاقتراحات من المحافظة المختارة بس، ومن غير بديل لو
-    // مفيش مطابقة (الحقل يفضل نص حر).
+    // scope=governorate: الاقتراحات من المحافظة المختارة الأول، ولو مفيش
+    // مطابقة جواها بنجيب من كل المحافظات (fallback).
     if (governorate && params.get("scope") === "governorate") {
       const wanted = normalizeAreaQuery(governorate);
       const inGovernorate = entries.filter(
         (entry) => normalizeAreaQuery(entry?.governorate || "") === wanted,
       );
-      const scopedResult = canSearch
+      let scopedResult = canSearch
         ? searchAreaDirectory(inGovernorate, query, { limit })
         : { items: [], total: 0, truncated: false };
+      // مفيش مطابقة جوه المحافظة المختارة: بنرجّع مطابقات كل المحافظات
+      // (كل صف معاه محافظته) وبنعلّم الرد fallback عشان الواجهة توضّح للعميل.
+      // مفيش حاجة بتتطبّق من غير ضغطته. ولو مفيش مطابقة في أي مكان، القايمة فاضية.
+      let fallback = false;
+      if (canSearch && scopedResult.items.length === 0) {
+        scopedResult = searchAreaDirectory(entries, query, { limit });
+        fallback = scopedResult.items.length > 0;
+      }
       return NextResponse.json(
         {
           success: true,
           query,
-          source: "governorate-scope",
+          source: fallback ? "governorate-scope-fallback" : "governorate-scope",
+          fallback,
           areas: scopedResult.items.map(publicArea),
           count: scopedResult.items.length,
           total: scopedResult.total,
