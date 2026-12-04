@@ -482,7 +482,6 @@ export default function CheckoutPage() {
     value: formData.city,
     endpoint: "/api/bosta/area-search",
     // البحث دايمًا في كل المحافظات: مش بنمرّر المحافظة المختارة للسيرفر.
-    limit: 5,
     onPick: (area) => {
       const name = String(area?.name || "");
       const governorate = String(area?.governorate || "");
@@ -1788,7 +1787,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                       style={{ border:'none', boxShadow:'none' }}
                     />
                   </div>
-                  <AreaSuggestions {...areaSearch.panelProps} inline />
+                  <AreaSuggestions {...areaSearch.panelProps} inline selectedGovernorate={formData.governorate} />
                   <FieldError message={errors.city && !areaSearch.panelProps.open ? CHECKOUT_FIELD_MESSAGES.city : ""} />
                   {cityClearedNote && !errors.city && !formData.city ? (
                     <p role="status" data-testid="city-cleared-note" className="text-amber-700 bg-amber-50 border border-amber-200 rounded-lg text-xs mt-1 px-2 py-1 flex items-center gap-1">

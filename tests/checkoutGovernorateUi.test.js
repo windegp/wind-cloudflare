@@ -54,7 +54,7 @@ describe("governorate default and pick behavior", () => {
   it("search is never scoped to the selected governorate and shows max 5", () => {
     expect(page).not.toContain("scopeToGovernorate");
     expect(page).not.toContain("governorate: formData.governorate,\n    limit");
-    expect(page).toContain("limit: 5,");
+    expect(page).not.toContain("limit: 5,");
     expect(route).not.toContain("scope");
     expect(component).not.toContain("scopeToGovernorate");
     expect(component).not.toContain("لا توجد");
@@ -91,7 +91,7 @@ describe("suggestion box", () => {
     expect(component).toContain("onClick: () => setOpen(true)");
     expect(component).toContain("const active = query.length >= MIN_QUERY;");
     expect(component).toContain('scrollIntoView({ block: "nearest"');
-    expect(page).toContain("<AreaSuggestions {...areaSearch.panelProps} inline />");
+    expect(page).toContain("<AreaSuggestions {...areaSearch.panelProps} inline selectedGovernorate={formData.governorate} />");
   });
 
   it("header says كل المحافظات and the count uses Arabic number rules", () => {
@@ -102,5 +102,22 @@ describe("suggestion box", () => {
     expect(areaCountLabel(5)).toBe("5 مناطق");
     expect(areaCountLabel(10)).toBe("10 مناطق");
     expect(areaCountLabel(11)).toBe("11 منطقة");
+  });
+});
+
+describe("scrollable list and other-governorate note", () => {
+  it("uses the approved note, shown only when a suggestion is from another governorate", async () => {
+    const { AREA_OTHER_GOVERNORATE_NOTE } = await import("../src/components/checkout/AreaSuggestions");
+    expect(AREA_OTHER_GOVERNORATE_NOTE).toBe("اختيار مدينة من محافظة أخرى سيغيّر المحافظة");
+    expect(component).toContain("area.governorate !== selectedGovernorate");
+    expect(page).toContain("selectedGovernorate={formData.governorate}");
+  });
+  it("keeps a fixed max height with scrolling, and the close row outside the scrolling area", () => {
+    expect(component).toContain("max-h-[288px]");
+    expect(component).toContain("overflow-y-auto");
+    expect(component.indexOf('data-testid="area-suggest-close"')).toBeGreaterThan(component.indexOf("</div>\n          {showFade"));
+  });
+  it("sends no limit from the checkout page", () => {
+    expect(page).not.toMatch(/useAreaSearch\(\{[^}]*limit:/s);
   });
 });
