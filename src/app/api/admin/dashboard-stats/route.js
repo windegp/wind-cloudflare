@@ -1,5 +1,5 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
-import { parseDateToMs, isRealCustomer, getCairoDateStr } from '@/lib/analytics-helpers';
+import { parseDateToMs, isRealCustomer, getCairoDateStr, isTestOrder } from '@/lib/analytics-helpers';
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -127,6 +127,9 @@ const rows = await serverOrderStore.query("Orders", { filters: [
         const orderDateMs = parseDateToMs(o['Created at']);
         if (isNaN(orderDateMs) || orderDateMs > filterEndMs) continue;
         if (o['Financial Status'] === 'deleted') continue;
+        // 🧪 طلب تجريبي: بيظهر في قائمة الطلبات، لكن مش داخل في عدد
+        // الأوردرات ولا المبيعات ولا نسبة التحويل.
+        if (isTestOrder(o)) continue;
         
         const isAbandoned = o['Financial Status'] === 'abandoned' ||
                             o['Financial Status'] === 'pending_payment' ||

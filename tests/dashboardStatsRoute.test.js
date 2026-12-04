@@ -55,4 +55,22 @@ describe("GET /api/admin/dashboard-stats", () => {
     expect(body.success).toBe(true);
     expect(body.data.period).toBe("today");
   });
+
+  it("keeps test orders out of the order count, sales and conversion", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({ ok: true, role: "owner", status: 200 });
+    const day = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
+    mocks.storeQuery.mockImplementation(async (collection) => {
+      if (collection !== "Orders") return [];
+      return [
+        { id: "o1", data: { Name: "#1040", "Created at": `${day} 10:00:00`, "Financial Status": "pending", Total: 1000 } },
+        { id: "o2", data: { Name: "#1041", "Created at": `${day} 11:00:00`, "Financial Status": "pending", Total: 250, isTest: true } },
+      ];
+    });
+    const res = await call({ authorization: "Bearer admin-token" });
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.orders).toBe(1);
+    expect(body.data.completedOrders).toBe(1);
+    expect(body.data.sales).toBe(1000);
+  });
 });
