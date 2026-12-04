@@ -80,11 +80,18 @@ describe("suggestion box", () => {
     expect(page).toContain("ref={areaSearch.containerRef}");
   });
 
-  it("has a close row that only closes", () => {
-    expect(component).toContain('data-testid="area-suggest-close"');
-    expect(component).toContain('AREA_CLOSE_LABEL = "إغلاق"');
-    const close = component.slice(component.indexOf("const close = () => {"), component.indexOf("const pick = (area)"));
-    expect(close).not.toContain("onPickRef");
+  it("has no close row; a check inside the field confirms the typed text as the customer's own", () => {
+    expect(component).not.toContain('data-testid="area-suggest-close"');
+    expect(component).not.toContain("AREA_CLOSE_LABEL");
+    expect(component).toContain('data-testid="area-confirm"');
+    expect(component).toContain("visible: visible && query.length > 0");
+    const confirm = component.slice(component.indexOf("const confirmText = () => {"), component.indexOf("const pick = (area)"));
+    expect(confirm).toContain("onConfirmRef.current?.(query)");
+    expect(confirm).toContain("close();");
+    expect(confirm).not.toContain("onPickRef");
+    expect(page).toContain("onConfirm: () => { setCityFromPick(false);");
+    expect(page).toContain("<AreaConfirmButton {...areaSearch.confirmProps} />");
+    expect(page).toContain("py-3 pl-10");
   });
 
   it("reopens on tap/focus, closes when the text is cleared, and is inline", () => {
@@ -112,10 +119,9 @@ describe("scrollable list and other-governorate note", () => {
     expect(component).toContain("area.governorate !== selectedGovernorate");
     expect(page).toContain("selectedGovernorate={formData.governorate}");
   });
-  it("keeps a fixed max height with scrolling, and the close row outside the scrolling area", () => {
+  it("keeps a fixed max height with scrolling, and nothing but the list inside the scroll area", () => {
     expect(component).toContain("max-h-[288px]");
     expect(component).toContain("overflow-y-auto");
-    expect(component.indexOf('data-testid="area-suggest-close"')).toBeGreaterThan(component.indexOf("</div>\n          {showFade"));
   });
   it("sends no limit from the checkout page", () => {
     expect(page).not.toMatch(/useAreaSearch\(\{[^}]*limit:/s);

@@ -29,7 +29,7 @@ import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
-import AreaSuggestions, { useAreaSearch } from '@/components/checkout/AreaSuggestions';
+import AreaSuggestions, { AreaConfirmButton, useAreaSearch } from '@/components/checkout/AreaSuggestions';
 import { CHECKOUT_FIELD_MESSAGES, focusCheckoutField, getCheckoutFieldErrors } from '@/lib/checkoutFieldErrors';
 import { getPayLine } from '@/lib/checkoutPayLine';
 import { SHIPPING_NOTE_TEXT, governorateReallyChanged, hasGovernorateShippingChange, mergePendingBaseline, pickNoteBaseline } from '@/lib/checkoutShippingNote';
@@ -481,6 +481,8 @@ export default function CheckoutPage() {
   const areaSearch = useAreaSearch({
     value: formData.city,
     endpoint: "/api/bosta/area-search",
+    // تأكيد النص زي ما هو: بيتحسب نص العميل نفسه فمفيش مسح عند تغيير المحافظة.
+    onConfirm: () => { setCityFromPick(false); setCityClearedNote(false); },
     // البحث دايمًا في كل المحافظات: مش بنمرّر المحافظة المختارة للسيرفر.
     onPick: (area) => {
       const name = String(area?.name || "");
@@ -1776,16 +1778,17 @@ router.push(`/thank-you?orderId=${orderId}`);
                 </div>
 
                 <div className="relative" ref={areaSearch.containerRef}>
-                  <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${errors.city && !areaSearch.panelProps.open ? " !border-red-400" : ""}`}>
+                  <div className={`relative interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${errors.city && !areaSearch.panelProps.open ? " !border-red-400" : ""}`}>
                     <input
                       type="text" name="city"
                       enterKeyHint="next"
                       placeholder="المدينة أو المنطقة"
                       value={formData.city} onChange={handleInputChange}
                       {...areaSearch.inputProps}
-                      className="w-full py-3 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
+                      className="w-full py-3 pl-10 text-sm bg-transparent outline-none placeholder-gray-400 text-gray-800 border-0"
                       style={{ border:'none', boxShadow:'none' }}
                     />
+                    <AreaConfirmButton {...areaSearch.confirmProps} />
                   </div>
                   <AreaSuggestions {...areaSearch.panelProps} inline selectedGovernorate={formData.governorate} />
                   <FieldError message={errors.city && !areaSearch.panelProps.open ? CHECKOUT_FIELD_MESSAGES.city : ""} />

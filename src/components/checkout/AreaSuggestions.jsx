@@ -31,7 +31,7 @@ export function areaCountLabel(count) {
   if (n >= 3 && n <= 10) return `${n} مناطق`;
   return `${n} منطقة`;
 }
-export const AREA_CLOSE_LABEL = "إغلاق";
+export const AREA_CONFIRM_LABEL = "تأكيد النص المكتوب";
 export const AREA_OTHER_GOVERNORATE_NOTE = "اختيار مدينة من محافظة أخرى سيغيّر المحافظة";
 const RESULT_TTL_MS = 10 * 60 * 1000;
 const resultsByQuery = new Map(); // query -> { at, areas }
@@ -53,6 +53,7 @@ function readCached(query) {
 export function useAreaSearch({
   value = "",
   onPick,
+  onConfirm,
   endpoint = DEFAULT_AREA_SEARCH_ENDPOINT,
   fallbackEndpoint = "",
   governorate = "",
@@ -64,11 +65,13 @@ export function useAreaSearch({
   const containerRef = useRef(null);
   const [highlight, setHighlight] = useState(-1);
   const onPickRef = useRef(onPick);
+  const onConfirmRef = useRef(onConfirm);
   const closeTimerRef = useRef(null);
 
   useEffect(() => {
     onPickRef.current = onPick;
-  }, [onPick]);
+    onConfirmRef.current = onConfirm;
+  }, [onPick, onConfirm]);
 
   useEffect(
     () => () => {
@@ -151,7 +154,8 @@ export function useAreaSearch({
     };
   }, [open]);
 
-  // صف "إغلاق": بيقفل القايمة ويفضّي الكيبورد من غير ما يغيّر أي نص.
+  // علامة التأكيد جوه الحقل: بتقفل القايمة وتفضّي الكيبورد، والنص يفضل زي ما هو
+  // وبيتحسب نص العميل نفسه.
   const close = () => {
     setOpen(false);
     setHighlight(-1);
@@ -160,6 +164,11 @@ export function useAreaSearch({
     } catch {
       /* ignore */
     }
+  };
+
+  const confirmText = () => {
+    onConfirmRef.current?.(query);
+    close();
   };
 
   const pick = (area) => {
@@ -229,9 +238,12 @@ export function useAreaSearch({
   return {
     inputProps,
     containerRef,
+    confirmProps: {
+      visible: visible && query.length > 0,
+      onConfirm: confirmText,
+    },
     panelProps: {
       open: visible,
-      onClose: close,
       loading,
       items,
       highlight,
@@ -254,7 +266,6 @@ export default function AreaSuggestions({
   governorateLabel = "",
   // المحافظة المختارة الآن: لو في اقتراح من محافظة تانية بنعرض التنبيه.
   selectedGovernorate = "",
-  onClose,
 }) {
   const listRef = useRef(null);
   const panelRef = useRef(null);
@@ -357,22 +368,29 @@ export default function AreaSuggestions({
           </div>
         ) : null}
 
-        {inline && onClose ? (
-          <button
-            type="button"
-            data-testid="area-suggest-close"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={onClose}
-            className="w-full border-t border-gray-100 bg-white px-4 py-3 text-center text-[13px] font-semibold text-gray-600"
-          >
-            {AREA_CLOSE_LABEL}
-          </button>
-        ) : null}
-
         <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
           اكتب حرفين على الأقل — النتائج من كل المحافظات
         </div>
       </div>
     </div>
+  );
+}
+
+// علامة صح جوه حقل المدينة (الطرف الأخير): بتظهر والقايمة مفتوحة وفي نص مكتوب.
+export function AreaConfirmButton({ visible, onConfirm }) {
+  if (!visible) return null;
+  return (
+    <button
+      type="button"
+      data-testid="area-confirm"
+      aria-label={AREA_CONFIRM_LABEL}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onConfirm}
+      className="absolute left-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-gray-100 text-gray-700"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 10.5l4 4 8-9" />
+      </svg>
+    </button>
   );
 }
