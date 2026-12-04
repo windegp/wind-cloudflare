@@ -117,7 +117,7 @@ describe("the open list looks open", () => {
   });
 
   it("highlights the field while the list is open", () => {
-    expect(pageSource).toContain('areaSearch.panelProps.open ? " area-field-open" : ""');
+    expect(pageSource).toContain('areaSearch.panelProps.open ? " area-field-open"');
     const css = read("../src/app/globals.css");
     expect(css).toContain(".interactive-box.area-field-open");
     expect(css).toContain("#2563eb");

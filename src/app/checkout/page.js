@@ -29,6 +29,7 @@ import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
 import AreaSuggestions, { useAreaSearch } from '@/components/checkout/AreaSuggestions';
+import { CHECKOUT_FIELD_MESSAGES, focusCheckoutField, getCheckoutFieldErrors } from '@/lib/checkoutFieldErrors';
 import { SHIPPING_NOTE_TEXT, hasGovernorateShippingChange, pickNoteBaseline } from '@/lib/checkoutShippingNote';
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
@@ -61,6 +62,14 @@ function handleFirebaseError(error, operation) {
 const governorates = [
   "القاهرة", "الجيزة", "الإسكندرية", "الدقهلية", "القليوبية", "الشرقية", "المنوفية", "الغربية", "البحيرة", "دمياط", "بورسعيد", "السويس", "الإسماعيلية", "كفر الشيخ", "الفيوم", "بني سويف", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر", "أسوان", "البحر الأحمر", "الوادي الجديد", "مطروح", "شمال سيناء", "جنوب سيناء"
 ];
+
+// رسالة قصيرة تحت الحقل الناقص، بتختفي أول ما العميل يكتب.
+const FieldError = ({ message }) =>
+  message ? (
+    <p role="alert" className="text-red-500 text-xs mt-1 pr-1 flex items-center gap-1">
+      <span aria-hidden="true">⚠</span> {message}
+    </p>
+  ) : null;
 
 const InputField = ({ label, error, children }) => (
   <div className="relative">
@@ -949,15 +958,16 @@ export default function CheckoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentLiveQuote, liveEligibleInput, cartItems.length, durableCheckout, activeOrderId, activeRecovery, recoveryContactKey]);
 
+  const formRef = useRef(null);
   const validate = () => {
-    let tempErrors = {};
-    if (!formData.email) tempErrors.email = true;
-    if (!formData.firstName) tempErrors.firstName = true;
-    if (!formData.address) tempErrors.address = true;
-    if (!formData.city) tempErrors.city = true;
-    if (!formData.phone || formData.phone.length < 11) tempErrors.phone = true;
+    const { errors: tempErrors, first } = getCheckoutFieldErrors(formData);
     setErrors(tempErrors);
-    return Object.keys(tempErrors).length === 0;
+    if (first) {
+      // أول حقل ناقص: تمرير ناعم وتركيز، والرسالة تحت الحقل نفسه.
+      focusCheckoutField(formRef.current, first);
+      return false;
+    }
+    return true;
   };
 
   const handleInputChange = (e) => {
@@ -1015,7 +1025,7 @@ export default function CheckoutPage() {
         }
       } catch (error) { setSubmitError(error.message); setLoading(false); return; }
     }
-    if (!validate()) return window.scrollTo(0, 0);
+    if (!validate()) return;
 
     // إعادة تسعير السلة من Firestore على السيرفر قبل حفظ أي طلب أو بدء الدفع.
     // لا نعتمد على السعر أو الخصم أو أهلية الطلب الأول القادمة من المتصفح.
@@ -1624,16 +1634,16 @@ router.push(`/thank-you?orderId=${orderId}`);
 
         {/* LEFT COLUMN — Form */}
         <div className="w-full lg:w-[58%] px-5 py-8 lg:px-10 lg:py-10 order-2 lg:order-1">
-          <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown}>
+          <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleFormKeyDown}>
 
             {/* SECTION: Contact */}
             <div className="mb-8">
               <p className="section-label">التواصل</p>
-              <div className="interactive-box bg-white border border-gray-200 rounded-xl overflow-hidden">
+              <div className={`interactive-box bg-white border border-gray-200 rounded-xl overflow-hidden${errors.email ? " !border-red-400" : ""}`}>
                 <div className="px-4 py-1">
-                  <InputField error={errors.email}>
+                  <InputField>
                     <input
-                      type="email" name="email"
+                      type="email" name="email" autoComplete="email"
                       enterKeyHint="next"
                       placeholder="البريد الإلكتروني"
                       value={formData.email} onChange={handleInputChange}
@@ -1643,7 +1653,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   </InputField>
                 </div>
               </div>
-              {errors.email && <p className="text-red-500 text-xs mt-1.5 flex items-center gap-1 pr-1"><span>⚠</span> هذا الحقل مطلوب</p>}
+              <FieldError message={errors.email ? CHECKOUT_FIELD_MESSAGES.email : ""} />
               <label className="flex items-center gap-2 cursor-pointer mt-3 pr-1">
                 <input type="checkbox" className="w-4 h-4 rounded accent-blue-600" style={{ accentColor: '#2563eb' }} />
                 <span className="text-xs text-gray-500">أرسل لي أحدث العروض والمنتجات الجديدة</span>
@@ -1680,9 +1690,9 @@ router.push(`/thank-you?orderId=${orderId}`);
                   <ChevronDown className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
                 </div>
 
-                <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
+                <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${errors.firstName ? " !border-red-400" : ""}`}>
                   <input
-                    type="text" name="firstName"
+                    type="text" name="firstName" autoComplete="given-name"
                     enterKeyHint="next"
                     placeholder="الاسم الأول"
                     value={formData.firstName} onChange={handleInputChange}
@@ -1690,10 +1700,11 @@ router.push(`/thank-you?orderId=${orderId}`);
                     style={{ border:'none', boxShadow:'none' }}
                   />
                 </div>
+                <FieldError message={errors.firstName ? CHECKOUT_FIELD_MESSAGES.firstName : ""} />
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
-                    type="text" name="lastName"
+                    type="text" name="lastName" autoComplete="family-name"
                     enterKeyHint="next"
                     placeholder="اسم العائلة (اختياري)"
                     value={formData.lastName} onChange={handleInputChange}
@@ -1702,9 +1713,9 @@ router.push(`/thank-you?orderId=${orderId}`);
                   />
                 </div>
 
-                <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
+                <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${errors.address ? " !border-red-400" : ""}`}>
                   <input
-                    type="text" name="address"
+                    type="text" name="address" autoComplete="address-line1"
                     enterKeyHint="next"
                     placeholder="العنوان بالتفصيل (الشارع، رقم المبنى)"
                     value={formData.address} onChange={handleInputChange}
@@ -1712,6 +1723,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                     style={{ border:'none', boxShadow:'none' }}
                   />
                 </div>
+                <FieldError message={errors.address ? CHECKOUT_FIELD_MESSAGES.address : ""} />
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
@@ -1725,7 +1737,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 </div>
 
                 <div className="relative">
-                  <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${areaSearch.panelProps.open ? " area-field-open" : ""}`}>
+                  <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1${areaSearch.panelProps.open ? " area-field-open" : errors.city ? " !border-red-400" : ""}`}>
                     <input
                       type="text" name="city"
                       enterKeyHint="next"
@@ -1737,6 +1749,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                     />
                   </div>
                   <AreaSuggestions {...areaSearch.panelProps} />
+                  <FieldError message={errors.city && !areaSearch.panelProps.open ? CHECKOUT_FIELD_MESSAGES.city : ""} />
                 </div>
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative">
@@ -1752,7 +1765,7 @@ router.push(`/thank-you?orderId=${orderId}`);
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
                   <input
-                    type="text" name="postalCode"
+                    type="text" name="postalCode" autoComplete="postal-code"
                     enterKeyHint="next"
                     placeholder="الرمز البريدي (اختياري)"
                     value={formData.postalCode} onChange={handleInputChange}
@@ -1761,9 +1774,9 @@ router.push(`/thank-you?orderId=${orderId}`);
                   />
                 </div>
 
-                <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative">
+                <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative${errors.phone ? " !border-red-400" : ""}`}>
                   <input
-                    type="tel" name="phone"
+                    type="tel" name="phone" autoComplete="tel"
                     enterKeyHint="next"
                     placeholder="رقم الهاتف"
                     value={formData.phone} onChange={handleInputChange}
@@ -1772,6 +1785,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   />
                   <Info size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
                 </div>
+                <FieldError message={errors.phone ? CHECKOUT_FIELD_MESSAGES.phone : ""} />
 
                 {/* بادج خصم الطلب الأول — يظهر بمجرد التحقق */}
                 {isFirstOrder && shippingSettings?.firstOrderEnabled && !appliedPromo && discountSource !== 'offer' && (
@@ -1796,9 +1810,6 @@ router.push(`/thank-you?orderId=${orderId}`);
                 </div>
               </div>
 
-              {(errors.firstName || errors.address || errors.city || errors.phone) && (
-                <p className="text-red-500 text-xs mt-2 pr-1 flex items-center gap-1"><span>⚠</span> يرجى تعبئة جميع الحقول المطلوبة</p>
-              )}
               {submitError && (
                 <p className="text-red-500 text-xs mt-2 pr-1 flex items-center gap-1"><span>⚠</span> {submitError}</p>
               )}
