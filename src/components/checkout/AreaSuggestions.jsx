@@ -23,9 +23,14 @@ const SEARCH_DELAY_MS = 250;
 export const DEFAULT_AREA_SEARCH_ENDPOINT = "/api/admin/bosta/area-search";
 const MIN_QUERY = 2;
 const CLOSE_DELAY_MS = 150;
-// نصوص معتمدة (فصحى): لما مفيش مطابقة جوه المحافظة المختارة.
-export const AREA_FALLBACK_HEADER = (governorate) => `لا توجد نتائج في ${governorate || "المحافظة المختارة"}، وهذه مدن من محافظات أخرى`;
-export const AREA_FALLBACK_FOOTER = "عند اختيار إحدى هذه المدن ستتغير المحافظة إلى المحافظة التابعة لها";
+// عدد المناطق بقواعد العدد العربية: منطقة واحدة، منطقتان، ٣-١٠ مناطق، ١١+ منطقة.
+export function areaCountLabel(count) {
+  const n = Number(count) || 0;
+  if (n === 1) return "منطقة واحدة";
+  if (n === 2) return "منطقتان";
+  if (n >= 3 && n <= 10) return `${n} مناطق`;
+  return `${n} منطقة`;
+}
 export const AREA_CLOSE_LABEL = "إغلاق";
 const RESULT_TTL_MS = 10 * 60 * 1000;
 const resultsByQuery = new Map(); // query -> { at, areas }
@@ -50,14 +55,11 @@ export function useAreaSearch({
   endpoint = DEFAULT_AREA_SEARCH_ENDPOINT,
   fallbackEndpoint = "",
   governorate = "",
-  // صفّي الاقتراحات على المحافظة المختارة (بدل ما تكون بس بديل لما البحث
-  // مايلاقيش حاجة). من غير محافظة بيبحث في كل المحافظات.
-  scopeToGovernorate = false,
   limit = 0,
 } = {}) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState({ query: "", areas: [], fallback: false });
+  const [result, setResult] = useState({ query: "", areas: [] });
   const containerRef = useRef(null);
   const [highlight, setHighlight] = useState(-1);
   const onPickRef = useRef(onPick);
@@ -80,14 +82,13 @@ export function useAreaSearch({
   // للعربي، لكن اللي في الحقل واللي بيتحفظ على الطلب بيفضل زي ما العميل
   // شايفه.
   const searchQuery = translateAreaQuery(query);
-  const scoped = Boolean(scopeToGovernorate && governorate);
-  const cacheKey = `${endpoint}|${searchQuery}|${governorate}|${scoped ? 1 : 0}|${limit}`;
+  const cacheKey = `${endpoint}|${searchQuery}|${governorate}|${limit}`;
 
   useEffect(() => {
     if (!active) return undefined;
     const cached = readCached(cacheKey);
     if (cached) {
-      setResult({ query: cacheKey, areas: cached.areas, fallback: Boolean(cached.fallback) });
+      setResult({ query: cacheKey, areas: cached.areas });
       setLoading(false);
       return undefined;
     }
@@ -97,7 +98,6 @@ export function useAreaSearch({
       const buildUrl = (base) => {
         const params = new URLSearchParams({ q: searchQuery });
         if (governorate) params.set("governorate", governorate);
-        if (scoped) params.set("scope", "governorate");
         if (limit > 0) params.set("limit", String(limit));
         return `${base}?${params.toString()}`;
       };
@@ -113,9 +113,8 @@ export function useAreaSearch({
           if (cancelled) return;
           const areas = Array.isArray(data?.areas) ? data.areas : null;
           if (!areas) return; // فشل صامت: الحقل يفضل نص حر
-          const fallback = Boolean(data?.fallback);
-          resultsByQuery.set(cacheKey, { at: Date.now(), areas, fallback });
-          setResult({ query: cacheKey, areas, fallback });
+          resultsByQuery.set(cacheKey, { at: Date.now(), areas });
+          setResult({ query: cacheKey, areas });
         })
         .catch(() => {})
         .finally(() => {
@@ -126,14 +125,12 @@ export function useAreaSearch({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [active, cacheKey, endpoint, fallbackEndpoint, governorate, scoped, limit, searchQuery]);
+  }, [active, cacheKey, endpoint, fallbackEndpoint, governorate, limit, searchQuery]);
 
   // نتايج استعلام قديم ما تظهرش للحقل الجديد
   const areas = result.query === cacheKey ? result.areas : [];
   const items = useMemo(() => (active ? (limit > 0 ? areas.slice(0, limit) : areas) : []), [active, areas, limit]);
   const visible = open && (loading || items.length > 0);
-
-  const fallback = result.query === cacheKey && Boolean(result.fallback);
 
   // إغلاق من أي لمسة/ضغطة برّه الحقل والقايمة (مش بس blur بمؤقت). النص
   // بيفضل زي ما هو، والحقل بيفتح تاني بالضغط بنفس الاقتراحات.
@@ -233,7 +230,6 @@ export function useAreaSearch({
     containerRef,
     panelProps: {
       open: visible,
-      fallback,
       onClose: close,
       loading,
       items,
@@ -255,7 +251,6 @@ export default function AreaSuggestions({
   // حاجة بتتغطى. بتتمرر لمكانها لو الكيبورد هيغطيها.
   inline = false,
   governorateLabel = "",
-  fallback = false,
   onClose,
 }) {
   const listRef = useRef(null);
@@ -301,8 +296,8 @@ export default function AreaSuggestions({
     >
       <div className={`overflow-hidden bg-white shadow-[0_10px_24px_-16px_rgba(15,23,42,0.25)] ${inline ? "rounded-xl border border-gray-300" : "rounded-b-xl border border-t-0 border-gray-300"}`}>
         <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2">
-          <span className="truncate text-[11px] font-medium text-gray-400">{fallback ? AREA_FALLBACK_HEADER(governorateLabel) : governorateLabel || "كل المحافظات"}</span>
-          <span className="shrink-0 text-[10px] text-gray-400">{showSkeleton ? "" : `${items.length} مناطق`}</span>
+          <span className="truncate text-[11px] font-medium text-gray-400">{governorateLabel || "كل المحافظات"}</span>
+          <span className="shrink-0 text-[10px] text-gray-400">{showSkeleton ? "" : areaCountLabel(items.length)}</span>
         </div>
 
         <div className="relative">
@@ -358,11 +353,7 @@ export default function AreaSuggestions({
         ) : null}
 
         <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
-          {fallback
-            ? AREA_FALLBACK_FOOTER
-            : governorateLabel
-              ? `اكتب حرفين على الأقل — النتائج من ${governorateLabel}`
-              : "اكتب حرفين على الأقل — النتائج من كل المحافظات"}
+          اكتب حرفين على الأقل — النتائج من كل المحافظات
         </div>
       </div>
     </div>

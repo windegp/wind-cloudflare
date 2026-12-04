@@ -77,8 +77,8 @@ describe("checkout wiring", () => {
 
   it("hides shipping and total while the new quote is in flight", () => {
     expect(pageSource).toContain("const shippingPending = requotingShipping && liveEligibleInput && cartItems.length > 0;");
-    expect(pageSource).toContain('shippingPending ? "…" : shownShipping === 0');
-    expect(pageSource).toContain('const totalText = governorateMissing ? "—" : shippingPending ? "…"');
+    expect(pageSource).toContain('const shippingText = shippingPending ? "…"');
+    expect(pageSource).toContain('const totalText = shippingPending ? "…"');
     // الأرقام القديمة مش بتتعرض في الملخصات ولا على الزر
     expect(pageSource).toContain("{shippingText}");
     expect(pageSource).toContain("{totalText}");
@@ -95,7 +95,7 @@ describe("checkout wiring", () => {
     expect(calls.some((call) => call.includes("shownShipping"))).toBe(true);
     // both are guarded by a real governorate change
     expect(pageSource).toContain("governorate && governorateReallyChanged(formData.governorate, governorate)");
-    expect(pageSource).toContain("if (formData.governorate && governorateReallyChanged(formData.governorate, value)) {");
+    expect(pageSource).toContain("if (governorateReallyChanged(formData.governorate, value)) {");
     expect(pageSource).toContain("mergePendingBaseline(governorateChangeRef.current");
     expect(pageSource).toContain("if (name === 'governorate') {");
   });
