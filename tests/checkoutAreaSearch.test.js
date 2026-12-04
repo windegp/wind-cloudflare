@@ -15,7 +15,7 @@ describe("checkout city field wiring", () => {
   it("renders the all-governorate suggestions on the city field", () => {
     expect(pageSource).toContain("useAreaSearch({");
     expect(pageSource).toContain('endpoint: "/api/bosta/area-search"');
-    expect(pageSource).toContain("<AreaSuggestions {...areaSearch.panelProps} inline governorateLabel={formData.governorate} />");
+    expect(pageSource).toContain("<AreaSuggestions {...areaSearch.panelProps} inline />");
   });
 
   it("fills the governorate from the picked area", () => {
@@ -41,9 +41,7 @@ describe("checkout city field wiring", () => {
     const block = pageSource.slice(at - 200, at + 700);
     expect(block).toContain("onChange={handleInputChange}");
     expect(block).toContain("governorates.map");
-    // الخيار الوحيد المعطّل هو عنوان "المحافظة" الفاضي؛ المحافظات نفسها قابلة للاختيار
-    expect(block).toContain('<option value="" disabled>المحافظة</option>');
-    expect(block.replace('<option value="" disabled>المحافظة</option>', "")).not.toContain("disabled");
+    expect(block).not.toContain("disabled");
     expect(block).not.toContain("readOnly");
   });
 
@@ -89,13 +87,8 @@ describe("pricing and quote are untouched", () => {
 
 describe("suggestions never block the customer", () => {
   it("shows no 'not found' message in the component", () => {
-    // الاستثناء الوحيد: عنوان القايمة البديلة المعتمد ("لا توجد نتائج في X، وهذه مدن من
-    // محافظات أخرى")، وبيظهر بس ومعاه صفوف فعلية، مش رسالة "مش لاقي" لوحدها.
-    const withoutApprovedHeader = componentSource.replace(/export const AREA_FALLBACK_HEADER[^\n]*\n/, "");
-    expect(withoutApprovedHeader).not.toContain("لا توجد");
-    expect(withoutApprovedHeader).not.toContain("لا نتائج");
-    // الهيدر البديل مرتبط بوجود صفوف: القايمة نفسها بترجع null لو مفيش صفوف
-    expect(componentSource).toContain("if (!showSkeleton && items.length === 0) return null;");
+    expect(componentSource).not.toContain("لا توجد");
+    expect(componentSource).not.toContain("لا نتائج");
     expect(componentSource).not.toContain("غير موجود");
   });
 
@@ -123,8 +116,7 @@ describe("the open list looks open", () => {
   });
 
   it("highlights the field while the list is open", () => {
-    // في الشيك آوت القايمة جوه تدفق الصفحة (inline) فالحقل مايتفصلش عنها؛
-    // الكلاس لسه بيتستخدم في الصفحات اللي القايمة فيها طايفة.
+    // في الشيك آوت القايمة inline فالحقل مايتفصلش عنها؛ الكلاس لسه بيخدم الصفحات الطايفة.
     const css = read("../src/app/globals.css");
     expect(css).toContain(".interactive-box.area-field-open");
     expect(css).toContain("#2563eb");

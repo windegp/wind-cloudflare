@@ -30,7 +30,7 @@ import { getCairoTimestamp } from '@/lib/analytics-helpers';
 import { applyCodCustomerProfileUpdate } from '@/lib/checkoutCustomerProfile';
 import AreaSuggestions, { useAreaSearch } from '@/components/checkout/AreaSuggestions';
 import { CHECKOUT_FIELD_MESSAGES, focusCheckoutField, getCheckoutFieldErrors } from '@/lib/checkoutFieldErrors';
-import { getPayLine, GOVERNORATE_SHIPPING_PROMPT } from '@/lib/checkoutPayLine';
+import { getPayLine } from '@/lib/checkoutPayLine';
 import { SHIPPING_NOTE_TEXT, governorateReallyChanged, hasGovernorateShippingChange, mergePendingBaseline, pickNoteBaseline } from '@/lib/checkoutShippingNote';
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
@@ -460,7 +460,7 @@ export default function CheckoutPage() {
     address: '',
     landmark: '',
     city: '',
-    governorate: '',
+    governorate: 'القاهرة',
     postalCode: '',
     phone: '',
     altPhone: ''
@@ -477,10 +477,7 @@ export default function CheckoutPage() {
   const areaSearch = useAreaSearch({
     value: formData.city,
     endpoint: "/api/bosta/area-search",
-    governorate: formData.governorate,
-    // لما العميل يختار محافظة، الاقتراحات بتتصفّى عليها. من غير محافظة بتجيب
-    // من كل المحافظات، وكل اقتراح معاه محافظته.
-    scopeToGovernorate: true,
+    // البحث دايمًا في كل المحافظات: مش بنمرّر المحافظة المختارة للسيرفر.
     limit: 5,
     onPick: (area) => {
       const name = String(area?.name || "");
@@ -490,12 +487,11 @@ export default function CheckoutPage() {
         city: name || prev.city,
         governorate: governorate || prev.governorate,
       }));
-      setErrors((prev) => (prev.city || prev.governorate ? { ...prev, city: false, governorate: false } : prev));
+      setErrors((prev) => (prev.city ? { ...prev, city: false } : prev));
       if (governorate && governorateReallyChanged(formData.governorate, governorate)) {
         // بنسجّل السعر اللي العميل شايفه دلوقتي قبل ما المحافظة تتغيّر،
-        // عشان نقارن بيه سعر السيرفر الجديد بعد كده. لو مكانش في محافظة
-        // قبل كده، العميل ماشافش سعر شحن أصلًا، فمفيش سعر قديم نقارن بيه.
-        if (formData.governorate) beginGovernorateRequote(formData.governorate, shownShipping);
+        // عشان نقارن بيه سعر السيرفر الجديد بعد كده.
+        beginGovernorateRequote(formData.governorate, shownShipping);
         setSelectedGovernorate(governorate);
       }
     },
@@ -630,8 +626,7 @@ export default function CheckoutPage() {
   const liveQuoteSeq = useRef(0);
   const liveEmail = String(formData.email || '').trim().toLowerCase();
   const livePhoneDigits = String(formData.phone || '').replace(/\D/g, '');
-  // من غير محافظة مفيش quote: الشحن بيتحدد بالمحافظة بس.
-  const liveEligibleInput = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(liveEmail) && livePhoneDigits.length >= 11 && Boolean(String(formData.governorate || '').trim());
+  const liveEligibleInput = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(liveEmail) && livePhoneDigits.length >= 11;
 
   const quoteInputKey = JSON.stringify([liveEmail, formData.phone, formData.governorate, cartItems, customerChoiceGiftSelections, offerGiftSelections, appliedPromo?.code, pathname, subscriptionRevision, activeRecovery?.token || ""]);
   const currentLiveQuote = liveQuote?.inputKey === quoteInputKey ? liveQuote.quote : null;
@@ -738,11 +733,8 @@ export default function CheckoutPage() {
   const shownProductsAfter = Math.max(0, Number(subtotal || 0) - Number(shownDiscount || 0));
   // السعر المعروض للشحن والإجمالي: «…» طول ما الquote الجديد في الطريق.
   const shippingPending = requotingShipping && liveEligibleInput && cartItems.length > 0;
-  // لسه مفيش محافظة: مفيش سعر شحن ولا إجمالي نعرضه (السعر الافتراضي
-  // اللي في السلة مش بتاع العميل).
-  const governorateMissing = !String(formData.governorate || "").trim();
-  const shippingText = governorateMissing ? GOVERNORATE_SHIPPING_PROMPT : shippingPending ? "…" : shownShipping === 0 ? "مجاناً" : `ج.م ${shownShipping}.00`;
-  const totalText = governorateMissing ? "—" : shippingPending ? "…" : `ج.م ${shownTotal}.00`;
+  const shippingText = shippingPending ? "…" : shownShipping === 0 ? "مجاناً" : `ج.م ${shownShipping}.00`;
+  const totalText = shippingPending ? "…" : `ج.م ${shownTotal}.00`;
   const payLine = getPayLine(paymentMethod);
   const showShippingNote = shippingNoteVisible && !shippingPending;
   
@@ -980,14 +972,11 @@ export default function CheckoutPage() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    const governorateSwitched = name === 'governorate' && Boolean(formData.governorate) && governorateReallyChanged(formData.governorate, value);
-    // تغيير المحافظة من محافظة لمحافظة تانية بيمسح المنطقة المكتوبة، عشان
-    // مايفضلش اسم منطقة من محافظة قديمة جنب محافظة جديدة.
-    setFormData({ ...formData, [name]: value, ...(governorateSwitched ? { city: '' } : {}) });
+    setFormData({ ...formData, [name]: value });
     if (errors[name]) setErrors({ ...errors, [name]: false });
     // 🔥 تحديث فوري لسعر الشحن حسب المحافظة — نفس event handler، React بيعمل batch للـ state updates مع بعض
     if (name === 'governorate') {
-      if (formData.governorate && governorateReallyChanged(formData.governorate, value)) {
+      if (governorateReallyChanged(formData.governorate, value)) {
         beginGovernorateRequote(formData.governorate, shownShipping);
       }
       setSelectedGovernorate(value);
@@ -1777,23 +1766,19 @@ router.push(`/thank-you?orderId=${orderId}`);
                       style={{ border:'none', boxShadow:'none' }}
                     />
                   </div>
-                  <AreaSuggestions {...areaSearch.panelProps} inline governorateLabel={formData.governorate} />
+                  <AreaSuggestions {...areaSearch.panelProps} inline />
                   <FieldError message={errors.city && !areaSearch.panelProps.open ? CHECKOUT_FIELD_MESSAGES.city : ""} />
                 </div>
 
-                <div>
-                  <div className={`interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative${errors.governorate ? " !border-red-400" : ""}`}>
-                    <select
-                      name="governorate" value={formData.governorate} onChange={handleInputChange}
-                      className={`w-full py-3 text-sm bg-transparent outline-none border-0 appearance-none ${formData.governorate ? "text-gray-800" : "text-gray-400"}`}
-                      style={{ border:'none', boxShadow:'none' }}
-                    >
-                      <option value="" disabled>المحافظة</option>
-                      {governorates.map(g => <option key={g} value={g}>{g}</option>)}
-                    </select>
-                    <ChevronDown className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
-                  </div>
-                  <FieldError message={errors.governorate ? CHECKOUT_FIELD_MESSAGES.governorate : ""} />
+                <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1 relative">
+                  <select
+                    name="governorate" value={formData.governorate} onChange={handleInputChange}
+                    className="w-full py-3 text-sm bg-transparent outline-none text-gray-800 border-0 appearance-none"
+                    style={{ border:'none', boxShadow:'none' }}
+                  >
+                    {governorates.map(g => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                  <ChevronDown className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={14} />
                 </div>
 
                 <div className="interactive-box bg-white border border-gray-200 rounded-xl px-4 py-1">
@@ -1861,9 +1846,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                     <p className="text-xs text-gray-400">٣ - ٥ أيام عمل</p>
                   </div>
                 </div>
-                {governorateMissing ? (
-                  <span className="font-medium text-gray-400 text-[11px] text-left">{GOVERNORATE_SHIPPING_PROMPT}</span>
-                ) : shippingPending ? (
+                {shippingPending ? (
                   <span className="font-bold text-gray-400 text-sm">…</span>
                 ) : shownShipping === 0 ? (
                   <span className="font-bold text-green-600 text-sm">مجاناً</span>
@@ -2041,7 +2024,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   <div className="text-right">
                     <span className="block font-black text-xl text-gray-900">ج.م {shownProductsAfter}.00</span>
                     <span className="block text-[11px] font-semibold text-red-700">
-                      {governorateMissing ? 'الشحن: اختر المحافظة' : `تكلفة الشحن: ${shippingText}`}
+                      تكلفة الشحن: {shippingText}
                     </span>
                   </div>
                   <span className="bg-gray-100 text-gray-500 text-[11px] font-bold px-2 py-1 rounded-full">EGP</span>
@@ -2143,9 +2126,9 @@ router.push(`/thank-you?orderId=${orderId}`);
                   {paymentMethod === 'card' ? 'جارٍ تحضير بوابة الدفع...' : 'جارٍ المعالجة...'}
                 </>
               ) : paymentMethod === 'card' ? (
-                <>{governorateMissing ? 'ادفع الآن' : `ادفع الآن — ${totalText}`}</>
+                <>ادفع الآن — {totalText}</>
               ) : (
-                <>{governorateMissing ? 'تأكيد الطلب' : `تأكيد الطلب — ${totalText}`}</>
+                <>تأكيد الطلب — {totalText}</>
               )}
             </button>
 
