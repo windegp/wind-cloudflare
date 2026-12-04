@@ -27,6 +27,11 @@ describe("findPickedArea", () => {
     expect(findPickedArea(ENTRIES, { city: "سموحة", governorate: "القاهرة" })).toMatchObject({ districtId: "d2" });
   });
 
+  it("returns null when two different districts share the normalized name", () => {
+    const twins = [...ENTRIES, { ...ENTRIES[2], districtId: "d9", zoneId: "z9" }];
+    expect(findPickedArea(twins, { city: "المعادي", governorate: "القاهرة" })).toBeNull();
+  });
+
   it("returns null for edited text, other governorates, or entries without a zone", () => {
     expect(findPickedArea(ENTRIES, { city: "سموحه الجديدة", governorate: "الإسكندرية" })).toBeNull();
     expect(findPickedArea(ENTRIES, { city: "المعادي", governorate: "الإسكندرية" })).toBeNull();

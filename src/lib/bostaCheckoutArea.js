@@ -24,10 +24,13 @@ export function findPickedArea(entries, { city, governorate } = {}) {
   const wanted = normalizeAreaQuery(city);
   const province = String(governorate || "").trim();
   if (!wanted || !province || !Array.isArray(entries)) return null;
-  const match = entries.find(
+  const matches = entries.filter(
     (entry) => entry.governorate === province && normalizeAreaQuery(entry.name) === wanted,
   );
-  if (!match) return null;
+  // مطابقة واحدة بس: صفر أو أكتر من حي بنفس الاسم = مفيش تخمين.
+  const districtIds = new Set(matches.map((entry) => entry.districtId));
+  if (matches.length === 0 || districtIds.size !== 1) return null;
+  const match = matches[0];
   const cityInfo = findBostaCityById(match.cityId);
   if (!cityInfo || !match.zoneId || !match.districtId) return null;
   return {
@@ -40,8 +43,8 @@ export function findPickedArea(entries, { city, governorate } = {}) {
   };
 }
 
-// بيرجّع حقول الطلب (bostaArea*) أو null. مبيرميش أخطاء أبدًا.
-export async function resolveCheckoutBostaArea(
+// بيرجّع منطقة بوسطة (cityId/zoneId/districtId) أو null. مبيرميش أخطاء أبدًا.
+export async function resolveDirectoryArea(
   { city, governorate } = {},
   { getDirectory = getAreaDirectory, timeoutMs = AREA_LOOKUP_TIMEOUT_MS } = {},
 ) {
@@ -54,13 +57,18 @@ export async function resolveCheckoutBostaArea(
         timer = setTimeout(() => resolve(null), timeoutMs);
       }),
     ]);
-    const area = findPickedArea(entries, { city, governorate });
-    return area ? bostaAreaFields(area, "customer") : null;
+    return findPickedArea(entries, { city, governorate });
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+// بيرجّع حقول الطلب (bostaArea*) أو null. مبيرميش أخطاء أبدًا.
+export async function resolveCheckoutBostaArea(place, options) {
+  const area = await resolveDirectoryArea(place, options);
+  return area ? bostaAreaFields(area, "customer") : null;
 }
 
 // آخر فلتر قبل الكتابة على الطلب: بيعيد بناء الحقول من القيم المقبولة بس

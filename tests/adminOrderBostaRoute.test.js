@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
     get: vi.fn(),
     commit: vi.fn(),
     sendOrderToBosta: vi.fn(),
+    getAreaDirectory: vi.fn(),
   };
 });
 
@@ -46,6 +47,11 @@ vi.mock("@/lib/bostaSend", async () => {
     BostaError: mocks.BostaError,
     sendOrderToBosta: mocks.sendOrderToBosta,
   };
+});
+
+vi.mock("@/lib/bostaAreaDirectory", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, getAreaDirectory: mocks.getAreaDirectory };
 });
 
 import { POST } from "@/app/api/admin/orders/[id]/send-to-bosta/route";
@@ -93,6 +99,7 @@ beforeEach(() => {
     message: "Done",
     cod: 500,
   });
+  mocks.getAreaDirectory.mockResolvedValue([]);
   process.env.BOSTA_API_KEY = "test-key";
 });
 
@@ -200,6 +207,85 @@ describe("zone resolution", () => {
     expect(sentArea.districtId).toBe("district-5th-1");
     expect(sentArea.zoneId).toBe("g3jl3V8FMN");
     expect(sentArea.cityId).toBe("FceDyHXwpSYYF9zGW");
+  });
+});
+
+describe("full Bosta directory lookup before asking staff", () => {
+  const CAIRO = "FceDyHXwpSYYF9zGW";
+  const FIFTH = { name: "التجمع الخامس", zone: "New Cairo", governorate: "القاهرة", cityId: CAIRO, zoneId: "g3jl3V8FMN", districtId: "d-5th" };
+
+  function mockSend(order) {
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: { ...order, bostaTrackingNumber: "12345678" }, version: "v3" });
+  }
+  const outsideSeed = () => makeOrder({ "Shipping City": "التجمع الخامس" });
+
+  it("sends a district that is outside the seed when the directory has exactly one match, and stores the ids", async () => {
+    mocks.getAreaDirectory.mockResolvedValue([FIFTH, { ...FIFTH, name: "المعادي", districtId: "d-m" }]);
+    mockSend(outsideSeed());
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    const area = mocks.sendOrderToBosta.mock.calls[0][0].area;
+    expect(area).toMatchObject({ cityId: CAIRO, zoneId: "g3jl3V8FMN", districtId: "d-5th", level: "directory" });
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data.bostaAreaDistrictId).toBe("d-5th");
+    expect(write.data.bostaAreaSource).toBe("auto");
+  });
+
+  it("stays unmapped when the same name exists twice in the governorate", async () => {
+    mocks.getAreaDirectory.mockResolvedValue([FIFTH, { ...FIFTH, districtId: "d-other" }]);
+    mocks.get.mockResolvedValueOnce({ data: outsideSeed(), version: "v1" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_zone_unmapped");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("stays unmapped when nothing matches, or the match is in another governorate", async () => {
+    mocks.getAreaDirectory.mockResolvedValue([{ ...FIFTH, governorate: "الجيزة" }]);
+    mocks.get.mockResolvedValueOnce({ data: outsideSeed(), version: "v1" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_zone_unmapped");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("stays unmapped, with no error, when Bosta is unavailable", async () => {
+    mocks.getAreaDirectory.mockRejectedValue(new Error("bosta_unavailable"));
+    mocks.get.mockResolvedValueOnce({ data: outsideSeed(), version: "v1" });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_zone_unmapped");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("a staff pick wins and the directory is not consulted", async () => {
+    mocks.getAreaDirectory.mockResolvedValue([FIFTH]);
+    mockSend(outsideSeed());
+    const res = await post("WIND-12345-AB", { zoneId: "zz", districtId: "d-staff", zoneName: "Z", districtName: "D" });
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].area.districtId).toBe("d-staff");
+    expect(mocks.getAreaDirectory).not.toHaveBeenCalled();
+  });
+
+  it("stored ids win and the directory is not consulted", async () => {
+    mocks.getAreaDirectory.mockResolvedValue([FIFTH]);
+    mockSend({
+      ...outsideSeed(),
+      bostaAreaCityId: "0064Qb0OgcA", bostaAreaZoneId: "RV-5b2tDKm-", bostaAreaDistrictId: "ILMhxwMgTrH", bostaAreaSource: "customer",
+    });
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].area.districtId).toBe("ILMhxwMgTrH");
+    expect(mocks.getAreaDirectory).not.toHaveBeenCalled();
+  });
+
+  it("a seed match is still used first without touching the directory", async () => {
+    mockSend(makeOrder());
+    const res = await post("WIND-12345-AB");
+    expect(res.status).toBe(200);
+    expect(mocks.getAreaDirectory).not.toHaveBeenCalled();
   });
 });
 
