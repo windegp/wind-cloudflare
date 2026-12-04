@@ -78,8 +78,7 @@ describe("pricing and quote are untouched", () => {
     expect(pricingSource).not.toContain("customer.city");
   });
 
-  it("stores no Bosta area ids on the order (search-only option)", () => {
-    expect(durableSource).not.toContain("bostaArea");
+  it("keeps Bosta ids out of the browser (the server resolves them for the order)", () => {
     expect(pageSource).not.toContain("bostaAreaDistrictId");
     expect(componentSource).not.toContain("districtId");
     expect(pageSource).not.toContain("districtId");

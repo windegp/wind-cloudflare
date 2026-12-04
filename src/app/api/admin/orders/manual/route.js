@@ -18,6 +18,7 @@
 //
 // COD وInstaPay بس: طلب بطاقة يدوي هيفضل pending_payment للأبد.
 
+import { resolveCheckoutBostaArea } from "@/lib/bostaCheckoutArea";
 import { NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/apiGuards";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
@@ -80,11 +81,18 @@ export async function POST(request) {
   let persisted;
   try {
     const quoteToken = await signCheckoutQuote(quote, input.orderId);
+    // نفس منطق الشيك آوت: لو اسم المنطقة مطابق لمنطقة بوسطة في المحافظة،
+    // الطلب بيتحفظ بكودها.
+    const bostaAreaFields = await resolveCheckoutBostaArea({
+      city: input.customer.city,
+      governorate: input.customer.governorate,
+    });
     persisted = await persistVerifiedCheckout({
       orderId: input.orderId,
       paymentMethod: input.paymentMethod,
       quoteToken,
       formData: input.customer,
+      bostaAreaFields: bostaAreaFields || undefined,
     });
   } catch (error) {
     if (error instanceof CheckoutPersistenceError) {

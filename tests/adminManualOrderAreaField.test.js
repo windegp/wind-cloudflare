@@ -87,11 +87,11 @@ describe("admin manual order — area then governorate", () => {
     expect(formSource).toContain("governorate: values.governorate || \"\"");
   });
 
-  it("adds no area ids to the order, the route or checkout persistence", () => {
+  it("takes no area ids from the browser; the route resolves them on the server", () => {
     expect(manualOrderSource).not.toContain("districtId");
     expect(manualOrderSource).not.toContain("bostaArea");
-    expect(durableSource).not.toContain("bostaArea");
     expect(manualRouteSource).not.toContain("districtId");
+    expect(manualRouteSource).toContain("resolveCheckoutBostaArea");
     expect(pageSource).not.toContain("bostaAreaDistrictId");
   });
 

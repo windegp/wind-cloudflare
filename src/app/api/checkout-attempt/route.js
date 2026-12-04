@@ -3,6 +3,7 @@ import { enforceRateLimit } from "@/lib/apiGuards";
 import { persistVerifiedCheckout, CheckoutPersistenceError } from "@/lib/durableCheckout";
 import { assertCheckoutPaymentConfiguration, checkoutIframeData } from "@/lib/checkoutPaymentSetup";
 import { assertOrderStoreConfiguration } from "@/lib/serverOrderStore";
+import { resolveCheckoutBostaArea } from "@/lib/bostaCheckoutArea";
 export const dynamic = "force-dynamic";
 export async function POST(request) {
   const headers = { "Cache-Control": "no-store, private" };
@@ -18,7 +19,9 @@ export async function POST(request) {
     }
     // Missing payment config must be detected before creating a pending card order.
     assertCheckoutPaymentConfiguration(body?.paymentMethod);
-    const result = await persistVerifiedCheckout(body);
+    // كود منطقة بوسطة بيتحدد هنا على السيرفر، وأي قيمة جاية من المتصفح بتتجاهل.
+    const bostaAreaFields = await resolveCheckoutBostaArea({ city: body?.formData?.city, governorate: body?.formData?.governorate });
+    const result = await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined });
     const iframeData = result.paymentMethod === "card" && result.status === "pending_payment"
       ? await checkoutIframeData(result.orderId, result.financials.total) : undefined;
     return NextResponse.json({ success: true, orderId: result.orderId, ...(result.orderNumber ? { orderNumber: result.orderNumber } : {}), status: result.status, replay: result.replay, iframeData }, { headers });

@@ -25,6 +25,18 @@ describe("durable checkout foundation", () => {
     expect(docs.get(`Orders/${input.orderId}`)).toMatchObject({ Total: 920, "Financial Status": "pending" });
     expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).financials.lineItems).toEqual(quote.lineItems);
   });
+  it("writes sanitized Bosta area ids to the order projection only, never into the snapshot or fingerprint", async () => {
+    const ids = { bostaAreaCityId: "FceDyHXwpSYYF9zGW", bostaAreaZoneId: "z3", bostaAreaDistrictId: "d3", bostaAreaSource: "customer" };
+    await run({ bostaAreaFields: ids });
+    expect(docs.get(`Orders/${input.orderId}`)).toMatchObject({ bostaAreaDistrictId: "d3", bostaAreaZoneId: "z3", bostaAreaSource: "customer" });
+    expect(JSON.stringify(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`))).not.toContain("bostaArea");
+    // same order retried without the ids is still an identical attempt (fingerprint unchanged)
+    expect((await run()).replay).toBe(true);
+  });
+  it("ignores malformed Bosta area ids", async () => {
+    await run({ bostaAreaFields: { bostaAreaCityId: "bad", bostaAreaZoneId: "z", bostaAreaDistrictId: "d" } });
+    expect(docs.get(`Orders/${input.orderId}`).bostaAreaDistrictId).toBeUndefined();
+  });
   it("same key and parameters replay with no duplicate writes or jobs", async () => {
     await run(); expect((await run()).replay).toBe(true); expect(store.commit).toHaveBeenCalledTimes(1);
   });
