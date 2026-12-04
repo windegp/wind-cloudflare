@@ -36,12 +36,16 @@ import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { BostaError, bostaSendLockActive, instapayAwaitingConfirmation, sendOrderToBosta } from "@/lib/bostaSend";
 import { bostaAreaFields, findBostaCityById, resolveBostaArea, storedBostaArea } from "@/lib/bostaZones";
+import { resolveDirectoryArea } from "@/lib/bostaCheckoutArea";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import { resolveOrderDocId } from "@/lib/orderDocId";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 
 export const dynamic = "force-dynamic";
+
+// أول بناء لفهرس بوسطة ممكن ياخد ثواني؛ ده زر أدمن مش صفحة عميل.
+const DIRECTORY_LOOKUP_TIMEOUT_MS = 8000;
 
 function fail(error, status, extra = {}) {
   return NextResponse.json({ success: false, error, ...extra }, { status });
@@ -170,12 +174,22 @@ export async function POST(request, { params }) {
   } else if (resolved.level === "district") {
     area = resolved;
   } else {
-    return fail("bosta_zone_unmapped", 400, {
-      cityId: resolved.cityId,
-      cityName: resolved.cityName,
-      zoneId: resolved.zoneId,
-      zoneName: resolved.zoneName,
-    });
+    // مفيش مطابقة في البذرة: نجرب فهرس بوسطة الكامل، اسم المنطقة جوه نفس
+    // المحافظة، ومطابقة واحدة بس. صفر أو أكتر من واحدة أو بوسطة واقعة =
+    // نفس السلوك القديم والموظف يختار يدوي.
+    const fromDirectory = await resolveDirectoryArea(
+      { city: order["Shipping City"], governorate: order["Shipping Province"] },
+      { timeoutMs: DIRECTORY_LOOKUP_TIMEOUT_MS },
+    );
+    if (!fromDirectory) {
+      return fail("bosta_zone_unmapped", 400, {
+        cityId: resolved.cityId,
+        cityName: resolved.cityName,
+        zoneId: resolved.zoneId,
+        zoneName: resolved.zoneName,
+      });
+    }
+    area = { ...fromDirectory, level: "directory" };
   }
 
   const apiKey = process.env.BOSTA_API_KEY;
