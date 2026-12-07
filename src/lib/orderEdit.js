@@ -3,6 +3,8 @@
 // ============================================
 //
 import { getOfferGiftSelectionKey } from "@/lib/offerEngine";
+import { GOVERNORATE_BOSTA_CITY_IDS } from "@/lib/bostaAreaSearch";
+import { isValidEgyptPhone, normalizeEgyptPhone } from "@/lib/bostaSend";
 // دوال حسابية خالصة بلا أي اعتماد على المتصفح أو السيرفر،
 // تُستخدم من مسار التعديل (مصدر الحقيقة عند الحفظ) ومن واجهة
 // التعديل (للمعاينة الحية فقط). أي اختلاف بين المعاينة والحفظ
@@ -346,4 +348,108 @@ export function diffLines(oldLines, newLines) {
     }
   }
   return { added, removed, changed };
+}
+
+// ============================================
+// 👤 بيانات العميل في تعديل الطلب
+// ============================================
+// كل بيانات العميل قابلة للتعديل من شاشة تعديل الطلب؛ القطع مش جزء
+// من ده. المفتاح هنا هو اسم الحقل في واجهة التعديل، والقيمة اسم
+// الحقل المخزَّن في مستند الطلب.
+export const CUSTOMER_FIELD_LABELS = {
+  name: "اسم العميل",
+  phone: "رقم الهاتف",
+  alternatePhone: "الهاتف البديل",
+  email: "البريد الإلكتروني",
+  address1: "عنوان الشارع",
+  address2: "تفاصيل العنوان",
+  city: "المدينة / المنطقة",
+  province: "المحافظة",
+};
+
+export const CUSTOMER_ORDER_FIELDS = {
+  name: "Billing Name",
+  phone: "Phone",
+  alternatePhone: "Alternate Phone",
+  email: "Email",
+  address1: "Shipping Address1",
+  address2: "Shipping Address2",
+  city: "Shipping City",
+  province: "Shipping Province",
+};
+
+// المحافظات اللي الشحن والتوصيل بيتحسبوا بيها (نفس قايمة الشيك آوت).
+export const CUSTOMER_GOVERNORATES = Object.keys(GOVERNORATE_BOSTA_CITY_IDS);
+
+export const CUSTOMER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_CUSTOMER_TEXT = 300;
+
+export function currentCustomer(order) {
+  return {
+    name: String(order?.["Billing Name"] || "").trim(),
+    phone: String(order?.Phone || order?.["Shipping Phone"] || "").trim(),
+    alternatePhone: String(order?.["Alternate Phone"] || "").trim(),
+    email: String(order?.Email || "").trim(),
+    address1: String(order?.["Shipping Address1"] || "").trim(),
+    address2: String(order?.["Shipping Address2"] || "").trim(),
+    city: String(order?.["Shipping City"] || "").trim(),
+    province: String(order?.["Shipping Province"] || "").trim(),
+  };
+}
+
+// يتحقق من بيانات العميل القادمة من الواجهة. يرجع:
+//   { error } لو فيه قيمة جديدة غير صالحة، أو
+//   { patch, changes, effective } حيث patch = حقول الطلب اللي اتغيّرت
+//   بس، changes = [{ field, label, from, to }] لسجل التدقيق،
+//   و effective = بيانات العميل بعد التعديل (للـ quote والمعاينة).
+// الحقل اللي ما اتغيّرش ما بيتفحصش: بيانات قديمة (مستوردة مثلًا) تفضل
+// زي ما هي، والرفض للقيم الجديدة بس.
+export function validateCustomerEdit(order, input) {
+  const current = currentCustomer(order);
+  const patch = {};
+  const changes = [];
+  const effective = { ...current };
+  if (input === undefined || input === null) return { patch, changes, effective };
+  if (typeof input !== "object" || Array.isArray(input)) {
+    return { error: "invalid_customer_payload" };
+  }
+
+  for (const key of Object.keys(CUSTOMER_ORDER_FIELDS)) {
+    if (typeof input[key] !== "string") continue;
+    const raw = input[key].trim();
+    if (raw === current[key]) continue;
+
+    if (key === "name" && !raw) return { error: "invalid_customer_name" };
+    if (key === "address1" && !raw) return { error: "invalid_customer_address" };
+    if (key === "city" && !raw) return { error: "invalid_customer_city" };
+    if (key === "phone" && !isValidEgyptPhone(raw)) return { error: "invalid_customer_phone" };
+    if (key === "alternatePhone" && raw && !isValidEgyptPhone(raw)) {
+      return { error: "invalid_customer_phone" };
+    }
+    if (key === "email" && raw && !CUSTOMER_EMAIL_PATTERN.test(raw)) {
+      return { error: "invalid_customer_email" };
+    }
+    if (key === "province" && !GOVERNORATE_BOSTA_CITY_IDS[raw]) {
+      return { error: "invalid_customer_governorate" };
+    }
+    if (raw.length > MAX_CUSTOMER_TEXT) return { error: "invalid_customer_payload" };
+
+    let value = raw;
+    if (key === "phone") value = normalizeEgyptPhone(raw);
+    if (key === "email") value = raw.toLowerCase();
+    effective[key] = value;
+
+    patch[CUSTOMER_ORDER_FIELDS[key]] = value;
+    // الهاتف بيتكتب في الحقلين مع بعض: الشيك آوت بيكتبهم بنفس القيمة،
+    // وبوسطة بتقرا Phone أو Shipping Phone.
+    if (key === "phone") patch["Shipping Phone"] = value;
+    changes.push({
+      field: CUSTOMER_ORDER_FIELDS[key],
+      label: CUSTOMER_FIELD_LABELS[key],
+      from: current[key],
+      to: value,
+    });
+  }
+
+  return { patch, changes, effective };
 }

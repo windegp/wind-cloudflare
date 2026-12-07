@@ -6,10 +6,13 @@
 // السيرفر — الواجهة إخفاء فقط، ولا يُقبل أي سعر من المتصفح.
 //
 //   POST /api/admin/orders/[id]/edit
-//     body: { baseVersion, lines, promoCode?, offerGiftSelections?,
+//     body: { baseVersion, lines, customer?, promoCode?, offerGiftSelections?,
 //             customerChoiceGiftSelections?, orderDiscount?,
 //             manualTotal?, manualTotalReason?, reason?,
 //             confirmOnlineSettlement?, preview? }
+//     customer: { name?, phone?, alternatePhone?, email?, address1?,
+//                 address2?, city?, province? } — بيانات العميل بس،
+//                 الحقول الغايبة ما بتتغيّرش.
 //     -> { success, order, oldTotal, newTotal, settlement, settlementAmount }
 //     preview=true -> { success, preview: {...} } بلا أي كتابة.
 //
@@ -33,7 +36,11 @@
 //      إجباري، خصم فقط، سقف 200 ج.م.
 //   9. الشحن المجاني بالحد يُعاد تقييمه بعد كل الخصومات (بما فيها
 //      اليدوية) — مثل الموقع.
-//  10. المدفوع أونلاين قابل للتعديل، لكن أي فرق في الإجمالي يتطلب
+//  10. بيانات العميل (الاسم، الهاتف، العنوان، المدينة، المحافظة،
+//      الإيميل) قابلة للتعديل في نفس المسار؛ القطع مش جزء من التعديل
+//      ده. المحافظة الجديدة بتدخل في حساب الشحن والـ quote، فتغييرها
+//      بيعيد تسعير الشحن زي أي فرق إجمالي تاني.
+//  11. المدفوع أونلاين قابل للتعديل، لكن أي فرق في الإجمالي يتطلب
 //      confirmOnlineSettlement=true (تسوية يدوية: رد/تحصيل الفرق)
 //      وتُسجَّل في سجل التدقيق. لا يُمس أي كود دفع.
 //
@@ -62,6 +69,7 @@ import {
   round2,
   settlementType,
   toAmount,
+  validateCustomerEdit,
   validateManualOverride,
 } from "@/lib/orderEdit";
 import {
@@ -292,6 +300,12 @@ export async function POST(request, { params }) {
     return fail("invalid_edit_payload", 400);
   }
 
+  // ——— بيانات العميل ———
+  // بتتحقق هنا قبل الـ quote لأن المحافظة بتغيّر الشحن، والإيميل/الهاتف
+  // بيدخلوا في فحص أول طلب. الحقول اللي ما اتغيّرتش ما بتتفحصش.
+  const customerEdit = validateCustomerEdit(order, body.customer);
+  if (customerEdit.error) return fail(customerEdit.error, 400);
+
   const originalLines = Array.isArray(order.lineItems) ? order.lineItems : [];
   const paidOriginal = originalLines.filter((l) => !isGiftLine(l));
   if (paidOriginal.some(hasBundleLine)) return fail("order_has_bundle", 403);
@@ -422,7 +436,7 @@ export async function POST(request, { params }) {
     image: String(line.image || ""),
   }));
 
-  const governorate = String(order["Shipping Province"] || "");
+  const governorate = String(customerEdit.effective.province || "");
   const promoCode = String(body.promoCode || "").trim();
 
   let quote;
@@ -430,8 +444,8 @@ export async function POST(request, { params }) {
     quote = await createServerCheckoutQuote({
       cartItems,
       governorate,
-      customerEmail: String(order.Email || ""),
-      customerPhone: String(order.Phone || ""),
+      customerEmail: String(customerEdit.effective.email || ""),
+      customerPhone: String(customerEdit.effective.phone || ""),
       promoCode,
       offerGiftSelections: body.offerGiftSelections ?? undefined,
       customerChoiceGiftSelections: body.customerChoiceGiftSelections ?? undefined,
@@ -601,6 +615,8 @@ export async function POST(request, { params }) {
       : null,
     customerChoiceGiftStatus: quote.customerChoiceGiftStatus || null,
     eligibleSelectGiftOffers,
+    customer: customerEdit.effective,
+    customerChanges: customerEdit.changes,
   };
 
   if (previewMode) {
@@ -641,6 +657,7 @@ export async function POST(request, { params }) {
     linesAdded: changes.added,
     linesRemoved: changes.removed,
     linesChanged: changes.changed,
+    ...(customerEdit.changes.length > 0 ? { customerChanges: customerEdit.changes } : {}),
     ...(hasManualOverride
       ? {
           manualOverride: {
@@ -656,6 +673,10 @@ export async function POST(request, { params }) {
   ].slice(-50);
 
   const writeData = {
+    ...customerEdit.patch,
+    ...(customerEdit.changes.length > 0
+      ? { customerUpdatedAt: cairoNow, customerUpdatedBy: auth.uid }
+      : {}),
     lineItems: finalLines,
     Subtotal: previewPayload.subtotal,
     Shipping: shipping,
