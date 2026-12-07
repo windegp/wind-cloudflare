@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
+import { INSTAPAY_COD_COLLECT, INSTAPAY_COD_PREPAID } from "@/lib/bostaSend";
 import { BOSTA_ALL_CITIES, filterBostaDistricts, resolveBostaCity } from "@/lib/bostaZones";
 import { profileHasPermission } from "@/lib/adminAccess";
 import {
@@ -67,7 +68,7 @@ const ERROR_MESSAGES = {
   invalid_bosta_payload: "بيانات غير صالحة.",
   order_write_conflict: "حصل تعارض أثناء الحفظ — الشحنة اتعملت في بوسطة، سجّل رقم التتبع يدويًا.",
   order_send_in_progress: "الأوردر ده بيتسجل عند بوسطة دلوقتي من مكان تاني — استنى شوية وجرب تاني.",
-  bosta_instapay_unconfirmed: "العميل دفع إنستاباي — أكّد التحويل الأول (الحالة: مدفوع) قبل الشحن، عشان مايتحصلش المبلغ مرتين.",
+  bosta_instapay_choice_required: "اختر حالة تحويل إنستا باي أولًا: العميل لم يحوّل (تحصيل عند الاستلام) أو حوّل بالفعل (بلا تحصيل).",
   invalid_bosta_tracking: "رقم التتبع لازم يكون أرقام فقط (٣ إلى ٢٠ رقم).",
   bosta_tracking_failed: "تعذر حفظ رقم التتبع — حاول تاني.",
 };
@@ -99,6 +100,7 @@ export default function BostaSendPanel({ order, profile, onSent }) {
   const [unlinkTerminate, setUnlinkTerminate] = useState(true);
   const [unlinking, setUnlinking] = useState(false);
   const [unlinkError, setUnlinkError] = useState("");
+  const [instapayChoice, setInstapayChoice] = useState("");
 
   if (!order) return null;
 
@@ -124,16 +126,19 @@ export default function BostaSendPanel({ order, profile, onSent }) {
     ? "الإرسال لبوسطة متاح لطلبات WIND فقط."
     : fulfillment !== "prepared" && !(fulfillment === "shipped" && !trackingNumber)
       ? "الإرسال لبوسطة متاح بعد ما يبقى الطلب جاهز للشحن."
-      : instapayUnconfirmed
-        ? "العميل حوّل إنستاباي — أكّد التحويل (الحالة: مدفوع) الأول قبل الشحن."
-        : alreadyWithShipper && !trackingNumber
-          ? "الأوردر ده اتبعت لشركة شحن قبل كده."
-          : "";
+      : alreadyWithShipper && !trackingNumber
+        ? "الأوردر ده اتبعت لشركة شحن قبل كده."
+        : "";
 
+  // نفس قاعدة السيرفر: المدفوع بلا تحصيل، وإنستاباي غير المؤكد بيتبع
+  // قرار الموظف، وأي طريقة تانية غير مدفوعة بتتحصّل بالإجمالي.
+  const total = toAmount(order.Total);
   const cod =
     String(order["Financial Status"] || "").toLowerCase() === "paid"
       ? 0
-      : toAmount(order.Total);
+      : instapayUnconfirmed && instapayChoice === INSTAPAY_COD_PREPAID
+        ? 0
+        : total;
 
   const openPicker = async (cityId, cityName, zoneId, zoneName) => {
     setLoadingDistricts(true);
@@ -168,6 +173,12 @@ export default function BostaSendPanel({ order, profile, onSent }) {
 
   const send = async (override) => {
     if (sending) return;
+    // إنستاباي غير مؤكد: مفيش إرسال من غير قرار صريح — منعًا لتحصيل
+    // المبلغ مرتين أو لشحنة بلا تحصيل بالغلط.
+    if (instapayUnconfirmed && !instapayChoice) {
+      setError(ERROR_MESSAGES.bosta_instapay_choice_required);
+      return;
+    }
     setSending(true);
     setError("");
     try {
@@ -176,7 +187,10 @@ export default function BostaSendPanel({ order, profile, onSent }) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(override || {}),
+          body: JSON.stringify({
+            ...(override || {}),
+            ...(instapayUnconfirmed ? { instapayChoice } : {}),
+          }),
         },
       );
       const body = await res.json().catch(() => ({}));
@@ -339,10 +353,51 @@ export default function BostaSendPanel({ order, profile, onSent }) {
         <p className="text-xs font-bold text-gray-500">{blockedReason}</p>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
+          {instapayUnconfirmed && (
+            <div className="w-full rounded-lg border border-[#e1e3e5] bg-[#fafafa] p-3">
+              <p className="text-xs font-bold text-gray-800">
+                حالة تحويل إنستا باي: اختر واحدة قبل الإرسال
+              </p>
+              <div className="mt-2 space-y-2">
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="instapayChoice"
+                    className="mt-1"
+                    checked={instapayChoice === INSTAPAY_COD_COLLECT}
+                    onChange={() => setInstapayChoice(INSTAPAY_COD_COLLECT)}
+                    disabled={sending}
+                  />
+                  <span className="text-sm text-gray-800">
+                    <span className="font-bold">العميل لم يحوّل — التحصيل عند الاستلام</span>
+                    <span className="block text-xs text-gray-600">
+                      بوسطة تحصّل {total.toLocaleString("en-EG")} ج.م من العميل، وحالة الدفع تفضل معلّق.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="instapayChoice"
+                    className="mt-1"
+                    checked={instapayChoice === INSTAPAY_COD_PREPAID}
+                    onChange={() => setInstapayChoice(INSTAPAY_COD_PREPAID)}
+                    disabled={sending}
+                  />
+                  <span className="text-sm text-gray-800">
+                    <span className="font-bold">العميل حوّل بالفعل</span>
+                    <span className="block text-xs text-gray-600">
+                      بلا تحصيل (0 ج.م)، وتُسجَّل حالة الدفع: مدفوع.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => send()}
-            disabled={sending || loadingDistricts}
+            disabled={sending || loadingDistricts || (instapayUnconfirmed && !instapayChoice)}
             className="flex items-center gap-2 px-4 py-2.5 bg-[#7a1f3d] hover:bg-[#641831] disabled:opacity-50 text-white rounded-lg text-sm font-bold transition-colors"
           >
             {sending ? "جارٍ الإرسال إلى بوسطة..." : "إرسال إلى بوسطة"}

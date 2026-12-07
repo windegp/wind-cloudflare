@@ -23,8 +23,10 @@
 //      bostaDeliveryId / magexSubmittedAt / magexShipmentId.
 //   5. المنطقة محلولة (تلقائيًا أو باختيار يدوي) — لا تخمين.
 //   6. مفتاح Bosta مضبوط في السيرفر (BOSTA_API_KEY).
-//   7. إنستاباي غير المؤكد ممنوع: العميل حوّل فعلًا، والشحن بتحصيل
-//      كاش معناه إنه يدفع مرتين (instapayAwaitingConfirmation).
+//   7. إنستاباي غير مؤكد: لازم قرار صريح من الموظف مع الطلب
+//      (instapayChoice): "collect" يروح بتحصيل إجمالي الطلب والحالة
+//      تفضل معلّق، و"prepaid" تُسجَّل الحالة مدفوع ويتبعت بتحصيل صفر.
+//      من غير قرار صالح: 400 bosta_instapay_choice_required.
 //   8. قفل إرسال ذري (bostaSendLockedAtMs) يمنع شحنتين متزامنتين،
 //      وينتهي من نفسه بعد ١٠ دقايق لو المحاولة فشلت في المنتصف.
 // الكتابة بشرط النسخة المتفائل (409 عند التعارض) مثل مسار التعديل.
@@ -34,7 +36,13 @@
 
 import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
-import { BostaError, bostaSendLockActive, instapayAwaitingConfirmation, sendOrderToBosta } from "@/lib/bostaSend";
+import {
+  BostaError,
+  bostaSendLockActive,
+  instapayAwaitingConfirmation,
+  isValidInstapayChoice,
+  sendOrderToBosta,
+} from "@/lib/bostaSend";
 import { bostaAreaFields, findBostaCityById, resolveBostaArea, storedBostaArea } from "@/lib/bostaZones";
 import { resolveDirectoryArea } from "@/lib/bostaCheckoutArea";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
@@ -105,12 +113,6 @@ export async function POST(request, { params }) {
   ) {
     return fail("order_already_with_shipper", 403);
   }
-  // إنستاباي: العميل حوّل فعلًا. لو التحويل لسه مش متأكد، شحن الطلب
-  // بتحصيل كاش معناه إن العميل هيدفع مرتين.
-  if (instapayAwaitingConfirmation(order)) {
-    return fail("bosta_instapay_unconfirmed", 403);
-  }
-
   let body = {};
   try {
     const text = await request.text();
@@ -120,6 +122,17 @@ export async function POST(request, { params }) {
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return fail("invalid_bosta_payload", 400);
+  }
+
+  // ——— قرار تحصيل إنستاباي ———
+  // الطلب اللي اختار إنستاباي ولسه مش مسجّل مدفوع مش بيتبعت من غير قرار
+  // صريح: "collect" (العميل هيدفع كاش عند الاستلام، والحالة تفضل معلّق)
+  // أو "prepaid" (التحويل مؤكد: الحالة تتحول مدفوع، والتحصيل صفر).
+  // القرار بيوصف الواقع؛ ما بيتمسّش الحالة غير في حالة "prepaid".
+  const instapayNeedsChoice = instapayAwaitingConfirmation(order);
+  const instapayChoice = instapayNeedsChoice ? String(body.instapayChoice || "").trim() : "";
+  if (instapayNeedsChoice && !isValidInstapayChoice(instapayChoice)) {
+    return fail("bosta_instapay_choice_required", 400);
   }
   const override =
     body.zoneId !== undefined || body.districtId !== undefined
@@ -258,7 +271,7 @@ export async function POST(request, { params }) {
   // ——— الإرسال إلى بوسطة ———
   let sent;
   try {
-    sent = await sendOrderToBosta({ order, area, apiKey });
+    sent = await sendOrderToBosta({ order, area, apiKey, instapayChoice: instapayChoice || undefined });
   } catch (error) {
     await releaseLock(lockedVersion);
     return bostaFail(error);
@@ -273,6 +286,7 @@ export async function POST(request, { params }) {
     trackingNumber: sent.trackingNumber,
     deliveryId: sent.deliveryId,
     cod: sent.cod ?? null,
+    instapayChoice: instapayChoice || null,
     area: {
       cityName: area.cityName,
       zoneName: area.zoneName || null,
@@ -296,6 +310,11 @@ export async function POST(request, { params }) {
     bostaSendLockAt: null,
     bostaSendLockBy: null,
     "Fulfillment Status": "shipped",
+    // "العميل حوّل بالفعل": التحويل مؤكد، فالحالة بتتسجّل مدفوع في نفس
+    // الكتابة اللي بتسجّل رقم التتبع — بعد نجاح إنشاء الشحنة فقط.
+    ...(instapayChoice === "prepaid"
+      ? { "Financial Status": "paid", "Status Updated At": cairoNow }
+      : {}),
   };
 
   try {

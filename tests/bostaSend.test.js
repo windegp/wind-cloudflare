@@ -83,9 +83,42 @@ describe("codForOrder", () => {
   it("parses a string total", () => {
     expect(codForOrder(makeOrder({ Total: "1,250" }))).toBe(1250);
   });
+
+  it("collects the full total when the staff marks an InstaPay order as not transferred", () => {
+    expect(codForOrder(makeOrder({ "Payment Method": "instapay" }), "collect")).toBe(1250);
+  });
+
+  it("collects zero when the staff confirms the InstaPay transfer", () => {
+    expect(codForOrder(makeOrder({ "Payment Method": "instapay" }), "prepaid")).toBe(0);
+  });
 });
 
 describe("buildBostaDeliveryPayload", () => {
+  it("refuses an unconfirmed InstaPay order without an explicit choice", () => {
+    expect(() => buildBostaDeliveryPayload(makeOrder({ "Payment Method": "instapay" }), AREA)).toThrowError(
+      /bosta_instapay_choice_required/,
+    );
+  });
+
+  it("sends zero COD for an InstaPay order the staff marked as transferred", () => {
+    const payload = buildBostaDeliveryPayload(makeOrder({ "Payment Method": "instapay" }), AREA, {
+      instapayChoice: "prepaid",
+    });
+    expect(payload.cod).toBe(0);
+  });
+
+  it("sends the full total for an InstaPay order the staff marked as not transferred", () => {
+    const payload = buildBostaDeliveryPayload(makeOrder({ "Payment Method": "instapay" }), AREA, {
+      instapayChoice: "collect",
+    });
+    expect(payload.cod).toBe(1250);
+  });
+
+  it("ignores the InstaPay choice for a COD order", () => {
+    const payload = buildBostaDeliveryPayload(makeOrder(), AREA, { instapayChoice: "prepaid" });
+    expect(payload.cod).toBe(1250);
+  });
+
   it("builds the documented v2 payload for a COD order", () => {
     const payload = buildBostaDeliveryPayload(makeOrder(), AREA);
     expect(payload.type).toBe(10);
