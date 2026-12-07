@@ -28,11 +28,13 @@ import { doc, getDoc } from "firebase/firestore/lite";
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
 import { getOfferGiftSelectionKey } from "@/lib/offerEngine";
 import {
+  CUSTOMER_GOVERNORATES,
   SETTLEMENT_LABEL_AR,
   buildEditablePaidLines,
   buildOriginalAutoGiftSelections,
   buildOriginalSelectGiftSelections,
   colorImageFor,
+  currentCustomer,
   normalizeText,
   round2,
   toAmount,
@@ -65,6 +67,13 @@ const ERROR_AR = {
   order_edit_failed: "تعذّر حفظ التعديل — حاول مرة أخرى.",
   product_price_invalid: "سعر أحد المنتجات غير صالح.",
   quote_rejected: "إعادة الحساب رفضت السلة الحالية — راجع الرسالة بالأسفل.",
+  invalid_customer_name: "اسم العميل مطلوب.",
+  invalid_customer_address: "عنوان الشارع مطلوب.",
+  invalid_customer_city: "المدينة أو المنطقة مطلوبة.",
+  invalid_customer_phone: "رقم الهاتف غير صالح — لازم 11 رقم ويبدأ بـ 01.",
+  invalid_customer_email: "البريد الإلكتروني غير صالح.",
+  invalid_customer_governorate: "المحافظة لازم تكون من القائمة.",
+  invalid_customer_payload: "بيانات العميل غير صالحة.",
 };
 
 function newUid() {
@@ -128,6 +137,9 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       lineDiscount: null,
     })),
   );
+  // بيانات العميل: كلها قابلة للتعديل من هنا (الاسم، الهاتف، العنوان،
+  // المدينة، المحافظة، الإيميل) — القطع مش جزء منها.
+  const [customer, setCustomer] = useState(() => currentCustomer(order));
   const [orderDiscount, setOrderDiscount] = useState(null);
   const [manualTotal, setManualTotal] = useState("");
   const [manualTotalReason, setManualTotalReason] = useState("");
@@ -172,6 +184,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         lineDiscount: l.lineDiscount,
         image: String(l.image || ""),
       })),
+      customer,
       orderDiscount,
       promoCode: promoCode.trim(),
       reason: reason.trim(),
@@ -236,7 +249,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, orderDiscount, manualTotal, manualTotalReason, promoCode, offerGiftSelections, giftSelections]);
+  }, [lines, customer, orderDiscount, manualTotal, manualTotalReason, promoCode, offerGiftSelections, giftSelections]);
 
   // ——— جلب بيانات منتجات الهدايا (لمنتقيات اللون) ———
   const giftProductIds = useMemo(() => {
@@ -541,6 +554,109 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         الطلب بيتحسب من الأول كأنه طلب جديد: العروض وأسعار المنتجات وإعدادات
         الشحن الشغالة دلوقتي (وقت التعديل) — مش وقت الطلب الأصلي. راجع شاشة
         المراجعة قبل الحفظ.
+      </div>
+
+      {/* بيانات العميل — القطع مش جزء من التعديل ده */}
+      <div className="border border-gray-200 rounded-xl p-4 bg-white space-y-3">
+        <div>
+          <p className="text-sm font-black text-gray-900">بيانات العميل</p>
+          <p className="text-xs text-gray-500 mt-1">
+            الاسم والعنوان ورقم الهاتف. القطع والكميات في الأقسام اللي تحت.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">اسم العميل</span>
+            <input
+              type="text"
+              value={customer.name}
+              onChange={(e) => setCustomer((c) => ({ ...c, name: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">رقم الهاتف</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              value={customer.phone}
+              onChange={(e) => setCustomer((c) => ({ ...c, phone: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-left"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">الهاتف البديل</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              value={customer.alternatePhone}
+              onChange={(e) => setCustomer((c) => ({ ...c, alternatePhone: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-left"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">البريد الإلكتروني</span>
+            <input
+              type="email"
+              dir="ltr"
+              value={customer.email}
+              onChange={(e) => setCustomer((c) => ({ ...c, email: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-left"
+            />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">عنوان الشارع</span>
+            <input
+              type="text"
+              value={customer.address1}
+              onChange={(e) => setCustomer((c) => ({ ...c, address1: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+            />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">
+              تفاصيل العنوان (رقم العمارة، الدور، علامة مميزة)
+            </span>
+            <input
+              type="text"
+              value={customer.address2}
+              onChange={(e) => setCustomer((c) => ({ ...c, address2: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">المدينة / المنطقة</span>
+            <input
+              type="text"
+              value={customer.city}
+              onChange={(e) => setCustomer((c) => ({ ...c, city: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-bold text-gray-600 mb-1">المحافظة</span>
+            <select
+              value={customer.province}
+              onChange={(e) => setCustomer((c) => ({ ...c, province: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+            >
+              {!customer.province && <option value="">اختر المحافظة</option>}
+              {CUSTOMER_GOVERNORATES.map((governorate) => (
+                <option key={governorate} value={governorate}>
+                  {governorate}
+                </option>
+              ))}
+              {customer.province && !CUSTOMER_GOVERNORATES.includes(customer.province) && (
+                <option value={customer.province}>{customer.province}</option>
+              )}
+            </select>
+          </label>
+        </div>
+        <p className="text-[11px] text-gray-500">
+          تغيير المحافظة بيعيد حساب الشحن على المحافظة الجديدة.
+        </p>
       </div>
 
       {/* السطور المدفوعة */}
@@ -1035,6 +1151,17 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                   </p>
                 ))}
               </div>
+
+              {previewData.customerChanges?.length > 0 && (
+                <div className="border-t border-gray-100 pt-3">
+                  <p className="text-xs font-black text-gray-700 mb-1">بيانات العميل بعد التعديل:</p>
+                  {previewData.customerChanges.map((change) => (
+                    <p key={change.field} className="text-xs text-gray-600">
+                      {change.label}: من «{change.from || "فارغ"}» إلى «{change.to || "فارغ"}»
+                    </p>
+                  ))}
+                </div>
+              )}
 
               <div className="border-t border-gray-100 pt-3 space-y-2">
                 <div className="flex justify-between text-sm">

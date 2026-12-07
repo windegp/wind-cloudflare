@@ -18,6 +18,8 @@ import {
   round2,
   settlementType,
   toAmount,
+  currentCustomer,
+  validateCustomerEdit,
   validateManualOverride,
 } from "@/lib/orderEdit";
 
@@ -410,5 +412,87 @@ describe("buildOriginalSelectGiftSelections (chosen gifts stay chosen)", () => {
   it("returns empty for orders without chosen gifts", () => {
     expect(buildOriginalSelectGiftSelections([{ productId: "p1", quantity: 1 }])).toEqual([]);
     expect(buildOriginalSelectGiftSelections(null)).toEqual([]);
+  });
+});
+
+describe("validateCustomerEdit", () => {
+  const order = {
+    "Billing Name": "مريم أحمد",
+    Phone: "01012345678",
+    "Shipping Phone": "01012345678",
+    Email: "mariam@example.com",
+    "Shipping Address1": "15 شارع 9، المعادي",
+    "Shipping Address2": "الدور الثالث",
+    "Shipping City": "المعادي",
+    "Shipping Province": "القاهرة",
+  };
+
+  it("reads the current customer from the order", () => {
+    expect(currentCustomer(order)).toEqual({
+      name: "مريم أحمد",
+      phone: "01012345678",
+      alternatePhone: "",
+      email: "mariam@example.com",
+      address1: "15 شارع 9، المعادي",
+      address2: "الدور الثالث",
+      city: "المعادي",
+      province: "القاهرة",
+    });
+  });
+
+  it("returns an empty patch when nothing changed", () => {
+    const result = validateCustomerEdit(order, currentCustomer(order));
+    expect(result.error).toBeUndefined();
+    expect(result.patch).toEqual({});
+    expect(result.changes).toEqual([]);
+  });
+
+  it("patches only the fields that changed and writes the phone in both fields", () => {
+    const result = validateCustomerEdit(order, {
+      ...currentCustomer(order),
+      phone: "+20 101 234 5679",
+      city: "المعادي الجديدة",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.patch).toEqual({
+      Phone: "01012345679",
+      "Shipping Phone": "01012345679",
+      "Shipping City": "المعادي الجديدة",
+    });
+    expect(result.changes.map((c) => c.field)).toEqual(["Phone", "Shipping City"]);
+    expect(result.effective.phone).toBe("01012345679");
+  });
+
+  it("accepts a new governorate from the shipping list and rejects an unknown one", () => {
+    const ok = validateCustomerEdit(order, { province: "الجيزة" });
+    expect(ok.patch["Shipping Province"]).toBe("الجيزة");
+
+    const bad = validateCustomerEdit(order, { province: "محافظة غير معروفة" });
+    expect(bad.error).toBe("invalid_customer_governorate");
+  });
+
+  it("rejects an invalid phone and an invalid email", () => {
+    expect(validateCustomerEdit(order, { phone: "0101234" }).error).toBe("invalid_customer_phone");
+    expect(validateCustomerEdit(order, { email: "not-an-email" }).error).toBe("invalid_customer_email");
+  });
+
+  it("keeps required customer fields non-empty", () => {
+    expect(validateCustomerEdit(order, { name: "  " }).error).toBe("invalid_customer_name");
+    expect(validateCustomerEdit(order, { address1: "" }).error).toBe("invalid_customer_address");
+    expect(validateCustomerEdit(order, { city: "" }).error).toBe("invalid_customer_city");
+  });
+
+  it("allows clearing the optional fields", () => {
+    const withAlternate = { ...order, "Alternate Phone": "01555555555" };
+    const result = validateCustomerEdit(withAlternate, { alternatePhone: "", email: "" });
+    expect(result.error).toBeUndefined();
+    expect(result.patch).toEqual({ "Alternate Phone": "", Email: "" });
+  });
+
+  it("does not validate a stored value the staff left untouched", () => {
+    const legacy = { ...order, Phone: "12345", Email: "legacy-at-example" };
+    const result = validateCustomerEdit(legacy, currentCustomer(legacy));
+    expect(result.error).toBeUndefined();
+    expect(result.patch).toEqual({});
   });
 });

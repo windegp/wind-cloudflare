@@ -200,23 +200,25 @@ const call = (body, id = "WIND-26881-25") =>
     { params: Promise.resolve({ id }) },
   );
 
+function resetRouteMocks() {
+  mocks.verifyAdminPermission.mockReset();
+  mocks.get.mockReset();
+  mocks.getData.mockReset();
+  mocks.query.mockReset();
+  mocks.commit.mockReset();
+  mocks.createServerCheckoutQuote.mockReset();
+  mocks.verifyAdminPermission.mockResolvedValue(ORDERS_AUTH);
+  mocks.get.mockResolvedValue({ data: baseOrder(), version: "v1" });
+  mocks.getData.mockImplementation(async (_collection, id) => PRODUCTS_BY_ID[id] || null);
+  mocks.query.mockResolvedValue([]);
+  mocks.commit.mockResolvedValue({});
+  mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
+    quoteFromCart(input.cartItems),
+  );
+}
+
 describe("POST /api/admin/orders/[id]/edit", () => {
-  beforeEach(() => {
-    mocks.verifyAdminPermission.mockReset();
-    mocks.get.mockReset();
-    mocks.getData.mockReset();
-    mocks.query.mockReset();
-    mocks.commit.mockReset();
-    mocks.createServerCheckoutQuote.mockReset();
-    mocks.verifyAdminPermission.mockResolvedValue(ORDERS_AUTH);
-    mocks.get.mockResolvedValue({ data: baseOrder(), version: "v1" });
-    mocks.getData.mockImplementation(async (_collection, id) => PRODUCTS_BY_ID[id] || null);
-    mocks.query.mockResolvedValue([]);
-    mocks.commit.mockResolvedValue({});
-    mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
-      quoteFromCart(input.cartItems),
-    );
-  });
+  beforeEach(resetRouteMocks);
 
   it("rejects unauthenticated requests (401) without loading the order", async () => {
     mocks.verifyAdminPermission.mockResolvedValue({
@@ -921,5 +923,91 @@ describe("gift selection availability (admin edit only)", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("gift_variant_not_found");
     expect(mocks.createServerCheckoutQuote).not.toHaveBeenCalled();
+  });
+});
+
+describe("customer details in the edit route", () => {
+  beforeEach(resetRouteMocks);
+
+  it("writes the customer fields that changed and leaves the lines and total alone", async () => {
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      customer: { name: "مريم أحمد علي", phone: "01098765432" },
+    });
+    expect(res.status).toBe(200);
+    const write = mocks.commit.mock.calls[0][0][0];
+    expect(write.data["Billing Name"]).toBe("مريم أحمد علي");
+    expect(write.data.Phone).toBe("01098765432");
+    expect(write.data["Shipping Phone"]).toBe("01098765432");
+    expect(write.data.customerUpdatedBy).toBe("staff-1");
+    expect(typeof write.data.customerUpdatedAt).toBe("string");
+    expect(write.data.lineItems).toHaveLength(1);
+    expect(write.data.lineItems[0]).toMatchObject({ productHandle: "half-zipped-sweater", quantity: 2 });
+    expect(write.data.Total).toBe(1650);
+    expect(write.data.editHistory[0].customerChanges.map((c) => c.field)).toEqual([
+      "Billing Name",
+      "Phone",
+    ]);
+  });
+
+  it("rejects an invalid phone before quoting or writing", async () => {
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      customer: { phone: "0101234" },
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("invalid_customer_phone");
+    expect(mocks.createServerCheckoutQuote).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("re-quotes with the new governorate and writes the new shipping", async () => {
+    mocks.createServerCheckoutQuote.mockImplementation(async (input) =>
+      quoteFromCart(input.cartItems, input.governorate === "الجيزة" ? { shipping: 90 } : {}),
+    );
+    const res = await call({
+      baseVersion: "v1",
+      lines: [lineP1(2)],
+      customer: { province: "الجيزة" },
+    });
+    expect(res.status).toBe(200);
+    const quoteInput = mocks.createServerCheckoutQuote.mock.calls[0][0];
+    expect(quoteInput.governorate).toBe("الجيزة");
+    const write = mocks.commit.mock.calls[0][0][0];
+    expect(write.data["Shipping Province"]).toBe("الجيزة");
+    expect(write.data.Shipping).toBe(90);
+    expect(write.data.Total).toBe(1680);
+    expect(write.data.editHistory[0].customerChanges[0]).toMatchObject({
+      field: "Shipping Province",
+      from: "القاهرة",
+      to: "الجيزة",
+    });
+  });
+
+  it("returns the customer in the preview without writing", async () => {
+    const res = await call({
+      baseVersion: "v1",
+      preview: true,
+      lines: [lineP1(2)],
+      customer: { city: "المعادي الجديدة" },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.preview.customer.city).toBe("المعادي الجديدة");
+    expect(body.preview.customerChanges).toHaveLength(1);
+    expect(body.preview.customerChanges[0].label).toBe("المدينة / المنطقة");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("leaves the customer untouched when the field is not sent", async () => {
+    const res = await call({ baseVersion: "v1", lines: [lineP1(2)] });
+    expect(res.status).toBe(200);
+    const write = mocks.commit.mock.calls[0][0][0];
+    expect(write.data.Phone).toBeUndefined();
+    expect(write.data["Billing Name"]).toBeUndefined();
+    expect(write.data.customerUpdatedAt).toBeUndefined();
+    expect(write.data.editHistory[0].customerChanges).toBeUndefined();
   });
 });
