@@ -53,16 +53,30 @@ export function financialStatusOf(order) {
   return String(order?.["Financial Status"] || "").trim().toLowerCase();
 }
 
-// إنستاباي دفع مسبق: العميل حوّل قبل الشحن. إرسال الطلب لبوسطة قبل
-// تأكيد التحويل معناه إن بوسطة هتحصّل نفس المبلغ كاش تاني من العميل.
+// إنستاباي غير مؤكد: العميل اختار إنستاباي ولسه مش مسجّل إنه حوّل.
+// الطلب ده مش بيتبعت لبوسطة من غير قرار صريح من الموظف، والقرار
+// بيوصف الواقع بس — ما بيغيّرش حالة الطلب بنفسه.
+export const INSTAPAY_COD_COLLECT = "collect";
+export const INSTAPAY_COD_PREPAID = "prepaid";
+export const INSTAPAY_COD_CHOICES = [INSTAPAY_COD_COLLECT, INSTAPAY_COD_PREPAID];
+
 export function instapayAwaitingConfirmation(order) {
   return paymentMethodOf(order) === "instapay" && financialStatusOf(order) !== "paid";
 }
 
-// COD: الطلب المدفوع أصلًا يُشحن بلا تحصيل؛ غير ذلك يُحصَّل إجمالي الطلب.
-// (إنستاباي غير المؤكد يُمنع قبل الوصول هنا — راجع instapayAwaitingConfirmation.)
-export function codForOrder(order) {
+export function isValidInstapayChoice(value) {
+  return INSTAPAY_COD_CHOICES.includes(String(value || ""));
+}
+
+// مبلغ التحصيل اللي بيتبعت لبوسطة في حقل cod:
+// - مدفوع أصلًا = صفر (زي ما كان).
+// - إنستاباي غير مؤكد = حسب قرار الموظف: "prepaid" صفر، و"collect" الإجمالي.
+// - أي طريقة تانية غير مدفوعة = إجمالي الطلب (سلوك الكاش القديم بلا تغيير).
+export function codForOrder(order, instapayChoice) {
   if (financialStatusOf(order) === "paid") return 0;
+  if (instapayAwaitingConfirmation(order) && instapayChoice === INSTAPAY_COD_PREPAID) {
+    return 0;
+  }
   return round2(orderTotal(order));
 }
 
@@ -121,7 +135,7 @@ function itemsDescription(order) {
 // يبني حمولة إنشاء الشحنة. يرمي BostaError برمز واضح عند أي نقص.
 // area: نتيجة resolveBostaArea أو اختيار يدوي { cityId, cityName,
 // zoneId, districtId } — لا بد أن تحمل districtId.
-export function buildBostaDeliveryPayload(order, area) {
+export function buildBostaDeliveryPayload(order, area, options = {}) {
   const name = String(order?.["Billing Name"] || "").trim();
   if (!name) throw new BostaError("bosta_missing_customer_name", 400);
   const { firstName, lastName } = splitCustomerName(name);
@@ -159,7 +173,14 @@ export function buildBostaDeliveryPayload(order, area) {
   const reference = bostaReferenceForOrder(order);
   if (!reference) throw new BostaError("bosta_missing_reference", 400);
 
-  const cod = codForOrder(order);
+  // إنستاباي غير مؤكد: مفيش شحنة من غير قرار صريح (تحصيل كاش أو تحويل
+  // مؤكد). القرار نفسه ما بيغيّرش حالة الطلب — بيسجل الواقع بس.
+  const instapayChoice = options?.instapayChoice;
+  if (instapayAwaitingConfirmation(order) && !isValidInstapayChoice(instapayChoice)) {
+    throw new BostaError("bosta_instapay_choice_required", 400);
+  }
+
+  const cod = codForOrder(order, instapayChoice);
   if (cod > BOSTA_MAX_COD) {
     throw new BostaError("bosta_cod_over_limit", 400, { cod });
   }
@@ -302,8 +323,8 @@ export async function createBostaDelivery(payload, { apiKey, fetchImpl } = {}) {
 // سيناديه الوضع التلقائي لاحقًا.
 // area: نتيجة resolveBostaArea أو اختيار يدوي من المنتقي
 // { cityId, cityName, zoneId, districtId } — لا بد أن تحمل districtId.
-export async function sendOrderToBosta({ order, area, apiKey, fetchImpl }) {
-  const payload = buildBostaDeliveryPayload(order, area);
+export async function sendOrderToBosta({ order, area, apiKey, fetchImpl, instapayChoice }) {
+  const payload = buildBostaDeliveryPayload(order, area, { instapayChoice });
   const result = await createBostaDelivery(payload, { apiKey, fetchImpl });
   return { ...result, cod: payload.cod };
 }

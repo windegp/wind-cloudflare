@@ -500,17 +500,68 @@ describe("send and store", () => {
   });
 });
 
-describe("instapay guard", () => {
-  it("refuses to ship an InstaPay order before the transfer is confirmed", async () => {
+describe("instapay choice", () => {
+  it("requires an explicit choice before shipping an unconfirmed InstaPay order", async () => {
     mocks.get.mockResolvedValueOnce({
       data: makeOrder({ "Payment Method": "instapay", "Financial Status": "pending" }),
       version: "v1",
     });
     const res = await post("WIND-12345-AB");
-    expect(res.status).toBe(403);
-    expect((await res.json()).error).toBe("bosta_instapay_unconfirmed");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_instapay_choice_required");
     expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
     expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("rejects a choice value it does not know", async () => {
+    mocks.get.mockResolvedValueOnce({
+      data: makeOrder({ "Payment Method": "instapay", "Financial Status": "pending" }),
+      version: "v1",
+    });
+    const res = await post("WIND-12345-AB", { instapayChoice: "cash" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bosta_instapay_choice_required");
+    expect(mocks.sendOrderToBosta).not.toHaveBeenCalled();
+  });
+
+  it("ships an unpaid InstaPay order as cash on delivery without touching the payment status", async () => {
+    const order = makeOrder({ "Payment Method": "instapay", "Financial Status": "pending" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v3" });
+    const res = await post("WIND-12345-AB", { instapayChoice: "collect" });
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta).toHaveBeenCalledTimes(1);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].instapayChoice).toBe("collect");
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data.bostaTrackingNumber).toBe("12345678");
+    expect(write.data["Financial Status"]).toBeUndefined();
+    expect(write.data.bostaHistory.at(-1).instapayChoice).toBe("collect");
+  });
+
+  it("records the order as paid when the staff confirms the transfer", async () => {
+    const order = makeOrder({ "Payment Method": "instapay", "Financial Status": "pending" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v3" });
+    const res = await post("WIND-12345-AB", { instapayChoice: "prepaid" });
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].instapayChoice).toBe("prepaid");
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data["Financial Status"]).toBe("paid");
+    expect(write.data.bostaHistory.at(-1).instapayChoice).toBe("prepaid");
+  });
+
+  it("ignores the InstaPay choice for every other payment method", async () => {
+    const order = makeOrder({ "Payment Method": "cod", "Financial Status": "pending" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v1" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v2" });
+    mocks.get.mockResolvedValueOnce({ data: order, version: "v3" });
+    const res = await post("WIND-12345-AB", { instapayChoice: "prepaid" });
+    expect(res.status).toBe(200);
+    expect(mocks.sendOrderToBosta.mock.calls[0][0].instapayChoice).toBeUndefined();
+    const write = mocks.commit.mock.calls[1][0][0];
+    expect(write.data["Financial Status"]).toBeUndefined();
   });
 
   it("ships an InstaPay order once the transfer is marked paid", async () => {

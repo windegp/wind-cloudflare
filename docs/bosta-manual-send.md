@@ -48,7 +48,8 @@ the repo, in code, in tests or in logs.
 - Send logic: `src/lib/bostaSend.js`. `sendOrderToBosta({ order, area,
   apiKey })` is the single send entry point — the future automatic mode
   calls this same function. Payload: type 10 (Deliver), COD = order
-  total, or 0 when `Financial Status` is `paid`; receiver from
+  total, or 0 when `Financial Status` is `paid` or when the staff
+  confirmed the InstaPay transfer (see below); receiver from
   `Billing Name` + `Phone`; `dropOffAddress` from the order address;
   `specs` Small with the items description and count;
   `businessReference` = the WIND order number. COD above 30000 EGP is
@@ -92,11 +93,21 @@ conditions before calling send.
 
 ## Guards before merge (PR #100 review)
 
-- **InstaPay never ships with COD.** An InstaPay order is created with
-  `Financial Status: pending` (`src/lib/durableCheckout.js`), so sending
-  it to Bosta before the transfer is confirmed would make Bosta collect
-  the same money again as cash. The route answers
-  `bosta_instapay_unconfirmed` (403) until the order is marked `paid`.
+- **InstaPay needs an explicit collection decision.** An InstaPay order
+  is created with `Financial Status: pending` (`src/lib/durableCheckout.js`),
+  so the site does not know whether the customer transferred. The send
+  panel asks, with nothing preselected:
+  - collect (instapayChoice "collect"): the delivery goes out with `cod`
+    = order total, and `Financial Status` is not touched (stays `pending`).
+    This is how an InstaPay order becomes cash on delivery.
+  - prepaid (instapayChoice "prepaid"): `cod` = 0, and `Financial Status`
+    is written as `paid` in the same version-checked write that stores
+    the tracking number (after Bosta created the shipment).
+  The route answers `bosta_instapay_choice_required` (400) when neither
+  choice is sent, and `buildBostaDeliveryPayload` throws the same code,
+  so no caller (including the future automatic mode) can create an
+  InstaPay delivery without deciding. Every other payment method keeps
+  the old rule: `paid` = 0, otherwise the order total.
 - **One shipment per order.** The route writes `bostaSendLockedAtMs` with
   a version precondition before calling Bosta, so two concurrent clicks
   cannot create two shipments (`order_send_in_progress`, 409). A lock
