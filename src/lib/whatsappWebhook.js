@@ -24,7 +24,7 @@
 // The verify-token handshake (GET) is separate and unaffected.
 //
 // v1 limits (see docs/whatsapp-webhook.md): no auto-send of any kind;
-// digit replies (1/2/3) have no intent mapping yet — see
+// digit replies (1/2/3) map per Islam's definition — see
 // DIGIT_INTENT_MAP below.
 
 import { verifyHmacSha256 } from "./cryptoFallback";
@@ -42,14 +42,23 @@ export async function verifyWhatsappSignature(rawBody, signatureHeader, appSecre
   return verifyHmacSha256(rawBody, appSecret, signature);
 }
 
-// Map a reply to a normalised intent. Only the template button labels
-// (both languages) are mapped — they are the only replies whose meaning
-// is certain. Free-form text has no guessed intent.
+// Map a reply to a normalised intent from the button's stable id
+// (payload), NOT its display text. Template wording can change, but
+// the button id is the identifier Meta echoes back, so the id is the
+// only key the mapping trusts. Only the ids of the two approved
+// templates' buttons are mapped — a button with an unknown id has no
+// guessed intent, even if its label happens to read "Confirm".
+export const BUTTON_INTENT_MAP = {
+  Confirm: "confirm",
+  Cancel: "cancel",
+  "تأكيد": "confirm",
+  "إلغاء": "cancel",
+};
+
 export function normalizeWhatsappIntent(message) {
   const button = pickWhatsappButton(message);
-  const label = (button.text || "").trim();
-  if (label === "Confirm" || label === "تأكيد") return "confirm";
-  if (label === "Cancel" || label === "إلغاء") return "cancel";
+  const id = (button.id || "").trim();
+  if (id && BUTTON_INTENT_MAP[id]) return BUTTON_INTENT_MAP[id];
   if (
     message &&
     message.type === "text" &&
@@ -65,11 +74,17 @@ export function normalizeWhatsappIntent(message) {
   return null;
 }
 
-// Digit-reply meanings — PENDING Islam's definition. The customer
-// answers 1/2/3, but until Islam says what each number means, the map
-// stays empty and digit replies are stored with intent null and their
-// raw text. Do NOT fill this in by guessing.
-export const DIGIT_INTENT_MAP = {};
+// Digit-reply meanings — defined by Islam (2026-12-08): 1 = confirm
+// (تأكيد), 2 = cancel (إلغاء), 3 = reschedule (تغيير الموعد). The
+// automatic template message does NOT include digit instructions —
+// digits belong to the manual confirmation message — so digit replies
+// are a fallback path, but they are mapped whenever they arrive via
+// the webhook.
+export const DIGIT_INTENT_MAP = {
+  1: "confirm",
+  2: "cancel",
+  3: "reschedule",
+};
 
 // Button tap from a message, if any.
 export function pickWhatsappButton(message) {
@@ -94,9 +109,10 @@ export function pickWhatsappButton(message) {
 // Normalise one inbound message into a flat Firestore-safe record.
 // All fields are string/number/boolean/null: firestoreAdminSet only
 // stores flat fields, so the raw message is kept as a JSON string.
-// `intent` is "confirm"/"cancel" for the template buttons, null for
-// everything else (free-form text and digit replies carry no guessed
-// intent — see normalizeWhatsappIntent).
+// `intent` is "confirm"/"cancel"/"reschedule" — template buttons map
+// from their id via BUTTON_INTENT_MAP, digit replies map via
+// DIGIT_INTENT_MAP — and null for free-form text (see
+// normalizeWhatsappIntent).
 export function toWhatsappReplyRecord(message) {
   const button = pickWhatsappButton(message);
   const ts = message && message.timestamp ? Number(message.timestamp) : null;

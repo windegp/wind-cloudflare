@@ -58,11 +58,12 @@ direct 200 for verification.
     `firestoreAdminSet`, which uses the Service Account and bypasses
     Firestore Security Rules. Fields: `id`, `from`, `timestamp`,
     `receivedAt` (ISO), `type`, `text`, `buttonText`, `buttonId`,
-    `intent` ("confirm"/"cancel" for the template buttons, null for
-    free-form text and digit replies — see below), `contextId` (the
-    wamid of the template message the reply answers), `rawJson` (the
-    full message as a JSON string — the admin store only keeps flat
-    fields). Delivery statuses (`sent`/`delivered`/`read`) are stored
+    `intent` ("confirm"/"cancel" for the template buttons — derived
+    from the button id via `BUTTON_INTENT_MAP`, never from the display
+    text; "reschedule" for a digit reply of "3"; null for other
+    free-form text — see below), `contextId` (the wamid of the template
+    message the reply answers), `rawJson` (the full message as a JSON
+    string — the admin store only keeps flat fields). Delivery statuses (`sent`/`delivered`/`read`) are stored
     in the `whatsappStatuses` collection (doc id = the message wamid;
     sent → delivered → read merge into the latest state) — never
     console-log-only, because the production build strips
@@ -81,7 +82,7 @@ direct 200 for verification.
   (`src/app/admin/whatsapp/page.js`, in the sidebar as "ردود واتساب",
   `orders.view` gate via `ROUTE_PERMISSIONS` in `src/lib/rbac.js`)
   lists the 50 most recent replies (phone, reply, intent, time,
-  order/context) from `GET /api/admin/whatsapp/replies`
+  confirmation-message id) from `GET /api/admin/whatsapp/replies`
   (`src/app/api/admin/whatsapp/replies/route.js`) — staff with
   `orders.view` only. No client code reads the collection; Firestore
   console is the fallback read path.
@@ -92,12 +93,13 @@ direct 200 for verification.
 
 - Sends NO WhatsApp message of any kind: no auto "Order Confirmed!"
   follow-up, no forward, no notification. Only receive + store.
-- Digit replies (1/2/3) have no intent mapping yet: the customer
-  answers with a number, but what each number means is pending Islam's
-  definition. The mapping table (`DIGIT_INTENT_MAP` in
-  `src/lib/whatsappWebhook.js`) is deliberately empty — digit replies
-  are stored with their raw text and `intent` null. Do not fill it in
-  by guessing.
+- Digit replies (1/2/3) map per Islam's definition (2026-12-08):
+  1 = confirm (تأكيد), 2 = cancel (إلغاء), 3 = reschedule (تغيير
+  الموعد) — `DIGIT_INTENT_MAP` in `src/lib/whatsappWebhook.js`. The
+  automatic template message does NOT include digit instructions —
+  digits belong to the manual confirmation message — so digit replies
+  are a fallback path, but they are mapped whenever they arrive via
+  the webhook. Other free-form text still has no guessed intent.
 - The reply does not by itself say which order it confirms: the button
   reply carries `contextId` (the template message wamid). The sender
   (the future order-confirmation automation) must record
@@ -112,9 +114,19 @@ direct 200 for verification.
 ## Testing after deploy (acceptance)
 
 1. Merge the PR and confirm the deploy (Cloudflare dashboard →
-   Workers & Pages → windeg → Deployments, then
-   `curl https://windeg.com/api/whatsapp/webhook` — GET without
-   params answers 403, which proves the route is live).
+   Workers & Pages → windeg → Deployments). Then prove the route is
+   live and verifying signatures: an unsigned POST must answer 401
+   from the application itself (proving the route is live and the
+   signature check runs):
+   ```bash
+   curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+     https://windeg.com/api/whatsapp/webhook \
+     -H "Content-Type: application/json" \
+     -d '{"object":"whatsapp_business_account","entry":[]}'
+   ```
+   Expect `401`. Do NOT use a bare GET expecting 403 as the liveness
+   check — Cloudflare returns 403 on any path, so it proves nothing
+   about this route.
 2. Add the `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` secrets
    (above) and register the callback URL in Meta; Meta's "Verify and
    save" must succeed.
@@ -126,6 +138,5 @@ direct 200 for verification.
    (`whatsappReplies` collection): both taps appear with `buttonText`
    Confirm/Cancel, the right `from` number, `intent` confirm/cancel,
    and a `contextId` equal to the sent template message's wamid. The
-   delivery statuses land in `whatsappStatuses`. An unsigned POST to
-   the webhook must answer 401 and store nothing.
+   delivery statuses land in `whatsappStatuses`.
 5. No live customer message may be sent before steps 1–4 pass.

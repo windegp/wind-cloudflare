@@ -112,7 +112,7 @@ export default function WhatsappRepliesPage() {
                   <th className="text-right font-bold px-4 py-3">الهاتف</th>
                   <th className="text-right font-bold px-4 py-3">الرد</th>
                   <th className="text-right font-bold px-4 py-3">القصد</th>
-                  <th className="text-right font-bold px-4 py-3">الطلب</th>
+                  <th className="text-right font-bold px-4 py-3">الرسالة</th>
                 </tr>
               </thead>
               <tbody>
@@ -140,9 +140,18 @@ export default function WhatsappRepliesPage() {
                             إلغاء
                           </span>
                         )}
+                        {intent === "reschedule" && (
+                          <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-xs">
+                            تغيير الموعد
+                          </span>
+                        )}
                         {!intent && <span className="text-gray-400">—</span>}
                       </td>
-                      <td className="px-4 py-3 text-gray-500" dir="ltr" title={reply.contextId || ""}>
+                      <td
+                        className="px-4 py-3 text-gray-500"
+                        dir="ltr"
+                        title={reply.contextId ? `معرّف رسالة التأكيد: ${reply.contextId}` : ""}
+                      >
                         {shortId(reply.contextId)}
                       </td>
                     </tr>

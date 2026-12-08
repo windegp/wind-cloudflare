@@ -104,7 +104,7 @@ describe("verifyWhatsappSignature", () => {
 });
 
 describe("normalizeWhatsappIntent", () => {
-  it("maps Confirm/Cancel buttons in both languages", () => {
+  it("maps Confirm/Cancel buttons in both languages by button id", () => {
     expect(normalizeWhatsappIntent(buttonReply())).toBe("confirm");
     expect(
       normalizeWhatsappIntent({
@@ -112,29 +112,68 @@ describe("normalizeWhatsappIntent", () => {
         button: { payload: "Cancel", text: "Cancel" },
       }),
     ).toBe("cancel");
+    // Arabic template buttons: payload is the Arabic label.
+    expect(
+      normalizeWhatsappIntent({
+        type: "button",
+        button: { payload: "تأكيد", text: "تأكيد" },
+      }),
+    ).toBe("confirm");
+    expect(
+      normalizeWhatsappIntent({
+        type: "button",
+        button: { payload: "إلغاء", text: "إلغاء" },
+      }),
+    ).toBe("cancel");
+    // Interactive replies: the stable id maps, not the title.
     expect(
       normalizeWhatsappIntent({
         type: "interactive",
-        interactive: { type: "button_reply", button_reply: { id: "x", title: "تأكيد" } },
+        interactive: { type: "button_reply", button_reply: { id: "تأكيد", title: "تأكيد" } },
       }),
     ).toBe("confirm");
     expect(
       normalizeWhatsappIntent({
         type: "interactive",
-        interactive: { type: "button_reply", button_reply: { id: "x", title: "إلغاء" } },
+        interactive: { type: "button_reply", button_reply: { id: "إلغاء", title: "إلغاء" } },
       }),
     ).toBe("cancel");
   });
 
-  it("does NOT guess an intent for digit replies or free text", () => {
-    for (const digit of ["1", "2", "3"]) {
-      expect(
-        normalizeWhatsappIntent({ type: "text", text: { body: digit } }),
-      ).toBeNull();
-    }
+  it("does NOT map from the button text — unknown id means null intent", () => {
+    // A button whose label reads "Confirm" but whose id is not a known
+    // template button id must not yield an intent: wording can change,
+    // the id is the only trusted key.
+    expect(
+      normalizeWhatsappIntent({
+        type: "button",
+        button: { payload: "yes-please", text: "Confirm" },
+      }),
+    ).toBeNull();
+    expect(
+      normalizeWhatsappIntent({
+        type: "interactive",
+        interactive: { type: "button_reply", button_reply: { id: "opt-1", title: "Confirm" } },
+      }),
+    ).toBeNull();
+    expect(
+      normalizeWhatsappIntent({ type: "button", button: { text: "Confirm" } }),
+    ).toBeNull();
+  });
+
+  it("maps digit replies per Islam's definition: 1 confirm, 2 cancel, 3 reschedule", () => {
+    expect(normalizeWhatsappIntent({ type: "text", text: { body: "1" } })).toBe("confirm");
+    expect(normalizeWhatsappIntent({ type: "text", text: { body: "2" } })).toBe("cancel");
+    expect(normalizeWhatsappIntent({ type: "text", text: { body: "3" } })).toBe("reschedule");
+    // Whitespace around the digit still maps.
+    expect(normalizeWhatsappIntent({ type: "text", text: { body: " 3 " } })).toBe("reschedule");
+  });
+
+  it("does NOT guess an intent for other free text", () => {
     expect(
       normalizeWhatsappIntent({ type: "text", text: { body: "أكدت الطلب" } }),
     ).toBeNull();
+    expect(normalizeWhatsappIntent({ type: "text", text: { body: "4" } })).toBeNull();
     expect(normalizeWhatsappIntent(null)).toBeNull();
   });
 });
@@ -197,7 +236,7 @@ describe("toWhatsappReplyRecord", () => {
     });
   });
 
-  it("stores a digit reply with its raw text and no guessed intent", () => {
+  it("stores a digit reply with its raw text and mapped intent", () => {
     const record = toWhatsappReplyRecord({
       from: "201001234567",
       id: "wamid.digit1",
@@ -205,7 +244,15 @@ describe("toWhatsappReplyRecord", () => {
       type: "text",
       text: { body: "1" },
     });
-    expect(record).toMatchObject({ text: "1", intent: null });
+    expect(record).toMatchObject({ text: "1", intent: "confirm" });
+    const reschedule = toWhatsappReplyRecord({
+      from: "201001234567",
+      id: "wamid.digit3",
+      timestamp: "1796728400",
+      type: "text",
+      text: { body: "3" },
+    });
+    expect(reschedule).toMatchObject({ text: "3", intent: "reschedule" });
   });
 
   it("tolerates a missing id and timestamp", () => {
