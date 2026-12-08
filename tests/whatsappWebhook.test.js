@@ -3,9 +3,20 @@
 import { describe, expect, it } from "vitest";
 import {
   extractWhatsappEvents,
+  normalizeWhatsappIntent,
   pickWhatsappButton,
   toWhatsappReplyRecord,
+  toWhatsappStatusRecord,
+  verifyWhatsappSignature,
 } from "@/lib/whatsappWebhook";
+import { generateHmacSha256 } from "@/lib/cryptoFallback";
+
+const APP_SECRET = "app-secret-value";
+const RAW_BODY = '{"object":"whatsapp_business_account","entry":[]}';
+
+async function validSignature(rawBody = RAW_BODY, secret = APP_SECRET) {
+  return `sha256=${await generateHmacSha256(rawBody, secret)}`;
+}
 
 const WAMID = "wamid.HBgMMjAxMDU1MzUxNDk0FQIAERgSNzU0MDJGODcyNkIxOTlGNEQ1AA==";
 
@@ -57,6 +68,96 @@ describe("pickWhatsappButton", () => {
   });
 });
 
+describe("verifyWhatsappSignature", () => {
+  it("accepts a valid sha256= HMAC of the raw body", async () => {
+    expect(
+      await verifyWhatsappSignature(RAW_BODY, await validSignature(), APP_SECRET),
+    ).toBe(true);
+  });
+
+  it("rejects a signature made with the wrong secret", async () => {
+    expect(
+      await verifyWhatsappSignature(RAW_BODY, await validSignature(RAW_BODY, "other-secret"), APP_SECRET),
+    ).toBe(false);
+  });
+
+  it("rejects a tampered body", async () => {
+    expect(
+      await verifyWhatsappSignature(
+        '{"object":"whatsapp_business_account","entry":[{"tampered":true}]}',
+        await validSignature(),
+        APP_SECRET,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects a missing/malformed header and a missing secret", async () => {
+    const valid = await validSignature();
+    expect(await verifyWhatsappSignature(RAW_BODY, null, APP_SECRET)).toBe(false);
+    expect(await verifyWhatsappSignature(RAW_BODY, "", APP_SECRET)).toBe(false);
+    expect(
+      await verifyWhatsappSignature(RAW_BODY, valid.replace("sha256=", ""), APP_SECRET),
+    ).toBe(false);
+    expect(await verifyWhatsappSignature(RAW_BODY, valid, "")).toBe(false);
+    expect(await verifyWhatsappSignature("", valid, APP_SECRET)).toBe(false);
+  });
+});
+
+describe("normalizeWhatsappIntent", () => {
+  it("maps Confirm/Cancel buttons in both languages", () => {
+    expect(normalizeWhatsappIntent(buttonReply())).toBe("confirm");
+    expect(
+      normalizeWhatsappIntent({
+        type: "button",
+        button: { payload: "Cancel", text: "Cancel" },
+      }),
+    ).toBe("cancel");
+    expect(
+      normalizeWhatsappIntent({
+        type: "interactive",
+        interactive: { type: "button_reply", button_reply: { id: "x", title: "تأكيد" } },
+      }),
+    ).toBe("confirm");
+    expect(
+      normalizeWhatsappIntent({
+        type: "interactive",
+        interactive: { type: "button_reply", button_reply: { id: "x", title: "إلغاء" } },
+      }),
+    ).toBe("cancel");
+  });
+
+  it("does NOT guess an intent for digit replies or free text", () => {
+    for (const digit of ["1", "2", "3"]) {
+      expect(
+        normalizeWhatsappIntent({ type: "text", text: { body: digit } }),
+      ).toBeNull();
+    }
+    expect(
+      normalizeWhatsappIntent({ type: "text", text: { body: "أكدت الطلب" } }),
+    ).toBeNull();
+    expect(normalizeWhatsappIntent(null)).toBeNull();
+  });
+});
+
+describe("toWhatsappStatusRecord", () => {
+  it("normalises a delivery status into flat fields", () => {
+    const record = toWhatsappStatusRecord({
+      id: WAMID,
+      status: "delivered",
+      recipient_id: "201055351494",
+      timestamp: "1796728320",
+    });
+    expect(record).toMatchObject({
+      id: WAMID,
+      status: "delivered",
+      to: "201055351494",
+      timestamp: "1796728320",
+    });
+    expect(record.receivedAt).toBe("2026-12-08T11:12:00.000Z");
+    expect(typeof record.rawJson).toBe("string");
+  });
+});
+
 describe("toWhatsappReplyRecord", () => {
   it("normalises a Confirm tap into flat Firestore-safe fields", () => {
     const record = toWhatsappReplyRecord(buttonReply());
@@ -68,6 +169,7 @@ describe("toWhatsappReplyRecord", () => {
       text: null,
       buttonText: "Confirm",
       buttonId: "Confirm",
+      intent: "confirm",
       contextId: "wamid.HBgMMjAxMDU1MzUxNDk0FQIAERgSNzU0MDJGODcyNkIxOTlGNEQ1AA==",
     });
     expect(record.receivedAt).toBe("2026-12-08T11:12:00.000Z");
@@ -90,8 +192,20 @@ describe("toWhatsappReplyRecord", () => {
       text: "أكدت الطلب",
       buttonText: null,
       buttonId: null,
+      intent: null,
       contextId: null,
     });
+  });
+
+  it("stores a digit reply with its raw text and no guessed intent", () => {
+    const record = toWhatsappReplyRecord({
+      from: "201001234567",
+      id: "wamid.digit1",
+      timestamp: "1796728400",
+      type: "text",
+      text: { body: "1" },
+    });
+    expect(record).toMatchObject({ text: "1", intent: null });
   });
 
   it("tolerates a missing id and timestamp", () => {

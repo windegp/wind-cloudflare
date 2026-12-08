@@ -10,7 +10,7 @@ import { PERMISSIONS, ROLE_LABELS_AR, hasPermission, permissionForAdminPath } fr
 import OrderNotifications from "@/components/OrderNotifications";
 
 // 👇 دمجنا كل الأيقونات في استدعاء واحد فقط عشان نمنع أي خطأ
-import { Search, Menu, X, User, ShoppingCart, ChevronDown, Grid, List, Filter, Edit, Trash2, Copy, Move, Plus, LayoutDashboard, Package, ShoppingBag, PlusCircle, Users, Star, Palette, FolderTree, FileText, Settings, Lock, LogOut, ChevronLeft, Tag } from '@/components/icons-extra';
+import { Search, Menu, X, User, ShoppingCart, ChevronDown, Grid, List, Filter, Edit, Trash2, Copy, Move, Plus, LayoutDashboard, Package, ShoppingBag, PlusCircle, Users, Star, Palette, FolderTree, FileText, Settings, Lock, LogOut, ChevronLeft, Tag, MessageSquare } from '@/components/icons-extra';
 
 export default function AdminLayout({ children }) {
   const pathname = usePathname();
@@ -59,6 +59,7 @@ export default function AdminLayout({ children }) {
   const menu = [
     { name: 'الرئيسية', path: '/admin', icon: <LayoutDashboard size={20}/>, permission: PERMISSIONS.DASHBOARD_VIEW },
     { name: 'الطلبات', path: '/admin/orders', icon: <Package size={20}/>, permission: PERMISSIONS.ORDERS_VIEW },
+    { name: 'ردود واتساب', path: '/admin/whatsapp', icon: <MessageSquare size={20}/>, permission: PERMISSIONS.ORDERS_VIEW },
     { name: 'العملاء', path: '/admin/customers', icon: <Users size={20}/>, permission: PERMISSIONS.CUSTOMERS_VIEW },
     { name: 'المنتجات', path: '/admin/products', icon: <ShoppingBag size={20}/>, permission: PERMISSIONS.PRODUCTS_VIEW },
     { name: 'إضافة منتج', path: '/admin/products/create', icon: <PlusCircle size={20}/>, permission: PERMISSIONS.PRODUCTS_EDIT },

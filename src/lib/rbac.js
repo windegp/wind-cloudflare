@@ -196,6 +196,7 @@ export const ROUTE_PERMISSIONS = [
   ["/admin/promotions", PERMISSIONS.PROMOTIONS_EDIT],
   ["/admin/offers", PERMISSIONS.OFFERS_EDIT],
   ["/admin/live", PERMISSIONS.ORDERS_VIEW],
+  ["/admin/whatsapp", PERMISSIONS.ORDERS_VIEW],
   ["/admin", PERMISSIONS.DASHBOARD_VIEW],
 ];
 

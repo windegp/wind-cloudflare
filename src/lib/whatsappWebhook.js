@@ -14,11 +14,62 @@
 //     A button reply carries context.id = the wamid of the template
 //     message it answers, which is how a reply is tied back to its order
 //     confirmation once the sender records wamid -> order.
-//   - statuses[]: sent/delivered/read receipts — logged only, never
-//     stored as replies.
+//   - statuses[]: sent/delivered/read receipts — stored in the
+//     `whatsappStatuses` collection (latest status per message wins),
+//     never stored as replies.
 //
-// v1 limits (see docs/whatsapp-webhook.md): no auto-send of any kind,
-// no X-Hub-Signature-256 validation (no app secret available).
+// Security: every POST must carry a valid X-Hub-Signature-256 header
+// (HMAC-SHA256 of the raw body, keyed by WHATSAPP_APP_SECRET). The
+// route rejects unsigned requests with 401 before anything is stored.
+// The verify-token handshake (GET) is separate and unaffected.
+//
+// v1 limits (see docs/whatsapp-webhook.md): no auto-send of any kind;
+// digit replies (1/2/3) have no intent mapping yet — see
+// DIGIT_INTENT_MAP below.
+
+import { verifyHmacSha256 } from "./cryptoFallback";
+
+// Verify Meta's X-Hub-Signature-256 header for a webhook POST.
+// header: "sha256=<hex hmac of the raw request body, keyed by the app
+// secret>". Returns false on a missing/malformed header, a missing
+// secret, or a mismatch — the route must fail closed on false.
+export async function verifyWhatsappSignature(rawBody, signatureHeader, appSecret) {
+  if (!rawBody || !signatureHeader || !appSecret) return false;
+  const prefix = "sha256=";
+  if (!signatureHeader.startsWith(prefix)) return false;
+  const signature = signatureHeader.slice(prefix.length);
+  if (!signature) return false;
+  return verifyHmacSha256(rawBody, appSecret, signature);
+}
+
+// Map a reply to a normalised intent. Only the template button labels
+// (both languages) are mapped — they are the only replies whose meaning
+// is certain. Free-form text has no guessed intent.
+export function normalizeWhatsappIntent(message) {
+  const button = pickWhatsappButton(message);
+  const label = (button.text || "").trim();
+  if (label === "Confirm" || label === "تأكيد") return "confirm";
+  if (label === "Cancel" || label === "إلغاء") return "cancel";
+  if (
+    message &&
+    message.type === "text" &&
+    message.text &&
+    typeof message.text.body === "string"
+  ) {
+    const text = message.text.body.trim();
+    // Digit replies (1/2/3): the customer answers with a number, but
+    // what each number means is NOT defined yet — see DIGIT_INTENT_MAP.
+    // Store the raw text only; never guess.
+    if (DIGIT_INTENT_MAP[text]) return DIGIT_INTENT_MAP[text];
+  }
+  return null;
+}
+
+// Digit-reply meanings — PENDING Islam's definition. The customer
+// answers 1/2/3, but until Islam says what each number means, the map
+// stays empty and digit replies are stored with intent null and their
+// raw text. Do NOT fill this in by guessing.
+export const DIGIT_INTENT_MAP = {};
 
 // Button tap from a message, if any.
 export function pickWhatsappButton(message) {
@@ -43,6 +94,9 @@ export function pickWhatsappButton(message) {
 // Normalise one inbound message into a flat Firestore-safe record.
 // All fields are string/number/boolean/null: firestoreAdminSet only
 // stores flat fields, so the raw message is kept as a JSON string.
+// `intent` is "confirm"/"cancel" for the template buttons, null for
+// everything else (free-form text and digit replies carry no guessed
+// intent — see normalizeWhatsappIntent).
 export function toWhatsappReplyRecord(message) {
   const button = pickWhatsappButton(message);
   const ts = message && message.timestamp ? Number(message.timestamp) : null;
@@ -58,11 +112,28 @@ export function toWhatsappReplyRecord(message) {
         : null,
     buttonText: button.text,
     buttonId: button.id,
+    intent: normalizeWhatsappIntent(message),
     contextId:
       message && message.context && message.context.id
         ? String(message.context.id)
         : null,
     rawJson: JSON.stringify(message || {}),
+  };
+}
+
+// Normalise one delivery status into a flat Firestore-safe record.
+// Doc id is the status id (the wamid of the message it refers to), so
+// sent → delivered → read merge into one document holding the latest
+// state for that message.
+export function toWhatsappStatusRecord(status) {
+  const ts = status && status.timestamp ? Number(status.timestamp) : null;
+  return {
+    id: status && status.id ? String(status.id) : null,
+    status: status && status.status ? String(status.status) : null,
+    to: status && status.recipient_id ? String(status.recipient_id) : null,
+    timestamp: status && status.timestamp ? String(status.timestamp) : null,
+    receivedAt: ts ? new Date(ts * 1000).toISOString() : new Date().toISOString(),
+    rawJson: JSON.stringify(status || {}),
   };
 }
 
