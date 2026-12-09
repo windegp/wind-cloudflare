@@ -1,54 +1,200 @@
 // ============================================
-// 💬 Admin list of WhatsApp replies — GET /api/admin/whatsapp/replies
+// 💬 Admin WhatsApp replies — /api/admin/whatsapp/replies
 // ============================================
 //
-// Read path for the webhook receiver: staff who may view orders
-// (orders.view) can list the most recent customer replies stored by
-// POST /api/whatsapp/webhook, newest first, capped at 50. No client
-// code reads the `whatsappReplies` collection directly.
+// Read path for the webhook receiver, and the delete path for the
+// redesigned /admin/whatsapp page. Staff who may view orders
+// (orders.view) can list and delete conversations.
+//
+//   GET  -> the 50 most recent conversations, newest first. A
+//           conversation is one order-confirmation exchange: a reply
+//           that arrived (`whatsappReplies`), or a confirmation sent
+//           via the Cloud API with no reply yet (`whatsappStatuses`).
+//           Each conversation carries the customer name and the order
+//           (matched by phone — most recent order for that phone; the
+//           sender does not record wamid → order, so the match is
+//           best-effort) plus the delivery state of the sent message.
+//           No client code reads the collections directly.
+//   DELETE { ids: [...], contextIds?: [...] } -> deletes the given
+//           conversations: the reply doc, the status doc of the same
+//           id, and the status doc of the answered message (contextId).
+//           Deleting the answered-message status too is what keeps a
+//           deleted reply from reappearing as a "waiting" card. Ids
+//           are capped at 50; unknown ids are ignored (404-tolerant).
+//
+// If the statuses list or the orders lookup fails, GET still answers
+// with the replies (unenriched) instead of failing the whole page —
+// the enrichment is enhancement, the replies are the core.
 
 import { NextResponse } from "next/server";
-import { firestoreAdminList, parseFirestoreDoc } from "@/lib/firestoreAdmin";
+import {
+  firestoreAdminDelete,
+  firestoreAdminList,
+  parseFirestoreDoc,
+} from "@/lib/firestoreAdmin";
+import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
+import {
+  CONVERSATION_LIMIT,
+  buildConversations,
+} from "@/lib/whatsappReplies";
 
 export const dynamic = "force-dynamic";
 
-const COLLECTION = "whatsappReplies";
-const LIMIT = 50;
+const REPLIES_COLLECTION = "whatsappReplies";
+const STATUSES_COLLECTION = "whatsappStatuses";
+const ORDERS_LIMIT = 100;
+const DELETE_LIMIT = 50;
+
+function authError(auth) {
+  return NextResponse.json(
+    { ok: false, error: auth.reason || "unauthorized" },
+    { status: auth.status === 403 ? 403 : 401 },
+  );
+}
+
+function logEvent(code, extra = {}) {
+  console.error(
+    JSON.stringify({ event: "whatsapp_webhook", code, ...extra }),
+  );
+}
 
 export async function GET(request) {
   const auth = await verifyAdminPermission(request, "orders.view");
-  if (!auth.ok) {
-    return NextResponse.json(
-      { ok: false, error: auth.reason || "unauthorized" },
-      { status: auth.status === 403 ? 403 : 401 },
-    );
-  }
+  if (!auth.ok) return authError(auth);
 
-  let docs;
+  let replyDocs;
   try {
-    docs = await firestoreAdminList(COLLECTION);
+    replyDocs = await firestoreAdminList(REPLIES_COLLECTION);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "whatsapp_webhook",
-        code: "REPLIES_LIST_FAILED",
-        error: error && error.message ? error.message : String(error),
-      }),
-    );
+    logEvent("REPLIES_LIST_FAILED", {
+      error: error && error.message ? error.message : String(error),
+    });
     return NextResponse.json(
       { ok: false, error: "replies_unavailable" },
       { status: 503 },
     );
   }
 
-  const replies = docs
-    .map((doc) => parseFirestoreDoc(doc))
-    .filter(Boolean)
-    .sort((a, b) =>
-      String(b.receivedAt || "").localeCompare(String(a.receivedAt || "")),
-    )
-    .slice(0, LIMIT);
+  // حالات التسليم (لربط كل رد بالرسالة التي يجيب عنها) — فشلها لا
+  // يوقف الصفحة، بل يترك المحادثات بلا حالة تسليم.
+  let statusDocs = [];
+  try {
+    statusDocs = await firestoreAdminList(STATUSES_COLLECTION);
+  } catch (error) {
+    logEvent("STATUSES_LIST_FAILED", {
+      error: error && error.message ? error.message : String(error),
+    });
+  }
 
-  return NextResponse.json({ ok: true, replies });
+  // أحدث 100 طلب، لربط كل محادثة باسم العميل وطلبه عن طريق الهاتف.
+  // بلا فلترة وبلا فهرس مركّب: ترتيب بحقل واحد فقط. فشلها لا يوقف
+  // الصفحة، بل يترك المحادثات بلا اسم وبلا طلب.
+  let orders = [];
+  try {
+    const rows = await serverOrderStore.query("Orders", {
+      orderBy: { field: "Created at", direction: "DESCENDING" },
+      limit: ORDERS_LIMIT,
+    });
+    orders = (Array.isArray(rows) ? rows : []).map((row) => ({
+      ...(row?.data || {}),
+      _docId: row?.id || null,
+    }));
+  } catch (error) {
+    logEvent("ORDERS_LOOKUP_FAILED", {
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+
+  const conversations = buildConversations({
+    replies: replyDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
+    statuses: statusDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
+    orders,
+    limit: CONVERSATION_LIMIT,
+  });
+
+  return NextResponse.json({ ok: true, conversations });
+}
+
+function validDocId(value) {
+  return (
+    typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= 200 &&
+    !value.includes("/") &&
+    !/[\u0000-\u001f\u007f]/.test(value)
+  );
+}
+
+export async function DELETE(request) {
+  const auth = await verifyAdminPermission(request, "orders.view");
+  if (!auth.ok) return authError(auth);
+
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {
+    body = {};
+  }
+
+  const ids = Array.isArray(body?.ids)
+    ? body.ids
+    : typeof body?.id === "string"
+      ? [body.id]
+      : [];
+  const contextIds = Array.isArray(body?.contextIds) ? body.contextIds : [];
+
+  if (
+    !ids.length ||
+    ids.length > DELETE_LIMIT ||
+    !ids.every(validDocId) ||
+    !contextIds.every(validDocId)
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "invalid_ids" },
+      { status: 400 },
+    );
+  }
+
+  const failed = [];
+  for (const id of ids) {
+    try {
+      await firestoreAdminDelete(REPLIES_COLLECTION, id);
+    } catch (error) {
+      failed.push(id);
+      logEvent("REPLY_DELETE_FAILED", {
+        id,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+    try {
+      await firestoreAdminDelete(STATUSES_COLLECTION, id);
+    } catch (error) {
+      failed.push(id);
+      logEvent("STATUS_DELETE_FAILED", {
+        id,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  }
+  for (const contextId of new Set(contextIds)) {
+    try {
+      await firestoreAdminDelete(STATUSES_COLLECTION, contextId);
+    } catch (error) {
+      failed.push(contextId);
+      logEvent("STATUS_DELETE_FAILED", {
+        id: contextId,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  }
+
+  if (failed.length) {
+    return NextResponse.json(
+      { ok: false, error: "delete_failed", failed: [...new Set(failed)] },
+      { status: 503 },
+    );
+  }
+
+  return NextResponse.json({ ok: true, deleted: ids });
 }
