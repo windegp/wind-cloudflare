@@ -209,6 +209,12 @@ export default function WhatsappRepliesPage() {
       .map((c) => c.contextId)
       .filter(Boolean)
       .filter((v, i, arr) => arr.indexOf(v) === i);
+    // سجل التسليم المرتبط بالرد: لرد نصي حر لا يوجد contextId، فمن غيره
+    // يفضل السجل وتظهر بطاقة "في انتظار الرد" بعد الحذف.
+    const statusIds = targets
+      .map((c) => c.statusId)
+      .filter(Boolean)
+      .filter((v, i, arr) => arr.indexOf(v) === i);
     if (!ids.length) {
       setDeleteTarget(null);
       return;
@@ -218,7 +224,7 @@ export default function WhatsappRepliesPage() {
       const res = await adminFetch("/api/admin/whatsapp/replies", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, contextIds }),
+        body: JSON.stringify({ ids, contextIds, statusIds }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok)

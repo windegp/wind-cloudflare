@@ -290,6 +290,10 @@ describe("buildConversations", () => {
       kind: "reply",
       status: "delivered",
       replyText: "تمام",
+      // الرد بلا contextId: الـ statusId هو الطريق الوحيد لحذف سجل
+      // التسليم معه، وإلا رجعت بطاقة "في انتظار الرد".
+      contextId: null,
+      statusId: "wamid.s2",
     });
   });
 

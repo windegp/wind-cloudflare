@@ -342,6 +342,11 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
         ids: ["wamid.r1"],
         contextIds: Array.from({ length: 51 }, (_, i) => `wamid.c${i}`),
       },
+      { ids: ["wamid.r1"], statusIds: ["bad/id"] },
+      {
+        ids: ["wamid.r1"],
+        statusIds: Array.from({ length: 51 }, (_, i) => `wamid.s${i}`),
+      },
     ]) {
       const res = await del(bad);
       expect(res.status).toBe(400);
@@ -365,6 +370,33 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
     expect(deleted.every((line) => line.includes("staff-1"))).toBe(true);
     expect(deleted.some((line) => line.includes("wamid.sent1"))).toBe(true);
     spy.mockRestore();
+  });
+
+  it("deletes the linked status of a free-text reply once", async () => {
+    // رد نصي حر: بلا contextId، فالصفحة بتبعت statusId بدلًا منه.
+    const res = await del({
+      ids: ["wamid.freeText"],
+      statusIds: ["wamid.sentFree"],
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.firestoreAdminDelete).toHaveBeenCalledWith(
+      "whatsappStatuses",
+      "wamid.sentFree",
+    );
+
+    // نفس المعرّف في statusIds و contextIds: يُحذف مرة واحدة فقط.
+    mocks.firestoreAdminDelete.mockClear();
+    const overlap = await del({
+      ids: ["wamid.freeText"],
+      contextIds: ["wamid.sentFree"],
+      statusIds: ["wamid.sentFree"],
+    });
+    expect(overlap.status).toBe(200);
+    const statusDeletes = mocks.firestoreAdminDelete.mock.calls.filter(
+      ([collection, id]) =>
+        collection === "whatsappStatuses" && id === "wamid.sentFree",
+    );
+    expect(statusDeletes).toHaveLength(1);
   });
 
   it("answers 503 when a delete fails", async () => {

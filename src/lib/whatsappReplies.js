@@ -329,6 +329,10 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
       replyText: reply?.buttonText || reply?.text || null,
       replyReceivedAt: reply?.receivedAt || null,
       contextId: reply?.contextId || null,
+      // معرّف سجل التسليم المرتبط بالرد. لرد نصي حر لا يوجد contextId،
+      // فالربط بيحصل بالهاتف — والحقل ده هو اللي بيخلّي الحذف يشيل
+      // السجل ده مع الرد، بدل ما ترجع بطاقة "في انتظار الرد".
+      statusId: status?._id || null,
       status: status?.status || null,
       statusReceivedAt: status?.receivedAt || null,
       activityMs: Date.parse(reply?.receivedAt || "") || 0,
@@ -351,6 +355,7 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
       replyText: null,
       replyReceivedAt: null,
       contextId: status._id,
+      statusId: status._id,
       status: status?.status || null,
       statusReceivedAt: status?.receivedAt || null,
       activityMs: Date.parse(status?.receivedAt || "") || 0,

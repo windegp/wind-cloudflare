@@ -19,15 +19,19 @@
 //           The response also carries canDelete (the caller's
 //           orders.edit capability), so the page can hide every delete
 //           affordance for roles that may not delete.
-//   DELETE { ids: [...], contextIds?: [...] } -> deletes the given
-//           conversations: the reply doc, the status doc of the same
-//           id, and the status doc of the answered message (contextId).
+//   DELETE { ids: [...], contextIds?: [...], statusIds?: [...] } ->
+//           deletes the given conversations: the reply doc, the status
+//           doc of the same id, the status doc of the answered message
+//           (contextId), and the status doc the reply was linked to
+//           (statusId — a free-text reply has no contextId, so this is
+//           the only way to remove its delivery record and keep the
+//           conversation from returning as a "waiting" card).
 //           Deleting the answered-message status too is what keeps a
-//           deleted reply from reappearing as a "waiting" card. Ids
-//           and contextIds are both capped at 50; unknown ids are
-//           ignored (404-tolerant). Every successful delete is logged
-//           with the acting uid (console.error, so it survives the
-//           production removeConsole).
+//           deleted reply from reappearing as a "waiting" card. Ids,
+//           contextIds and statusIds are each capped at 50; unknown ids
+//           are ignored (404-tolerant). Every successful delete is
+//           logged with the acting uid (console.error, so it survives
+//           the production removeConsole).
 //
 // If the statuses list or the orders lookup fails, GET still answers
 // with the replies (unenriched) instead of failing the whole page —
@@ -162,13 +166,16 @@ export async function DELETE(request) {
       ? [body.id]
       : [];
   const contextIds = Array.isArray(body?.contextIds) ? body.contextIds : [];
+  const statusIds = Array.isArray(body?.statusIds) ? body.statusIds : [];
 
   if (
     !ids.length ||
     ids.length > DELETE_LIMIT ||
     contextIds.length > DELETE_LIMIT ||
+    statusIds.length > DELETE_LIMIT ||
     !ids.every(validDocId) ||
-    !contextIds.every(validDocId)
+    !contextIds.every(validDocId) ||
+    !statusIds.every(validDocId)
   ) {
     return NextResponse.json(
       { ok: false, error: "invalid_ids" },
@@ -211,6 +218,22 @@ export async function DELETE(request) {
       failed.push(contextId);
       logEvent("STATUS_DELETE_FAILED", {
         id: contextId,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  }
+  // سجلات التسليم المرتبطة بردود نصية حرة (بلا contextId). نتجنب حذف
+  // نفس المستند مرتين لو تكرر مع ids أو contextIds.
+  const handledStatusIds = new Set([...ids, ...contextIds]);
+  for (const statusId of new Set(statusIds)) {
+    if (handledStatusIds.has(statusId)) continue;
+    try {
+      await firestoreAdminDelete(STATUSES_COLLECTION, statusId);
+      logDeleted(STATUSES_COLLECTION, statusId);
+    } catch (error) {
+      failed.push(statusId);
+      logEvent("STATUS_DELETE_FAILED", {
+        id: statusId,
         error: error && error.message ? error.message : String(error),
       });
     }

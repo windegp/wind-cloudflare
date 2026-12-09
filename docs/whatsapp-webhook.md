@@ -98,9 +98,11 @@ direct 200 for verification.
   `orders.view` can read; deleting needs `orders.edit`, so the
   view-only role cannot erase replies — and deletes go through
   `DELETE` on the same route (single `{id}` or bulk
-  `{ids, contextIds}`, each capped at 50; deleting a reply also
-  deletes the delivery-status record of the message it answered, so
-  the conversation does not reappear as "waiting"; every successful
+  `{ids, contextIds, statusIds}`, each capped at 50; deleting a reply
+  also deletes the delivery-status record of the message it answered
+  and the status record the reply was linked to — a free-text reply has
+  no `contextId`, so `statusIds` is what removes its delivery record —
+  so the conversation does not reappear as "waiting"; every successful
   delete is logged with the acting uid). The page hides every delete
   affordance — the checkbox, the bulk bar and the per-card delete —
   for anyone without `orders.edit` (the view-only role), so nobody
@@ -141,6 +143,12 @@ direct 200 for verification.
   not to this webhook. The receiver starts paying off when sending
   moves to the Cloud API number — until then it only sees replies to
   Cloud API sends (tests included).
+- Known limit, recorded and not fixed here: the replies and statuses
+  reads (`firestoreAdminList`) are single-page lists — no `pageSize`,
+  no `nextPageToken` — in document-id order, sorted in memory after
+  the read. They are correct while each collection stays under
+  Firestore's page cap and go stale silently past it. Only matters at
+  scale; a paginated read is a separate change.
 
 ## Testing after deploy (acceptance)
 
