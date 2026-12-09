@@ -436,3 +436,164 @@ html {
     caret-color: #1f2937;
     background-color: transparent !important;
 }
+
+/* ---- خيط محادثة واتساب (صفحة ردود واتساب) ----
+   فقاعات بألوان واتساب كما في المعاينة المعتمدة: خلفية بيج، فقاعة
+   خضراء صادرة بنص القالب كاملًا وأزراره، وفقاعة بيضاء واردة بالرد،
+   وشريحة تاريخ. نص الرسالة الصادرة يُعاد بناؤه من القالب المعتمد
+   (انظر reconstructOutgoing في src/lib/whatsappReplies.js)؛ بلا
+   طلب مرتبط تظل الفقاعة ملخصًا واقعيًا. */
+.wa-chat {
+  --wa-bg: #e7dfd3;
+  --wa-out: #d9fdd3;
+  --wa-in: #ffffff;
+  --wa-ink: #111b21;
+  --wa-muted: #667781;
+  --wa-btn: #027eb5;
+  --wa-blue: #53bdeb;
+  --wa-from-out: #075e54;
+  --wa-from-in: #b06a00;
+  background: var(--wa-bg);
+  border-radius: 16px;
+  padding: 16px 18px 18px;
+}
+@media (prefers-color-scheme: dark) {
+  .wa-chat {
+    --wa-bg: #0b141a;
+    --wa-out: #005c4b;
+    --wa-in: #1f2c34;
+    --wa-ink: #e9edef;
+    --wa-muted: #8696a0;
+    --wa-btn: #53bdeb;
+    --wa-from-out: #2fbf9b;
+    --wa-from-in: #e0a458;
+  }
+}
+.wa-chat-title {
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--wa-muted);
+}
+.wa-thread {
+  display: grid;
+  gap: 10px;
+}
+.wa-day {
+  justify-self: center;
+  background: var(--wa-in);
+  color: var(--wa-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 3px 12px;
+  border-radius: 8px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+}
+.wa-bubble {
+  max-width: 92%;
+  border-radius: 12px;
+  padding: 10px 13px 7px;
+  position: relative;
+  color: var(--wa-ink);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.13);
+  font-size: 0.96rem;
+  line-height: 1.65;
+}
+.wa-bubble p {
+  margin: 0;
+}
+.wa-out {
+  background: var(--wa-out);
+  justify-self: start;
+  border-start-start-radius: 2px;
+}
+.wa-in {
+  background: var(--wa-in);
+  justify-self: end;
+  border-start-end-radius: 2px;
+}
+.wa-from {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--wa-from-out);
+  margin-bottom: 2px;
+}
+.wa-in .wa-from {
+  color: var(--wa-from-in);
+}
+.wa-tpl-head {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.wa-tpl-lines {
+  white-space: pre-line;
+}
+.wa-foot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+  margin-top: 5px;
+  color: var(--wa-muted);
+  font-size: 0.76rem;
+}
+.wa-ticks {
+  display: inline-flex;
+  color: var(--wa-muted);
+}
+.wa-ticks.wa-read {
+  color: var(--wa-blue);
+}
+.wa-tpl-btns {
+  margin-top: 9px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  display: grid;
+}
+@media (prefers-color-scheme: dark) {
+  .wa-tpl-btns {
+    border-top-color: rgba(255, 255, 255, 0.12);
+  }
+}
+.wa-tpl-btns span {
+  text-align: center;
+  padding: 8px 6px;
+  color: var(--wa-btn);
+  font-weight: 600;
+  font-size: 0.93rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+@media (prefers-color-scheme: dark) {
+  .wa-tpl-btns span {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+}
+.wa-tpl-btns span:first-child {
+  border-top: 0;
+}
+.wa-tpl-btns span.wa-tapped {
+  opacity: 0.55;
+}
+.wa-tpl-btns span.wa-tapped::after {
+  content: " ✓";
+  font-weight: 700;
+}
+.wa-awaiting {
+  justify-self: end;
+  max-width: 92%;
+  border: 1.5px dashed var(--wa-muted);
+  border-radius: 12px;
+  padding: 11px 14px;
+  color: var(--wa-muted);
+  font-size: 0.92rem;
+  background: transparent;
+  text-align: center;
+}
+.wa-reply-word {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+.wa-delivery-note {
+  margin: 11px 0 0;
+  color: var(--wa-muted);
+  font-size: 0.86rem;
+}

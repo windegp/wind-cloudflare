@@ -242,6 +242,108 @@ export function toOrderSummary(order) {
   };
 }
 
+// ---- نص رسالة التأكيد المرسلة: إعادة بناء القالب ----
+//
+// النص الدقيق للرسالة المرسلة غير محفوظ في أي مكان (سجلات التسليم
+// تحفظ حالة التسليم فقط)، لكن القالب نفسه ثابت ومعتمد، ومعاملاته
+// (رقم الطلب والإجمالي) معروفة من الطلب المرتبط — فالفقاعة الصادرة
+// تُعاد بناؤها من القالب المعتمد بالظبط، لا تُخترع. النص هنا منسوخ
+// حرفيًا من القالبين المعتمدين:
+//   - English `wind_order_confirmation_v2` (en_US)
+//   - Arabic `wind_order_confirmation_ar_v2` (ar)
+// القالب نفسه يحتوي "#" قبل {{1}}، فيُمرَّر رقم الطلب مجردًا؛ و{{2}}
+// هو الإجمالي كرقم مجرد — القالب يضيف "EGP" / "جنيه مصري".
+// بلا طلب مرتبط (رسائل تجريبية مثلاً) لا توجد معاملات، فلا فقاعة —
+// وتظل الصفحة تعرض الملخص الواقعي.
+//
+// لغة الرسالة الصادرة تُستدل من الرد: buttonId هو نص الزر نفسه في
+// قوالب Meta (انظر BUTTON_INTENT_MAP في whatsappWebhook.js)،
+// فيشفّر اللغة. بلا رد (بطاقة انتظار) أو رد رقمي/نصي حر، الافتراضي
+// العربية — تأكيدات إسلام اليدوية عربية، وهي لغة الواجهة. هذا
+// استدلال موثّق، لا حقيقة مؤكدة من Meta.
+
+export const ORDER_CONFIRM_TEMPLATES = {
+  en: {
+    header: "Confirming your order from WIND",
+    body: "Hello! 👋\nThank you for shopping with WIND\n\nWe just want to confirm that you'll be available to receive your order #{{1}} totaling {{2}} EGP at the address you provided.\n\nPlease tap Confirm if you'd like us to ship your order now, or Cancel if you placed it by mistake.\nWe'll hold your order until you confirm.",
+    buttons: ["Confirm", "Cancel"],
+  },
+  ar: {
+    header: "تأكيد طلبك من WIND Shopping",
+    body: "مرحباً! 👋\nشكراً لتسوقك مع WIND\n\nنود فقط التأكد من أنك ستكون متاحاً لاستلام طلبك رقم #{{1}} بإجمالي {{2}} جنيه مصري على العنوان الذي قدمته.\n\nيرجى الضغط على \"تأكيد\" إذا كنت ترغب في أن نقوم بشحن طلبك الآن، أو \"إلغاء\" إذا قمت بطلبه عن طريق الخطأ.\nسنحتفظ بطلبك حتى تؤكده.",
+    buttons: ["تأكيد", "إلغاء"],
+  },
+};
+
+const EN_BUTTON_LABELS = new Set(["Confirm", "Cancel"]);
+const AR_BUTTON_LABELS = new Set(["تأكيد", "إلغاء"]);
+
+// "en" أو "ar": لغة القالب الذي أُرسلت به رسالة التأكيد، مستدلة
+// من زر الرد (buttonId أولاً، ثم نص الرد)، والعربية افتراضيًا.
+export function detectOutgoingLanguage(conversation) {
+  const raw = String(
+    conversation?.buttonId || conversation?.replyText || "",
+  ).trim();
+  if (EN_BUTTON_LABELS.has(raw)) return "en";
+  if (AR_BUTTON_LABELS.has(raw)) return "ar";
+  return "ar";
+}
+
+// إعادة بناء الرسالة الصادرة من الطلب المرتبط والقالب المعتمد:
+// { language, header, body, buttons, tapped, status,
+//   statusReceivedAt } — أو null بلا طلب/رقم/إجمالي صالح.
+// tapped: مؤشر الزر الذي ضغطه العميل (0 تأكيد، 1 إلغاء)، أو null.
+export function reconstructOutgoing(conversation) {
+  const order = conversation?.order || null;
+  if (!order) return null;
+  let number = null;
+  if (order.number != null && String(order.number).trim() !== "") {
+    number = String(order.number);
+  } else if (order.label) {
+    const fromLabel = String(order.label).replace(/^#/, "").trim();
+    if (fromLabel) number = fromLabel;
+  }
+  const total = order.total;
+  if (!number || total == null || !Number.isFinite(Number(total))) {
+    return null;
+  }
+  const language = detectOutgoingLanguage(conversation);
+  const template = ORDER_CONFIRM_TEMPLATES[language];
+  const body = template.body
+    .replace("{{1}}", number)
+    .replace("{{2}}", String(total));
+  let tapped = null;
+  if (conversation?.intent === "confirm") tapped = 0;
+  else if (conversation?.intent === "cancel") tapped = 1;
+  return {
+    language,
+    header: template.header,
+    body,
+    buttons: [...template.buttons],
+    tapped,
+    status: conversation?.status || null,
+    statusReceivedAt: conversation?.statusReceivedAt || null,
+  };
+}
+
+const INTENT_WORD = {
+  en: { confirm: "Confirm", cancel: "Cancel", reschedule: "Reschedule" },
+  ar: { confirm: "تأكيد", cancel: "إلغاء", reschedule: "تغيير الموعد" },
+};
+
+// كلمة الرد المعروضة في الفقاعة الواردة: نص الرد نفسه كما وصل،
+// والرد الرقمي (1/2/3) بلا نص يُعرض كلمة قصده بلغة الرسالة الصادرة.
+export function incomingReplyWord(conversation) {
+  const language = detectOutgoingLanguage(conversation);
+  const text = String(conversation?.replyText || "").trim();
+  if (!text || /^[123]$/.test(text)) {
+    const word = INTENT_WORD[language]?.[conversation?.intent];
+    if (word) return word;
+    return text || "—";
+  }
+  return text;
+}
+
 // ---- بناء المحادثات ----
 //
 // replies: مستندات whatsappReplies محللة (مع _id).
@@ -318,7 +420,7 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
     }
 
     const { order, phone } = matchOrder(reply?.from);
-    conversations.push({
+    const conv = {
       id: reply?._id || reply?.id || null,
       kind: "reply",
       from: reply?.from || null,
@@ -327,6 +429,9 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
       isTest: isTestConversation(order, phone),
       intent: reply?.intent || null,
       replyText: reply?.buttonText || reply?.text || null,
+      // معرّف الزر المضغوط (هو نص الزر نفسه في قوالب Meta) — منه
+      // تُستدل لغة القالب المُرسل؛ انظر detectOutgoingLanguage.
+      buttonId: reply?.buttonId || null,
       replyReceivedAt: reply?.receivedAt || null,
       contextId: reply?.contextId || null,
       // معرّف سجل التسليم المرتبط بالرد. لرد نصي حر لا يوجد contextId،
@@ -336,7 +441,11 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
       status: status?.status || null,
       statusReceivedAt: status?.receivedAt || null,
       activityMs: Date.parse(reply?.receivedAt || "") || 0,
-    });
+    };
+    // الرسالة الصادرة معاد بناؤها من الطلب المرتبط والقالب المعتمد
+    // (أو null بلا طلب مرتبط — فتعرض الصفحة الملخص الواقعي).
+    conv.outgoing = reconstructOutgoing(conv);
+    conversations.push(conv);
   }
 
   // بطاقات "في انتظار الرد": رسائل تأكيد مرسلة عبر Cloud API لم يصل
@@ -344,7 +453,7 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
   for (const status of sortedStatuses) {
     if (!status?._id || consumedStatusIds.has(status._id)) continue;
     const { order, phone } = matchOrder(status?.to);
-    conversations.push({
+    const conv = {
       id: status._id,
       kind: "waiting",
       from: status?.to || null,
@@ -353,13 +462,18 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
       isTest: isTestConversation(order, phone),
       intent: null,
       replyText: null,
+      buttonId: null,
       replyReceivedAt: null,
       contextId: status._id,
       statusId: status._id,
       status: status?.status || null,
       statusReceivedAt: status?.receivedAt || null,
       activityMs: Date.parse(status?.receivedAt || "") || 0,
-    });
+    };
+    // بلا رد تُستدل اللغة افتراضيًا (العربية)؛ الفقاعة كاملة عند
+    // وجود طلب مرتبط، وإلا الملخص الواقعي.
+    conv.outgoing = reconstructOutgoing(conv);
+    conversations.push(conv);
   }
 
   conversations.sort((a, b) => b.activityMs - a.activityMs);

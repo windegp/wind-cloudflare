@@ -8,6 +8,8 @@ import {
   DELIVERY_STATUS_LABEL,
   formatCairoDate,
   formatCairoDateTime,
+  formatCairoTime,
+  incomingReplyWord,
 } from "@/lib/whatsappReplies";
 import {
   ChevronDown,
@@ -31,9 +33,12 @@ export const dynamic = "force-dynamic";
 // ملاحظات عن البيانات (انظر docs/whatsapp-webhook.md):
 // - الاسم والطلب مستدل عليهما من رقم الهاتف (أحدث طلب لذلك الهاتف)؛
 //   فقد يختلف الطلب المعروض إذا كان للعميل عدة طلبات.
-// - النص الدقيق لرسالة التأكيد المرسلة غير محفوظ في أي مكان، لذلك
-//   تُعرض الرسالة المرسلة كملخص واقعي (الطلب والإجمالي وحالة
-//   التسليم)، لا كنص مُعاد بناؤه.
+// - الرسالة الصادرة تُعرض كفقاعة واتساب بنص القالب المعتمد كاملًا،
+//   معاد بناؤه من الطلب المرتبط (رقم الطلب والإجمالي) — انظر
+//   reconstructOutgoing في src/lib/whatsappReplies.js؛ واللغة
+//   مستدلة من زر الرد، والعربية افتراضيًا. بلا طلب مرتبط (رسائل
+//   تجريبية مثلاً) تظل الرسالة الصادرة ملخصًا واقعيًا، لأن النص
+//   الدقيق غير محفوظ في أي مكان.
 // - الرسائل المرسلة يدويًا من تطبيق واتساب لا تترك سجلًا، فلا تظهر
 //   لها بطاقة "في انتظار الرد" — تلك البطاقات للرسائل المرسلة عبر
 //   Cloud API فقط.
@@ -71,6 +76,52 @@ function countLabel(count) {
   if (count === 1) return "محادثة واحدة";
   if (count === 2) return "محادثتان";
   return `${count} محادثات`;
+}
+
+// علامات التسليم في ذيل الفقاعة الصادرة، كما في واتساب: علامة
+// واحدة رمادية عند الإرسال، وعلامتان رماديتان عند التسليم،
+// وعلامتان زرقاوان عند القراءة؛ ولا علامة بلا حالة تسليم.
+function DeliveryTicks({ status }) {
+  if (status === "sent") {
+    return (
+      <span className="wa-ticks" title="تم الإرسال">
+        <svg width="14" height="12" viewBox="0 0 20 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m1 6.5 3.5 3.5L11 3" />
+        </svg>
+      </span>
+    );
+  }
+  if (status === "delivered" || status === "read") {
+    return (
+      <span
+        className={`wa-ticks${status === "read" ? " wa-read" : ""}`}
+        title={status === "read" ? "تم التسليم والقراءة" : "تم التسليم"}
+      >
+        <svg width="18" height="12" viewBox="0 0 20 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m1 6.5 3.5 3.5L11 3" />
+          <path d="m8 9.5 1 1L15.5 4" />
+        </svg>
+      </span>
+    );
+  }
+  return null;
+}
+
+function OutgoingFoot({ status, statusReceivedAt }) {
+  return (
+    <div className="wa-foot">
+      <span>
+        {status
+          ? `${DELIVERY_STATUS_LABEL[status] || status}${
+              statusReceivedAt
+                ? ` · ${formatCairoTime(statusReceivedAt)}`
+                : ""
+            }`
+          : "حالة التسليم غير معروفة — لا يوجد سجل تسليم لهذه الرسالة."}
+      </span>
+      <DeliveryTicks status={status} />
+    </div>
+  );
 }
 
 async function copyText(value, onDone) {
@@ -524,7 +575,8 @@ export default function WhatsappRepliesPage() {
                 </div>
 
                 {isOpen && (
-                  <div className="border-t border-gray-100 px-4 py-4 space-y-4">
+                  <div className="border-t border-gray-100 px-4 py-4">
+                    <div className="grid gap-4 min-[761px]:grid-cols-[1fr_1.15fr]">
                     {conv.order ? (
                       <section>
                         <div className="flex items-center gap-2 mb-2">
@@ -606,54 +658,84 @@ export default function WhatsappRepliesPage() {
                       </section>
                     )}
 
-                    <section>
-                      <h3 className="font-black text-[#202223] mb-2">
-                        المحادثة
-                      </h3>
-                      <div className="space-y-2">
-                        <div className="bg-green-50 border border-green-100 rounded-2xl rounded-tr-sm p-3 max-w-lg">
-                          <p className="text-xs font-bold text-green-800 mb-1">
-                            تأكيد الطلب من WIND Shopping
-                          </p>
-                          <p className="text-sm text-[#202223]">
-                            {conv.order
-                              ? `أُرسلت رسالة تأكيد للطلب ${conv.order.label} بإجمالي ${formatMoney(conv.order.total)}.`
-                              : "أُرسلت رسالة تأكيد الطلب."}
-                          </p>
-                          <p className="text-xs text-gray-500 mt-1">
-                            {conv.status
-                              ? `${DELIVERY_STATUS_LABEL[conv.status] || conv.status}${
-                                  conv.statusReceivedAt
-                                    ? ` · ${formatCairoDateTime(conv.statusReceivedAt)}`
-                                    : ""
-                                }`
-                              : "حالة التسليم غير معروفة — لا يوجد سجل تسليم لهذه الرسالة."}
-                          </p>
-                        </div>
-
-                        {conv.kind === "reply" ? (
-                          <div className="bg-gray-50 border border-gray-200 rounded-2xl rounded-tl-sm p-3 max-w-lg">
-                            <p className="text-xs font-bold text-gray-600 mb-1">
-                              الرد
+                    <section className="wa-chat" aria-label="المحادثة">
+                      <h3 className="wa-chat-title">المحادثة</h3>
+                      <div className="wa-thread">
+                        {(conv.statusReceivedAt || conv.replyReceivedAt) && (
+                          <div className="wa-day">
+                            {formatCairoDate(
+                              conv.statusReceivedAt || conv.replyReceivedAt,
+                            )}
+                          </div>
+                        )}
+                        {conv.outgoing ? (
+                          <div className="wa-bubble wa-out">
+                            <div className="wa-from">WIND Shopping</div>
+                            <p className="wa-tpl-head">
+                              {conv.outgoing.header}
                             </p>
-                            <p className="text-sm text-[#202223]">
-                              {conv.replyText || "—"}
+                            <p className="wa-tpl-lines">
+                              {conv.outgoing.body}
                             </p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              {formatCairoDateTime(conv.replyReceivedAt)}
-                            </p>
+                            <div className="wa-tpl-btns" aria-hidden="true">
+                              {conv.outgoing.buttons.map((label, i) => (
+                                <span
+                                  key={label}
+                                  className={
+                                    conv.outgoing.tapped === i
+                                      ? "wa-tapped"
+                                      : undefined
+                                  }
+                                >
+                                  {label}
+                                </span>
+                              ))}
+                            </div>
+                            <OutgoingFoot
+                              status={conv.outgoing.status}
+                              statusReceivedAt={
+                                conv.outgoing.statusReceivedAt
+                              }
+                            />
                           </div>
                         ) : (
-                          <div className="border border-dashed border-gray-300 rounded-2xl p-3 max-w-lg">
-                            <p className="text-sm text-gray-500">
-                              لم يصل رد بعد — سيظهر هنا فور اختيار العميل
-                              «تأكيد الطلب» أو «إلغاء الطلب».
+                          <div className="wa-bubble wa-out">
+                            <div className="wa-from">WIND Shopping</div>
+                            <p className="wa-tpl-lines">
+                              {conv.order
+                                ? `أُرسلت رسالة تأكيد للطلب ${conv.order.label} بإجمالي ${formatMoney(conv.order.total)}.`
+                                : "أُرسلت رسالة تأكيد الطلب."}
                             </p>
+                            <OutgoingFoot
+                              status={conv.status}
+                              statusReceivedAt={conv.statusReceivedAt}
+                            />
+                          </div>
+                        )}
+
+                        {conv.kind === "reply" ? (
+                          <div className="wa-bubble wa-in">
+                            <div className="wa-from">الرد</div>
+                            <p>
+                              <span className="wa-reply-word">
+                                {incomingReplyWord(conv)}
+                              </span>
+                            </p>
+                            <div className="wa-foot">
+                              <span>
+                                {formatCairoDateTime(conv.replyReceivedAt)}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="wa-awaiting">
+                            لم يصل رد بعد — سيظهر هنا فور اختيار العميل
+                            «تأكيد الطلب» أو «إلغاء الطلب».
                           </div>
                         )}
                       </div>
                       {conv.kind === "reply" && conv.replyReceivedAt && (
-                        <p className="text-xs text-gray-500 mt-2">
+                        <p className="wa-delivery-note">
                           {conv.status === "read"
                             ? `تم تسليم الرسالة وقراءتها، ووصل الرد في ${formatCairoDateTime(conv.replyReceivedAt)}.`
                             : conv.status === "delivered"
@@ -662,13 +744,14 @@ export default function WhatsappRepliesPage() {
                         </p>
                       )}
                       {conv.kind === "waiting" && (
-                        <p className="text-xs text-gray-500 mt-2">
+                        <p className="wa-delivery-note">
                           أُرسلت الرسالة، ولم يرد العميل بعد.
                         </p>
                       )}
                     </section>
+                    </div>
 
-                    <div className="flex items-start justify-between gap-3 pt-1">
+                    <div className="flex items-start justify-between gap-3 mt-4">
                       <p className="text-xs text-gray-400">
                         الاسم والطلب مستدل عليهما من رقم الهاتف؛ فقد يختلف
                         الطلب المعروض إذا كان للعميل عدة طلبات.

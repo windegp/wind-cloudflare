@@ -6,12 +6,15 @@ import {
   buildConversations,
   conversationMatchesSearch,
   conversationStatus,
+  detectOutgoingLanguage,
   formatCairoDate,
   formatCairoDateTime,
   formatCairoTime,
+  incomingReplyWord,
   normalizePhoneForMatch,
   normalizeSearchText,
   parseOrderCreatedMs,
+  reconstructOutgoing,
   toOrderSummary,
 } from "@/lib/whatsappReplies";
 
@@ -208,6 +211,165 @@ describe("conversationMatchesSearch", () => {
   });
 });
 
+describe("detectOutgoingLanguage", () => {
+  it("infers English from Confirm/Cancel and Arabic from تأكيد/إلغاء", () => {
+    expect(detectOutgoingLanguage({ buttonId: "Confirm" })).toBe("en");
+    expect(detectOutgoingLanguage({ buttonId: "Cancel" })).toBe("en");
+    expect(detectOutgoingLanguage({ buttonId: "تأكيد" })).toBe("ar");
+    expect(detectOutgoingLanguage({ buttonId: "إلغاء" })).toBe("ar");
+    // buttonText احتياطي عند غياب buttonId.
+    expect(detectOutgoingLanguage({ replyText: "Confirm" })).toBe("en");
+    expect(detectOutgoingLanguage({ replyText: "تأكيد" })).toBe("ar");
+  });
+
+  it("prefers buttonId over the reply text", () => {
+    expect(
+      detectOutgoingLanguage({ buttonId: "Confirm", replyText: "تمام" }),
+    ).toBe("en");
+  });
+
+  it("defaults to Arabic for digit, free-text and waiting conversations", () => {
+    expect(detectOutgoingLanguage({ replyText: "1" })).toBe("ar");
+    expect(detectOutgoingLanguage({ replyText: "تمام" })).toBe("ar");
+    expect(detectOutgoingLanguage({})).toBe("ar");
+    expect(detectOutgoingLanguage(null)).toBe("ar");
+  });
+});
+
+describe("reconstructOutgoing", () => {
+  const orderSummary = { number: 1003, label: "#1003", total: 742 };
+
+  it("rebuilds the exact English template for a Confirm reply", () => {
+    const out = reconstructOutgoing({
+      order: orderSummary,
+      buttonId: "Confirm",
+      intent: "confirm",
+      status: "read",
+      statusReceivedAt: "2026-12-09T11:00:00.000Z",
+    });
+    expect(out.language).toBe("en");
+    expect(out.header).toBe("Confirming your order from WIND");
+    expect(out.body).toBe(
+      "Hello! 👋\nThank you for shopping with WIND\n\nWe just want to confirm that you'll be available to receive your order #1003 totaling 742 EGP at the address you provided.\n\nPlease tap Confirm if you'd like us to ship your order now, or Cancel if you placed it by mistake.\nWe'll hold your order until you confirm.",
+    );
+    expect(out.buttons).toEqual(["Confirm", "Cancel"]);
+    expect(out.tapped).toBe(0);
+    expect(out.status).toBe("read");
+    expect(out.statusReceivedAt).toBe("2026-12-09T11:00:00.000Z");
+  });
+
+  it("rebuilds the exact Arabic template for a تأكيد reply", () => {
+    const out = reconstructOutgoing({
+      order: orderSummary,
+      buttonId: "تأكيد",
+      intent: "confirm",
+      status: "delivered",
+      statusReceivedAt: "2026-12-09T11:00:00.000Z",
+    });
+    expect(out.language).toBe("ar");
+    expect(out.header).toBe("تأكيد طلبك من WIND Shopping");
+    expect(out.body).toBe(
+      "مرحباً! 👋\nشكراً لتسوقك مع WIND\n\nنود فقط التأكد من أنك ستكون متاحاً لاستلام طلبك رقم #1003 بإجمالي 742 جنيه مصري على العنوان الذي قدمته.\n\nيرجى الضغط على \"تأكيد\" إذا كنت ترغب في أن نقوم بشحن طلبك الآن، أو \"إلغاء\" إذا قمت بطلبه عن طريق الخطأ.\nسنحتفظ بطلبك حتى تؤكده.",
+    );
+    expect(out.buttons).toEqual(["تأكيد", "إلغاء"]);
+    expect(out.tapped).toBe(0);
+  });
+
+  it("marks the Cancel button tapped and none for reschedule", () => {
+    expect(
+      reconstructOutgoing({
+        order: orderSummary,
+        buttonId: "Cancel",
+        intent: "cancel",
+      }).tapped,
+    ).toBe(1);
+    expect(
+      reconstructOutgoing({
+        order: orderSummary,
+        replyText: "3",
+        intent: "reschedule",
+      }).tapped,
+    ).toBe(null);
+  });
+
+  it("uses the Arabic default for waiting cards and digit replies", () => {
+    expect(reconstructOutgoing({ order: orderSummary }).language).toBe(
+      "ar",
+    );
+    expect(
+      reconstructOutgoing({
+        order: orderSummary,
+        replyText: "1",
+        intent: "confirm",
+      }).language,
+    ).toBe("ar");
+  });
+
+  it("returns null without an order, a number or a total", () => {
+    expect(reconstructOutgoing({ order: null })).toBe(null);
+    expect(reconstructOutgoing({})).toBe(null);
+    expect(
+      reconstructOutgoing({
+        order: { number: null, label: "", total: 742 },
+      }),
+    ).toBe(null);
+    expect(
+      reconstructOutgoing({
+        order: { number: 1003, label: "#1003", total: null },
+      }),
+    ).toBe(null);
+  });
+
+  it("derives the number from the label when number is missing", () => {
+    const out = reconstructOutgoing({
+      order: { number: null, label: "WIND-46222-6F", total: 742 },
+      buttonId: "Confirm",
+      intent: "confirm",
+    });
+    expect(out.body).toContain("#WIND-46222-6F totaling 742 EGP");
+    const fromHashLabel = reconstructOutgoing({
+      order: { number: null, label: "#1003", total: 742 },
+      buttonId: "Confirm",
+      intent: "confirm",
+    });
+    expect(fromHashLabel.body).toContain("#1003 totaling 742 EGP");
+  });
+});
+
+describe("incomingReplyWord", () => {
+  it("keeps the button word and free text verbatim", () => {
+    expect(incomingReplyWord({ replyText: "Confirm" })).toBe("Confirm");
+    expect(incomingReplyWord({ replyText: "تأكيد" })).toBe("تأكيد");
+    expect(incomingReplyWord({ replyText: "تمام" })).toBe("تمام");
+  });
+
+  it("maps bare digit replies to the intent word in the outgoing language", () => {
+    expect(
+      incomingReplyWord({ replyText: "1", intent: "confirm" }),
+    ).toBe("تأكيد");
+    expect(
+      incomingReplyWord({ replyText: "2", intent: "cancel" }),
+    ).toBe("إلغاء");
+    expect(
+      incomingReplyWord({ replyText: "3", intent: "reschedule" }),
+    ).toBe("تغيير الموعد");
+    expect(
+      incomingReplyWord({
+        replyText: "1",
+        buttonId: "Confirm",
+        intent: "confirm",
+      }),
+    ).toBe("Confirm");
+  });
+
+  it("falls back to the intent word when the reply text is missing", () => {
+    expect(incomingReplyWord({ replyText: null, intent: "cancel" })).toBe(
+      "إلغاء",
+    );
+    expect(incomingReplyWord({})).toBe("—");
+  });
+});
+
 describe("buildConversations", () => {
   it("joins a reply to its order and its delivery status", () => {
     const [conv] = buildConversations({
@@ -361,5 +523,48 @@ describe("buildConversations", () => {
     expect(buildConversations({ replies: null, statuses: null, orders: null })).toEqual(
       [],
     );
+  });
+
+  it("attaches the reconstructed outgoing bubble to a linked reply", () => {
+    const [conv] = buildConversations({
+      replies: [reply()],
+      statuses: [status()],
+      orders: [order()],
+    });
+    expect(conv.outgoing).toMatchObject({
+      language: "en",
+      header: "Confirming your order from WIND",
+      tapped: 0,
+      status: "read",
+    });
+    expect(conv.outgoing.body).toContain(
+      "order #1003 totaling 742 EGP",
+    );
+    expect(conv.buttonId).toBe("Confirm");
+  });
+
+  it("attaches an Arabic outgoing bubble to a waiting card with an order", () => {
+    const [conv] = buildConversations({
+      replies: [],
+      statuses: [status()],
+      orders: [order()],
+    });
+    expect(conv.kind).toBe("waiting");
+    expect(conv.outgoing).toMatchObject({
+      language: "ar",
+      header: "تأكيد طلبك من WIND Shopping",
+      tapped: null,
+    });
+    expect(conv.outgoing.body).toContain("طلبك رقم #1003 بإجمالي 742");
+  });
+
+  it("leaves outgoing null for an unlinked conversation (summary fallback)", () => {
+    const [conv] = buildConversations({
+      replies: [reply({ from: "201055351494" })],
+      statuses: [status({ to: "201055351494" })],
+      orders: [],
+    });
+    expect(conv.order).toBe(null);
+    expect(conv.outgoing).toBe(null);
   });
 });
