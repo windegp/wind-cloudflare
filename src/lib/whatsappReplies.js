@@ -3,10 +3,11 @@
 // ============================================
 //
 // Builds the "conversations" the redesigned /admin/whatsapp page shows
-// from three raw sources: customer replies (`whatsappReplies`), delivery
-// statuses (`whatsappStatuses`) and recent orders (`Orders`). No I/O
-// here — the route owns the Firestore reads, so everything below is
-// unit-testable in isolation.
+// from four raw sources: customer replies (`whatsappReplies`), delivery
+// statuses (`whatsappStatuses`), recent orders (`Orders`), and replies
+// sent from the admin page (`whatsappSent`). No I/O here — the route
+// owns the Firestore reads, so everything below is unit-testable in
+// isolation.
 //
 // A conversation is one order-confirmation exchange with one customer:
 //   - kind "reply": the customer answered (a whatsappReplies doc exists).
@@ -359,11 +360,15 @@ export function incomingReplyWord(conversation) {
 // orders: طلبات بصيغة { ...fields, _docId } — الأحدث أولاً حسب
 //   "Created at" كما يرجعها الاستعلام؛ يعاد ترتيبها هنا بمحلل متسامح
 //   لأن الصيغ مختلطة.
+// sent: مستندات whatsappSent محللة (مع _id) — ردود مرسلة من صفحة
+//   الأدمن عبر POST /api/admin/whatsapp/reply؛ تُربط بالمحادثة عبر
+//   conversationId وتُعرض كفقاعات صادرة إضافية.
 // limit: أقصى عدد محادثات (50).
-export function buildConversations({ replies, statuses, orders, limit = CONVERSATION_LIMIT }) {
+export function buildConversations({ replies, statuses, orders, sent, limit = CONVERSATION_LIMIT }) {
   const safeReplies = Array.isArray(replies) ? replies : [];
   const safeStatuses = Array.isArray(statuses) ? statuses : [];
   const safeOrders = Array.isArray(orders) ? orders : [];
+  const safeSent = Array.isArray(sent) ? sent : [];
 
   // أحدث طلب لكل هاتف (بعد الترتيب بتاريخ الإنشاء تنازليًا).
   const sortedOrders = [...safeOrders].sort((a, b) => {
@@ -390,6 +395,44 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
     sortedStatuses.map((s) => [s?._id, s]).filter(([id]) => id),
   );
   const consumedStatusIds = new Set();
+
+  // الردود المرسلة من الأدمن (whatsappSent): تُربط بالمحادثة عبر
+  // conversationId — معرّفها هو معرّف مستند الرد (wamid) أو معرّف
+  // سجل التسليم (بطاقة الانتظار). حالة التسليم من خريطة الحالات
+  // بنفس معرّف الرسالة (wamid)، فتعمل العلامات بلا تغيير في الـ
+  // webhook. مرتبة الأقدم أولاً داخل كل محادثة.
+  //
+  // وسجل تسليم الرد المرسل نفسه يُستهلك هنا عمدًا: بلا ذلك يظهر
+  // كـ "بطاقة في انتظار الرد" جديدة لنفس العميل بعد كل رد من
+  // الأدمن — البطاقة للرسائل المرسلة التي لم يُرد عليها بعد،
+  // والرد المرسل ليس رسالة تأكيد تنتظر ردًا. الاستهلاك يمنعه أيضًا
+  // من ربط رد نصي حر لاحق بحالة الرد المرسل بدل حالة التأكيد.
+  const sentByConversation = new Map();
+  for (const s of safeSent) {
+    const cid = s?.conversationId;
+    if (!cid) continue;
+    const entry = {
+      id: s?._id || s?.id || null,
+      text: s?.text || "",
+      sentAt: s?.sentAt || null,
+      sentBy: s?.sentBy || null,
+      status: null,
+      statusReceivedAt: null,
+    };
+    const st = entry.id ? statusById.get(entry.id) : null;
+    if (st) {
+      entry.status = st.status || null;
+      entry.statusReceivedAt = st.receivedAt || null;
+    }
+    if (entry.id) consumedStatusIds.add(entry.id);
+    if (!sentByConversation.has(cid)) sentByConversation.set(cid, []);
+    sentByConversation.get(cid).push(entry);
+  }
+  for (const list of sentByConversation.values()) {
+    list.sort((a, b) =>
+      String(a.sentAt || "").localeCompare(String(b.sentAt || "")),
+    );
+  }
 
   const matchOrder = (from) => {
     const phone = normalizePhoneForMatch(from);
@@ -485,5 +528,8 @@ export function buildConversations({ replies, statuses, orders, limit = CONVERSA
   }
 
   conversations.sort((a, b) => b.activityMs - a.activityMs);
+  for (const conv of conversations) {
+    conv.sentReplies = sentByConversation.get(conv.id) || [];
+  }
   return conversations.slice(0, limit);
 }

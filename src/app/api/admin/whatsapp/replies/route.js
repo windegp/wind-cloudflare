@@ -14,18 +14,23 @@
 //           Each conversation carries the customer name and the order
 //           (matched by phone — most recent order for that phone; the
 //           sender does not record wamid → order, so the match is
-//           best-effort) plus the delivery state of the sent message.
+//           best-effort) plus the delivery state of the sent message,
+//           plus any replies sent from the admin page (`whatsappSent`,
+//           attached by conversation id as `sentReplies`).
 //           No client code reads the collections directly.
-//           The response also carries canDelete (the caller's
-//           orders.edit capability), so the page can hide every delete
-//           affordance for roles that may not delete.
+//           The response also carries canDelete and canReply (the
+//           caller's orders.edit capability), so the page can hide
+//           every delete affordance and the reply box for roles that
+//           may not use them.
 //   DELETE { ids: [...], contextIds?: [...], statusIds?: [...] } ->
 //           deletes the given conversations: the reply doc, the status
 //           doc of the same id, the status doc of the answered message
 //           (contextId), and the status doc the reply was linked to
 //           (statusId — a free-text reply has no contextId, so this is
 //           the only way to remove its delivery record and keep the
-//           conversation from returning as a "waiting" card).
+//           conversation from returning as a "waiting" card), plus
+//           every whatsappSent doc whose conversationId is among the
+//           deleted ids.
 //           Deleting the answered-message status too is what keeps a
 //           deleted reply from reappearing as a "waiting" card. Ids,
 //           contextIds and statusIds are each capped at 50; unknown ids
@@ -55,6 +60,7 @@ export const dynamic = "force-dynamic";
 
 const REPLIES_COLLECTION = "whatsappReplies";
 const STATUSES_COLLECTION = "whatsappStatuses";
+const SENT_COLLECTION = "whatsappSent";
 const ORDERS_LIMIT = 100;
 const DELETE_LIMIT = 50;
 
@@ -104,6 +110,17 @@ export async function GET(request) {
     });
   }
 
+  // الردود المرسلة من الأدمن (لإظهارها كفقاعات صادرة في الخيط) —
+  // فشلها لا يوقف الصفحة، بل يترك المحادثات بلا ردود مرسلة.
+  let sentDocs = [];
+  try {
+    sentDocs = await firestoreAdminList(SENT_COLLECTION);
+  } catch (error) {
+    logEvent("SENT_LIST_FAILED", {
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+
   // أحدث 100 طلب، لربط كل محادثة باسم العميل وطلبه عن طريق الهاتف.
   // بلا فلترة وبلا فهرس مركّب: ترتيب بحقل واحد فقط. فشلها لا يوقف
   // الصفحة، بل يترك المحادثات بلا اسم وبلا طلب.
@@ -127,6 +144,7 @@ export async function GET(request) {
     replies: replyDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
     statuses: statusDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
     orders,
+    sent: sentDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
     limit: CONVERSATION_LIMIT,
   });
 
@@ -134,6 +152,7 @@ export async function GET(request) {
     ok: true,
     conversations,
     canDelete: hasAnyPermission(auth.role, DELETE_PERMISSION),
+    canReply: hasAnyPermission(auth.role, DELETE_PERMISSION),
   });
 }
 
@@ -234,6 +253,34 @@ export async function DELETE(request) {
       failed.push(statusId);
       logEvent("STATUS_DELETE_FAILED", {
         id: statusId,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  }
+
+  // الردود المرسلة من الأدمن المرتبطة بالمحادثات المحذوفة
+  // (whatsappSent): بلا المحادثة لا تُعرض أبدًا، لكن يجب ألا تتراكم
+  // أيتامًا. فشل قراءة القائمة يُسجَّل فقط ولا يُفشل الحذف، لأن
+  // السجلات غير ظاهرة بعد حذف المحادثة.
+  let sentDocs = [];
+  try {
+    sentDocs = await firestoreAdminList(SENT_COLLECTION);
+  } catch (error) {
+    logEvent("SENT_LIST_FAILED", {
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+  const deletedIds = new Set(ids);
+  for (const doc of sentDocs) {
+    const sent = parseFirestoreDoc(doc);
+    if (!sent || !deletedIds.has(sent.conversationId)) continue;
+    try {
+      await firestoreAdminDelete(SENT_COLLECTION, sent._id);
+      logDeleted(SENT_COLLECTION, sent._id);
+    } catch (error) {
+      failed.push(sent._id);
+      logEvent("SENT_DELETE_FAILED", {
+        id: sent._id,
         error: error && error.message ? error.message : String(error),
       });
     }
