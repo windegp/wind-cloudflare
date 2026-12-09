@@ -95,10 +95,13 @@ direct 200 for verification.
   phone/order-number buttons, and all times rendered in Africa/Cairo
   explicitly. Data comes from `GET /api/admin/whatsapp/replies`
   (`src/app/api/admin/whatsapp/replies/route.js`) — staff with
-  `orders.view` only — and deletes go through `DELETE` on the same
-  route (single `{id}` or bulk `{ids, contextIds}`; deleting a reply
-  also deletes the delivery-status record of the message it answered,
-  so the conversation does not reappear as "waiting"). Pure
+  `orders.view` can read; deleting needs `orders.edit`, so the
+  view-only role cannot erase replies — and deletes go through
+  `DELETE` on the same route (single `{id}` or bulk
+  `{ids, contextIds}`, each capped at 50; deleting a reply also
+  deletes the delivery-status record of the message it answered, so
+  the conversation does not reappear as "waiting"; every successful
+  delete is logged with the acting uid). Pure
   conversation-building, phone matching, and Cairo-date helpers live in
   `src/lib/whatsappReplies.js`. No client code reads the collections;
   Firestore console is the fallback read path.

@@ -4,7 +4,8 @@
 //
 // Read path for the webhook receiver, and the delete path for the
 // redesigned /admin/whatsapp page. Staff who may view orders
-// (orders.view) can list and delete conversations.
+// (orders.view) can list conversations; deleting needs orders.edit,
+// so the view-only role cannot erase customer replies.
 //
 //   GET  -> the 50 most recent conversations, newest first. A
 //           conversation is one order-confirmation exchange: a reply
@@ -20,7 +21,10 @@
 //           id, and the status doc of the answered message (contextId).
 //           Deleting the answered-message status too is what keeps a
 //           deleted reply from reappearing as a "waiting" card. Ids
-//           are capped at 50; unknown ids are ignored (404-tolerant).
+//           and contextIds are both capped at 50; unknown ids are
+//           ignored (404-tolerant). Every successful delete is logged
+//           with the acting uid (console.error, so it survives the
+//           production removeConsole).
 //
 // If the statuses list or the orders lookup fails, GET still answers
 // with the replies (unenriched) instead of failing the whole page —
@@ -127,7 +131,9 @@ function validDocId(value) {
 }
 
 export async function DELETE(request) {
-  const auth = await verifyAdminPermission(request, "orders.view");
+  // الحذف نهائي وبلا تراجع: صلاحية تعديل الطلبات، لا صلاحية العرض،
+  // حتى لا يقدر دور "مشاهدة فقط" على مسح ردود العملاء.
+  const auth = await verifyAdminPermission(request, "orders.edit");
   if (!auth.ok) return authError(auth);
 
   let body = {};
@@ -147,6 +153,7 @@ export async function DELETE(request) {
   if (
     !ids.length ||
     ids.length > DELETE_LIMIT ||
+    contextIds.length > DELETE_LIMIT ||
     !ids.every(validDocId) ||
     !contextIds.every(validDocId)
   ) {
@@ -157,9 +164,14 @@ export async function DELETE(request) {
   }
 
   const failed = [];
+  // سجل الحذف: من حذف (uid) وماذا حُذف بالضبط. console.error لأن
+  // removeConsole في البرودكشن بيشيل console.log.
+  const logDeleted = (collection, id) =>
+    logEvent("REPLIES_DELETED", { uid: auth.uid || null, collection, id });
   for (const id of ids) {
     try {
       await firestoreAdminDelete(REPLIES_COLLECTION, id);
+      logDeleted(REPLIES_COLLECTION, id);
     } catch (error) {
       failed.push(id);
       logEvent("REPLY_DELETE_FAILED", {
@@ -169,6 +181,7 @@ export async function DELETE(request) {
     }
     try {
       await firestoreAdminDelete(STATUSES_COLLECTION, id);
+      logDeleted(STATUSES_COLLECTION, id);
     } catch (error) {
       failed.push(id);
       logEvent("STATUS_DELETE_FAILED", {
@@ -180,6 +193,7 @@ export async function DELETE(request) {
   for (const contextId of new Set(contextIds)) {
     try {
       await firestoreAdminDelete(STATUSES_COLLECTION, contextId);
+      logDeleted(STATUSES_COLLECTION, contextId);
     } catch (error) {
       failed.push(contextId);
       logEvent("STATUS_DELETE_FAILED", {

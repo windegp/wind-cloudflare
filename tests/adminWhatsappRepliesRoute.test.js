@@ -248,7 +248,7 @@ describe("GET /api/admin/whatsapp/replies", () => {
 });
 
 describe("DELETE /api/admin/whatsapp/replies", () => {
-  it("requires the orders.view permission", async () => {
+  it("requires the orders.edit permission", async () => {
     mocks.verifyAdminPermission.mockResolvedValueOnce({
       ok: false,
       reason: "unauthorized",
@@ -258,7 +258,7 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
     expect(res.status).toBe(401);
     expect(mocks.verifyAdminPermission).toHaveBeenCalledWith(
       expect.anything(),
-      "orders.view",
+      "orders.edit",
     );
     expect(mocks.firestoreAdminDelete).not.toHaveBeenCalled();
   });
@@ -318,6 +318,10 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
       { ids: ["ok", "bad/id"] },
       { ids: Array.from({ length: 51 }, (_, i) => `wamid.${i}`) },
       { ids: ["wamid.r1"], contextIds: ["bad/id"] },
+      {
+        ids: ["wamid.r1"],
+        contextIds: Array.from({ length: 51 }, (_, i) => `wamid.c${i}`),
+      },
     ]) {
       const res = await del(bad);
       expect(res.status).toBe(400);
@@ -327,6 +331,20 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
       });
     }
     expect(mocks.firestoreAdminDelete).not.toHaveBeenCalled();
+  });
+
+  it("logs each successful delete with the acting uid", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await del({ ids: ["wamid.r1"], contextIds: ["wamid.sent1"] });
+    expect(res.status).toBe(200);
+    const deleted = spy.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.includes("REPLIES_DELETED"));
+    // reply doc + its own status doc + the answered-message status doc
+    expect(deleted).toHaveLength(3);
+    expect(deleted.every((line) => line.includes("staff-1"))).toBe(true);
+    expect(deleted.some((line) => line.includes("wamid.sent1"))).toBe(true);
+    spy.mockRestore();
   });
 
   it("answers 503 when a delete fails", async () => {
