@@ -80,12 +80,36 @@ direct 200 for verification.
   compare).
 - Read path: admin page `/admin/whatsapp`
   (`src/app/admin/whatsapp/page.js`, in the sidebar as "ردود واتساب",
-  `orders.view` gate via `ROUTE_PERMISSIONS` in `src/lib/rbac.js`)
-  lists the 50 most recent replies (phone, reply, intent, time,
-  confirmation-message id) from `GET /api/admin/whatsapp/replies`
+  `orders.view` gate via `ROUTE_PERMISSIONS` in `src/lib/rbac.js`).
+  It shows one collapsed card per conversation — customer name, phone,
+  reply status, and an arrow to expand the order details, the
+  conversation thread, the delivery state, and the delete button.
+  Cards are conversations, not raw replies: a reply that arrived
+  (`whatsappReplies`) or a confirmation sent via the Cloud API with no
+  reply yet (`whatsappStatuses` with no matching reply, "في انتظار
+  الرد"). The customer name and the order come from the Orders
+  collection, matched by phone (most recent order for that phone — see
+  the limits below). The page has search by phone/order number/name,
+  filters by reply status, per-card delete and multi-select bulk delete
+  (checkbox beside the name; both with a confirmation step), copy
+  phone/order-number buttons, and all times rendered in Africa/Cairo
+  explicitly. Data comes from `GET /api/admin/whatsapp/replies`
   (`src/app/api/admin/whatsapp/replies/route.js`) — staff with
-  `orders.view` only. No client code reads the collection; Firestore
-  console is the fallback read path.
+  `orders.view` can read; deleting needs `orders.edit`, so the
+  view-only role cannot erase replies — and deletes go through
+  `DELETE` on the same route (single `{id}` or bulk
+  `{ids, contextIds, statusIds}`, each capped at 50; deleting a reply
+  also deletes the delivery-status record of the message it answered
+  and the status record the reply was linked to — a free-text reply has
+  no `contextId`, so `statusIds` is what removes its delivery record —
+  so the conversation does not reappear as "waiting"; every successful
+  delete is logged with the acting uid). The page hides every delete
+  affordance — the checkbox, the bulk bar and the per-card delete —
+  for anyone without `orders.edit` (the view-only role), so nobody
+  sees a button that answers 403. Pure
+  conversation-building, phone matching, and Cairo-date helpers live in
+  `src/lib/whatsappReplies.js`. No client code reads the collections;
+  Firestore console is the fallback read path.
 - No middleware blocks the route: `src/middleware.js` is a no-op with an
   empty matcher.
 
@@ -104,12 +128,27 @@ direct 200 for verification.
   reply carries `contextId` (the template message wamid). The sender
   (the future order-confirmation automation) must record
   wamid → order number when it sends, so a reply can be matched to its
-  order. Until then, match by customer phone + recent sends.
+  order exactly. Until then, the admin page matches by customer phone
+  (most recent order for that phone) — best-effort: if a customer has
+  several orders, the shown order may differ from the confirmed one.
+  Manual WhatsApp-app sends leave no record anywhere, so they never
+  produce a "waiting" card — those cards exist only for Cloud-API
+  sends, whose delivery statuses are stored.
+- The exact text of a sent confirmation is not stored anywhere
+  (statuses keep only the delivery state), so the admin page shows the
+  sent message as a factual summary (order, total, delivery state,
+  time), never as a reconstructed verbatim message.
 - Coordination note: order confirmations are currently sent manually
   from the WhatsApp Business app, so customer replies go to the app,
   not to this webhook. The receiver starts paying off when sending
   moves to the Cloud API number — until then it only sees replies to
   Cloud API sends (tests included).
+- Known limit, recorded and not fixed here: the replies and statuses
+  reads (`firestoreAdminList`) are single-page lists — no `pageSize`,
+  no `nextPageToken` — in document-id order, sorted in memory after
+  the read. They are correct while each collection stays under
+  Firestore's page cap and go stale silently past it. Only matters at
+  scale; a paginated read is a separate change.
 
 ## Testing after deploy (acceptance)
 

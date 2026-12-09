@@ -1,39 +1,127 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
-import { MessageSquare, RefreshCw } from "@/components/icons-extra";
+import {
+  conversationMatchesSearch,
+  conversationStatus,
+  DELIVERY_STATUS_LABEL,
+  formatCairoDate,
+  formatCairoDateTime,
+} from "@/lib/whatsappReplies";
+import {
+  ChevronDown,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from "@/components/icons-extra";
+import { Copy } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
-// ردود واتساب — شاشة أدمن تعرض آخر ردود العملاء على رسايل تأكيد
-// الطلب (تأكيد/إلغاء أو رسالة نصية)، من نفس الـ endpoint اللي بيخدم
-// الأدمن: GET /api/admin/whatsapp/replies (صلاحية orders.view).
-// الصفحة نفسها محمية كمان من layout الأدمن عن طريق
-// ROUTE_PERMISSIONS في src/lib/rbac.js.
+// ردود واتساب — شاشة أدمن تعرض محادثات تأكيد الطلبات: كل بطاقة
+// تُظهر اسم العميل وحالة الرد، وبالضغط على السهم بجانب الاسم تظهر
+// تفاصيل الطلب والمحادثة وحالة التسليم، مع حذف فردي وجماعي.
+// المصدر: GET /api/admin/whatsapp/replies (صلاحية orders.view).
+// الصفحة محمية كمان من layout الأدمن عن طريق ROUTE_PERMISSIONS
+// في src/lib/rbac.js.
+//
+// ملاحظات عن البيانات (انظر docs/whatsapp-webhook.md):
+// - الاسم والطلب مستدل عليهما من رقم الهاتف (أحدث طلب لذلك الهاتف)؛
+//   فقد يختلف الطلب المعروض إذا كان للعميل عدة طلبات.
+// - النص الدقيق لرسالة التأكيد المرسلة غير محفوظ في أي مكان، لذلك
+//   تُعرض الرسالة المرسلة كملخص واقعي (الطلب والإجمالي وحالة
+//   التسليم)، لا كنص مُعاد بناؤه.
+// - الرسائل المرسلة يدويًا من تطبيق واتساب لا تترك سجلًا، فلا تظهر
+//   لها بطاقة "في انتظار الرد" — تلك البطاقات للرسائل المرسلة عبر
+//   Cloud API فقط.
 
-function shortId(value) {
-  if (!value) return "—";
-  const s = String(value);
-  return s.length > 22 ? `${s.slice(0, 22)}…` : s;
+const FILTERS = [
+  { key: "all", label: "الكل" },
+  { key: "waiting", label: "في انتظار الرد" },
+  { key: "confirm", label: "تم التأكيد" },
+  { key: "cancel", label: "تم الإلغاء" },
+  { key: "reschedule", label: "تغيير الموعد" },
+  { key: "test", label: "رسائل تجريبية" },
+];
+
+function formatMoney(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return `${Number(value).toLocaleString("en-EG")} جنيهًا`;
 }
 
-function formatTime(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString("ar-EG", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function statusPillClass(key) {
+  switch (key) {
+    case "confirm":
+      return "bg-green-100 text-green-800";
+    case "cancel":
+      return "bg-red-100 text-red-800";
+    case "waiting":
+      return "bg-amber-100 text-amber-800";
+    case "reschedule":
+      return "bg-blue-100 text-blue-800";
+    default:
+      return "bg-gray-100 text-gray-700";
+  }
+}
+
+function countLabel(count) {
+  if (count === 1) return "محادثة واحدة";
+  if (count === 2) return "محادثتان";
+  return `${count} محادثات`;
+}
+
+async function copyText(value, onDone) {
+  const text = String(value || "");
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    try {
+      const el = document.createElement("textarea");
+      el.value = text;
+      el.style.position = "fixed";
+      el.style.opacity = "0";
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand("copy");
+      document.body.removeChild(el);
+    } catch {
+      return;
+    }
+  }
+  onDone(text);
 }
 
 export default function WhatsappRepliesPage() {
-  const [replies, setReplies] = useState([]);
+  const [conversations, setConversations] = useState([]);
+  const [canDelete, setCanDelete] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [selected, setSelected] = useState(() => new Set());
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+    const onKey = (e) => {
+      if (e.key === "Escape" && !deleting) setDeleteTarget(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [deleteTarget, deleting]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,10 +131,16 @@ export default function WhatsappRepliesPage() {
         cache: "no-store",
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.ok) throw new Error(json.error || `status ${res.status}`);
-      setReplies(Array.isArray(json.replies) ? json.replies : []);
+      if (!res.ok || !json.ok)
+        throw new Error(json.error || `status ${res.status}`);
+      setConversations(
+        Array.isArray(json.conversations) ? json.conversations : [],
+      );
+      // الحذف متاح فقط لمن يملك orders.edit (مالك/أدمن/موظف طلبات).
+      // الافتراضي إخفاء: أي فشل أو غياب للحقل = بلا أدوات حذف.
+      setCanDelete(json.canDelete === true);
     } catch (e) {
-      setError(e && e.message ? e.message : "تعذر تحميل الردود");
+      setError(e && e.message ? e.message : "تعذّر تحميل المحادثات");
     } finally {
       setLoading(false);
     }
@@ -55,6 +149,111 @@ export default function WhatsappRepliesPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const stats = useMemo(() => {
+    const waiting = conversations.filter((c) => c.kind === "waiting").length;
+    const confirmed = conversations.filter(
+      (c) => c.intent === "confirm",
+    ).length;
+    return { total: conversations.length, waiting, confirmed };
+  }, [conversations]);
+
+  const visible = useMemo(() => {
+    const q = query.trim();
+    return conversations.filter((conv) => {
+      if (filter === "test" && !conv.isTest) return false;
+      if (filter !== "all" && filter !== "test") {
+        if (conversationStatus(conv).key !== filter) return false;
+      }
+      return conversationMatchesSearch(conv, q);
+    });
+  }, [conversations, query, filter]);
+
+  const toggleExpand = useCallback((id) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleSelect = useCallback((id) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAllVisible = useCallback(() => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const allSelected =
+        visible.length > 0 && visible.every((c) => next.has(c.id));
+      if (allSelected) visible.forEach((c) => next.delete(c.id));
+      else visible.forEach((c) => next.add(c.id));
+      return next;
+    });
+  }, [visible]);
+
+  const doDelete = useCallback(async () => {
+    if (!deleteTarget || deleting) return;
+    const targets =
+      deleteTarget.kind === "bulk"
+        ? conversations.filter((c) => selected.has(c.id))
+        : [deleteTarget.conversation];
+    const ids = targets.map((c) => c.id).filter(Boolean);
+    const contextIds = targets
+      .map((c) => c.contextId)
+      .filter(Boolean)
+      .filter((v, i, arr) => arr.indexOf(v) === i);
+    // سجل التسليم المرتبط بالرد: لرد نصي حر لا يوجد contextId، فمن غيره
+    // يفضل السجل وتظهر بطاقة "في انتظار الرد" بعد الحذف.
+    const statusIds = targets
+      .map((c) => c.statusId)
+      .filter(Boolean)
+      .filter((v, i, arr) => arr.indexOf(v) === i);
+    if (!ids.length) {
+      setDeleteTarget(null);
+      return;
+    }
+    setDeleting(true);
+    try {
+      const res = await adminFetch("/api/admin/whatsapp/replies", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, contextIds, statusIds }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok)
+        throw new Error(json.error || `status ${res.status}`);
+      const deleted = new Set(ids);
+      setConversations((prev) => prev.filter((c) => !deleted.has(c.id)));
+      setSelected((prev) => {
+        const next = new Set(prev);
+        ids.forEach((id) => next.delete(id));
+        return next;
+      });
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        ids.forEach((id) => next.delete(id));
+        return next;
+      });
+      setToast(
+        ids.length === 1 ? "تم حذف المحادثة." : `تم حذف ${countLabel(ids.length)}.`,
+      );
+    } catch {
+      setToast("تعذّر الحذف، حاول مرة أخرى.");
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
+  }, [deleteTarget, deleting, conversations, selected]);
+
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((c) => selected.has(c.id));
 
   return (
     <div dir="rtl">
@@ -66,7 +265,9 @@ export default function WhatsappRepliesPage() {
           <div>
             <h1 className="text-xl font-black text-[#202223]">ردود واتساب</h1>
             <p className="text-sm text-gray-500">
-              ردود العملاء على رسايل تأكيد الطلب — الأحدث أولاً (آخر 50)
+              رسائل تأكيد الطلبات وردود العملاء عليها، وكل رد مرتبط بصاحبه
+              وطلبه. يظهر اسم العميل وحالة الرد في القائمة، ويمكن الضغط على
+              السهم بجانب الاسم لعرض تفاصيل الطلب والمحادثة.
             </p>
           </div>
         </div>
@@ -80,6 +281,103 @@ export default function WhatsappRepliesPage() {
         </button>
       </div>
 
+      {!loading && !error && conversations.length > 0 && (
+        <div className="grid grid-cols-3 gap-3 mb-5">
+          <div className="bg-white rounded-2xl border border-gray-200 p-4">
+            <p className="text-2xl font-black text-[#202223]">
+              {stats.total}
+            </p>
+            <p className="text-sm text-gray-500">إجمالي المحادثات</p>
+          </div>
+          <div className="bg-white rounded-2xl border border-gray-200 p-4">
+            <p className="text-2xl font-black text-amber-700">
+              {stats.waiting}
+            </p>
+            <p className="text-sm text-gray-500">في انتظار الرد</p>
+          </div>
+          <div className="bg-white rounded-2xl border border-gray-200 p-4">
+            <p className="text-2xl font-black text-green-700">
+              {stats.confirmed}
+            </p>
+            <p className="text-sm text-gray-500">تم التأكيد</p>
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && conversations.length > 0 && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-4 mb-4">
+          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3">
+            <Search size={16} className="text-gray-400 shrink-0" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ابحث برقم الهاتف أو رقم الطلب…"
+              aria-label="ابحث برقم الهاتف أو رقم الطلب"
+              className="flex-1 min-w-0 bg-transparent py-2.5 text-sm outline-none placeholder:text-gray-400"
+            />
+            {query && (
+              <button
+                onClick={() => setQuery("")}
+                aria-label="مسح البحث"
+                className="text-gray-400 hover:text-gray-600 shrink-0"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <div
+            className="flex flex-wrap gap-2 mt-3"
+            role="group"
+            aria-label="تصفية حسب الحالة"
+          >
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                onClick={() => setFilter(f.key)}
+                aria-pressed={filter === f.key}
+                className={`px-3 py-1.5 rounded-full text-sm font-bold border ${
+                  filter === f.key
+                    ? "bg-[#202223] text-white border-[#202223]"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && canDelete && selected.size > 0 && (
+        <div className="bg-white rounded-2xl border border-amber-200 p-3 mb-4 flex flex-wrap items-center gap-3">
+          <span className="text-sm font-bold text-[#202223]">
+            تم تحديد {countLabel(selected.size)}
+          </span>
+          <button
+            onClick={toggleSelectAllVisible}
+            className="text-sm font-bold text-gray-600 underline"
+          >
+            {allVisibleSelected ? "إلغاء تحديد الكل" : "تحديد الكل"}
+          </button>
+          <span className="flex-1" />
+          <button
+            onClick={() =>
+              setDeleteTarget({ kind: "bulk", count: selected.size })
+            }
+            className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-bold hover:bg-red-700"
+          >
+            <Trash2 size={16} />
+            حذف المحدد
+          </button>
+          <button
+            onClick={() => setSelected(new Set())}
+            className="px-3 py-2 text-sm font-bold text-gray-600 hover:text-gray-800"
+          >
+            إلغاء التحديد
+          </button>
+        </div>
+      )}
+
       {loading && (
         <div className="bg-white rounded-2xl border border-gray-200 p-10 flex items-center justify-center">
           <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-[#202223]"></div>
@@ -88,80 +386,368 @@ export default function WhatsappRepliesPage() {
 
       {!loading && error && (
         <div className="bg-white rounded-2xl border border-red-200 p-6 text-center">
-          <p className="text-red-600 font-bold mb-1">تعذر تحميل الردود</p>
-          <p className="text-sm text-gray-500" dir="ltr">{error}</p>
-        </div>
-      )}
-
-      {!loading && !error && replies.length === 0 && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center">
-          <p className="font-bold text-[#202223] mb-1">لسه مفيش ردود</p>
-          <p className="text-sm text-gray-500">
-            لما عميل يرد على رسالة تأكيد طلب هتظهر هنا.
+          <p className="text-red-600 font-bold mb-1">تعذّر تحميل المحادثات</p>
+          <p className="text-sm text-gray-500" dir="ltr">
+            {error}
           </p>
         </div>
       )}
 
-      {!loading && !error && replies.length > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-gray-50 text-gray-500 border-b border-gray-200">
-                  <th className="text-right font-bold px-4 py-3">الوقت</th>
-                  <th className="text-right font-bold px-4 py-3">الهاتف</th>
-                  <th className="text-right font-bold px-4 py-3">الرد</th>
-                  <th className="text-right font-bold px-4 py-3">القصد</th>
-                  <th className="text-right font-bold px-4 py-3">الرسالة</th>
-                </tr>
-              </thead>
-              <tbody>
-                {replies.map((reply) => {
-                  const key = reply._id || reply.id || `${reply.from}-${reply.receivedAt}`;
-                  const answer = reply.buttonText || reply.text || "—";
-                  const intent = reply.intent || null;
-                  return (
-                    <tr key={key} className="border-b border-gray-100 last:border-0">
-                      <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
-                        {formatTime(reply.receivedAt)}
-                      </td>
-                      <td className="px-4 py-3 font-bold whitespace-nowrap" dir="ltr">
-                        {reply.from || "—"}
-                      </td>
-                      <td className="px-4 py-3">{answer}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {intent === "confirm" && (
-                          <span className="px-2 py-1 rounded-lg bg-green-100 text-green-800 font-bold text-xs">
-                            تأكيد
-                          </span>
-                        )}
-                        {intent === "cancel" && (
-                          <span className="px-2 py-1 rounded-lg bg-red-100 text-red-800 font-bold text-xs">
-                            إلغاء
-                          </span>
-                        )}
-                        {intent === "reschedule" && (
-                          <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-xs">
-                            تغيير الموعد
-                          </span>
-                        )}
-                        {!intent && <span className="text-gray-400">—</span>}
-                      </td>
-                      <td
-                        className="px-4 py-3 text-gray-500"
-                        dir="ltr"
-                        title={reply.contextId ? `معرّف رسالة التأكيد: ${reply.contextId}` : ""}
+      {!loading && !error && conversations.length === 0 && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center">
+          <p className="font-bold text-[#202223] mb-1">
+            لا توجد محادثات بعد
+          </p>
+          <p className="text-sm text-gray-500">
+            عندما يرد عميل على رسالة تأكيد طلب ستظهر محادثته هنا.
+          </p>
+        </div>
+      )}
+
+      {!loading && !error && conversations.length > 0 && visible.length === 0 && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center">
+          <p className="font-bold text-[#202223] mb-1">
+            لا توجد نتائج مطابقة
+          </p>
+          <p className="text-sm text-gray-500">
+            جرّب رقم هاتف أو رقم طلب آخر، أو غيّر عامل التصفية.
+          </p>
+        </div>
+      )}
+
+      {!loading && !error && visible.length > 0 && (
+        <div className="space-y-3">
+          {visible.map((conv) => {
+            const isOpen = expanded.has(conv.id);
+            const status = conversationStatus(conv);
+            const initial = (conv.customerName || "").trim().charAt(0) || "؟";
+            const headerLabel = conv.customerName
+              ? `عرض تفاصيل ${conv.customerName}`
+              : "عرض التفاصيل";
+            return (
+              <article
+                key={conv.id}
+                className="bg-white rounded-2xl border border-gray-200 overflow-hidden"
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isOpen}
+                  aria-label={headerLabel}
+                  onClick={() => toggleExpand(conv.id)}
+                  onKeyDown={(e) => {
+                    // تجاهل لوحة المفاتيح عندما يكون التركيز على
+                    // عنصر تفاعلي داخل السطر (مربع التحديد أو زر
+                    // النسخ) — مسافة مربع التحديد لا يجب أن تفتح
+                    // البطاقة أيضًا.
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleExpand(conv.id);
+                    }
+                  }}
+                  className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50"
+                >
+                  {canDelete && (
+                    <span
+                      onClick={(e) => e.stopPropagation()}
+                      className="shrink-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected.has(conv.id)}
+                        onChange={() => toggleSelect(conv.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={
+                          conv.customerName
+                            ? `تحديد محادثة ${conv.customerName}`
+                            : "تحديد هذه المحادثة"
+                        }
+                        className="w-5 h-5 accent-[#008060] cursor-pointer"
+                      />
+                    </span>
+                  )}
+                  <span className="w-10 h-10 rounded-full bg-[#008060] text-white flex items-center justify-center font-black text-lg shrink-0">
+                    {initial}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-2 flex-wrap">
+                      <span className="font-black text-[#202223]">
+                        {conv.customerName || "اسم غير معروف"}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg font-bold text-xs ${statusPillClass(status.key)}`}
                       >
-                        {shortId(reply.contextId)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {status.label}
+                      </span>
+                      {conv.isTest && (
+                        <span className="px-2 py-0.5 rounded-lg bg-gray-100 text-gray-600 font-bold text-xs">
+                          تجريبية
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex items-center gap-2 mt-0.5">
+                      <span
+                        className="text-sm text-gray-500 font-bold"
+                        dir="ltr"
+                      >
+                        {conv.from || "—"}
+                      </span>
+                      {conv.from && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            copyText(conv.from, (v) =>
+                              setToast(`تم النسخ: ${v}`),
+                            );
+                          }}
+                          aria-label="نسخ رقم الهاتف"
+                          title="نسخ رقم الهاتف"
+                          className="text-gray-400 hover:text-gray-600"
+                        >
+                          <Copy size={14} />
+                        </button>
+                      )}
+                      {conv.order?.label && (
+                        <span className="text-sm text-gray-500">
+                          · {conv.order.label}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span
+                    className={`w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  >
+                    <ChevronDown size={18} />
+                  </span>
+                </div>
+
+                {isOpen && (
+                  <div className="border-t border-gray-100 px-4 py-4 space-y-4">
+                    {conv.order ? (
+                      <section>
+                        <div className="flex items-center gap-2 mb-2">
+                          <h3 className="font-black text-[#202223]">
+                            الطلب {conv.order.label}
+                          </h3>
+                          {conv.order.number != null && (
+                            <button
+                              onClick={() =>
+                                copyText(
+                                  String(conv.order.number),
+                                  (v) => setToast(`تم النسخ: ${v}`),
+                                )
+                              }
+                              aria-label="نسخ رقم الطلب"
+                              title="نسخ رقم الطلب"
+                              className="text-gray-400 hover:text-gray-600"
+                            >
+                              <Copy size={14} />
+                            </button>
+                          )}
+                        </div>
+                        {conv.order.items.length > 0 && (
+                          <ul className="space-y-1.5 mb-2">
+                            {conv.order.items.map((item, i) => (
+                              <li
+                                key={i}
+                                className="flex items-baseline justify-between gap-3 text-sm"
+                              >
+                                <span className="text-[#202223]">
+                                  {item.baseName || item.name}
+                                  {item.variant && (
+                                    <span className="text-gray-500">
+                                      {" "}
+                                      · {item.variant}
+                                    </span>
+                                  )}
+                                  <span className="text-gray-500">
+                                    {" "}
+                                    · الكمية: {item.quantity}
+                                  </span>
+                                </span>
+                                <span className="text-gray-600 font-bold whitespace-nowrap">
+                                  {item.lineTotal != null
+                                    ? formatMoney(item.lineTotal)
+                                    : "—"}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <p className="text-sm font-black text-[#202223]">
+                          الإجمالي {formatMoney(conv.order.total)}
+                        </p>
+                        <p className="text-sm text-gray-600">
+                          طريقة الدفع: {conv.order.paymentMethod}
+                        </p>
+                        {conv.order.address && (
+                          <p className="text-sm text-gray-600">
+                            العنوان: {conv.order.address}
+                          </p>
+                        )}
+                        {conv.order.createdAt && (
+                          <p className="text-sm text-gray-500">
+                            تاريخ الطلب:{" "}
+                            {formatCairoDate(conv.order.createdAt)}
+                          </p>
+                        )}
+                      </section>
+                    ) : (
+                      <section className="bg-gray-50 rounded-xl border border-gray-200 p-3">
+                        <p className="text-sm font-bold text-[#202223] mb-1">
+                          لا يوجد طلب مرتبط بهذه المحادثة
+                        </p>
+                        <p className="text-sm text-gray-500">
+                          لم يُعثر على طلب بهذا الهاتف ضمن أحدث الطلبات؛
+                          الاسم والطلب يُستدل عليهما من رقم الهاتف.
+                        </p>
+                      </section>
+                    )}
+
+                    <section>
+                      <h3 className="font-black text-[#202223] mb-2">
+                        المحادثة
+                      </h3>
+                      <div className="space-y-2">
+                        <div className="bg-green-50 border border-green-100 rounded-2xl rounded-tr-sm p-3 max-w-lg">
+                          <p className="text-xs font-bold text-green-800 mb-1">
+                            تأكيد الطلب من WIND Shopping
+                          </p>
+                          <p className="text-sm text-[#202223]">
+                            {conv.order
+                              ? `أُرسلت رسالة تأكيد للطلب ${conv.order.label} بإجمالي ${formatMoney(conv.order.total)}.`
+                              : "أُرسلت رسالة تأكيد الطلب."}
+                          </p>
+                          <p className="text-xs text-gray-500 mt-1">
+                            {conv.status
+                              ? `${DELIVERY_STATUS_LABEL[conv.status] || conv.status}${
+                                  conv.statusReceivedAt
+                                    ? ` · ${formatCairoDateTime(conv.statusReceivedAt)}`
+                                    : ""
+                                }`
+                              : "حالة التسليم غير معروفة — لا يوجد سجل تسليم لهذه الرسالة."}
+                          </p>
+                        </div>
+
+                        {conv.kind === "reply" ? (
+                          <div className="bg-gray-50 border border-gray-200 rounded-2xl rounded-tl-sm p-3 max-w-lg">
+                            <p className="text-xs font-bold text-gray-600 mb-1">
+                              الرد
+                            </p>
+                            <p className="text-sm text-[#202223]">
+                              {conv.replyText || "—"}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">
+                              {formatCairoDateTime(conv.replyReceivedAt)}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="border border-dashed border-gray-300 rounded-2xl p-3 max-w-lg">
+                            <p className="text-sm text-gray-500">
+                              لم يصل رد بعد — سيظهر هنا فور اختيار العميل
+                              «تأكيد الطلب» أو «إلغاء الطلب».
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                      {conv.kind === "reply" && conv.replyReceivedAt && (
+                        <p className="text-xs text-gray-500 mt-2">
+                          {conv.status === "read"
+                            ? `تم تسليم الرسالة وقراءتها، ووصل الرد في ${formatCairoDateTime(conv.replyReceivedAt)}.`
+                            : conv.status === "delivered"
+                              ? `تم تسليم الرسالة، ووصل الرد في ${formatCairoDateTime(conv.replyReceivedAt)}.`
+                              : `وصل الرد في ${formatCairoDateTime(conv.replyReceivedAt)}.`}
+                        </p>
+                      )}
+                      {conv.kind === "waiting" && (
+                        <p className="text-xs text-gray-500 mt-2">
+                          أُرسلت الرسالة، ولم يرد العميل بعد.
+                        </p>
+                      )}
+                    </section>
+
+                    <div className="flex items-start justify-between gap-3 pt-1">
+                      <p className="text-xs text-gray-400">
+                        الاسم والطلب مستدل عليهما من رقم الهاتف؛ فقد يختلف
+                        الطلب المعروض إذا كان للعميل عدة طلبات.
+                      </p>
+                      {canDelete && (
+                        <button
+                          onClick={() =>
+                            setDeleteTarget({ kind: "single", conversation: conv })
+                          }
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold text-red-600 hover:bg-red-50 rounded-xl shrink-0"
+                        >
+                          <Trash2 size={15} />
+                          حذف
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
+          onClick={() => !deleting && setDeleteTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              deleteTarget.kind === "bulk"
+                ? "تأكيد حذف المحادثات المحددة"
+                : "تأكيد حذف المحادثة"
+            }
+            className="bg-white rounded-2xl border border-gray-200 p-6 max-w-md w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-black text-lg text-[#202223] mb-2">
+              {deleteTarget.kind === "bulk"
+                ? `حذف ${countLabel(deleteTarget.count)}؟`
+                : "حذف هذه المحادثة؟"}
+            </h2>
+            <p className="text-sm text-gray-600 mb-5">
+              {deleteTarget.kind === "bulk"
+                ? `سيتم حذف ${countLabel(deleteTarget.count)} نهائيًا، بما فيها الردود وسجلات التسليم. لا يمكن التراجع عن الحذف.`
+                : `سيتم حذف محادثة «${deleteTarget.conversation.customerName || deleteTarget.conversation.from || "بدون اسم"}» نهائيًا، بما فيها الرد وسجل التسليم. لا يمكن التراجع عن الحذف.`}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-[#202223] hover:bg-gray-50 disabled:opacity-50"
+              >
+                إلغاء
+              </button>
+              <button
+                onClick={doDelete}
+                disabled={deleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-bold hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleting ? "جارٍ الحذف…" : "نعم، احذف"}
+              </button>
+            </div>
           </div>
         </div>
       )}
+
+      {toast && (
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto bg-[#202223] text-white text-sm font-bold rounded-xl px-4 py-3 shadow-lg z-50">
+          {toast}
+        </div>
+      )}
+
+      <p className="text-xs text-gray-400 mt-6">
+        جميع الأوقات المعروضة بتوقيت القاهرة.
+      </p>
     </div>
   );
 }
