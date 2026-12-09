@@ -245,6 +245,26 @@ describe("GET /api/admin/whatsapp/replies", () => {
       error: "replies_unavailable",
     });
   });
+
+  it("reports canDelete from the role so the page can hide the delete UI", async () => {
+    const cases = [
+      ["owner", true],
+      ["admin", true],
+      ["orders", true],
+      ["viewer", false],
+      ["products", false],
+    ];
+    for (const [role, expected] of cases) {
+      mocks.verifyAdminPermission.mockResolvedValueOnce({
+        ok: true,
+        uid: "staff-1",
+        role,
+        status: 200,
+      });
+      const body = await (await get()).json();
+      expect(body.canDelete).toBe(expected);
+    }
+  });
 });
 
 describe("DELETE /api/admin/whatsapp/replies", () => {

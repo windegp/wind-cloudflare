@@ -97,6 +97,7 @@ async function copyText(value, onDone) {
 
 export default function WhatsappRepliesPage() {
   const [conversations, setConversations] = useState([]);
+  const [canDelete, setCanDelete] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState("");
@@ -135,6 +136,9 @@ export default function WhatsappRepliesPage() {
       setConversations(
         Array.isArray(json.conversations) ? json.conversations : [],
       );
+      // الحذف متاح فقط لمن يملك orders.edit (مالك/أدمن/موظف طلبات).
+      // الافتراضي إخفاء: أي فشل أو غياب للحقل = بلا أدوات حذف.
+      setCanDelete(json.canDelete === true);
     } catch (e) {
       setError(e && e.message ? e.message : "تعذّر تحميل المحادثات");
     } finally {
@@ -338,7 +342,7 @@ export default function WhatsappRepliesPage() {
         </div>
       )}
 
-      {!loading && !error && selected.size > 0 && (
+      {!loading && !error && canDelete && selected.size > 0 && (
         <div className="bg-white rounded-2xl border border-amber-200 p-3 mb-4 flex flex-wrap items-center gap-3">
           <span className="text-sm font-bold text-[#202223]">
             تم تحديد {countLabel(selected.size)}
@@ -438,23 +442,25 @@ export default function WhatsappRepliesPage() {
                   }}
                   className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50"
                 >
-                  <span
-                    onClick={(e) => e.stopPropagation()}
-                    className="shrink-0"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.has(conv.id)}
-                      onChange={() => toggleSelect(conv.id)}
+                  {canDelete && (
+                    <span
                       onClick={(e) => e.stopPropagation()}
-                      aria-label={
-                        conv.customerName
-                          ? `تحديد محادثة ${conv.customerName}`
-                          : "تحديد هذه المحادثة"
-                      }
-                      className="w-5 h-5 accent-[#008060] cursor-pointer"
-                    />
-                  </span>
+                      className="shrink-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected.has(conv.id)}
+                        onChange={() => toggleSelect(conv.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={
+                          conv.customerName
+                            ? `تحديد محادثة ${conv.customerName}`
+                            : "تحديد هذه المحادثة"
+                        }
+                        className="w-5 h-5 accent-[#008060] cursor-pointer"
+                      />
+                    </span>
+                  )}
                   <span className="w-10 h-10 rounded-full bg-[#008060] text-white flex items-center justify-center font-black text-lg shrink-0">
                     {initial}
                   </span>
@@ -661,15 +667,17 @@ export default function WhatsappRepliesPage() {
                         الاسم والطلب مستدل عليهما من رقم الهاتف؛ فقد يختلف
                         الطلب المعروض إذا كان للعميل عدة طلبات.
                       </p>
-                      <button
-                        onClick={() =>
-                          setDeleteTarget({ kind: "single", conversation: conv })
-                        }
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold text-red-600 hover:bg-red-50 rounded-xl shrink-0"
-                      >
-                        <Trash2 size={15} />
-                        حذف
-                      </button>
+                      {canDelete && (
+                        <button
+                          onClick={() =>
+                            setDeleteTarget({ kind: "single", conversation: conv })
+                          }
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-bold text-red-600 hover:bg-red-50 rounded-xl shrink-0"
+                        >
+                          <Trash2 size={15} />
+                          حذف
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

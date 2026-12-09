@@ -16,6 +16,9 @@
 //           sender does not record wamid → order, so the match is
 //           best-effort) plus the delivery state of the sent message.
 //           No client code reads the collections directly.
+//           The response also carries canDelete (the caller's
+//           orders.edit capability), so the page can hide every delete
+//           affordance for roles that may not delete.
 //   DELETE { ids: [...], contextIds?: [...] } -> deletes the given
 //           conversations: the reply doc, the status doc of the same
 //           id, and the status doc of the answered message (contextId).
@@ -38,6 +41,7 @@ import {
 } from "@/lib/firestoreAdmin";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
+import { hasAnyPermission } from "@/lib/rbac";
 import {
   CONVERSATION_LIMIT,
   buildConversations,
@@ -49,6 +53,11 @@ const REPLIES_COLLECTION = "whatsappReplies";
 const STATUSES_COLLECTION = "whatsappStatuses";
 const ORDERS_LIMIT = 100;
 const DELETE_LIMIT = 50;
+
+// صلاحية الحذف: نفس الصلاحية التي يتحقق منها DELETE. GET يرجّعها
+// للصفحة حتى تخفي أدوات الحذف عمّن لا يملكها (دور "مشاهدة فقط" مثلًا)
+// بدل ما يشوف زرًا يردّ 403.
+const DELETE_PERMISSION = "orders.edit";
 
 function authError(auth) {
   return NextResponse.json(
@@ -117,7 +126,11 @@ export async function GET(request) {
     limit: CONVERSATION_LIMIT,
   });
 
-  return NextResponse.json({ ok: true, conversations });
+  return NextResponse.json({
+    ok: true,
+    conversations,
+    canDelete: hasAnyPermission(auth.role, DELETE_PERMISSION),
+  });
 }
 
 function validDocId(value) {
@@ -133,7 +146,7 @@ function validDocId(value) {
 export async function DELETE(request) {
   // الحذف نهائي وبلا تراجع: صلاحية تعديل الطلبات، لا صلاحية العرض،
   // حتى لا يقدر دور "مشاهدة فقط" على مسح ردود العملاء.
-  const auth = await verifyAdminPermission(request, "orders.edit");
+  const auth = await verifyAdminPermission(request, DELETE_PERMISSION);
   if (!auth.ok) return authError(auth);
 
   let body = {};
