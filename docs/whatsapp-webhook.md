@@ -135,9 +135,21 @@ direct 200 for verification.
   produce a "waiting" card — those cards exist only for Cloud-API
   sends, whose delivery statuses are stored.
 - The exact text of a sent confirmation is not stored anywhere
-  (statuses keep only the delivery state), so the admin page shows the
-  sent message as a factual summary (order, total, delivery state,
-  time), never as a reconstructed verbatim message.
+  (statuses keep only the delivery state). The admin page therefore
+  rebuilds the outgoing bubble from the linked order and the approved
+  template (`reconstructOutgoing` in `src/lib/whatsappReplies.js`):
+  the template is fixed, the parameters are the real order number
+  and total, so the shown text is the exact approved template — the
+  language is inferred from the reply button (Confirm/Cancel →
+  English, تأكيد/إلغاء → Arabic, Arabic default otherwise). A
+  conversation with no linked order (e.g. a test message to Islam's
+  own number) still shows the factual summary (order, total,
+  delivery state, time), never invented text. Storing a snapshot of
+  the sent template at send time is NOT done here: sends today happen
+  via the manual connector script (no Firestore write credentials)
+  or the WhatsApp app (no record at all). It should ride with the
+  future automatic-send worker (Cloudflare-side, with Firestore
+  access).
 - Coordination note: order confirmations are currently sent manually
   from the WhatsApp Business app, so customer replies go to the app,
   not to this webhook. The receiver starts paying off when sending
