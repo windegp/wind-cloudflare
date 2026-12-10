@@ -150,14 +150,14 @@ export async function sendWhatsAppText({ to, body }) {
   });
 }
 
-async function claimKvKey(key) {
+async function claimKvKey(key, ttlSeconds = AUTO_CONFIRM_CLAIM_TTL_SECONDS) {
   try {
     const kv = await getKV();
     if (!kv) return true;
     const current = await kv.get(key);
     if (current !== null && current !== undefined) return false;
     await kv.put(key, JSON.stringify({ at: Date.now() }), {
-      expirationTtl: AUTO_CONFIRM_CLAIM_TTL_SECONDS,
+      expirationTtl: ttlSeconds,
     });
     return true;
   } catch (error) {
@@ -177,8 +177,15 @@ async function releaseKvKey(key) {
     const kv = await getKV();
     if (!kv) return;
     await kv.delete(key);
-  } catch {
+  } catch (error) {
     // A stale claim only blocks a retry for 24h; never fail the order.
+    console.error(
+      JSON.stringify({
+        event: "whatsapp_send",
+        code: "CLAIM_RELEASE_FAILED",
+        error: error && error.message ? error.message : String(error),
+      }),
+    );
   }
 }
 
@@ -195,55 +202,26 @@ export async function releaseWhatsappAutoConfirm(orderId) {
 }
 
 // Exactly one auto-reply per (order, intent): a customer tapping
-// Confirm twice must not get the text twice. The marker is only
-// written AFTER a successful send (recordWhatsappAutoReply), so a
-// failed send neither consumes the attempt nor blocks a retry for 24h.
-export async function hasWhatsappAutoReply(orderId, intent) {
-  if (typeof orderId !== "string" || !orderId) return true;
-  if (intent !== "confirm" && intent !== "cancel") return true;
-  try {
-    const kv = await getKV();
-    if (!kv) return false;
-    const key = `whatsapp_auto_reply_${orderId}_${intent}`;
-    const current = await kv.get(key);
-    return current !== null && current !== undefined;
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "whatsapp_send",
-        code: "CLAIM_READ_FAILED",
-        error: error && error.message ? error.message : String(error),
-      }),
-    );
-    // فشل قراءة العلامة: نكمّل الإرسال (فشل مفتوح).
-    return false;
-  }
-}
-
-// يُكتب بعد نجاح الإرسال فقط، فمحاولة فاشلة لا تستهلك الفرصة ولا
-// تحجب إعادة المحاولة 24 ساعة.
-export async function recordWhatsappAutoReply(orderId, intent) {
+// Confirm twice must not get the text twice. The marker is CLAIMED
+// BEFORE the Meta call, so two concurrent webhook deliveries for the
+// same tap (Meta retries, double taps) cannot both send: the second
+// claim sees the marker and returns false. Fails open like
+// claimKvKey: a KV outage must not block the reply.
+export async function claimWhatsappAutoReply(orderId, intent) {
   if (typeof orderId !== "string" || !orderId) return false;
   if (intent !== "confirm" && intent !== "cancel") return false;
-  try {
-    const kv = await getKV();
-    if (!kv) return false;
-    await kv.put(
-      `whatsapp_auto_reply_${orderId}_${intent}`,
-      JSON.stringify({ at: Date.now() }),
-      { expirationTtl: AUTO_REPLY_CLAIM_TTL_SECONDS },
-    );
-    return true;
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "whatsapp_send",
-        code: "CLAIM_RECORD_FAILED",
-        error: error && error.message ? error.message : String(error),
-      }),
-    );
-    return false;
-  }
+  return claimKvKey(
+    `whatsapp_auto_reply_${orderId}_${intent}`,
+    AUTO_REPLY_CLAIM_TTL_SECONDS,
+  );
+}
+
+// يُحرَّر الحجز لما الإرسال يفشل أو يتخطّى، فإعادة المحاولة مش محجوبة
+// 24 ساعة. الحذف متسامح: بيسجّل الخطأ وبس، وعمره ما يرمي.
+export async function releaseWhatsappAutoReply(orderId, intent) {
+  if (typeof orderId !== "string" || !orderId) return;
+  if (intent !== "confirm" && intent !== "cancel") return;
+  await releaseKvKey(`whatsapp_auto_reply_${orderId}_${intent}`);
 }
 
 // رقم الطلب اللي العميل بيشوفه، من مستند الأوردر نفسه: رقم العرض لو

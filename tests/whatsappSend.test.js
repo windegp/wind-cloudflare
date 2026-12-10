@@ -30,11 +30,11 @@ import {
   STAFF_FOLLOWUP_TEXT,
   buildAutoReplyText,
   claimWhatsappAutoConfirm,
+  claimWhatsappAutoReply,
   detectAutoReplyLanguage,
   displayOrderNumber,
   formatBareTotal,
-  hasWhatsappAutoReply,
-  recordWhatsappAutoReply,
+  releaseWhatsappAutoReply,
   sendOrderConfirmationWhatsApp,
   sendWhatsAppTemplate,
   sendWhatsAppText,
@@ -191,20 +191,28 @@ describe("once-only claims", () => {
     expect(await claimWhatsappAutoConfirm("")).toBe(false);
   });
 
-  it("the auto-reply marker is per (order, intent) and only after a send", async () => {
-    expect(await hasWhatsappAutoReply("WIND-1", "confirm")).toBe(false);
-    expect(await recordWhatsappAutoReply("WIND-1", "confirm")).toBe(true);
-    expect(await hasWhatsappAutoReply("WIND-1", "confirm")).toBe(true);
-    expect(await hasWhatsappAutoReply("WIND-1", "cancel")).toBe(false);
-    expect(await recordWhatsappAutoReply("WIND-1", "cancel")).toBe(true);
-    expect(await hasWhatsappAutoReply("WIND-1", "cancel")).toBe(true);
-    expect(await recordWhatsappAutoReply("WIND-1", "reschedule")).toBe(false);
+  it("the auto-reply claim is per (order, intent) and taken before the send", async () => {
+    // الحجز بيتم قبل نداء Meta، فالتوصيل التاني لنفس الضغطة بيرجع false.
+    expect(await claimWhatsappAutoReply("WIND-1", "confirm")).toBe(true);
+    expect(await claimWhatsappAutoReply("WIND-1", "confirm")).toBe(false);
+    expect(await claimWhatsappAutoReply("WIND-1", "cancel")).toBe(true);
+    expect(await claimWhatsappAutoReply("WIND-1", "cancel")).toBe(false);
+    expect(await claimWhatsappAutoReply("WIND-1", "reschedule")).toBe(false);
+    expect(await claimWhatsappAutoReply("", "confirm")).toBe(false);
+  });
+
+  it("releasing the auto-reply claim lets a retry through", async () => {
+    expect(await claimWhatsappAutoReply("WIND-2", "confirm")).toBe(true);
+    await releaseWhatsappAutoReply("WIND-2", "confirm");
+    expect(await claimWhatsappAutoReply("WIND-2", "confirm")).toBe(true);
   });
 
   it("claims fail open when KV is unavailable", async () => {
     const { getKV } = await import("@/lib/kv-cache");
     getKV.mockResolvedValueOnce(null);
     expect(await claimWhatsappAutoConfirm("WIND-9")).toBe(true);
+    getKV.mockResolvedValueOnce(null);
+    expect(await claimWhatsappAutoReply("WIND-9", "confirm")).toBe(true);
   });
 });
 

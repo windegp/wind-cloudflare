@@ -493,6 +493,39 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("two concurrent deliveries of the same tap send exactly once", async () => {
+    // نفس الضغطة توصل مرتين وإحنا لسه مستنيين Meta: التاني لازم يلاقي
+    // الحجز ويتخطى الإرسال، فالعميل ما ياخدش النص مرتين.
+    linkOrder();
+    let releaseFirst;
+    const firstSendGate = new Promise((resolve) => {
+      releaseFirst = resolve;
+    });
+    fetch.mockImplementationOnce(async () => {
+      await firstSendGate;
+      return new Response(
+        JSON.stringify({ messages: [{ id: "wamid.auto-9" }] }),
+        { status: 200 },
+      );
+    });
+
+    const firstDelivery = post(autoReplyBody());
+    for (let i = 0; i < 100 && fetch.mock.calls.length === 0; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // التوصيل التاني بيوصل والنداء الأول لسه معلّق.
+    expect((await post(autoReplyBody())).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    releaseFirst();
+    expect((await firstDelivery).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sentTextBodies()).toHaveLength(1);
+    expect(sentWrites()).toHaveLength(1);
+  });
+
   it("replies to the test sender and to test orders, but never auto-cancels a test order", async () => {
     // رقم الاختبار (رقم Islam) بياخد الرد عمدًا حتى نشوف السلوك على الهاتف.
     linkOrder();
@@ -591,7 +624,7 @@ describe("POST auto-reply / auto-cancel", () => {
     ]);
   });
 
-  it("a failed send leaves no marker, so a retry sends again", async () => {
+  it("a failed send releases the claim, so a retry sends again", async () => {
     linkOrder();
     fetch.mockResolvedValueOnce(
       new Response(JSON.stringify({ error: { code: 131047 } }), { status: 400 }),
@@ -600,7 +633,7 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(sentWrites()).toHaveLength(0);
 
-    // إعادة المحاولة مش محجوبة: العلامة ما اتكتبتش بعد الفشل.
+    // إعادة المحاولة مش محجوبة: الحجز اتحرر لما الإرسال فشل.
     expect((await post(autoReplyBody())).status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(sentWrites()).toHaveLength(1);

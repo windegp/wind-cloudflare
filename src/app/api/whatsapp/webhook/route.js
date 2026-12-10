@@ -66,9 +66,9 @@ import {
   WHATSAPP_CONFIRMATIONS_COLLECTION,
   buildAutoReplyText,
   detectAutoReplyLanguage,
+  claimWhatsappAutoReply,
   displayOrderNumber,
-  hasWhatsappAutoReply,
-  recordWhatsappAutoReply,
+  releaseWhatsappAutoReply,
   sendWhatsAppText,
   whatsAppAddress,
 } from "@/lib/whatsappSend";
@@ -358,9 +358,11 @@ async function handleAutoReply(record) {
     logEvent("AUTO_REPLY_NO_ORDER", { id: record.id || null, intent });
     return;
   }
-  // One auto-reply per (order, intent). العلامة تُقرأ هنا وتُكتب بعد
-  // نجاح الإرسال فقط، فمحاولة فاشلة ما بتحجبش إعادة المحاولة.
-  if (await hasWhatsappAutoReply(link.orderId, intent)) {
+  // One auto-reply per (order, intent). الحجز بيتم قبل نداء Meta، مش
+  // بعده: لو نفس الضغطة وصلت مرتين في نفس الوقت، التوصيل التاني
+  // بيلاقي العلامة ويرجع من غير إرسال. ولو الإرسال فشل أو اتخطّى،
+  // الحجز بيتحرر فإعادة المحاولة تشتغل عادي.
+  if (!(await claimWhatsappAutoReply(link.orderId, intent))) {
     logEvent("AUTO_REPLY_ALREADY_SENT", {
       id: record.id || null,
       orderId: link.orderId,
@@ -369,80 +371,87 @@ async function handleAutoReply(record) {
     return;
   }
 
-  const language = detectAutoReplyLanguage({
-    buttonId: record.buttonId,
-    text: record.text,
-  });
-  const to = whatsAppAddress(record.from);
-  if (!to) return;
-
-  let text;
-  let cancelled = false;
-  if (intent === "cancel") {
-    // Decide the text AFTER the cancel attempt: only a really
-    // cancelled order gets the "has been cancelled" text.
-    cancelled = await tryAutoCancelOrder(
-      link.orderId,
-      order,
-      orderRecord.version,
-    );
-    text = cancelled
-      ? buildAutoReplyText({
-          intent,
-          language,
-          orderNumber: link.orderNumber,
-        })
-      : STAFF_FOLLOWUP_TEXT[language];
-  } else {
-    text = buildAutoReplyText({
-      intent,
-      language,
-      orderNumber: link.orderNumber,
-    });
-  }
-  if (!text) return;
-
-  const sent = await sendWhatsAppText({ to, body: text });
-  if (!sent.ok) {
-    logError("AUTO_REPLY_SEND_FAILED", {
-      id: record.id || null,
-      orderId: link.orderId,
-      intent,
-      metaCode: sent.metaCode ?? null,
-      error: sent.error || null,
-    });
-    return;
-  }
-
-  // سجل الإرسال الناجح: بعد كده نفس الطلب/النية مش هيتكرر.
-  await recordWhatsappAutoReply(link.orderId, intent);
-
-  // Store the auto-reply like a manual reply so the thread shows it
-  // as an outgoing bubble (conversationId = the inbound reply wamid).
-  // A store failure must not present a sent message as failed.
+  let replied = false;
   try {
-    await firestoreAdminSet(SENT_COLLECTION, sent.wamid, {
-      id: sent.wamid,
-      to,
-      text,
-      sentAt: new Date().toISOString(),
-      sentBy: "auto",
-      conversationId: record.id || null,
+    const language = detectAutoReplyLanguage({
+      buttonId: record.buttonId,
+      text: record.text,
     });
-  } catch (error) {
-    logError("AUTO_REPLY_STORE_FAILED", {
+    const to = whatsAppAddress(record.from);
+    if (!to) return;
+
+    let text;
+    let cancelled = false;
+    if (intent === "cancel") {
+      // Decide the text AFTER the cancel attempt: only a really
+      // cancelled order gets the "has been cancelled" text.
+      cancelled = await tryAutoCancelOrder(
+        link.orderId,
+        order,
+        orderRecord.version,
+      );
+      text = cancelled
+        ? buildAutoReplyText({
+            intent,
+            language,
+            orderNumber: link.orderNumber,
+          })
+        : STAFF_FOLLOWUP_TEXT[language];
+    } else {
+      text = buildAutoReplyText({
+        intent,
+        language,
+        orderNumber: link.orderNumber,
+      });
+    }
+    if (!text) return;
+
+    const sent = await sendWhatsAppText({ to, body: text });
+    if (!sent.ok) {
+      logError("AUTO_REPLY_SEND_FAILED", {
+        id: record.id || null,
+        orderId: link.orderId,
+        intent,
+        metaCode: sent.metaCode ?? null,
+        error: sent.error || null,
+      });
+      return;
+    }
+
+    // اتبعت فعلًا: من هنا الحجز بيفضل مكانه، فمفيش إرسال تاني.
+    replied = true;
+
+    // Store the auto-reply like a manual reply so the thread shows it
+    // as an outgoing bubble (conversationId = the inbound reply wamid).
+    // A store failure must not present a sent message as failed.
+    try {
+      await firestoreAdminSet(SENT_COLLECTION, sent.wamid, {
+        id: sent.wamid,
+        to,
+        text,
+        sentAt: new Date().toISOString(),
+        sentBy: "auto",
+        conversationId: record.id || null,
+      });
+    } catch (error) {
+      logError("AUTO_REPLY_STORE_FAILED", {
+        id: record.id || null,
+        orderId: link.orderId,
+        wamid: sent.wamid,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+
+    logEvent("AUTO_REPLY_SENT", {
       id: record.id || null,
       orderId: link.orderId,
+      intent,
       wamid: sent.wamid,
-      error: error && error.message ? error.message : String(error),
+      cancelled,
     });
+  } finally {
+    if (!replied) {
+      await releaseWhatsappAutoReply(link.orderId, intent);
+    }
   }
-
-  logEvent("AUTO_REPLY_SENT", {
-    id: record.id || null,
-    orderId: link.orderId,
-    intent,
-    wamid: sent.wamid,
-    cancelled,
-  });
 }

@@ -260,9 +260,10 @@ gets an automatic answer. Shared helper: `src/lib/whatsappSend.js`
   (`AUTO_REPLY_NO_NUMBER_TEXTS`) — never with a document id.
   Language follows the button tapped (EN buttons → EN, AR buttons →
   AR, digit replies → AR). One auto-reply per (order, intent), so a
-  double tap answers once: the marker is written only AFTER a
-  successful send, so a failed send neither consumes the attempt nor
-  blocks a retry. The sent text is stored in `whatsappSent`
+  double tap answers once: the marker is CLAIMED before the Meta call,
+  so two concurrent deliveries of the same tap cannot both send, and
+  it is released when the send fails or is skipped, so a failed send
+  never blocks a retry. The sent text is stored in `whatsappSent`
   (`sentBy: "auto"`, `conversationId` = the inbound reply wamid) so
   the thread shows it as an outgoing bubble. No auto-reply for
   free-text messages, reschedule (digit 3), or replies with no
