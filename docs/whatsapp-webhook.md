@@ -108,6 +108,16 @@ direct 200 for verification.
   and multi-select bulk delete (checkbox beside the name; both with a
   confirmation step), copy phone/order-number buttons, and all times
   rendered in Africa/Cairo explicitly.
+- Phone matching uses one normaliser, `normalizePhoneForMatch` in
+  `src/lib/whatsappReplies.js`: `01055351494`, `201055351494`,
+  `+201055351494`, `00201055351494` and `2001055351494` all become the
+  same key `01055351494`, so the thread, the order match, the test-phone
+  check, the read marker and the reply address all agree. Anything that
+  is not an Egyptian mobile is returned unchanged, so no comparison
+  behaves differently than before. The reply route keeps using
+  `normalizeWhatsAppPhone` for the Meta address and falls back to the
+  same normaliser only when that rejects an otherwise valid local
+  mobile.
 - Archiving is derived at read time in `buildThreads` — no record is
   deleted, moved or rewritten, and the archived list is the same data
   with a different filter. A conversation is archived when it has had no

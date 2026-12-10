@@ -7,6 +7,7 @@ import {
   formatCairoDate,
   formatCairoDateTime,
   formatCairoTime,
+  normalizePhoneForMatch,
   threadMatchesSearch,
   threadStatus,
 } from "@/lib/whatsappReplies";
@@ -261,6 +262,13 @@ async function copyText(value, onDone) {
     }
   }
   onDone(text);
+}
+
+// الرقم كما يُقرأ ويُنسخ: الصيغة المحلية 01xxxxxxxxx مهما كانت الصيغة
+// الواصلة من واتساب (20… / 0020… / 2001…)، فيبقى صالحًا للاتصال
+// والبحث بنفس الشكل.
+function displayPhone(conv) {
+  return normalizePhoneForMatch(conv?.phone || "") || conv?.phone || "";
 }
 
 export default function WhatsappRepliesPage() {
@@ -775,13 +783,13 @@ export default function WhatsappRepliesPage() {
                         className="text-sm text-gray-500 font-bold"
                         dir="ltr"
                       >
-                        {conv.phone || "—"}
+                        {displayPhone(conv) || "—"}
                       </span>
-                      {conv.phone && (
+                      {displayPhone(conv) && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            copyText(conv.phone, (v) =>
+                            copyText(displayPhone(conv), (v) =>
                               setToast(`تم النسخ: ${v}`),
                             );
                           }}

@@ -77,6 +77,31 @@ describe("normalizePhoneForMatch", () => {
     expect(normalizePhoneForMatch("")).toBe("");
     expect(normalizePhoneForMatch(null)).toBe("");
   });
+
+  it("brings every shape of the same mobile to one key", () => {
+    const shapes = [
+      "01055351494",
+      "1055351494",
+      "201055351494",
+      "+201055351494",
+      "+20 105 535 1494",
+      "00201055351494",
+      "0020 105 535 1494",
+      "2001055351494",
+      "+2001055351494",
+      " 0105 535 1494 ",
+    ];
+    for (const shape of shapes) {
+      expect(normalizePhoneForMatch(shape)).toBe("01055351494");
+    }
+  });
+
+  it("leaves anything that is not an Egyptian mobile alone", () => {
+    expect(normalizePhoneForMatch("0233456789")).toBe("0233456789");
+    expect(normalizePhoneForMatch("+1 415 555 0100")).toBe("14155550100");
+    expect(normalizePhoneForMatch("not-a-phone")).toBe("");
+    expect(normalizePhoneForMatch("2010553514949")).toBe("2010553514949");
+  });
 });
 
 describe("parseOrderCreatedMs", () => {
@@ -790,6 +815,32 @@ describe("buildThreads", () => {
     });
     expect(threads[0].unread).toBe(1);
     expect(threads[0].lastReadAt).toBe(null);
+  });
+
+  it("matches an order and one thread whatever shape the phone arrives in", () => {
+    const threads = buildThreads({
+      replies: [
+        reply({ _id: "wamid.intl", from: "201158473555", receivedAt: at(5) }),
+        reply({
+          _id: "wamid.exit",
+          from: "00201158473555",
+          receivedAt: at(3),
+        }),
+        reply({
+          _id: "wamid.thirteen",
+          from: "2001158473555",
+          receivedAt: at(1),
+        }),
+      ],
+      statuses: [],
+      orders: [order()],
+      now: NOW,
+    });
+    expect(threads).toHaveLength(1);
+    expect(threads[0].id).toBe("01158473555");
+    expect(threads[0].customerName).toBe("شيريهان محمد");
+    expect(threads[0].order.label).toBe("#1003");
+    expect(threads[0].messages.filter((m) => m.kind === "in")).toHaveLength(3);
   });
 
   it("sorts by last activity, newest first", () => {

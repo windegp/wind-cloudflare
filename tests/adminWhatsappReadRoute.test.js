@@ -73,13 +73,14 @@ describe("POST /api/admin/whatsapp/read", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
-    expect(body.phone).toBe("201055351494");
+    // المفتاح المحلي: نفس مفتاح بناء المحادثات في القائمة.
+    expect(body.phone).toBe("01055351494");
     expect(typeof body.lastReadAt).toBe("string");
     expect(mocks.firestoreAdminSet).toHaveBeenCalledWith(
       "whatsappReads",
-      "201055351494",
+      "01055351494",
       {
-        phone: "201055351494",
+        phone: "01055351494",
         lastReadAt: body.lastReadAt,
         readBy: "staff-1",
       },
@@ -89,8 +90,20 @@ describe("POST /api/admin/whatsapp/read", () => {
   it("accepts the 20-prefixed form and stores the same document", async () => {
     const res = await post({ phone: "+20 105 535 1494" });
     expect(res.status).toBe(200);
-    expect((await res.json()).phone).toBe("201055351494");
-    expect(mocks.firestoreAdminSet.mock.calls[0][1]).toBe("201055351494");
+    expect((await res.json()).phone).toBe("01055351494");
+    expect(mocks.firestoreAdminSet.mock.calls[0][1]).toBe("01055351494");
+  });
+
+  it("accepts a number stored in an unusual shape and keys it the same way", async () => {
+    for (const shape of ["2001055351494", "00201055351494", "1055351494"]) {
+      mocks.firestoreAdminSet.mockClear();
+      const res = await post({ phone: shape });
+      expect(res.status).toBe(200);
+      expect(mocks.firestoreAdminSet.mock.calls[0][1]).toBe("01055351494");
+      expect(mocks.firestoreAdminSet.mock.calls[0][2].phone).toBe(
+        "01055351494",
+      );
+    }
   });
 
   it("rejects a missing or invalid phone without writing", async () => {
@@ -108,7 +121,7 @@ describe("POST /api/admin/whatsapp/read", () => {
   it("strips path characters instead of letting them reach the document id", async () => {
     const res = await post({ phone: "201055351494/../x" });
     expect(res.status).toBe(200);
-    expect(mocks.firestoreAdminSet.mock.calls[0][1]).toBe("201055351494");
+    expect(mocks.firestoreAdminSet.mock.calls[0][1]).toBe("01055351494");
   });
 
   it("answers 503 when the marker cannot be written", async () => {

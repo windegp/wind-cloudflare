@@ -32,14 +32,21 @@ export const DEFAULT_TEST_PHONE = "01055351494";
 
 export const CONVERSATION_LIMIT = 50;
 
-// تنظيف رقم هاتف للمطابقة: أرقام فقط، وتحويل 20xxxxxxxxxx إلى
-// 01xxxxxxxxx (نفس قاعدة normalizeEgyptPhone في bostaSend — نسخة
-// محلية صغيرة هنا لتجنب استيراد عبر النطاقات).
+// مُطبِّع واحد لكل مقارنة أرقام في الصفحة: تجميع المحادثات، ومطابقة
+// الطلب بالهاتف، وفحص رقم التجربة. الموبايل المصري بيتكتب بأشكال
+// كتير (01055351494، 201055351494، +201055351494، 00201055351494،
+// 2001055351494)، وكلها لازم تطلع نفس المفتاح: 01xxxxxxxxx.
+// أي شكل تاني (أرضي أو غير مصري) بيرجع زي ما هو، فمفيش مقارنة قديمة
+// بتتغير.
 export function normalizePhoneForMatch(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
-  if (digits.length === 12 && digits.startsWith("20")) {
-    return `0${digits.slice(2)}`;
-  }
+  if (!digits) return "";
+  let rest = digits;
+  if (rest.startsWith("00")) rest = rest.slice(2); // 0020…
+  if (rest.startsWith("20")) rest = rest.slice(2); // +20… / 20…
+  if (rest.startsWith("0")) rest = rest.slice(1); // 0… محلي
+  // الموبايل المصري بعد كل ده: 10 أرقام تبدأ بـ 1 (1 + 9 أرقام).
+  if (rest.length === 10 && rest.startsWith("1")) return `0${rest}`;
   return digits;
 }
 

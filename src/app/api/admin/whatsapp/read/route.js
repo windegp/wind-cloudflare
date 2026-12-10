@@ -19,6 +19,7 @@ import { NextResponse } from "next/server";
 import { firestoreAdminSet } from "@/lib/firestoreAdmin";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { normalizeWhatsAppPhone } from "@/lib/whatsappConfirmation";
+import { normalizePhoneForMatch } from "@/lib/whatsappReplies";
 import { validDocId } from "@/lib/docId";
 
 export const dynamic = "force-dynamic";
@@ -42,9 +43,15 @@ export async function POST(request) {
     body = {};
   }
 
-  const phone = normalizeWhatsAppPhone(
-    typeof body?.phone === "string" ? body.phone : "",
-  );
+  const raw = typeof body?.phone === "string" ? body.phone : "";
+  // نفس مُطبِّع المطابقة المستخدم في بناء المحادثات، فالعلامة تتحفظ
+  // على مفتاح واحد لكل محادثة مهما كانت صيغة الرقم اللي وصلت
+  // (01… أو 20… أو 0020… أو 2001…). رقم محلي صالح يُقبل حتى لو صيغة
+  // الإرسال الدولية رفضته.
+  const local = normalizePhoneForMatch(raw);
+  const phone = /^01[0-9]{9}$/.test(local)
+    ? local
+    : normalizeWhatsAppPhone(raw);
   if (!phone || !validDocId(phone)) {
     return NextResponse.json(
       { ok: false, error: "invalid_phone" },
