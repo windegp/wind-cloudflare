@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const kvState = vi.hoisted(() => ({ store: new Map() }));
 
@@ -15,12 +15,25 @@ vi.mock("@/lib/kv-cache", () => ({
 }));
 vi.mock("@/lib/legacyCardPayment", () => ({ verifyLegacyCardPaid: vi.fn() }));
 vi.mock("@/lib/orderRequestGuard", () => ({ assertStoredOrderMatches: vi.fn(async () => ({})) }));
+vi.mock("@/lib/firestoreAdmin", () => ({ firestoreAdminSet: vi.fn(async () => ({})) }));
+
+// No Worker execution context in tests by default: dispatchInBackground
+// then awaits the work, which keeps the auto-send assertions
+// deterministic. The background test below supplies a fake ctx.
+const workerCtx = vi.hoisted(() => ({ current: null }));
+vi.mock("@opennextjs/cloudflare", () => ({
+  getCloudflareContext: vi.fn(async () => {
+    if (!workerCtx.current) throw new Error("no worker context");
+    return workerCtx.current;
+  }),
+}));
 
 import { POST } from "@/app/api/create-order/route";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 import { signCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { verifyLegacyCardPaid } from "@/lib/legacyCardPayment";
 import { assertStoredOrderMatches } from "@/lib/orderRequestGuard";
+import { firestoreAdminSet } from "@/lib/firestoreAdmin";
 
 const quote = {
   subtotal: 500,
@@ -192,5 +205,211 @@ describe("POST /api/create-order", () => {
     });
     expect(res.status).toBe(200);
     expect(sendNewOrderNotification).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /api/create-order WhatsApp auto-send", () => {
+  const codBody = (orderId, quoteToken) => ({
+    paymentMethod: "cod",
+    orderId,
+    quoteToken,
+    subtotal: 500,
+    shipping: 50,
+    total: 550,
+    formData,
+  });
+
+  function graphCalls() {
+    return fetch.mock.calls.filter(([url]) =>
+      String(url).includes("graph.facebook.com"),
+    );
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "test-token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (String(url).includes("graph.facebook.com")) {
+          return new Response(
+            JSON.stringify({ messages: [{ id: "wamid.auto-1" }] }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
+      }),
+    );
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      isTest: false,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("cod sends the Arabic confirmation template once and records wamid -> order", async () => {
+    const quoteToken = await signCheckoutQuote(quote, "WND-10");
+    const res = await call(codBody("WND-10", quoteToken));
+    expect(res.status).toBe(200);
+    expect(graphCalls()).toHaveLength(1);
+    const [url, init] = graphCalls()[0];
+    expect(url).toContain("/1506822452515307/messages");
+    expect(JSON.parse(init.body)).toEqual({
+      messaging_product: "whatsapp",
+      to: "201001234567",
+      type: "template",
+      template: {
+        name: "wind_order_confirmation_ar_v2",
+        language: { code: "ar" },
+        components: [
+          {
+            type: "body",
+            parameters: [
+              { type: "text", text: "WND-10" },
+              { type: "text", text: "550" },
+            ],
+          },
+        ],
+      },
+    });
+    expect(firestoreAdminSet).toHaveBeenCalledWith(
+      "whatsappConfirmations",
+      "wamid.auto-1",
+      expect.objectContaining({
+        orderId: "WND-10",
+        orderNumber: "WND-10",
+        phone: "201001234567",
+        template: "wind_order_confirmation_ar_v2",
+      }),
+    );
+  });
+
+  it("a test order never triggers a send", async () => {
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      isTest: true,
+    });
+    const quoteToken = await signCheckoutQuote(quote, "WND-11");
+    const res = await call(codBody("WND-11", quoteToken));
+    expect(res.status).toBe(200);
+    expect(graphCalls()).toHaveLength(0);
+    expect(firestoreAdminSet).not.toHaveBeenCalled();
+  });
+
+  it("an invalid phone never triggers a send", async () => {
+    assertStoredOrderMatches.mockResolvedValue({ Phone: "123" });
+    const quoteToken = await signCheckoutQuote(quote, "WND-12");
+    const res = await call(codBody("WND-12", quoteToken));
+    expect(res.status).toBe(200);
+    expect(graphCalls()).toHaveLength(0);
+  });
+
+  it("sends in the background when a Worker context exists, so checkout never waits on Meta", async () => {
+    let releaseMeta;
+    const metaGate = new Promise((resolve) => {
+      releaseMeta = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (String(url).includes("graph.facebook.com")) {
+          await metaGate;
+          return new Response(
+            JSON.stringify({ messages: [{ id: "wamid.auto-bg" }] }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
+      }),
+    );
+    const waitUntil = vi.fn();
+    workerCtx.current = { ctx: { waitUntil } };
+    try {
+      const quoteToken = await signCheckoutQuote(quote, "WND-20");
+      const res = await call(codBody("WND-20", quoteToken));
+      // الرد رجع والميتا لسه ما ردّتش: الإرسال بره مسار الرد.
+      expect(res.status).toBe(200);
+      expect(waitUntil).toHaveBeenCalledTimes(1);
+      expect(firestoreAdminSet).not.toHaveBeenCalled();
+      releaseMeta();
+      await waitUntil.mock.calls[0][0];
+      expect(firestoreAdminSet).toHaveBeenCalledWith(
+        "whatsappConfirmations",
+        "wamid.auto-bg",
+        expect.objectContaining({ orderId: "WND-20" }),
+      );
+    } finally {
+      workerCtx.current = null;
+    }
+  });
+
+  it("uses the order's display number, not the document id", async () => {
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      "Order Number": 1003,
+    });
+    const quoteToken = await signCheckoutQuote(quote, "WND-21");
+    expect((await call(codBody("WND-21", quoteToken))).status).toBe(200);
+    const [, init] = graphCalls()[0];
+    const body = JSON.parse(init.body);
+    expect(body.template.components[0].parameters[0].text).toBe("1003");
+    expect(firestoreAdminSet).toHaveBeenCalledWith(
+      "whatsappConfirmations",
+      "wamid.auto-1",
+      expect.objectContaining({ orderNumber: "1003", orderId: "WND-21" }),
+    );
+  });
+
+  it("a second call for the same order does not resend", async () => {
+    const quoteToken = await signCheckoutQuote(quote, "WND-13");
+    expect((await call(codBody("WND-13", quoteToken))).status).toBe(200);
+    expect((await call(codBody("WND-13", quoteToken))).status).toBe(200);
+    expect(graphCalls()).toHaveLength(1);
+  });
+
+  it("paid card_success also triggers the send", async () => {
+    verifyLegacyCardPaid.mockResolvedValue({ paid: true, quote });
+    const quoteToken = await signCheckoutQuote(quote, "WND-14");
+    const res = await call({
+      paymentMethod: "card_success",
+      orderId: "WND-14",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(200);
+    expect(graphCalls()).toHaveLength(1);
+  });
+
+  it("the card iframe path sends nothing (no payment yet)", async () => {
+    vi.stubEnv("KASHIER_MERCHANT_ID", "MID123");
+    vi.stubEnv("KASHIER_API_KEY", "test-kashier-key");
+    vi.stubEnv("NEXT_PUBLIC_BASE_URL", "https://windeg.com");
+    // A card checkout's stored order is method card / pending_payment.
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      isTest: false,
+      "Payment Method": "card",
+      "Financial Status": "pending_payment",
+    });
+    const quoteToken = await signCheckoutQuote(quote, "WND-15");
+    const res = await call({
+      paymentMethod: "card",
+      orderId: "WND-15",
+      quoteToken,
+      amount: 550,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true });
+    expect(graphCalls()).toHaveLength(0);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

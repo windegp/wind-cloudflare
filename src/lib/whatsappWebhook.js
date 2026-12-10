@@ -23,9 +23,11 @@
 // route rejects unsigned requests with 401 before anything is stored.
 // The verify-token handshake (GET) is separate and unaffected.
 //
-// v1 limits (see docs/whatsapp-webhook.md): no auto-send of any kind;
-// digit replies (1/2/3) map per Islam's definition — see
-// DIGIT_INTENT_MAP below.
+// Auto behaviours live in the route (POST /api/whatsapp/webhook),
+// not here: after a stored Confirm/Cancel reply it sends the
+// approved auto-reply text and, on Cancel, auto-cancels the linked
+// order when the edit gates allow it. Digit replies (1/2/3) map per
+// Islam's definition — see DIGIT_INTENT_MAP below.
 
 import { verifyHmacSha256 } from "./cryptoFallback";
 

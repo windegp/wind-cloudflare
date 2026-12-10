@@ -209,12 +209,96 @@ lives on `/admin/whatsapp` itself.
   sending happens only via the button. On success the new bubble
   appears in the thread immediately (optimistic append, no reload).
 
+## Automatic sending (auto-send, auto-reply, auto-cancel)
+
+Approved by Islam 2026-12-10: the confirmation goes out by itself
+the moment an order is placed, and a customer's Confirm/Cancel tap
+gets an automatic answer. Shared helper: `src/lib/whatsappSend.js`
+(Meta template + text sends, KV once-only claims, approved texts).
+
+- Auto-send — `POST /api/create-order`, next to the emails/FCM
+  notifications, after the order is confirmed/stored. Sends the
+  Arabic template `wind_order_confirmation_ar_v2` (same as the
+  2026-12-09 manual batch): {{1}} = the order's display number,
+  {{2}} = bare total. The number comes from the order document
+  (`displayOrderNumber`): the order's own `Order Number` when it has
+  one (imported orders, e.g. 1003), otherwise the WIND order number
+  the customer already sees in the email and the push (e.g.
+  WIND-1754…). A document key is never used as an order number: if
+  the order has no display number the send is skipped and logged.
+  Fires for COD, InstaPay and paid `card_success`; the `card`
+  (iframe) step returns before it, so no confirmation goes out
+  before payment. It runs off the response path —
+  `dispatchInBackground` hands it to the Worker's `waitUntil`, so a
+  slow or failing Meta call never delays the customer's checkout
+  response (outside a Worker, in dev and tests, it is awaited).
+  Guards: skipped for test orders (`isTest === true`), for a
+  missing/invalid customer phone, and after the first send — exactly
+  one send per order via a dedicated KV claim
+  (`whatsapp_auto_confirm_<orderId>`, 24h TTL, fails open).
+  At send time it records wamid → order in the
+  `whatsappConfirmations` collection (doc id = wamid; fields
+  `wamid`, `orderId`, `orderNumber`, `phone`, `template`, `sentAt`).
+  A send failure never fails the order (logged, checkout continues);
+  a Meta failure releases the claim so a retry can send. Cost:
+  $0.0036 per template message (Utility, Egypt).
+- Auto-reply — `POST /api/whatsapp/webhook`, after a reply is stored
+  with intent `confirm` or `cancel` (button id or digit 1/2). The
+  approved texts, verbatim ({{1}} = order number):
+  - Confirm EN: "Order Confirmed! Your order #{{1}} from WIND
+    Shopping is confirmed ✅ Thank you for your trust"
+  - Confirm AR: "تم تأكيد الطلب! تم تأكيد طلبك رقم #{{1}} من
+    WIND Shopping ✅ شكراً لثقتك"
+  - Cancel EN: "Order Cancelled. Your order #{{1}} from WIND
+    Shopping has been cancelled. Thank you for letting us know."
+  - Cancel AR: "تم إلغاء الطلب. تم إلغاء طلبك رقم #{{1}} من
+    WIND Shopping. شكراً لإبلاغنا."
+  The number in the text is read literally from the
+  `whatsappConfirmations` record the auto-send wrote (or, on the
+  phone fallback, from the order document's own number). When there
+  is no display number the same text goes out without a number
+  (`AUTO_REPLY_NO_NUMBER_TEXTS`) — never with a document id.
+  Language follows the button tapped (EN buttons → EN, AR buttons →
+  AR, digit replies → AR). One auto-reply per (order, intent), so a
+  double tap answers once: the marker is CLAIMED before the Meta call,
+  so two concurrent deliveries of the same tap cannot both send, and
+  it is released when the send fails or is skipped, so a failed send
+  never blocks a retry. The sent text is stored in `whatsappSent`
+  (`sentBy: "auto"`, `conversationId` = the inbound reply wamid) so
+  the thread shows it as an outgoing bubble. No auto-reply for
+  free-text messages, reschedule (digit 3), or replies with no
+  linked order (never guess an order number). Test orders and the
+  test phone (Islam's own number) DO get the reply, so the behaviour
+  can be seen on a real phone; only auto-cancel is disabled for
+  tests. The webhook still answers 200 when the send fails. No
+  template fallback in v1 — the tap itself opens the 24h service
+  window, so plain text is allowed.
+- Auto-cancel — on Cancel with a linked order, the order is set to
+  "ملغي" (`"Fulfillment Status": "cancelled"`) only when the admin
+  edit route would allow it: `data_source === "WIND_Web"`, status
+  still "لم يتم التجهيز" (`unfulfilled`), and no Magex
+  (`magexSubmittedAt`/`magexShipmentId`) or Bosta
+  (`bostaTrackingNumber`/`bostaDeliveryId`) submission marker. It
+  also requires an UNPAID order — `Financial Status` is `pending`
+  and the method is COD or InstaPay. A paid order is never
+  auto-cancelled: the money was taken, so the cancellation and the
+  refund are the staff's to do together. Any unclear payment state
+  is treated as paid, and test orders are never auto-cancelled. The
+  write uses the same server-side commit with the version
+  precondition, so a concurrent edit wins instead of being
+  clobbered. When the order cannot be auto-cancelled, nothing is
+  changed and the customer gets the approved follow-up text instead
+  (AR: "تم استلام طلب الإلغاء، وسيتواصل معك فريقنا للتأكيد." / EN:
+  "We received your cancellation request — our team will contact
+  you to confirm."), leaving the reply visible for staff.
+
 ## v1 limits (deliberate)
 
-- The webhook receiver itself sends NO WhatsApp message of any kind:
-  no auto "Order Confirmed!" follow-up, no forward, no notification.
-  Only receive + store. Sending happens only through the admin reply
-  route above (a staff member typing a reply) — no automatic sends.
+- The webhook receiver only sends the auto-reply above (and only
+  for a stored Confirm/Cancel with a linked order). It never sends a
+  forward or a notification. Sending a new
+  confirmation happens only through the auto-send in create-order —
+  the manual connector script is the fallback for older orders.
 - Digit replies (1/2/3) map per Islam's definition (2026-12-08):
   1 = confirm (تأكيد), 2 = cancel (إلغاء), 3 = reschedule (تغيير
   الموعد) — `DIGIT_INTENT_MAP` in `src/lib/whatsappWebhook.js`. The
@@ -222,18 +306,18 @@ lives on `/admin/whatsapp` itself.
   digits belong to the manual confirmation message — so digit replies
   are a fallback path, but they are mapped whenever they arrive via
   the webhook. Other free-form text still has no guessed intent.
-- The reply does not by itself say which order it confirms: the button
-  reply carries `contextId` (the template message wamid). The sender
-  (the future order-confirmation automation) must record
-  wamid → order number when it sends, so a reply can be matched to its
-  order exactly. Until then, the admin page matches by customer phone
-  (most recent order for that phone) — best-effort: if a customer has
-  several orders, the shown order may differ from the confirmed one.
-  Manual WhatsApp-app sends leave no record anywhere, so they never
+- The reply is matched to its order exactly through the
+  `whatsappConfirmations` record the auto-send writes (wamid →
+  order). A reply with no `contextId` (digit replies, free text)
+  falls back to the admin page's phone match (most recent order for
+  that phone) — best-effort: if a customer has several orders, the
+  shown order may differ from the confirmed one. Manual
+  WhatsApp-app sends leave no record anywhere, so they never
   produce a "waiting" card — those cards exist only for Cloud-API
   sends, whose delivery statuses are stored.
 - The exact text of a sent confirmation is not stored anywhere
-  (statuses keep only the delivery state). The admin page therefore
+  (statuses keep only the delivery state; `whatsappConfirmations`
+  keeps the order link, not the text). The admin page therefore
   rebuilds the outgoing bubble from the linked order and the approved
   template (`reconstructOutgoing` in `src/lib/whatsappReplies.js`):
   the template is fixed, the parameters are the real order number
@@ -242,17 +326,16 @@ lives on `/admin/whatsapp` itself.
   English, تأكيد/إلغاء → Arabic, Arabic default otherwise). A
   conversation with no linked order (e.g. a test message to Islam's
   own number) still shows the factual summary (order, total,
-  delivery state, time), never invented text. Storing a snapshot of
-  the sent template at send time is NOT done here: sends today happen
-  via the manual connector script (no Firestore write credentials)
-  or the WhatsApp app (no record at all). It should ride with the
-  future automatic-send worker (Cloudflare-side, with Firestore
-  access).
-- Coordination note: order confirmations are currently sent manually
-  from the WhatsApp Business app, so customer replies go to the app,
-  not to this webhook. The receiver starts paying off when sending
-  moves to the Cloud API number — until then it only sees replies to
-  Cloud API sends (tests included).
+  delivery state, time), never invented text. A text snapshot of
+  the sent template is still NOT stored: the auto-send records the
+  wamid → order link (`whatsappConfirmations`), not the text — the
+  template is fixed, so the reconstruction is exact. Manual
+  connector-script sends and WhatsApp-app sends leave no record.
+- Coordination note: order confirmations now go out automatically
+  from the Cloud API number (auto-send in create-order), so customer
+  replies arrive at this webhook. Older orders confirmed manually
+  from the WhatsApp Business app still get their replies in the app,
+  not here.
 - Known limit, recorded and not fixed here: the replies and statuses
   reads (`firestoreAdminList`) are single-page lists — no `pageSize`,
   no `nextPageToken` — in document-id order, sorted in memory after
@@ -305,3 +388,32 @@ lives on `/admin/whatsapp` itself.
    for the window error).
 5. Confirm the viewer role sees no reply box, and orders staff can
    reply.
+
+## Auto-send / auto-reply / auto-cancel acceptance (after merge + deploy)
+
+`WHATSAPP_ACCESS_TOKEN` is already added (Islam, 2026-12-10), so no
+new secret is needed. Do NOT place real orders and do NOT message
+real customers to test this. Test orders never trigger the
+confirmation template, but they DO get the auto-reply, and the test
+phone (Islam's own number) always gets it — that is the live path to
+watch.
+
+1. The next real (non-test) order gets the Arabic confirmation
+   template on the customer's phone within seconds of checkout, with
+   the order's display number in it, and a `whatsappConfirmations`
+   document appears (doc id = the template wamid) holding `orderId`
+   and that `orderNumber`.
+2. From a WIND-TEST order on Islam's own number, tap Confirm: the
+   approved Confirm text arrives on his phone AND shows as an
+   outgoing bubble in the thread. Tap Confirm again: no second text
+   (once per order+intent). A failed send leaves no marker, so a
+   retry still sends.
+3. Tap Cancel on a fresh, still-unprepared, UNPAID order (COD or
+   InstaPay not yet confirmed): the order becomes "ملغي" and the
+   approved Cancel text arrives. Tap Cancel on a paid order, or on
+   one already preparing/shipped/submitted, or on a test order: the
+   order is unchanged and the approved follow-up text arrives
+   instead.
+4. A second checkout call for the same order (thank-you retry) sends
+   no second confirmation, and the customer's response is not
+   delayed by the WhatsApp send.

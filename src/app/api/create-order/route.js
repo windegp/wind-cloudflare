@@ -15,6 +15,7 @@ import { sendNewOrderNotification } from '@/lib/fcmAdmin';
 import { verifyCheckoutQuote } from '@/lib/checkoutQuoteToken';
 import { enforceRateLimit, escapeHtml, safeHttpUrl } from '@/lib/apiGuards';
 import { claimOrderSend } from '@/lib/orderSendCap';
+import { dispatchInBackground, displayOrderNumber, sendOrderConfirmationWhatsApp } from '@/lib/whatsappSend';
 import { verifyLegacyCardPaid } from '@/lib/legacyCardPayment';
 import { assertStoredOrderMatches } from '@/lib/orderRequestGuard';
 import { OrderStoreError } from '@/lib/serverOrderStore';
@@ -274,6 +275,29 @@ export async function POST(req) {
         orderId: orderNumber,
       });
     }
+
+    // WhatsApp auto-confirmation (Islam 2026-12-10): the Arabic
+    // template goes out next to the emails/push. It runs in the
+    // background (waitUntil on the Worker) so a slow or failing Meta
+    // call never delays the customer's response, and the helper never
+    // throws and never fails the order. It fires for COD, InstaPay and
+    // paid card_success; the `card` (iframe) path returns before this
+    // point, so no confirmation goes out before payment. Test orders
+    // never trigger a send. The number in the message is the order's
+    // display number from the order document, never the doc id.
+    await dispatchInBackground(
+      sendOrderConfirmationWhatsApp({
+        orderId,
+        orderNumber: displayOrderNumber({ ...(storedOrder || {}), orderId }),
+        total: trustedTotal,
+        phone:
+          storedOrder?.Phone ||
+          storedOrder?.["Shipping Phone"] ||
+          phone ||
+          formData?.phone,
+        isTest: storedOrder?.isTest === true,
+      }),
+    );
 
     const recipientEmail = customerEmail || formData.email;
     if (typeof recipientEmail === 'string' && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(recipientEmail)) {
