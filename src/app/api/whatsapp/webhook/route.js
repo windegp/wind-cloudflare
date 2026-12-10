@@ -292,6 +292,25 @@ function isUnpaidOrder(order) {
   return method === "cod" || method === "instapay";
 }
 
+// حالة الأوردر دلوقتي بقراءة جديدة من المتجر، مش نسخة قديمة: لما
+// الإلغاء الأوتوماتيك ما ينفعش، بنحتاج نعرف لو الأوردر ملغي بالفعل
+// (محاولة سابقة لغته وإرسال واتساب فشل، والمحاولة دي بتعيد).
+async function isOrderAlreadyCancelled(orderId) {
+  try {
+    const record = await serverOrderStore.get("Orders", orderId);
+    return (
+      normalizeFulfillment(record?.data?.["Fulfillment Status"]) ===
+      "cancelled"
+    );
+  } catch (error) {
+    logError("AUTO_REPLY_ORDER_RECHECK_FAILED", {
+      orderId,
+      error: error && error.message ? error.message : String(error),
+    });
+    return false;
+  }
+}
+
 async function tryAutoCancelOrder(orderId, order, version) {
   if (!order || order.data_source !== "WIND_Web") return false;
   // طلبات التجربة لا تُلغى أوتوماتيك أبدًا.
@@ -390,6 +409,11 @@ async function handleAutoReply(record) {
         order,
         orderRecord.version,
       );
+      // محاولة سابقة لغت الأوردر وإرسال Meta فشل، فالمحاولة دي بتلاقيه
+      // ملغي أصلًا: العميل ياخد نص الإلغاء برقمه، مش نص المتابعة.
+      if (!cancelled) {
+        cancelled = await isOrderAlreadyCancelled(link.orderId);
+      }
       text = cancelled
         ? buildAutoReplyText({
             intent,

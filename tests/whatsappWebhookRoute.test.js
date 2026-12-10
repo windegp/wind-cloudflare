@@ -642,6 +642,36 @@ describe("POST auto-reply / auto-cancel", () => {
     );
   });
 
+  it("a retry after a cancelled order whose send failed sends the cancelled text, not the follow-up", async () => {
+    linkOrder();
+    const cancelTap = () =>
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } });
+
+    // المحاولة الأولى: الإلغاء نجح في المتجر، وإرسال Meta فشل.
+    fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 131047 } }), { status: 400 }),
+    );
+    expect((await post(cancelTap())).status).toBe(200);
+    expect(mocks.serverOrderStore.commit).toHaveBeenCalledTimes(1);
+    expect(sentWrites()).toHaveLength(0);
+
+    // الأوردر بقى ملغي في المتجر، والمحاولة التانية بتعيد الإرسال.
+    mocks.serverOrderStore.get.mockResolvedValue({
+      data: { ...orderDoc().data, "Fulfillment Status": "cancelled" },
+      version: "v2",
+    });
+    expect((await post(cancelTap())).status).toBe(200);
+
+    // نص الإلغاء برقم العرض، مفيش نص متابعة، ومفيش إلغاء تاني.
+    expect(sentTextBodies().at(-1)).toBe(
+      "Order Cancelled. Your order #WIND-9 from WIND Shopping has been cancelled. Thank you for letting us know.",
+    );
+    expect(sentTextBodies()).not.toContain(
+      "We received your cancellation request — our team will contact you to confirm.",
+    );
+    expect(mocks.serverOrderStore.commit).toHaveBeenCalledTimes(1);
+  });
+
   it("still answers 200 when the Meta send fails", async () => {
     linkOrder();
     fetch.mockResolvedValueOnce(

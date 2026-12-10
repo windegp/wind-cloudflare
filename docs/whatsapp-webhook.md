@@ -290,7 +290,12 @@ gets an automatic answer. Shared helper: `src/lib/whatsappSend.js`
   changed and the customer gets the approved follow-up text instead
   (AR: "تم استلام طلب الإلغاء، وسيتواصل معك فريقنا للتأكيد." / EN:
   "We received your cancellation request — our team will contact
-  you to confirm."), leaving the reply visible for staff.
+  you to confirm."), leaving the reply visible for staff. One
+  exception: when the order is ALREADY cancelled at the moment of the
+  reply (a previous attempt cancelled it and its WhatsApp send
+  failed, so the retry runs on a cancelled order), the retry sends the
+  "has been cancelled" text with the order number instead of the
+  follow-up, and it never commits a second cancel.
 
 ## v1 limits (deliberate)
 
