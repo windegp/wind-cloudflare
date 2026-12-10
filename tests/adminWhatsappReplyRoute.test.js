@@ -224,6 +224,21 @@ describe("POST /api/admin/whatsapp/reply", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("sends to a number stored in an unusual shape", async () => {
+    mocks.firestoreAdminGet.mockResolvedValueOnce(
+      replyDoc("wamid.r1", "2001158473555"),
+    );
+    const res = await post({ conversationId: "wamid.r1", text: "تمام" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      message: { to: "201158473555" },
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      to: "201158473555",
+    });
+  });
+
   it("answers 503 when the access token is not configured", async () => {
     delete process.env.WHATSAPP_ACCESS_TOKEN;
     mocks.firestoreAdminGet.mockResolvedValueOnce(

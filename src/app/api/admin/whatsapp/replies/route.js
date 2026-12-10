@@ -54,16 +54,14 @@ import { validDocId } from "@/lib/docId";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { hasAnyPermission } from "@/lib/rbac";
-import {
-  CONVERSATION_LIMIT,
-  buildConversations,
-} from "@/lib/whatsappReplies";
+import { CONVERSATION_LIMIT, buildThreads, splitThreads } from "@/lib/whatsappReplies";
 
 export const dynamic = "force-dynamic";
 
 const REPLIES_COLLECTION = "whatsappReplies";
 const STATUSES_COLLECTION = "whatsappStatuses";
 const SENT_COLLECTION = "whatsappSent";
+const READS_COLLECTION = "whatsappReads";
 const ORDERS_LIMIT = 100;
 const DELETE_LIMIT = 50;
 
@@ -151,17 +149,33 @@ export async function GET(request) {
     });
   }
 
-  const conversations = buildConversations({
+  // آخر قراءة لكل رقم — تحدد عدّاد الرسائل غير المقروءة. فشلها لا
+  // يوقف الصفحة، بل يجعل كل الردود الواردة غير مقروءة.
+  let readDocs = [];
+  try {
+    const readList = await firestoreAdminListAll(READS_COLLECTION);
+    readDocs = readList.documents;
+  } catch (error) {
+    logEvent("READS_LIST_FAILED", {
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+
+  const allThreads = buildThreads({
     replies: replyDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
     statuses: statusDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
     orders,
     sent: sentDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
+    reads: readDocs.map((doc) => parseFirestoreDoc(doc)).filter(Boolean),
+  });
+  const { threads, archived } = splitThreads(allThreads, {
     limit: CONVERSATION_LIMIT,
   });
 
   return NextResponse.json({
     ok: true,
-    conversations,
+    threads,
+    archived,
     canDelete: hasAnyPermission(auth.role, DELETE_PERMISSION),
     canReply: hasAnyPermission(auth.role, REPLY_PERMISSION),
   });

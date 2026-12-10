@@ -22,6 +22,7 @@
 // if a customer has several orders, the shown one may differ from the
 // one the confirmation was about.
 
+import { normalizeFulfillment } from "./fulfillmentStatus";
 import { orderDisplayLabel } from "./orderDisplayNumber";
 
 // هاتف الاختبار الافتراضي من نظام أوامر التجربة (PR #122): رسائل
@@ -31,14 +32,21 @@ export const DEFAULT_TEST_PHONE = "01055351494";
 
 export const CONVERSATION_LIMIT = 50;
 
-// تنظيف رقم هاتف للمطابقة: أرقام فقط، وتحويل 20xxxxxxxxxx إلى
-// 01xxxxxxxxx (نفس قاعدة normalizeEgyptPhone في bostaSend — نسخة
-// محلية صغيرة هنا لتجنب استيراد عبر النطاقات).
+// مُطبِّع واحد لكل مقارنة أرقام في الصفحة: تجميع المحادثات، ومطابقة
+// الطلب بالهاتف، وفحص رقم التجربة. الموبايل المصري بيتكتب بأشكال
+// كتير (01055351494، 201055351494، +201055351494، 00201055351494،
+// 2001055351494)، وكلها لازم تطلع نفس المفتاح: 01xxxxxxxxx.
+// أي شكل تاني (أرضي أو غير مصري) بيرجع زي ما هو، فمفيش مقارنة قديمة
+// بتتغير.
 export function normalizePhoneForMatch(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
-  if (digits.length === 12 && digits.startsWith("20")) {
-    return `0${digits.slice(2)}`;
-  }
+  if (!digits) return "";
+  let rest = digits;
+  if (rest.startsWith("00")) rest = rest.slice(2); // 0020…
+  if (rest.startsWith("20")) rest = rest.slice(2); // +20… / 20…
+  if (rest.startsWith("0")) rest = rest.slice(1); // 0… محلي
+  // الموبايل المصري بعد كل ده: 10 أرقام تبدأ بـ 1 (1 + 9 أرقام).
+  if (rest.length === 10 && rest.startsWith("1")) return `0${rest}`;
   return digits;
 }
 
@@ -478,6 +486,13 @@ export function buildConversations({ replies, statuses, orders, sent, limit = CO
       customerName: order?.["Billing Name"] || null,
       order: toOrderSummary(order),
       isTest: isTestConversation(order, phone),
+      // حالة تجهيز الطلب — منها تُستدل الأرشفة المبكرة (تسليم/إلغاء).
+      fulfillment:
+        normalizeFulfillment(
+          order?.["Fulfillment Status"] ||
+            order?.fulfillment_status ||
+            order?.Fulfillment,
+        ) || null,
       intent: reply?.intent || null,
       replyText: reply?.buttonText || reply?.text || null,
       // معرّف الزر المضغوط (هو نص الزر نفسه في قوالب Meta) — منه
@@ -511,6 +526,13 @@ export function buildConversations({ replies, statuses, orders, sent, limit = CO
       customerName: order?.["Billing Name"] || null,
       order: toOrderSummary(order),
       isTest: isTestConversation(order, phone),
+      // حالة تجهيز الطلب — منها تُستدل الأرشفة المبكرة (تسليم/إلغاء).
+      fulfillment:
+        normalizeFulfillment(
+          order?.["Fulfillment Status"] ||
+            order?.fulfillment_status ||
+            order?.Fulfillment,
+        ) || null,
       intent: null,
       replyText: null,
       buttonId: null,
@@ -553,4 +575,266 @@ export function buildConversations({ replies, statuses, orders, sent, limit = CO
     conv.sentReplies = merged;
   }
   return conversations.slice(0, limit);
+}
+
+// ---- محادثة واحدة لكل عميل ----
+//
+// buildConversations فوق بيبني عنصرًا لكل رد أو لكل رسالة مرسلة، وهو
+// الشكل القديم للصفحة (بطاقة لكل سجل). الصفحة الآن محادثة واحدة لكل
+// رقم هاتف: كل الردود وتغيّرات الحالة بتبقى رسائل جوّه المحادثة،
+// والحالة الظاهرة هي آخر نية للعميل. التجميع بيحصل وقت القراءة فقط،
+// فمفيش ترحيل بيانات ولا كتابة على السجلات القديمة.
+
+export const THREAD_IN = "in";
+export const THREAD_OUT = "out";
+
+function uniqIds(list) {
+  return [...new Set((Array.isArray(list) ? list : []).filter(Boolean))];
+}
+
+function atMs(value) {
+  return Date.parse(value || "") || 0;
+}
+
+// سطر واحد قصير لمعاينة آخر رسالة في القائمة.
+function messagePreview(message) {
+  const raw =
+    message.kind === THREAD_OUT
+      ? message.text || message.summary || ""
+      : message.text || message.word || "";
+  const oneLine = String(raw).replace(/\s+/g, " ").trim();
+  return oneLine.length > 90 ? `${oneLine.slice(0, 90)}…` : oneLine;
+}
+
+// الأرشفة: عرض فقط، مفيش أي حذف. المحادثة بتختفي من القائمة
+// الافتراضية لو مرّ عليها 14 يوم بلا نشاط، أو 3 أيام لو الطلب وصل
+// حالة نهائية (تم التسليم أو ملغي). السجلات كلها تفضل زي ما هي.
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const ARCHIVE_IDLE_MS = 14 * DAY_MS;
+export const ARCHIVE_TERMINAL_MS = 3 * DAY_MS;
+export const TERMINAL_FULFILLMENT = ["delivered", "cancelled"];
+
+export function threadArchiveState(thread, now = Date.now()) {
+  const idleMs = now - (Number(thread?.activityMs) || 0);
+  if (idleMs > ARCHIVE_IDLE_MS) return { archived: true, reason: "idle" };
+  if (
+    TERMINAL_FULFILLMENT.includes(thread?.fulfillment || "") &&
+    idleMs > ARCHIVE_TERMINAL_MS
+  ) {
+    return { archived: true, reason: "terminal" };
+  }
+  return { archived: false, reason: null };
+}
+
+// تقسيم الناتج للصفحة: المفتوحة والمؤرشفة، كل واحدة بحدها.
+export function splitThreads(list, { limit = CONVERSATION_LIMIT } = {}) {
+  const all = Array.isArray(list) ? list : [];
+  return {
+    threads: all.filter((thread) => !thread.archived).slice(0, limit),
+    archived: all.filter((thread) => thread.archived).slice(0, limit),
+  };
+}
+
+export function buildThreads({
+  replies,
+  statuses,
+  orders,
+  sent,
+  reads,
+  limit = Number.MAX_SAFE_INTEGER,
+  now = Date.now(),
+} = {}) {
+  const convs = buildConversations({
+    replies,
+    statuses,
+    orders,
+    sent,
+    limit: Number.MAX_SAFE_INTEGER,
+  });
+
+  const threads = new Map();
+  const seen = new Map();
+
+  for (const conv of convs) {
+    const phone = normalizePhoneForMatch(conv?.from || "");
+    const id = phone || `unknown:${conv?.id || ""}`;
+    let thread = threads.get(id);
+    if (!thread) {
+      thread = {
+        id,
+        phone: conv?.from || null,
+        customerName: null,
+        order: null,
+        isTest: false,
+        messages: [],
+        ids: [],
+        contextIds: [],
+        statusIds: [],
+      };
+      threads.set(id, thread);
+      seen.set(id, new Set());
+    }
+    // المحادثات مرتبة الأحدث أولًا، فأول عنصر لكل هاتف هو أحدث طلب/اسم.
+    if (!thread.seeded) {
+      thread.seeded = true;
+      thread.customerName = conv?.customerName || null;
+      thread.order = conv?.order || null;
+      thread.isTest = conv?.isTest === true;
+      thread.fulfillment = conv?.fulfillment || null;
+      // معرّف مستند حقيقي (whatsappReplies/whatsappStatuses) للرد:
+      // مسار الرد بيستنتج الرقم من المستند، والمحادثة مفتاحية بالرقم.
+      thread.replyTargetId = conv?.id || conv?.statusId || null;
+    }
+
+    const push = (message) => {
+      const key = `${message.kind}:${
+        message.id || `${message.at}:${String(message.text || "").slice(0, 24)}`
+      }`;
+      if (seen.get(id).has(key)) return;
+      seen.get(id).add(key);
+      thread.messages.push(message);
+    };
+
+    // الرسالة الصادرة: قالب التأكيد (معاد بناؤه) أو سجل تسليمه.
+    if (conv.outgoing) {
+      push({
+        kind: THREAD_OUT,
+        id: conv.statusId || `out-${conv.id}`,
+        at: conv.statusReceivedAt || conv.replyReceivedAt || null,
+        outgoing: conv.outgoing,
+        status: conv.status || conv.outgoing.status || null,
+        statusReceivedAt:
+          conv.statusReceivedAt || conv.outgoing.statusReceivedAt || null,
+        summary: conv.order
+          ? `رسالة تأكيد الطلب ${conv.order.label}`
+          : "رسالة تأكيد الطلب",
+      });
+    } else if (conv.statusId) {
+      push({
+        kind: THREAD_OUT,
+        id: conv.statusId,
+        at: conv.statusReceivedAt || null,
+        status: conv.status || null,
+        statusReceivedAt: conv.statusReceivedAt || null,
+        summary: conv.order
+          ? `رسالة تأكيد الطلب ${conv.order.label}`
+          : "رسالة تأكيد الطلب",
+      });
+    }
+
+    // رد العميل (زر أو نص حر).
+    if (conv.kind === "reply" && conv.id) {
+      push({
+        kind: THREAD_IN,
+        id: conv.id,
+        at: conv.replyReceivedAt || null,
+        intent: conv.intent || null,
+        text: conv.replyText || null,
+        word: incomingReplyWord(conv),
+        buttonId: conv.buttonId || null,
+      });
+    }
+
+    // الردود المرسلة من صفحة الأدمن.
+    for (const item of conv.sentReplies || []) {
+      push({
+        kind: THREAD_OUT,
+        id: item.id,
+        at: item.sentAt || null,
+        text: item.text || null,
+        status: item.status || null,
+        statusReceivedAt: item.statusReceivedAt || null,
+        sentBy: item.sentBy || null,
+      });
+    }
+
+    if (conv.kind === "reply" && conv.id) thread.ids.push(conv.id);
+    if (conv.contextId) thread.contextIds.push(conv.contextId);
+    if (conv.statusId) thread.statusIds.push(conv.statusId);
+  }
+
+  // آخر قراءة لكل رقم (whatsappReads) — مفتاحها الرقم بصيغة المطابقة.
+  const readByPhone = new Map();
+  for (const row of Array.isArray(reads) ? reads : []) {
+    const phone = normalizePhoneForMatch(row?.phone || row?._id || "");
+    const at = row?.lastReadAt || null;
+    if (phone && at) readByPhone.set(phone, at);
+  }
+
+  const out = [];
+  for (const thread of threads.values()) {
+    thread.messages.sort((a, b) => atMs(a.at) - atMs(b.at));
+
+    const last = thread.messages[thread.messages.length - 1] || null;
+    thread.lastMessage = last
+      ? { kind: last.kind, preview: messagePreview(last), at: last.at || null }
+      : null;
+    thread.activityMs = last ? atMs(last.at) : 0;
+
+    // حالة المحادثة = آخر نية للعميل، مش تراكم. لو أكد وبعدين ألغى،
+    // البادج «تم الإلغاء» والتأكيد يفضل ظاهر في تاريخ الرسائل.
+    let state = null;
+    for (const message of thread.messages) {
+      if (message.kind === THREAD_IN && message.intent) state = message.intent;
+    }
+    thread.state = state;
+
+    const lastReadAt = readByPhone.get(thread.id) || null;
+    const lastReadMs = lastReadAt ? atMs(lastReadAt) : -1;
+    thread.lastReadAt = lastReadAt;
+    thread.unread = thread.messages.filter(
+      (message) => message.kind === THREAD_IN && atMs(message.at) > lastReadMs,
+    ).length;
+
+    const archive = threadArchiveState(thread, now);
+    thread.archived = archive.archived;
+    thread.archivedReason = archive.reason;
+
+    thread.deleteIds = {
+      ids: uniqIds(thread.ids),
+      contextIds: uniqIds(thread.contextIds),
+      statusIds: uniqIds(thread.statusIds),
+    };
+    delete thread.ids;
+    delete thread.contextIds;
+    delete thread.statusIds;
+    delete thread.seeded;
+    out.push(thread);
+  }
+
+  out.sort((a, b) => b.activityMs - a.activityMs);
+  return out.slice(0, limit);
+}
+
+// حالة المحادثة للعرض: آخر نية، وإلا «في انتظار الرد» (مفيش رد
+// خالص) أو «رد نصي» (رد بلا نية واضحة).
+export function threadStatus(thread) {
+  if (thread?.state && INTENT_LABEL[thread.state]) {
+    return { key: thread.state, label: INTENT_LABEL[thread.state] };
+  }
+  const hasInbound = (thread?.messages || []).some(
+    (message) => message.kind === THREAD_IN,
+  );
+  if (!hasInbound) return { key: "waiting", label: "في انتظار الرد" };
+  return { key: "text", label: "رد نصي" };
+}
+
+// بحث القائمة: الاسم، الرقم، الطلب، ونصوص الرسائل داخل المحادثة.
+export function threadMatchesSearch(thread, rawQuery) {
+  const query = normalizeSearchText(rawQuery);
+  if (!query) return true;
+  const phone = normalizePhoneForMatch(thread?.phone || thread?.id || "");
+  const queryPhone = normalizePhoneForMatch(query);
+  if (queryPhone && phone.includes(queryPhone)) return true;
+  const orderNumber = String(thread?.order?.number ?? "").replace(/\D/g, "");
+  if (orderNumber && orderNumber.includes(query)) return true;
+  const label = normalizeSearchText(thread?.order?.label || "");
+  if (label && label.includes(query)) return true;
+  const name = normalizeSearchText(thread?.customerName || "");
+  if (name && name.includes(query)) return true;
+  return (thread?.messages || []).some((message) => {
+    const text = normalizeSearchText(message?.text || "");
+    const word = normalizeSearchText(message?.word || "");
+    return (text && text.includes(query)) || (word && word.includes(query));
+  });
 }

@@ -38,11 +38,23 @@ import {
 } from "@/lib/firestoreAdmin";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { normalizeWhatsAppPhone } from "@/lib/whatsappConfirmation";
+import { normalizePhoneForMatch } from "@/lib/whatsappReplies";
 import { validDocId } from "@/lib/docId";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { kvGet, kvSet, kvDelete } from "@/lib/kv-cache";
 
 export const dynamic = "force-dynamic";
+
+// عنوان واتساب اللي Meta تقبله (20… بلا +). normalizeWhatsAppPhone
+// بيغطي الصيغ المعتادة؛ ولو الرقم متسجل بشكل غير معتاد
+// (2001055351494 أو 1055351494) بنستنتجه بنفس مُطبِّع المطابقة بدل ما
+// نرفض الرد على عميل موجود.
+function toWhatsAppAddress(raw) {
+  const direct = normalizeWhatsAppPhone(raw);
+  if (direct) return direct;
+  const local = normalizePhoneForMatch(raw);
+  return /^01[0-9]{9}$/.test(local) ? `20${local.slice(1)}` : null;
+}
 
 const REPLIES_COLLECTION = "whatsappReplies";
 const STATUSES_COLLECTION = "whatsappStatuses";
@@ -147,7 +159,7 @@ export async function POST(request) {
     const reply = replyRaw ? parseFirestoreDoc(replyRaw) : null;
     if (reply) {
       found = true;
-      phone = normalizeWhatsAppPhone(reply.from);
+      phone = toWhatsAppAddress(reply.from);
     } else {
       const statusRaw = await firestoreAdminGet(
         STATUSES_COLLECTION,
@@ -156,7 +168,7 @@ export async function POST(request) {
       const status = statusRaw ? parseFirestoreDoc(statusRaw) : null;
       if (status) {
         found = true;
-        phone = normalizeWhatsAppPhone(status.to);
+        phone = toWhatsAppAddress(status.to);
       }
     }
   } catch (error) {
