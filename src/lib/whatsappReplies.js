@@ -529,7 +529,28 @@ export function buildConversations({ replies, statuses, orders, sent, limit = CO
 
   conversations.sort((a, b) => b.activityMs - a.activityMs);
   for (const conv of conversations) {
-    conv.sentReplies = sentByConversation.get(conv.id) || [];
+    // A reply sent from a waiting card is stored under the delivery
+    // status id; once the customer answers, the conversation is
+    // re-keyed by the inbound reply id, so attach via statusId too —
+    // otherwise the sent bubble disappears after refresh (Codex
+    // review on PR #135). Waiting cards have id === statusId, so the
+    // second lookup is a harmless duplicate there.
+    const merged = [];
+    const seenIds = new Set();
+    for (const key of [conv.id, conv.statusId]) {
+      if (!key) continue;
+      for (const entry of sentByConversation.get(key) || []) {
+        if (entry?.id) {
+          if (seenIds.has(entry.id)) continue;
+          seenIds.add(entry.id);
+        }
+        merged.push(entry);
+      }
+    }
+    merged.sort((a, b) =>
+      String(a.sentAt || "").localeCompare(String(b.sentAt || "")),
+    );
+    conv.sentReplies = merged;
   }
   return conversations.slice(0, limit);
 }

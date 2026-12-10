@@ -673,6 +673,23 @@ describe("buildConversations sentReplies", () => {
     expect(conv.sentReplies[0].id).toBe("wamid.sent-reply-1");
   });
 
+  it("keeps sent replies after the customer answers a waiting card", () => {
+    // Codex review on PR #135: a reply sent from a waiting card is
+    // stored under the delivery-status id (wamid.s1). Once the
+    // customer answers, the conversation is re-keyed by the inbound
+    // reply id (wamid.r1) — the sent bubble must not disappear.
+    const [conv] = buildConversations({
+      replies: [reply()],
+      statuses: [status()],
+      orders: [order()],
+      sent: [sent({ conversationId: "wamid.s1" })],
+    });
+    expect(conv.id).toBe("wamid.r1");
+    expect(conv.statusId).toBe("wamid.s1");
+    expect(conv.sentReplies).toHaveLength(1);
+    expect(conv.sentReplies[0].id).toBe("wamid.sent-reply-1");
+  });
+
   it("ignores sent replies linked to an unknown conversation", () => {
     const [conv] = buildConversations({
       replies: [reply()],
