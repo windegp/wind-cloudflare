@@ -134,18 +134,19 @@ const REPLY_MAX_LENGTH = 4096;
 
 const REPLY_ERROR_TEXT = {
   outside_24h_window:
-    "انتهت مهلة الرد (24 ساعة) — لا يمكن إرسال رسالة نصية حرة الآن. أرسل للعميل رسالة تأكيد جديدة بالقالب المعتمد أولًا، فيُعاد فتح المحادثة عندما يرد عليها.",
+    "انتهت مهلة الرد (24 ساعة) — لا يمكن إرسال رسالة نصية حرة الآن. يُرجى إرسال رسالة تأكيد جديدة إلى العميل بالقالب المعتمد أولًا؛ فتُعاد المحادثة إلى وضعها المفتوح عند ردّه عليها.",
   whatsapp_not_configured:
-    "الرد غير مفعّل بعد — لم يُضف مفتاح واتساب إلى الخادم.",
-  invalid_text: "اكتب نصًا بين حرف و4096 حرفًا.",
+    "الرد غير مفعّل بعد — لم يُضَف مفتاح واتساب إلى الخادم.",
+  invalid_text: "يُرجى كتابة نص لا يقل عن حرف واحد ولا يزيد على 4096 حرفًا.",
   conversation_not_found:
-    "تعذّر العثور على هذه المحادثة — حدّث الصفحة وحاول مجددًا.",
+    "تعذّر العثور على هذه المحادثة — يُرجى تحديث الصفحة والمحاولة مرة أخرى.",
   invalid_phone: "رقم هاتف هذه المحادثة غير صالح.",
-  meta_error: "تعذّر الوصول إلى واتساب — حاول مرة أخرى.",
-  meta_unreachable: "تعذّر الوصول إلى واتساب — حاول مرة أخرى.",
-  reply_rate_limited: "تمهّل شوية — عدد الردود في الدقيقة كبير. جرّب بعد لحظة.",
+  meta_error: "تعذّر الوصول إلى واتساب — يُرجى المحاولة مرة أخرى.",
+  meta_unreachable: "تعذّر الوصول إلى واتساب — يُرجى المحاولة مرة أخرى.",
+  reply_rate_limited:
+    "تم تجاوز عدد الردود المسموح به في الدقيقة. يُرجى المحاولة بعد قليل.",
   reply_in_flight:
-    "الرد ده لسه بيتبعت. استنى لحظة وحدّث الصفحة قبل ما تبعت تاني.",
+    "جارٍ إرسال هذا الرد. يُرجى الانتظار قليلًا وتحديث الصفحة قبل المحاولة مرة أخرى.",
 };
 
 function ReplyBox({ conversation, onSent }) {
@@ -186,7 +187,9 @@ function ReplyBox({ conversation, onSent }) {
       setText("");
     } catch (e) {
       const code = e && e.message ? e.message : "";
-      setError(REPLY_ERROR_TEXT[code] || "تعذّر الإرسال، حاول مرة أخرى.");
+      setError(
+        REPLY_ERROR_TEXT[code] || "تعذّر الإرسال، يُرجى المحاولة مرة أخرى.",
+      );
     } finally {
       setSending(false);
     }
@@ -210,7 +213,7 @@ function ReplyBox({ conversation, onSent }) {
         maxLength={REPLY_MAX_LENGTH}
         rows={3}
         disabled={sending}
-        placeholder="اكتب ردك للعميل…"
+        placeholder="اكتب ردك إلى العميل…"
         aria-label="الرد على العميل"
         className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-[#202223] outline-none focus:border-[#008060] disabled:opacity-50 placeholder:text-gray-400"
       />
@@ -389,7 +392,7 @@ export default function WhatsappRepliesPage() {
     );
     setToast(
       stored === false
-        ? "أُرسلت الرسالة لكن لم تُحفظ — حدّث الصفحة."
+        ? "أُرسلت الرسالة ولكن لم تُحفَظ — يُرجى تحديث الصفحة."
         : "تم إرسال الرد.",
     );
   }, []);
@@ -463,8 +466,8 @@ export default function WhatsappRepliesPage() {
             <p className="text-sm text-gray-500">
               رسائل تأكيد الطلبات وردود العملاء عليها، وكل رد مرتبط بصاحبه
               وطلبه. يظهر اسم العميل وحالة الرد في القائمة، ويمكن الضغط على
-              السهم بجانب الاسم لعرض تفاصيل الطلب والمحادثة والرد على
-              العميل من داخلها.
+              السهم بجانب الاسم لعرض تفاصيل الطلب والمحادثة، وإمكانية
+              الرد على العميل من داخلها.
             </p>
           </div>
         </div>
