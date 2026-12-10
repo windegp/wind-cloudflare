@@ -12,24 +12,31 @@ verification).
 
 ## Setup needed before this works in production (owner step)
 
-Add two secrets on the windeg Worker — the verify-token value already
+Add three secrets on the windeg Worker — the verify-token value already
 shared with Islam on 2026-12-08 for the standalone Worker attempt (do
 not put either value in the repo, in code, in tests, or in logs):
 
 ```text
 wrangler secret put WHATSAPP_VERIFY_TOKEN
 wrangler secret put WHATSAPP_APP_SECRET
+wrangler secret put WHATSAPP_ACCESS_TOKEN
 ```
 
 or add them in the Cloudflare dashboard under Workers & Pages → windeg
-→ Settings → Variables as secrets named `WHATSAPP_VERIFY_TOKEN` and
-`WHATSAPP_APP_SECRET`. Without the verify token, GET verification
+→ Settings → Variables as secrets named `WHATSAPP_VERIFY_TOKEN`,
+`WHATSAPP_APP_SECRET` and `WHATSAPP_ACCESS_TOKEN`. Without the verify token, GET verification
 answers 403 and Meta cannot subscribe the webhook. Without the app
-secret, POST answers 401 and nothing is stored.
+secret, POST answers 401 and nothing is stored. Without the access
+token, the reply route (below) answers 503 and no reply can be sent.
 
 - `WHATSAPP_APP_SECRET` is the Meta App Secret (App Dashboard →
   Settings → Basic → App Secret). Islam adds it himself — it is never
   sent in chat and never stored in the repo.
+- `WHATSAPP_ACCESS_TOKEN` is the permanent system-user token for the
+  Meta app WIND Shopping — the same token the VM connector script
+  already uses for sends. Islam adds it himself; Muse hands him the
+  value in a masked copy widget, never in plain text and never in the
+  repo.
 
 Then register the callback in Meta (WhatsApp Manager / App Dashboard →
 WhatsApp → Configuration): callback URL
@@ -113,10 +120,71 @@ direct 200 for verification.
 - No middleware blocks the route: `src/middleware.js` is a no-op with an
   empty matcher.
 
+## Replying from the admin page
+
+The Business Suite inbox cannot be used for WhatsApp replies — its
+WhatsApp section is blocked by a Meta Commerce Policy restriction on
+the WIND Shopping business (verified 2026-12-09) — so the reply box
+lives on `/admin/whatsapp` itself.
+
+- Route: `POST /api/admin/whatsapp/reply`
+  (`src/app/api/admin/whatsapp/reply/route.js`), gated by
+  `orders.edit` (owner/admin/orders staff; the view-only role never
+  sees the box — `GET /api/admin/whatsapp/replies` returns
+  `canReply` alongside `canDelete`). The client sends only
+  `{ conversationId, text }` — never a phone number: the server
+  resolves the recipient from Firestore (`whatsappReplies` first,
+  then `whatsappStatuses`), so a staff member cannot message an
+  arbitrary number. Text is 1–4096 characters, trimmed.
+- Send: `POST https://graph.facebook.com/v22.0/1506822452515307/messages`
+  with `Authorization: Bearer ${WHATSAPP_ACCESS_TOKEN}`, body
+  `{ messaging_product: "whatsapp", to, type: "text", text:
+  { preview_url: false, body } }`. Success returns the wamid
+  (`messages[0].id`). The token is never in a query string, a log,
+  or the repo.
+- Storage: after a successful Meta send, the reply is stored in the
+  `whatsappSent` collection (doc id = wamid; fields `id`, `to`,
+  `text`, `sentAt`, `sentBy`, `conversationId`), so the thread can
+  show it as an outgoing bubble. A store failure after a successful
+  send still answers 200 with `stored: false` — never present a sent
+  message as failed. Delivery ticks come from the existing
+  `whatsappStatuses` map by wamid (the webhook already stores
+  statuses for outbound messages). Deleting a conversation also
+  deletes its linked `whatsappSent` docs.
+- Rate limit and retries: `WHATSAPP_REPLY` in `src/lib/rateLimit.js`
+  caps sends at 20 per minute per IP (each reply costs a WhatsApp
+  conversation, so the ceiling is deliberately low). The page sends a
+  per-attempt `sendId`; a successful send is recorded in KV
+  (`idempotency_wa_reply_<uid>_<sendId>`, 10 minutes) and replayed for
+  the same `sendId` instead of sending twice, and an in-flight marker
+  (`write_guard_wa_reply_<uid>_<sendId>`, 90 seconds) answers 409
+  `reply_in_flight` while the first attempt is still running. Both keys
+  use the KV prefixes that carry a TTL; any other prefix would be
+  stored forever.
+- `whatsappSent` is read with `firestoreAdminListAll`, which follows
+  `nextPageToken` up to 10 pages (3000 docs) and logs
+  `SENT_LIST_TRUNCATED` if there is more, so sent bubbles do not
+  silently vanish after the first 300 documents.
+- 24-hour window: free-form text only works inside an open 24-hour
+  customer-service window (a window opens on the customer's last
+  inbound message). Outside it Meta rejects the send with error
+  `131047`, mapped to `outside_24h_window` — the page shows a clear
+  Arabic error and the text stays in the box. There is no template
+  fallback in v1: re-opening the window needs a fresh template
+  confirmation (sent via the API), which the customer must answer.
+- UI: the reply box (textarea + "إرسال" button) sits inside the
+  expanded card, under the thread — on reply cards and waiting cards
+  alike, and on test cards too (replying there messages Islam's own
+  number, the safest acceptance test). Enter inserts a newline;
+  sending happens only via the button. On success the new bubble
+  appears in the thread immediately (optimistic append, no reload).
+
 ## v1 limits (deliberate)
 
-- Sends NO WhatsApp message of any kind: no auto "Order Confirmed!"
-  follow-up, no forward, no notification. Only receive + store.
+- The webhook receiver itself sends NO WhatsApp message of any kind:
+  no auto "Order Confirmed!" follow-up, no forward, no notification.
+  Only receive + store. Sending happens only through the admin reply
+  route above (a staff member typing a reply) — no automatic sends.
 - Digit replies (1/2/3) map per Islam's definition (2026-12-08):
   1 = confirm (تأكيد), 2 = cancel (إلغاء), 3 = reschedule (تغيير
   الموعد) — `DIGIT_INTENT_MAP` in `src/lib/whatsappWebhook.js`. The
@@ -191,3 +259,19 @@ direct 200 for verification.
    and a `contextId` equal to the sent template message's wamid. The
    delivery statuses land in `whatsappStatuses`.
 5. No live customer message may be sent before steps 1–4 pass.
+
+## Reply acceptance (after the reply PR merges and deploys)
+
+1. Add the `WHATSAPP_ACCESS_TOKEN` secret (above) and confirm the
+   deploy. Without it the reply box answers 503
+   `whatsapp_not_configured`.
+2. Reply to the WIND-TEST card (Islam's own number) from the page and
+   confirm the message arrives on his phone AND shows as an outgoing
+   bubble in the thread (with delivery ticks once the status lands).
+3. Reply to a real customer's free-text question and confirm delivery
+   (ticks + status).
+4. Reply after the 24h window and confirm the Arabic error appears
+   (needs a stale conversation — or accept the mocked-test evidence
+   for the window error).
+5. Confirm the viewer role sees no reply box, and orders staff can
+   reply.

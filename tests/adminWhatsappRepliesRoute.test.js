@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   verifyAdminPermission: vi.fn(),
   firestoreAdminList: vi.fn(),
+  firestoreAdminListAll: vi.fn(),
   firestoreAdminDelete: vi.fn(),
   serverOrderStoreQuery: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock("@/lib/firestoreAdmin", async (importOriginal) => {
   return {
     ...actual,
     firestoreAdminList: mocks.firestoreAdminList,
+    firestoreAdminListAll: mocks.firestoreAdminListAll,
     firestoreAdminDelete: mocks.firestoreAdminDelete,
   };
 });
@@ -63,6 +65,20 @@ function statusDoc(id, receivedAt, extra = {}) {
   };
 }
 
+function sentDoc(id, conversationId, text) {
+  return {
+    name: `projects/wind-reviews/databases/(default)/documents/whatsappSent/${id}`,
+    fields: {
+      id: { stringValue: id },
+      conversationId: { stringValue: conversationId },
+      to: { stringValue: "201055351494" },
+      text: { stringValue: text },
+      sentAt: { stringValue: "2026-12-08T12:30:00.000Z" },
+      sentBy: { stringValue: "staff-1" },
+    },
+  };
+}
+
 function get() {
   return GET(new Request(URL));
 }
@@ -86,6 +102,11 @@ beforeEach(() => {
   mocks.firestoreAdminList.mockImplementation((collection) =>
     Promise.resolve([]),
   );
+  mocks.firestoreAdminListAll.mockClear();
+  mocks.firestoreAdminListAll.mockResolvedValue({
+    documents: [],
+    truncated: false,
+  });
   mocks.firestoreAdminDelete.mockResolvedValue(undefined);
   mocks.serverOrderStoreQuery.mockResolvedValue([]);
 });
@@ -265,6 +286,61 @@ describe("GET /api/admin/whatsapp/replies", () => {
       expect(body.canDelete).toBe(expected);
     }
   });
+
+  it("reports canReply from the role so the page can hide the reply box", async () => {
+    const cases = [
+      ["owner", true],
+      ["admin", true],
+      ["orders", true],
+      ["viewer", false],
+      ["products", false],
+    ];
+    for (const [role, expected] of cases) {
+      mocks.verifyAdminPermission.mockResolvedValueOnce({
+        ok: true,
+        uid: "staff-1",
+        role,
+        status: 200,
+      });
+      const body = await (await get()).json();
+      expect(body.canReply).toBe(expected);
+    }
+  });
+
+  it("attaches sent replies with their delivery status", async () => {
+    mocks.firestoreAdminList.mockImplementation((collection) => {
+      if (collection === "whatsappReplies")
+        return Promise.resolve([
+          replyDoc("wamid.new", "2026-12-08T12:00:00.000Z"),
+        ]);
+      if (collection === "whatsappStatuses")
+        return Promise.resolve([
+          statusDoc("wamid.sent1", "2026-12-08T11:00:00.000Z"),
+          statusDoc("wamid.sent-reply-1", "2026-12-08T12:30:00.000Z", {
+            status: { stringValue: "delivered" },
+          }),
+        ]);
+      return Promise.resolve([]);
+    });
+    mocks.firestoreAdminListAll.mockResolvedValue({
+      documents: [
+        sentDoc("wamid.sent-reply-1", "wamid.new", "تمام، هنشحن طلبك."),
+      ],
+      truncated: false,
+    });
+    const body = await (await get()).json();
+    expect(body.ok).toBe(true);
+    expect(body.canReply).toBe(true);
+    expect(mocks.firestoreAdminListAll).toHaveBeenCalledWith("whatsappSent");
+    expect(body.conversations).toHaveLength(1);
+    expect(body.conversations[0].sentReplies).toHaveLength(1);
+    expect(body.conversations[0].sentReplies[0]).toMatchObject({
+      id: "wamid.sent-reply-1",
+      text: "تمام، هنشحن طلبك.",
+      status: "delivered",
+      statusReceivedAt: "2026-12-08T12:30:00.000Z",
+    });
+  });
 });
 
 describe("DELETE /api/admin/whatsapp/replies", () => {
@@ -406,5 +482,31 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
     const body = await res.json();
     expect(body.ok).toBe(false);
     expect(body.error).toBe("delete_failed");
+  });
+
+  it("deletes the sent replies linked to a deleted conversation", async () => {
+    mocks.firestoreAdminListAll.mockResolvedValue({
+      documents: [
+        sentDoc("wamid.sent-reply-1", "wamid.r1", "تمام."),
+        sentDoc("wamid.sent-reply-2", "wamid.other", "أهلًا."),
+        // رد اتبعت من بطاقة انتظار: متخزن بمعرّف سجل التسليم.
+        sentDoc("wamid.sent-reply-3", "wamid.status-1", "من بطاقة انتظار."),
+      ],
+      truncated: false,
+    });
+    const res = await del({ ids: ["wamid.r1"], statusIds: ["wamid.status-1"] });
+    expect(res.status).toBe(200);
+    expect(mocks.firestoreAdminDelete).toHaveBeenCalledWith(
+      "whatsappSent",
+      "wamid.sent-reply-1",
+    );
+    expect(mocks.firestoreAdminDelete).toHaveBeenCalledWith(
+      "whatsappSent",
+      "wamid.sent-reply-3",
+    );
+    expect(mocks.firestoreAdminDelete).not.toHaveBeenCalledWith(
+      "whatsappSent",
+      "wamid.sent-reply-2",
+    );
   });
 });

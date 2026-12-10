@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import {
   conversationMatchesSearch,
@@ -25,8 +25,10 @@ export const dynamic = "force-dynamic";
 
 // ردود واتساب — شاشة أدمن تعرض محادثات تأكيد الطلبات: كل بطاقة
 // تُظهر اسم العميل وحالة الرد، وبالضغط على السهم بجانب الاسم تظهر
-// تفاصيل الطلب والمحادثة وحالة التسليم، مع حذف فردي وجماعي.
-// المصدر: GET /api/admin/whatsapp/replies (صلاحية orders.view).
+// تفاصيل الطلب والمحادثة وحالة التسليم، مع حذف فردي وجماعي، وصندوق
+// رد لإرسال رسالة نصية للعميل عبر Cloud API (صلاحية orders.edit).
+// المصدر: GET /api/admin/whatsapp/replies (صلاحية orders.view)؛
+// الإرسال: POST /api/admin/whatsapp/reply.
 // الصفحة محمية كمان من layout الأدمن عن طريق ROUTE_PERMISSIONS
 // في src/lib/rbac.js.
 //
@@ -124,6 +126,115 @@ function OutgoingFoot({ status, statusReceivedAt }) {
   );
 }
 
+// صندوق الرد على العميل داخل البطاقة المفتوحة: textarea + زر
+// إرسال فقط — Enter سطر جديد (مثل واتساب)، ولا إرسال بالـ Enter
+// عمدًا حتى لا يُرسل رد بالخطأ. النص يبقى في الصندوق عند الخطأ
+// لإعادة المحاولة أو النسخ.
+const REPLY_MAX_LENGTH = 4096;
+
+const REPLY_ERROR_TEXT = {
+  outside_24h_window:
+    "انتهت مهلة الرد (24 ساعة) — لا يمكن إرسال رسالة نصية حرة الآن. أرسل للعميل رسالة تأكيد جديدة بالقالب المعتمد أولًا، فيُعاد فتح المحادثة عندما يرد عليها.",
+  whatsapp_not_configured:
+    "الرد غير مفعّل بعد — لم يُضف مفتاح واتساب إلى الخادم.",
+  invalid_text: "اكتب نصًا بين حرف و4096 حرفًا.",
+  conversation_not_found:
+    "تعذّر العثور على هذه المحادثة — حدّث الصفحة وحاول مجددًا.",
+  invalid_phone: "رقم هاتف هذه المحادثة غير صالح.",
+  meta_error: "تعذّر الوصول إلى واتساب — حاول مرة أخرى.",
+  meta_unreachable: "تعذّر الوصول إلى واتساب — حاول مرة أخرى.",
+  reply_rate_limited: "تمهّل شوية — عدد الردود في الدقيقة كبير. جرّب بعد لحظة.",
+  reply_in_flight:
+    "الرد ده لسه بيتبعت. استنى لحظة وحدّث الصفحة قبل ما تبعت تاني.",
+};
+
+function ReplyBox({ conversation, onSent }) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState(null);
+  // مفتاح المحاولة: بيتولّد مرة ويتعاد استخدامه لو الإرسال فشل، فأي
+  // إعادة محاولة بعد timeout ما بتبعتش نفس الرسالة مرتين. بيتصفّر
+  // لما النص يتغيّر أو الإرسال ينجح.
+  const sendIdRef = useRef(null);
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body || sending) return;
+    if (!sendIdRef.current) {
+      sendIdRef.current =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `s-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      const res = await adminFetch("/api/admin/whatsapp/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: conversation.id,
+          text: body,
+          sendId: sendIdRef.current,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok)
+        throw new Error(json.error || `status ${res.status}`);
+      sendIdRef.current = null;
+      onSent(conversation.id, json.message, json.stored);
+      setText("");
+    } catch (e) {
+      const code = e && e.message ? e.message : "";
+      setError(REPLY_ERROR_TEXT[code] || "تعذّر الإرسال، حاول مرة أخرى.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <label
+        htmlFor={`wa-reply-${conversation.id}`}
+        className="block text-sm font-bold text-gray-500 mb-1.5"
+      >
+        الرد على العميل
+      </label>
+      <textarea
+        id={`wa-reply-${conversation.id}`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          sendIdRef.current = null;
+        }}
+        maxLength={REPLY_MAX_LENGTH}
+        rows={3}
+        disabled={sending}
+        placeholder="اكتب ردك للعميل…"
+        aria-label="الرد على العميل"
+        className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-[#202223] outline-none focus:border-[#008060] disabled:opacity-50 placeholder:text-gray-400"
+      />
+      <div className="flex items-center gap-2 mt-2">
+        <button
+          onClick={send}
+          disabled={sending || !text.trim()}
+          className="px-4 py-2 bg-[#008060] text-white rounded-xl text-sm font-bold hover:bg-[#006b52] disabled:opacity-50"
+        >
+          {sending ? "جارٍ الإرسال…" : "إرسال"}
+        </button>
+        <span className="text-xs text-gray-400">
+          {text.length} / {REPLY_MAX_LENGTH}
+        </span>
+      </div>
+      {error && (
+        <p className="mt-2 text-sm font-bold text-red-600" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 async function copyText(value, onDone) {
   const text = String(value || "");
   if (!text) return;
@@ -149,6 +260,7 @@ async function copyText(value, onDone) {
 export default function WhatsappRepliesPage() {
   const [conversations, setConversations] = useState([]);
   const [canDelete, setCanDelete] = useState(false);
+  const [canReply, setCanReply] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState("");
@@ -187,9 +299,11 @@ export default function WhatsappRepliesPage() {
       setConversations(
         Array.isArray(json.conversations) ? json.conversations : [],
       );
-      // الحذف متاح فقط لمن يملك orders.edit (مالك/أدمن/موظف طلبات).
-      // الافتراضي إخفاء: أي فشل أو غياب للحقل = بلا أدوات حذف.
+      // الحذف والرد متاحان فقط لمن يملك orders.edit
+      // (مالك/أدمن/موظف طلبات). الافتراضي إخفاء: أي فشل أو غياب
+      // للحقل = بلا أدوات حذف وبلا صندوق رد.
       setCanDelete(json.canDelete === true);
+      setCanReply(json.canReply === true);
     } catch (e) {
       setError(e && e.message ? e.message : "تعذّر تحميل المحادثات");
     } finally {
@@ -248,6 +362,37 @@ export default function WhatsappRepliesPage() {
       return next;
     });
   }, [visible]);
+
+  // إلحاق الرد المرسل بالمحادثة فورًا (بلا تحديث للصفحة): فقاعة
+  // صادرة جديدة في الخيط. لو لم يُحفظ السجل (stored: false) يُنبَّه
+  // بذلك — الرسالة وصلت للعميل، لكنها لن تظهر بعد تحديث الصفحة.
+  const appendSentReply = useCallback((conversationId, message, stored) => {
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === conversationId
+          ? {
+              ...c,
+              sentReplies: [
+                ...(c.sentReplies || []),
+                {
+                  id: message.id,
+                  text: message.text,
+                  sentAt: message.sentAt,
+                  sentBy: message.sentBy,
+                  status: null,
+                  statusReceivedAt: null,
+                },
+              ],
+            }
+          : c,
+      ),
+    );
+    setToast(
+      stored === false
+        ? "أُرسلت الرسالة لكن لم تُحفظ — حدّث الصفحة."
+        : "تم إرسال الرد.",
+    );
+  }, []);
 
   const doDelete = useCallback(async () => {
     if (!deleteTarget || deleting) return;
@@ -318,7 +463,8 @@ export default function WhatsappRepliesPage() {
             <p className="text-sm text-gray-500">
               رسائل تأكيد الطلبات وردود العملاء عليها، وكل رد مرتبط بصاحبه
               وطلبه. يظهر اسم العميل وحالة الرد في القائمة، ويمكن الضغط على
-              السهم بجانب الاسم لعرض تفاصيل الطلب والمحادثة.
+              السهم بجانب الاسم لعرض تفاصيل الطلب والمحادثة والرد على
+              العميل من داخلها.
             </p>
           </div>
         </div>
@@ -733,6 +879,17 @@ export default function WhatsappRepliesPage() {
                             «تأكيد الطلب» أو «إلغاء الطلب».
                           </div>
                         )}
+
+                        {(conv.sentReplies || []).map((sent) => (
+                          <div key={sent.id} className="wa-bubble wa-out">
+                            <div className="wa-from">WIND Shopping</div>
+                            <p className="wa-tpl-lines">{sent.text}</p>
+                            <OutgoingFoot
+                              status={sent.status}
+                              statusReceivedAt={sent.statusReceivedAt}
+                            />
+                          </div>
+                        ))}
                       </div>
                       {conv.kind === "reply" && conv.replyReceivedAt && (
                         <p className="wa-delivery-note">
@@ -747,6 +904,12 @@ export default function WhatsappRepliesPage() {
                         <p className="wa-delivery-note">
                           أُرسلت الرسالة، ولم يرد العميل بعد.
                         </p>
+                      )}
+                      {canReply && (
+                        <ReplyBox
+                          conversation={conv}
+                          onSent={appendSentReply}
+                        />
                       )}
                     </section>
                     </div>

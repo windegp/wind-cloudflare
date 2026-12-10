@@ -568,3 +568,135 @@ describe("buildConversations", () => {
     expect(conv.outgoing).toBe(null);
   });
 });
+
+describe("buildConversations sentReplies", () => {
+  function sent(overrides = {}) {
+    return {
+      _id: "wamid.sent-reply-1",
+      conversationId: "wamid.r1",
+      to: "201158473555",
+      text: "تمام، هنشحن طلبك النهاردة.",
+      sentAt: "2026-12-09T12:00:00.000Z",
+      sentBy: "staff-1",
+      ...overrides,
+    };
+  }
+
+  it("attaches sent replies to the right conversation, oldest first", () => {
+    const convs = buildConversations({
+      replies: [
+        reply(),
+        reply({ _id: "wamid.r2", from: "201222222222", contextId: null }),
+      ],
+      statuses: [status()],
+      orders: [order()],
+      sent: [
+        sent({ _id: "wamid.sent-reply-2", sentAt: "2026-12-09T12:30:00.000Z" }),
+        sent({ _id: "wamid.sent-reply-1", sentAt: "2026-12-09T12:00:00.000Z" }),
+        sent({
+          _id: "wamid.sent-reply-9",
+          conversationId: "wamid.r2",
+          sentAt: "2026-12-09T13:00:00.000Z",
+        }),
+      ],
+    });
+    const byId = new Map(convs.map((c) => [c.id, c]));
+    expect(byId.get("wamid.r1").sentReplies.map((s) => s.id)).toEqual([
+      "wamid.sent-reply-1",
+      "wamid.sent-reply-2",
+    ]);
+    expect(byId.get("wamid.r2").sentReplies).toHaveLength(1);
+    expect(byId.get("wamid.r2").sentReplies[0].id).toBe("wamid.sent-reply-9");
+  });
+
+  it("attaches an empty sentReplies array when none were sent", () => {
+    const [conv] = buildConversations({
+      replies: [reply()],
+      statuses: [status()],
+      orders: [order()],
+    });
+    expect(conv.sentReplies).toEqual([]);
+  });
+
+  it("supplies delivery status for sent replies from the statuses map", () => {
+    const [conv] = buildConversations({
+      replies: [reply()],
+      statuses: [
+        status(),
+        status({
+          _id: "wamid.sent-reply-1",
+          status: "delivered",
+          to: "201158473555",
+          receivedAt: "2026-12-09T12:05:00.000Z",
+        }),
+      ],
+      orders: [order()],
+      sent: [sent()],
+    });
+    expect(conv.sentReplies).toHaveLength(1);
+    expect(conv.sentReplies[0]).toMatchObject({
+      id: "wamid.sent-reply-1",
+      text: "تمام، هنشحن طلبك النهاردة.",
+      status: "delivered",
+      statusReceivedAt: "2026-12-09T12:05:00.000Z",
+    });
+  });
+
+  it("does not create a waiting card for a sent reply's delivery status", () => {
+    const convs = buildConversations({
+      replies: [reply()],
+      statuses: [
+        status(),
+        status({
+          _id: "wamid.sent-reply-1",
+          status: "delivered",
+          to: "201158473555",
+          receivedAt: "2026-12-09T12:05:00.000Z",
+        }),
+      ],
+      orders: [order()],
+      sent: [sent()],
+    });
+    expect(convs).toHaveLength(1);
+    expect(convs[0].kind).toBe("reply");
+  });
+
+  it("attaches sent replies to a waiting card too", () => {
+    const [conv] = buildConversations({
+      replies: [],
+      statuses: [status()],
+      orders: [order()],
+      sent: [sent({ conversationId: "wamid.s1" })],
+    });
+    expect(conv.kind).toBe("waiting");
+    expect(conv.sentReplies).toHaveLength(1);
+    expect(conv.sentReplies[0].id).toBe("wamid.sent-reply-1");
+  });
+
+  it("keeps sent replies after the customer answers a waiting card", () => {
+    // Codex review on PR #135: a reply sent from a waiting card is
+    // stored under the delivery-status id (wamid.s1). Once the
+    // customer answers, the conversation is re-keyed by the inbound
+    // reply id (wamid.r1) — the sent bubble must not disappear.
+    const [conv] = buildConversations({
+      replies: [reply()],
+      statuses: [status()],
+      orders: [order()],
+      sent: [sent({ conversationId: "wamid.s1" })],
+    });
+    expect(conv.id).toBe("wamid.r1");
+    expect(conv.statusId).toBe("wamid.s1");
+    expect(conv.sentReplies).toHaveLength(1);
+    expect(conv.sentReplies[0].id).toBe("wamid.sent-reply-1");
+  });
+
+  it("ignores sent replies linked to an unknown conversation", () => {
+    const [conv] = buildConversations({
+      replies: [reply()],
+      statuses: [status()],
+      orders: [order()],
+      sent: [sent({ conversationId: "wamid.nope" })],
+    });
+    expect(conv.sentReplies).toEqual([]);
+  });
+});
