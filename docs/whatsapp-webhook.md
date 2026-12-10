@@ -151,6 +151,20 @@ lives on `/admin/whatsapp` itself.
   `whatsappStatuses` map by wamid (the webhook already stores
   statuses for outbound messages). Deleting a conversation also
   deletes its linked `whatsappSent` docs.
+- Rate limit and retries: `WHATSAPP_REPLY` in `src/lib/rateLimit.js`
+  caps sends at 20 per minute per IP (each reply costs a WhatsApp
+  conversation, so the ceiling is deliberately low). The page sends a
+  per-attempt `sendId`; a successful send is recorded in KV
+  (`idempotency_wa_reply_<uid>_<sendId>`, 10 minutes) and replayed for
+  the same `sendId` instead of sending twice, and an in-flight marker
+  (`write_guard_wa_reply_<uid>_<sendId>`, 90 seconds) answers 409
+  `reply_in_flight` while the first attempt is still running. Both keys
+  use the KV prefixes that carry a TTL; any other prefix would be
+  stored forever.
+- `whatsappSent` is read with `firestoreAdminListAll`, which follows
+  `nextPageToken` up to 10 pages (3000 docs) and logs
+  `SENT_LIST_TRUNCATED` if there is more, so sent bubbles do not
+  silently vanish after the first 300 documents.
 - 24-hour window: free-form text only works inside an open 24-hour
   customer-service window (a window opens on the customer's last
   inbound message). Outside it Meta rejects the send with error

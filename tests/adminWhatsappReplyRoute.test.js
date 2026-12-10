@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   verifyAdminPermission: vi.fn(),
   firestoreAdminGet: vi.fn(),
   firestoreAdminSet: vi.fn(),
+  checkRateLimit: vi.fn(),
+  kv: new Map(),
 }));
 
 vi.mock("@/lib/verifyAdminIdToken", () => ({
@@ -21,6 +23,23 @@ vi.mock("@/lib/firestoreAdmin", async (importOriginal) => {
     firestoreAdminSet: mocks.firestoreAdminSet,
   };
 });
+
+vi.mock("@/lib/rateLimit", () => ({
+  checkRateLimit: mocks.checkRateLimit,
+  getClientIP: () => "203.0.113.7",
+}));
+
+vi.mock("@/lib/kv-cache", () => ({
+  kvGet: vi.fn(async (key) => (mocks.kv.has(key) ? mocks.kv.get(key) : null)),
+  kvSet: vi.fn(async (key, value) => {
+    mocks.kv.set(key, value);
+    return true;
+  }),
+  kvDelete: vi.fn(async (key) => {
+    mocks.kv.delete(key);
+    return true;
+  }),
+}));
 
 import { POST } from "@/app/api/admin/whatsapp/reply/route";
 
@@ -48,7 +67,7 @@ function statusDoc(id, to) {
   };
 }
 
-function post(body) {
+function postRaw(body) {
   return POST(
     new Request(URL, {
       method: "POST",
@@ -56,6 +75,23 @@ function post(body) {
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
+}
+
+let sendCounter = 0;
+
+// كل طلب بياخد sendId فريد افتراضيًا، إلا الاختبار اللي بيختبر
+// المفتاح نفسه فيستخدم postRaw.
+function post(body) {
+  if (
+    body &&
+    typeof body === "object" &&
+    !Array.isArray(body) &&
+    !("sendId" in body)
+  ) {
+    sendCounter += 1;
+    return postRaw({ ...body, sendId: `send-auto-${sendCounter}-0001` });
+  }
+  return postRaw(body);
 }
 
 function metaOk(wamid = "wamid.new-reply") {
@@ -86,6 +122,9 @@ beforeEach(() => {
   mocks.firestoreAdminSet.mockClear();
   mocks.firestoreAdminGet.mockResolvedValue(null);
   mocks.firestoreAdminSet.mockResolvedValue({});
+  mocks.kv.clear();
+  mocks.checkRateLimit.mockClear();
+  mocks.checkRateLimit.mockResolvedValue({ allowed: true });
   fetchMock.mockClear();
   fetchMock.mockResolvedValue(metaOk());
   vi.stubGlobal("fetch", fetchMock);
@@ -340,6 +379,80 @@ describe("POST /api/admin/whatsapp/reply", () => {
       ok: false,
       error: "conversation_unavailable",
     });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing or malformed sendId", async () => {
+    for (const bad of [
+      { conversationId: "wamid.r1", text: "تمام" },
+      { conversationId: "wamid.r1", text: "تمام", sendId: "short" },
+      {
+        conversationId: "wamid.r1",
+        text: "تمام",
+        sendId: "bad id with space",
+      },
+    ]) {
+      const res = await postRaw(bad);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        ok: false,
+        error: "invalid_request_id",
+      });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a conversation id that could escape its Firestore path", async () => {
+    const res = await post({
+      conversationId: "whatsappStatuses/wamid.s1",
+      text: "تمام",
+    });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: "conversation_not_found",
+    });
+    expect(mocks.firestoreAdminGet).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 when the caller is over the send rate limit", async () => {
+    mocks.checkRateLimit.mockResolvedValueOnce({ allowed: false });
+    const res = await post({ conversationId: "wamid.r1", text: "تمام" });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: "reply_rate_limited",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("replays a successful send for the same sendId instead of sending twice", async () => {
+    mocks.firestoreAdminGet.mockResolvedValue(
+      replyDoc("wamid.r1", "201158473555"),
+    );
+    const body = {
+      conversationId: "wamid.r1",
+      text: "تمام",
+      sendId: "send-replay-0001",
+    };
+    const first = await post(body);
+    const second = await post(body);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual(await first.json());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 409 while the same sendId is still in flight", async () => {
+    mocks.kv.set("write_guard_wa_reply_staff-1_send-inflight-01", { at: 1 });
+    const res = await post({
+      conversationId: "wamid.r1",
+      text: "تمام",
+      sendId: "send-inflight-01",
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, error: "reply_in_flight" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

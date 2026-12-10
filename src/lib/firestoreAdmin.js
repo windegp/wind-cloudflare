@@ -118,6 +118,45 @@ export async function firestoreAdminList(collectionPath) {
   return body.documents || [];
 }
 
+// قراءة كولكشن كامل مع تتبّع nextPageToken. firestoreAdminList بيقرأ
+// صفحة واحدة فقط (300 مستند) وبيسيب الباقي في صمت، فالمستندات القديمة
+// بتختفي من الشاشة بعد أول 300. هنا بنكمل الصفحات لحد maxPages، وبيرجع
+// { documents, truncated } — truncated يعني فيه صفحات لسه مقروءة،
+// فالمتصل يسجّلها بدل ما يفتكر إن اللي معاه هو الكل.
+export async function firestoreAdminListAll(
+  collectionPath,
+  { maxPages = 10 } = {},
+) {
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
+
+  const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
+  const documents = [];
+  let pageToken = null;
+  let pages = 0;
+
+  do {
+    const params = new URLSearchParams({ pageSize: "300" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${collectionPath}?${params}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(
+        `Firestore admin list failed (${res.status}): ${errBody}`,
+      );
+    }
+    const body = await res.json();
+    documents.push(...(body.documents || []));
+    pageToken = body.nextPageToken || null;
+    pages += 1;
+  } while (pageToken && pages < maxPages);
+
+  return { documents, truncated: Boolean(pageToken) };
+}
+
 // تحويل مستند Firestore بصيغة REST الخام إلى كائن عادي.
 // { name, fields: { role: { stringValue }, active: { booleanValue } } }
 // -> { role: "...", active: true }. معرّف المستند يُستخرج من name.

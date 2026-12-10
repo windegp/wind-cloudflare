@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import {
   conversationMatchesSearch,
@@ -143,27 +143,45 @@ const REPLY_ERROR_TEXT = {
   invalid_phone: "رقم هاتف هذه المحادثة غير صالح.",
   meta_error: "تعذّر الوصول إلى واتساب — حاول مرة أخرى.",
   meta_unreachable: "تعذّر الوصول إلى واتساب — حاول مرة أخرى.",
+  reply_rate_limited: "تمهّل شوية — عدد الردود في الدقيقة كبير. جرّب بعد لحظة.",
+  reply_in_flight:
+    "الرد ده لسه بيتبعت. استنى لحظة وحدّث الصفحة قبل ما تبعت تاني.",
 };
 
 function ReplyBox({ conversation, onSent }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
+  // مفتاح المحاولة: بيتولّد مرة ويتعاد استخدامه لو الإرسال فشل، فأي
+  // إعادة محاولة بعد timeout ما بتبعتش نفس الرسالة مرتين. بيتصفّر
+  // لما النص يتغيّر أو الإرسال ينجح.
+  const sendIdRef = useRef(null);
 
   const send = async () => {
     const body = text.trim();
     if (!body || sending) return;
+    if (!sendIdRef.current) {
+      sendIdRef.current =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `s-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
     setSending(true);
     setError(null);
     try {
       const res = await adminFetch("/api/admin/whatsapp/reply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: conversation.id, text: body }),
+        body: JSON.stringify({
+          conversationId: conversation.id,
+          text: body,
+          sendId: sendIdRef.current,
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok)
         throw new Error(json.error || `status ${res.status}`);
+      sendIdRef.current = null;
       onSent(conversation.id, json.message, json.stored);
       setText("");
     } catch (e) {
@@ -185,7 +203,10 @@ function ReplyBox({ conversation, onSent }) {
       <textarea
         id={`wa-reply-${conversation.id}`}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          sendIdRef.current = null;
+        }}
         maxLength={REPLY_MAX_LENGTH}
         rows={3}
         disabled={sending}

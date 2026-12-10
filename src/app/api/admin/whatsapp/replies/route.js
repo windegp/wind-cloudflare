@@ -29,8 +29,9 @@
 //           (statusId — a free-text reply has no contextId, so this is
 //           the only way to remove its delivery record and keep the
 //           conversation from returning as a "waiting" card), plus
-//           every whatsappSent doc whose conversationId is among the
-//           deleted ids.
+//           every whatsappSent doc whose conversationId is any of the
+//           deleted ids, statusIds or contextIds (a reply sent from a
+//           waiting card is stored under that card's status id).
 //           Deleting the answered-message status too is what keeps a
 //           deleted reply from reappearing as a "waiting" card. Ids,
 //           contextIds and statusIds are each capped at 50; unknown ids
@@ -46,8 +47,10 @@ import { NextResponse } from "next/server";
 import {
   firestoreAdminDelete,
   firestoreAdminList,
+  firestoreAdminListAll,
   parseFirestoreDoc,
 } from "@/lib/firestoreAdmin";
+import { validDocId } from "@/lib/docId";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { hasAnyPermission } from "@/lib/rbac";
@@ -68,6 +71,10 @@ const DELETE_LIMIT = 50;
 // للصفحة حتى تخفي أدوات الحذف عمّن لا يملكها (دور "مشاهدة فقط" مثلًا)
 // بدل ما يشوف زرًا يردّ 403.
 const DELETE_PERMISSION = "orders.edit";
+
+// صلاحية الرد: نفس شرط POST /api/admin/whatsapp/reply. ثابت منفصل
+// عمدًا حتى لا تتحرك خانة الرد لو تغيّرت صلاحية الحذف يومًا.
+const REPLY_PERMISSION = "orders.edit";
 
 function authError(auth) {
   return NextResponse.json(
@@ -114,7 +121,11 @@ export async function GET(request) {
   // فشلها لا يوقف الصفحة، بل يترك المحادثات بلا ردود مرسلة.
   let sentDocs = [];
   try {
-    sentDocs = await firestoreAdminList(SENT_COLLECTION);
+    const sentList = await firestoreAdminListAll(SENT_COLLECTION);
+    sentDocs = sentList.documents;
+    if (sentList.truncated) {
+      logEvent("SENT_LIST_TRUNCATED", { read: sentDocs.length });
+    }
   } catch (error) {
     logEvent("SENT_LIST_FAILED", {
       error: error && error.message ? error.message : String(error),
@@ -152,18 +163,8 @@ export async function GET(request) {
     ok: true,
     conversations,
     canDelete: hasAnyPermission(auth.role, DELETE_PERMISSION),
-    canReply: hasAnyPermission(auth.role, DELETE_PERMISSION),
+    canReply: hasAnyPermission(auth.role, REPLY_PERMISSION),
   });
-}
-
-function validDocId(value) {
-  return (
-    typeof value === "string" &&
-    value.length >= 1 &&
-    value.length <= 200 &&
-    !value.includes("/") &&
-    !/[\u0000-\u001f\u007f]/.test(value)
-  );
 }
 
 export async function DELETE(request) {
@@ -264,13 +265,19 @@ export async function DELETE(request) {
   // السجلات غير ظاهرة بعد حذف المحادثة.
   let sentDocs = [];
   try {
-    sentDocs = await firestoreAdminList(SENT_COLLECTION);
+    const sentList = await firestoreAdminListAll(SENT_COLLECTION);
+    sentDocs = sentList.documents;
+    if (sentList.truncated) {
+      logEvent("SENT_LIST_TRUNCATED", { read: sentDocs.length });
+    }
   } catch (error) {
     logEvent("SENT_LIST_FAILED", {
       error: error && error.message ? error.message : String(error),
     });
   }
-  const deletedIds = new Set(ids);
+  // الردود المرسلة من بطاقة انتظار بتتخزن بمعرّف سجل التسليم (statusId)
+  // مش بمعرّف الرد، فلازم نحذفها كمان وإلا تفضل أيتامًا.
+  const deletedIds = new Set([...ids, ...statusIds, ...contextIds]);
   for (const doc of sentDocs) {
     const sent = parseFirestoreDoc(doc);
     if (!sent || !deletedIds.has(sent.conversationId)) continue;

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   verifyAdminPermission: vi.fn(),
   firestoreAdminList: vi.fn(),
+  firestoreAdminListAll: vi.fn(),
   firestoreAdminDelete: vi.fn(),
   serverOrderStoreQuery: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock("@/lib/firestoreAdmin", async (importOriginal) => {
   return {
     ...actual,
     firestoreAdminList: mocks.firestoreAdminList,
+    firestoreAdminListAll: mocks.firestoreAdminListAll,
     firestoreAdminDelete: mocks.firestoreAdminDelete,
   };
 });
@@ -100,6 +102,11 @@ beforeEach(() => {
   mocks.firestoreAdminList.mockImplementation((collection) =>
     Promise.resolve([]),
   );
+  mocks.firestoreAdminListAll.mockClear();
+  mocks.firestoreAdminListAll.mockResolvedValue({
+    documents: [],
+    truncated: false,
+  });
   mocks.firestoreAdminDelete.mockResolvedValue(undefined);
   mocks.serverOrderStoreQuery.mockResolvedValue([]);
 });
@@ -313,16 +320,18 @@ describe("GET /api/admin/whatsapp/replies", () => {
             status: { stringValue: "delivered" },
           }),
         ]);
-      if (collection === "whatsappSent")
-        return Promise.resolve([
-          sentDoc("wamid.sent-reply-1", "wamid.new", "تمام، هنشحن طلبك."),
-        ]);
       return Promise.resolve([]);
+    });
+    mocks.firestoreAdminListAll.mockResolvedValue({
+      documents: [
+        sentDoc("wamid.sent-reply-1", "wamid.new", "تمام، هنشحن طلبك."),
+      ],
+      truncated: false,
     });
     const body = await (await get()).json();
     expect(body.ok).toBe(true);
     expect(body.canReply).toBe(true);
-    expect(mocks.firestoreAdminList).toHaveBeenCalledWith("whatsappSent");
+    expect(mocks.firestoreAdminListAll).toHaveBeenCalledWith("whatsappSent");
     expect(body.conversations).toHaveLength(1);
     expect(body.conversations[0].sentReplies).toHaveLength(1);
     expect(body.conversations[0].sentReplies[0]).toMatchObject({
@@ -476,19 +485,24 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
   });
 
   it("deletes the sent replies linked to a deleted conversation", async () => {
-    mocks.firestoreAdminList.mockImplementation((collection) =>
-      collection === "whatsappSent"
-        ? Promise.resolve([
-            sentDoc("wamid.sent-reply-1", "wamid.r1", "تمام."),
-            sentDoc("wamid.sent-reply-2", "wamid.other", "أهلًا."),
-          ])
-        : Promise.resolve([]),
-    );
-    const res = await del({ ids: ["wamid.r1"] });
+    mocks.firestoreAdminListAll.mockResolvedValue({
+      documents: [
+        sentDoc("wamid.sent-reply-1", "wamid.r1", "تمام."),
+        sentDoc("wamid.sent-reply-2", "wamid.other", "أهلًا."),
+        // رد اتبعت من بطاقة انتظار: متخزن بمعرّف سجل التسليم.
+        sentDoc("wamid.sent-reply-3", "wamid.status-1", "من بطاقة انتظار."),
+      ],
+      truncated: false,
+    });
+    const res = await del({ ids: ["wamid.r1"], statusIds: ["wamid.status-1"] });
     expect(res.status).toBe(200);
     expect(mocks.firestoreAdminDelete).toHaveBeenCalledWith(
       "whatsappSent",
       "wamid.sent-reply-1",
+    );
+    expect(mocks.firestoreAdminDelete).toHaveBeenCalledWith(
+      "whatsappSent",
+      "wamid.sent-reply-3",
     );
     expect(mocks.firestoreAdminDelete).not.toHaveBeenCalledWith(
       "whatsappSent",

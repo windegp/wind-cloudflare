@@ -84,6 +84,14 @@ const RATE_LIMITS = {
   },
 
   // Public order tracking lookups (order number + phone guessing protection)
+  // ردود واتساب من صفحة الأدمن (POST /api/admin/whatsapp/reply):
+  // كل إرسال رسالة حقيقية للعميل وبيتكلّف محادثة، فالسقف منخفض عمدًا.
+  WHATSAPP_REPLY: {
+    requests: 20,
+    window: 60,
+    blockDuration: 60
+  },
+
   TRACK_ORDER: {
     requests: 8,
     window: 300,
