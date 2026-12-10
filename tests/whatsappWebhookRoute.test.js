@@ -344,6 +344,9 @@ describe("POST auto-reply / auto-cancel", () => {
         data_source: "WIND_Web",
         isTest: false,
         Phone: "01001234567",
+        // غير مدفوع افتراضيًا: كاش عند الاستلام لسه متأكدش.
+        "Payment Method": "cod",
+        "Financial Status": "pending",
         ...overrides,
       },
       version: "v1",
@@ -472,7 +475,7 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(res.status).toBe(200);
     expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
     expect(sentTextBodies()).toEqual([
-      "استلمنا طلب الإلغاء، وفريقنا هيتواصل معاك للتأكيد.",
+      "تم استلام طلب الإلغاء، وسيتواصل معك فريقنا للتأكيد.",
     ]);
   });
 
@@ -490,15 +493,120 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("sends nothing for the test sender or a test order", async () => {
+  it("replies to the test sender and to test orders, but never auto-cancels a test order", async () => {
+    // رقم الاختبار (رقم Islam) بياخد الرد عمدًا حتى نشوف السلوك على الهاتف.
     linkOrder();
     const testSender = webhookBody();
     expect((await post(testSender)).status).toBe(200);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toHaveLength(1);
 
+    fetch.mockClear();
+    mocks.serverOrderStore.commit.mockClear();
     linkOrder({ isTest: true });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toEqual([
+      "We received your cancellation request — our team will contact you to confirm.",
+    ]);
+  });
+
+  it("never auto-cancels a paid order: follow-up text, order untouched", async () => {
+    for (const payment of [
+      { "Payment Method": "card", "Financial Status": "paid" },
+      { "Payment Method": "instapay", "Financial Status": "paid" },
+      { "Payment Method": "cod", "Financial Status": "refunded" },
+    ]) {
+      fetch.mockClear();
+      mocks.serverOrderStore.commit.mockClear();
+      kvState.store.clear();
+      linkOrder(payment);
+      const res = await post(
+        autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+      );
+      expect(res.status).toBe(200);
+      expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+      expect(sentTextBodies()).toEqual([
+        "We received your cancellation request — our team will contact you to confirm.",
+      ]);
+    }
+  });
+
+  it("treats an unclear payment state as paid", async () => {
+    linkOrder({ "Payment Method": "cod", "Financial Status": undefined });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+  });
+
+  it("cancels an unpaid InstaPay order", async () => {
+    linkOrder({ "Payment Method": "instapay", "Financial Status": "pending" });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).toHaveBeenCalledTimes(1);
+    expect(sentTextBodies()).toEqual([
+      "Order Cancelled. Your order #WIND-9 from WIND Shopping has been cancelled. Thank you for letting us know.",
+    ]);
+  });
+
+  it("uses the order's own display number, not the document id", async () => {
+    // أوردر مستورد: معرّف المستند مختلف عن رقم العرض.
+    mocks.firestoreAdminGet.mockResolvedValue(null);
+    mocks.serverOrderStore.query.mockResolvedValue([
+      {
+        id: "shopify-doc-9",
+        data: { Phone: "01001234567", "Order Number": 1003 },
+      },
+    ]);
+    mocks.serverOrderStore.get.mockResolvedValue(
+      orderDoc({ "Order Number": 1003 }),
+    );
+    const body = autoReplyBody({ type: "text", text: { body: "1" } });
+    delete body.entry[0].changes[0].value.messages[0].button;
+    delete body.entry[0].changes[0].value.messages[0].context;
+    expect((await post(body)).status).toBe(200);
+    expect(sentTextBodies()).toEqual([
+      "تم تأكيد الطلب! تم تأكيد طلبك رقم #1003 من WIND Shopping ✅ شكراً لثقتك",
+    ]);
+  });
+
+  it("sends the text without a number when the order has none", async () => {
+    mocks.firestoreAdminGet.mockResolvedValue(null);
+    mocks.serverOrderStore.query.mockResolvedValue([
+      { id: "gid://shopify/Order/9", data: { Phone: "01001234567" } },
+    ]);
+    mocks.serverOrderStore.get.mockResolvedValue(orderDoc());
+    const body = autoReplyBody({ type: "text", text: { body: "1" } });
+    delete body.entry[0].changes[0].value.messages[0].button;
+    delete body.entry[0].changes[0].value.messages[0].context;
+    expect((await post(body)).status).toBe(200);
+    expect(sentTextBodies()).toEqual([
+      "تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك",
+    ]);
+  });
+
+  it("a failed send leaves no marker, so a retry sends again", async () => {
+    linkOrder();
+    fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 131047 } }), { status: 400 }),
+    );
     expect((await post(autoReplyBody())).status).toBe(200);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sentWrites()).toHaveLength(0);
+
+    // إعادة المحاولة مش محجوبة: العلامة ما اتكتبتش بعد الفشل.
+    expect((await post(autoReplyBody())).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(sentWrites()).toHaveLength(1);
+    expect(sentTextBodies()[1]).toBe(
+      "Order Confirmed! Your order #WIND-9 from WIND Shopping is confirmed ✅ Thank you for your trust",
+    );
   });
 
   it("still answers 200 when the Meta send fails", async () => {

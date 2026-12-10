@@ -27,14 +27,18 @@ vi.mock("@/lib/kv-cache", () => ({
 }));
 
 import {
+  STAFF_FOLLOWUP_TEXT,
   buildAutoReplyText,
   claimWhatsappAutoConfirm,
-  claimWhatsappAutoReply,
   detectAutoReplyLanguage,
+  displayOrderNumber,
   formatBareTotal,
+  hasWhatsappAutoReply,
+  recordWhatsappAutoReply,
   sendOrderConfirmationWhatsApp,
   sendWhatsAppTemplate,
   sendWhatsAppText,
+  whatsAppAddress,
 } from "@/lib/whatsappSend";
 
 const META_OK = { messages: [{ id: "wamid.sent-1" }] };
@@ -103,7 +107,7 @@ describe("buildAutoReplyText (approved Vesper-style texts, verbatim)", () => {
     );
   });
 
-  it("refuses an unknown intent or a missing order number", () => {
+  it("refuses an unknown intent", () => {
     expect(
       buildAutoReplyText({
         intent: "reschedule",
@@ -111,12 +115,35 @@ describe("buildAutoReplyText (approved Vesper-style texts, verbatim)", () => {
         orderNumber: "WIND-1",
       }),
     ).toBeNull();
+    expect(buildAutoReplyText({ language: "ar", orderNumber: "WIND-1" })).toBeNull();
+  });
+
+  it("sends the same text without a number when there is none", () => {
+    // ممنوع معرّف مستند كرقم: النص بيتبعت بدون رقم بدل ما نخترع واحد.
     expect(
       buildAutoReplyText({ intent: "confirm", language: "ar", orderNumber: " " }),
-    ).toBeNull();
-    expect(
-      buildAutoReplyText({ intent: "confirm", language: "ar" }),
-    ).toBeNull();
+    ).toBe("تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك");
+    expect(buildAutoReplyText({ intent: "confirm", language: "ar" })).toBe(
+      "تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك",
+    );
+    expect(buildAutoReplyText({ intent: "confirm", language: "en" })).toBe(
+      "Order Confirmed! Your order from WIND Shopping is confirmed ✅ Thank you for your trust",
+    );
+    expect(buildAutoReplyText({ intent: "cancel", language: "ar" })).toBe(
+      "تم إلغاء الطلب. تم إلغاء طلبك من WIND Shopping. شكراً لإبلاغنا.",
+    );
+    expect(buildAutoReplyText({ intent: "cancel", language: "en" })).toBe(
+      "Order Cancelled. Your order from WIND Shopping has been cancelled. Thank you for letting us know.",
+    );
+  });
+
+  it("keeps the approved formal follow-up text", () => {
+    expect(STAFF_FOLLOWUP_TEXT.ar).toBe(
+      "تم استلام طلب الإلغاء، وسيتواصل معك فريقنا للتأكيد.",
+    );
+    expect(STAFF_FOLLOWUP_TEXT.en).toBe(
+      "We received your cancellation request — our team will contact you to confirm.",
+    );
   });
 
   it("defaults an unknown language to Arabic", () => {
@@ -164,11 +191,14 @@ describe("once-only claims", () => {
     expect(await claimWhatsappAutoConfirm("")).toBe(false);
   });
 
-  it("auto-reply claim is per (order, intent)", async () => {
-    expect(await claimWhatsappAutoReply("WIND-1", "confirm")).toBe(true);
-    expect(await claimWhatsappAutoReply("WIND-1", "confirm")).toBe(false);
-    expect(await claimWhatsappAutoReply("WIND-1", "cancel")).toBe(true);
-    expect(await claimWhatsappAutoReply("WIND-1", "reschedule")).toBe(false);
+  it("the auto-reply marker is per (order, intent) and only after a send", async () => {
+    expect(await hasWhatsappAutoReply("WIND-1", "confirm")).toBe(false);
+    expect(await recordWhatsappAutoReply("WIND-1", "confirm")).toBe(true);
+    expect(await hasWhatsappAutoReply("WIND-1", "confirm")).toBe(true);
+    expect(await hasWhatsappAutoReply("WIND-1", "cancel")).toBe(false);
+    expect(await recordWhatsappAutoReply("WIND-1", "cancel")).toBe(true);
+    expect(await hasWhatsappAutoReply("WIND-1", "cancel")).toBe(true);
+    expect(await recordWhatsappAutoReply("WIND-1", "reschedule")).toBe(false);
   });
 
   it("claims fail open when KV is unavailable", async () => {
@@ -342,5 +372,46 @@ describe("sendOrderConfirmationWhatsApp (auto-send)", () => {
     const res = await sendOrderConfirmationWhatsApp(base);
     expect(res).toEqual({ ok: false, skipped: "not_configured" });
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("displayOrderNumber", () => {
+  it("prefers the order's own display number (imported orders)", () => {
+    expect(displayOrderNumber({ "Order Number": 1003 })).toBe("1003");
+    expect(displayOrderNumber({ orderNumber: 1004 })).toBe("1004");
+  });
+
+  it("uses the order number the customer sees for WIND orders", () => {
+    expect(displayOrderNumber({ orderId: "WIND-1754123456" })).toBe(
+      "WIND-1754123456",
+    );
+    expect(displayOrderNumber({ orderId: "WND-10" })).toBe("WND-10");
+  });
+
+  it("never turns an internal key into an order number", () => {
+    expect(displayOrderNumber({ orderId: "gid://shopify/Order/123" })).toBeNull();
+    expect(displayOrderNumber({ orderId: "aB3xY9kLmN2pQ7rS8tUv" })).toBeNull();
+    expect(displayOrderNumber({})).toBeNull();
+    expect(displayOrderNumber(null)).toBeNull();
+  });
+});
+
+describe("whatsAppAddress", () => {
+  it("accepts every shape of the same mobile", () => {
+    for (const shape of [
+      "01001234567",
+      "+201001234567",
+      "00201001234567",
+      "2001001234567",
+      "1001234567",
+    ]) {
+      expect(whatsAppAddress(shape)).toBe("201001234567");
+    }
+  });
+
+  it("rejects anything that is not an Egyptian mobile", () => {
+    expect(whatsAppAddress("123")).toBeNull();
+    expect(whatsAppAddress("not-a-phone")).toBeNull();
+    expect(whatsAppAddress("")).toBeNull();
   });
 });

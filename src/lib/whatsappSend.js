@@ -26,7 +26,9 @@
 
 import { firestoreAdminSet } from "@/lib/firestoreAdmin";
 import { getKV } from "@/lib/kv-cache";
+import { orderDisplayLabel, validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { normalizeWhatsAppPhone } from "@/lib/whatsappConfirmation";
+import { normalizePhoneForMatch } from "@/lib/whatsappReplies";
 
 export const WHATSAPP_PHONE_NUMBER_ID = "1506822452515307";
 export const WHATSAPP_GRAPH_API_VERSION = "v22.0";
@@ -34,6 +36,15 @@ export const WHATSAPP_CONFIRM_TEMPLATE = "wind_order_confirmation_ar_v2";
 export const WHATSAPP_CONFIRMATIONS_COLLECTION = "whatsappConfirmations";
 
 const META_MESSAGES_URL = `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${WHATSAPP_PHONE_NUMBER_ID}/messages`;
+
+// عنوان واتساب من أي صيغة رقم: نفس مُطبِّع المطابقة المستخدم في الصفحة
+// (01… / 20… / +20… / 0020… / 2001…)، فيبقى مُطبِّع واحد لكل الأرقام.
+export function whatsAppAddress(phone) {
+  const direct = normalizeWhatsAppPhone(phone);
+  if (direct) return direct;
+  const local = normalizePhoneForMatch(phone);
+  return /^01[0-9]{9}$/.test(local) ? `20${local.slice(1)}` : null;
+}
 
 // One confirmation template per order, 24h TTL, fails open (same
 // pattern as claimOrderSend in src/lib/orderSendCap.js). Direct KV
@@ -104,7 +115,7 @@ async function postToMeta(payload) {
 // order (bare strings; the template adds "#" before {{1}} and the
 // currency after {{2}}).
 export async function sendWhatsAppTemplate({ to, template, language, parameters = [] }) {
-  const address = normalizeWhatsAppPhone(to);
+  const address = whatsAppAddress(to);
   if (!address) return { ok: false, error: "invalid_phone" };
   if (!template || !language) return { ok: false, error: "invalid_template" };
   return postToMeta({
@@ -127,7 +138,7 @@ export async function sendWhatsAppTemplate({ to, template, language, parameters 
 // Send a free-form text message (needs an open 24h service window;
 // the customer's tap opens it, so the auto-reply is allowed).
 export async function sendWhatsAppText({ to, body }) {
-  const address = normalizeWhatsAppPhone(to);
+  const address = whatsAppAddress(to);
   if (!address) return { ok: false, error: "invalid_phone" };
   const text = typeof body === "string" ? body.trim() : "";
   if (!text) return { ok: false, error: "invalid_text" };
@@ -184,30 +195,72 @@ export async function releaseWhatsappAutoConfirm(orderId) {
 }
 
 // Exactly one auto-reply per (order, intent): a customer tapping
-// Confirm twice must not get the text twice.
-export async function claimWhatsappAutoReply(orderId, intent) {
+// Confirm twice must not get the text twice. The marker is only
+// written AFTER a successful send (recordWhatsappAutoReply), so a
+// failed send neither consumes the attempt nor blocks a retry for 24h.
+export async function hasWhatsappAutoReply(orderId, intent) {
+  if (typeof orderId !== "string" || !orderId) return true;
+  if (intent !== "confirm" && intent !== "cancel") return true;
+  try {
+    const kv = await getKV();
+    if (!kv) return false;
+    const key = `whatsapp_auto_reply_${orderId}_${intent}`;
+    const current = await kv.get(key);
+    return current !== null && current !== undefined;
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "whatsapp_send",
+        code: "CLAIM_READ_FAILED",
+        error: error && error.message ? error.message : String(error),
+      }),
+    );
+    // فشل قراءة العلامة: نكمّل الإرسال (فشل مفتوح).
+    return false;
+  }
+}
+
+// يُكتب بعد نجاح الإرسال فقط، فمحاولة فاشلة لا تستهلك الفرصة ولا
+// تحجب إعادة المحاولة 24 ساعة.
+export async function recordWhatsappAutoReply(orderId, intent) {
   if (typeof orderId !== "string" || !orderId) return false;
   if (intent !== "confirm" && intent !== "cancel") return false;
   try {
     const kv = await getKV();
-    if (!kv) return true;
-    const key = `whatsapp_auto_reply_${orderId}_${intent}`;
-    const current = await kv.get(key);
-    if (current !== null && current !== undefined) return false;
-    await kv.put(key, JSON.stringify({ at: Date.now() }), {
-      expirationTtl: AUTO_REPLY_CLAIM_TTL_SECONDS,
-    });
+    if (!kv) return false;
+    await kv.put(
+      `whatsapp_auto_reply_${orderId}_${intent}`,
+      JSON.stringify({ at: Date.now() }),
+      { expirationTtl: AUTO_REPLY_CLAIM_TTL_SECONDS },
+    );
     return true;
   } catch (error) {
     console.error(
       JSON.stringify({
         event: "whatsapp_send",
-        code: "CLAIM_FAILED_OPEN",
+        code: "CLAIM_RECORD_FAILED",
         error: error && error.message ? error.message : String(error),
       }),
     );
-    return true;
+    return false;
   }
+}
+
+// رقم الطلب اللي العميل بيشوفه، من مستند الأوردر نفسه: رقم العرض لو
+// موجود (الأوردرات المستوردة زي #1003)، وإلا رقم الأوردر الخاص بـ WIND
+// (اللي هو نفسه معرّف المستند في طلبات WIND). أي معرّف تاني (مفتاح
+// داخلي مش رقم طلب) بيرجع null — وممنوع نستخدمه كرقم طلب في رسالة
+// للعميل.
+export function displayOrderNumber(order) {
+  const number = order?.orderNumber ?? order?.["Order Number"];
+  if (validDisplayNumber(number)) return String(number);
+  // بلا رقم عرض: نستخدم رقم الأوردر اللي العميل بيشوفه في كل مكان
+  // (إيميل الطلب، الإشعار، وصفحة الطلب). ممنوع مفتاح داخلي زي
+  // gid://… أو معرّف مستند عشوائي، فأي شكل تاني بيرجع null.
+  const label = String(orderDisplayLabel({ ...order, orderId: order?.orderId }, "")).trim();
+  return /^[A-Za-z]{2,8}-[A-Za-z0-9-]{1,24}$/.test(label) && /\d/.test(label)
+    ? label
+    : null;
 }
 
 // The template supplies the currency, so the total is sent bare:
@@ -234,22 +287,36 @@ export const AUTO_REPLY_TEXTS = {
 // be auto-cancelled (already preparing/shipped/submitted, or no linked
 // order): the order is unchanged, staff follow up from the page.
 export const STAFF_FOLLOWUP_TEXT = {
-  ar: "استلمنا طلب الإلغاء، وفريقنا هيتواصل معاك للتأكيد.",
+  ar: "تم استلام طلب الإلغاء، وسيتواصل معك فريقنا للتأكيد.",
   en: "We received your cancellation request — our team will contact you to confirm.",
 };
 
-// Build the auto-reply for an intent in a language. Returns null for
-// an unknown intent, an unknown language, or a missing order number —
-// the caller must not send without an order number (never guess one).
+// نفس النصوص لكن بدون رقم طلب — تُستخدم فقط لما مفيش رقم عرض صالح،
+// بدل ما نبعت معرّف مستند للعميل.
+export const AUTO_REPLY_NO_NUMBER_TEXTS = {
+  confirm: {
+    en: "Order Confirmed! Your order from WIND Shopping is confirmed ✅ Thank you for your trust",
+    ar: "تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك",
+  },
+  cancel: {
+    en: "Order Cancelled. Your order from WIND Shopping has been cancelled. Thank you for letting us know.",
+    ar: "تم إلغاء الطلب. تم إلغاء طلبك من WIND Shopping. شكراً لإبلاغنا.",
+  },
+};
+
+// Build the auto-reply for an intent in a language. With a number the
+// text carries it; without one it falls back to the same text minus the
+// number — never a document id. Returns null for an unknown intent.
 export function buildAutoReplyText({ intent, language, orderNumber }) {
+  const lang = language === "en" ? "en" : "ar";
+  const template = AUTO_REPLY_TEXTS[intent]?.[lang];
+  if (!template) return null;
   const order =
     typeof orderNumber === "string" && orderNumber.trim()
       ? orderNumber.trim()
       : null;
-  const template =
-    AUTO_REPLY_TEXTS[intent]?.[language === "en" ? "en" : "ar"];
-  if (!template || !order) return null;
-  return template.replaceAll("{{1}}", order);
+  if (order) return template.replaceAll("{{1}}", order);
+  return AUTO_REPLY_NO_NUMBER_TEXTS[intent]?.[lang] || null;
 }
 
 // Language follows the button the customer tapped: the English
@@ -262,6 +329,30 @@ export function detectAutoReplyLanguage({ buttonId, text } = {}) {
   if (buttonId === "تأكيد" || buttonId === "إلغاء") return "ar";
   if (text === "1" || text === "2") return "ar";
   return "ar";
+}
+
+// Run a promise off the response path: on Cloudflare the Worker keeps it
+// alive with waitUntil, so a slow or failing Meta call never delays the
+// customer's checkout response. Outside a Worker (dev, tests) there is
+// no waitUntil, so it is awaited — a floating promise would be dropped.
+export async function dispatchInBackground(promise) {
+  const work = Promise.resolve(promise).catch(() => {});
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const context = await Promise.race([
+      getCloudflareContext({ async: true }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 500)),
+    ]);
+    const waitUntil = context?.ctx?.waitUntil;
+    if (typeof waitUntil === "function") {
+      waitUntil.call(context.ctx, work);
+      return { background: true };
+    }
+  } catch {
+    // No Worker context: fall through and await.
+  }
+  await work;
+  return { background: false };
 }
 
 // ---- Auto-send: the Arabic confirmation right after an order ----
@@ -281,12 +372,12 @@ export async function sendOrderConfirmationWhatsApp({
     if (isTest === true) {
       return { ok: false, skipped: "test_order" };
     }
+    // رقم العرض من مستند الأوردر (شوف displayOrderNumber). مفيش رقم =
+    // مفيش إرسال: معرّف المستند ممنوع يتحول لرقم طلب في رسالة للعميل.
     const number =
       typeof orderNumber === "string" && orderNumber.trim()
         ? orderNumber.trim()
-        : typeof orderId === "string" && orderId.trim()
-          ? orderId.trim()
-          : null;
+        : null;
     if (!number) return { ok: false, skipped: "missing_order_number" };
     const totalText = formatBareTotal(total);
     if (totalText === null) {

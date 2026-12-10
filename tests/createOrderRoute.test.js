@@ -17,6 +17,17 @@ vi.mock("@/lib/legacyCardPayment", () => ({ verifyLegacyCardPaid: vi.fn() }));
 vi.mock("@/lib/orderRequestGuard", () => ({ assertStoredOrderMatches: vi.fn(async () => ({})) }));
 vi.mock("@/lib/firestoreAdmin", () => ({ firestoreAdminSet: vi.fn(async () => ({})) }));
 
+// No Worker execution context in tests by default: dispatchInBackground
+// then awaits the work, which keeps the auto-send assertions
+// deterministic. The background test below supplies a fake ctx.
+const workerCtx = vi.hoisted(() => ({ current: null }));
+vi.mock("@opennextjs/cloudflare", () => ({
+  getCloudflareContext: vi.fn(async () => {
+    if (!workerCtx.current) throw new Error("no worker context");
+    return workerCtx.current;
+  }),
+}));
+
 import { POST } from "@/app/api/create-order/route";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 import { signCheckoutQuote } from "@/lib/checkoutQuoteToken";
@@ -293,6 +304,62 @@ describe("POST /api/create-order WhatsApp auto-send", () => {
     const res = await call(codBody("WND-12", quoteToken));
     expect(res.status).toBe(200);
     expect(graphCalls()).toHaveLength(0);
+  });
+
+  it("sends in the background when a Worker context exists, so checkout never waits on Meta", async () => {
+    let releaseMeta;
+    const metaGate = new Promise((resolve) => {
+      releaseMeta = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (String(url).includes("graph.facebook.com")) {
+          await metaGate;
+          return new Response(
+            JSON.stringify({ messages: [{ id: "wamid.auto-bg" }] }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
+      }),
+    );
+    const waitUntil = vi.fn();
+    workerCtx.current = { ctx: { waitUntil } };
+    try {
+      const quoteToken = await signCheckoutQuote(quote, "WND-20");
+      const res = await call(codBody("WND-20", quoteToken));
+      // الرد رجع والميتا لسه ما ردّتش: الإرسال بره مسار الرد.
+      expect(res.status).toBe(200);
+      expect(waitUntil).toHaveBeenCalledTimes(1);
+      expect(firestoreAdminSet).not.toHaveBeenCalled();
+      releaseMeta();
+      await waitUntil.mock.calls[0][0];
+      expect(firestoreAdminSet).toHaveBeenCalledWith(
+        "whatsappConfirmations",
+        "wamid.auto-bg",
+        expect.objectContaining({ orderId: "WND-20" }),
+      );
+    } finally {
+      workerCtx.current = null;
+    }
+  });
+
+  it("uses the order's display number, not the document id", async () => {
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      "Order Number": 1003,
+    });
+    const quoteToken = await signCheckoutQuote(quote, "WND-21");
+    expect((await call(codBody("WND-21", quoteToken))).status).toBe(200);
+    const [, init] = graphCalls()[0];
+    const body = JSON.parse(init.body);
+    expect(body.template.components[0].parameters[0].text).toBe("1003");
+    expect(firestoreAdminSet).toHaveBeenCalledWith(
+      "whatsappConfirmations",
+      "wamid.auto-1",
+      expect.objectContaining({ orderNumber: "1003", orderId: "WND-21" }),
+    );
   });
 
   it("a second call for the same order does not resend", async () => {

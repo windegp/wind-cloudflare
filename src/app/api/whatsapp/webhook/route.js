@@ -60,18 +60,17 @@ import {
 } from "@/lib/firestoreAdmin";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
-import {
-  DEFAULT_TEST_PHONE,
-  normalizePhoneForMatch,
-} from "@/lib/whatsappReplies";
-import { normalizeWhatsAppPhone } from "@/lib/whatsappConfirmation";
+import { normalizePhoneForMatch } from "@/lib/whatsappReplies";
 import {
   STAFF_FOLLOWUP_TEXT,
   WHATSAPP_CONFIRMATIONS_COLLECTION,
   buildAutoReplyText,
-  claimWhatsappAutoReply,
   detectAutoReplyLanguage,
+  displayOrderNumber,
+  hasWhatsappAutoReply,
+  recordWhatsappAutoReply,
   sendWhatsAppText,
+  whatsAppAddress,
 } from "@/lib/whatsappSend";
 import {
   extractWhatsappEvents,
@@ -230,9 +229,14 @@ async function resolveAutoReplyOrder(record) {
       );
       const link = raw ? parseFirestoreDoc(raw) : null;
       if (link && link.orderId) {
+        // الرقم يُقرأ من السجل زي ما اتكتب وقت الإرسال (رقم العرض).
+        // سجل قديم بلا رقم = نرسل النص بدون رقم، مش بمعرّف مستند.
         return {
           orderId: String(link.orderId),
-          orderNumber: String(link.orderNumber || link.orderId),
+          orderNumber:
+            typeof link.orderNumber === "string" && link.orderNumber.trim()
+              ? link.orderNumber.trim()
+              : null,
         };
       }
     } catch (error) {
@@ -254,7 +258,12 @@ async function resolveAutoReplyOrder(record) {
       const data = row?.data || {};
       for (const rawPhone of [data.Phone, data["Shipping Phone"]]) {
         if (normalizePhoneForMatch(rawPhone) === senderKey) {
-          return { orderId: String(row.id), orderNumber: String(row.id) };
+          return {
+            orderId: String(row.id),
+            // رقم العرض من مستند الأوردر نفسه (مثال #1003 للمستورد)،
+            // ومش معرّف المستند.
+            orderNumber: displayOrderNumber({ ...data, orderId: row.id }),
+          };
         }
       }
     }
@@ -272,8 +281,22 @@ async function resolveAutoReplyOrder(record) {
 // uses the same server-side commit (with the version precondition,
 // so a concurrent edit wins instead of being clobbered). Returns
 // true only when the status actually became "cancelled".
+// أوردر مدفوع ما يتلغيش أوتوماتيك أبدًا: الفلوس اتاخدت، والإلغاء
+// والاسترداد مسؤولية الموظف. الإلغاء الأوتوماتيك للغير مدفوع بس
+// (كاش عند الاستلام، أو إنستاباي لسه متأكدش). أي حالة دفع غير واضحة
+// بتُعامل كمدفوعة.
+function isUnpaidOrder(order) {
+  const method = String(order?.["Payment Method"] || "").toLowerCase();
+  const fin = String(order?.["Financial Status"] || "").toLowerCase();
+  if (fin !== "pending") return false;
+  return method === "cod" || method === "instapay";
+}
+
 async function tryAutoCancelOrder(orderId, order, version) {
   if (!order || order.data_source !== "WIND_Web") return false;
+  // طلبات التجربة لا تُلغى أوتوماتيك أبدًا.
+  if (order.isTest === true) return false;
+  if (!isUnpaidOrder(order)) return false;
   if (normalizeFulfillment(order["Fulfillment Status"]) !== "unfulfilled") {
     return false;
   }
@@ -311,15 +334,9 @@ async function handleAutoReply(record) {
 
   const senderKey = normalizePhoneForMatch(record?.from || "");
   if (!senderKey) return;
-  // Test senders (Islam's own number) never get an auto-reply.
-  if (senderKey === DEFAULT_TEST_PHONE) {
-    logEvent("AUTO_REPLY_SKIPPED_TEST_SENDER", {
-      id: record.id || null,
-      intent,
-    });
-    return;
-  }
-
+  // رقم الاختبار بياخد الرد الأوتوماتيك عمدًا (رسائل WIND-TEST) حتى
+  // نقدر نشوف السلوك على الهاتف. الإلغاء الأوتوماتيك بس هو اللي
+  // بيتعطّل في التجارب.
   const link = await resolveAutoReplyOrder(record);
   if (!link) {
     logEvent("AUTO_REPLY_NO_ORDER", { id: record.id || null, intent });
@@ -341,17 +358,9 @@ async function handleAutoReply(record) {
     logEvent("AUTO_REPLY_NO_ORDER", { id: record.id || null, intent });
     return;
   }
-  if (order.isTest === true) {
-    logEvent("AUTO_REPLY_SKIPPED_TEST_ORDER", {
-      id: record.id || null,
-      orderId: link.orderId,
-      intent,
-    });
-    return;
-  }
-
-  // One auto-reply per (order, intent).
-  if (!(await claimWhatsappAutoReply(link.orderId, intent))) {
+  // One auto-reply per (order, intent). العلامة تُقرأ هنا وتُكتب بعد
+  // نجاح الإرسال فقط، فمحاولة فاشلة ما بتحجبش إعادة المحاولة.
+  if (await hasWhatsappAutoReply(link.orderId, intent)) {
     logEvent("AUTO_REPLY_ALREADY_SENT", {
       id: record.id || null,
       orderId: link.orderId,
@@ -364,7 +373,7 @@ async function handleAutoReply(record) {
     buttonId: record.buttonId,
     text: record.text,
   });
-  const to = normalizeWhatsAppPhone(record.from);
+  const to = whatsAppAddress(record.from);
   if (!to) return;
 
   let text;
@@ -404,6 +413,9 @@ async function handleAutoReply(record) {
     });
     return;
   }
+
+  // سجل الإرسال الناجح: بعد كده نفس الطلب/النية مش هيتكرر.
+  await recordWhatsappAutoReply(link.orderId, intent);
 
   // Store the auto-reply like a manual reply so the thread shows it
   // as an outgoing bubble (conversationId = the inbound reply wamid).
