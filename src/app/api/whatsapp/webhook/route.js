@@ -33,8 +33,12 @@
 // failure is logged via console.error, which survives removeConsole) —
 // a 5xx would make Meta retry the same event.
 //
-// v1 sends NO WhatsApp message of any kind: no auto follow-up, no
-// forward, no notification. Only receive + store.
+// Auto behaviours (Islam 2026-12-10, see docs/whatsapp-webhook.md):
+// after a stored Confirm/Cancel reply the route sends the approved
+// auto-reply text back (one per order+intent), and a Cancel also
+// auto-cancels the linked order when it is still unprepared and
+// unsubmitted. Any auto failure is logged and the route still
+// answers 200 — a send error must never cause a Meta retry loop.
 //
 // Setup (owner step, after merge): add both secrets on the windeg
 // Worker (Cloudflare dashboard → Workers & Pages → windeg → Settings →
@@ -44,9 +48,31 @@
 //   WHATSAPP_APP_SECRET — the Meta App Secret (App Dashboard → Settings
 //     → Basic → App Secret); Islam adds it himself, it is never sent in
 //     chat and never stored in the repo. Without it POST answers 401.
+//   WHATSAPP_ACCESS_TOKEN — the permanent system-user token (already
+//     added by Islam 2026-12-10); without it the auto-reply is skipped
+//     and logged, never a 5xx.
 
 import { NextResponse } from "next/server";
-import { firestoreAdminSet } from "@/lib/firestoreAdmin";
+import {
+  firestoreAdminGet,
+  firestoreAdminSet,
+  parseFirestoreDoc,
+} from "@/lib/firestoreAdmin";
+import { serverOrderStore } from "@/lib/serverOrderStore";
+import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
+import {
+  DEFAULT_TEST_PHONE,
+  normalizePhoneForMatch,
+} from "@/lib/whatsappReplies";
+import { normalizeWhatsAppPhone } from "@/lib/whatsappConfirmation";
+import {
+  STAFF_FOLLOWUP_TEXT,
+  WHATSAPP_CONFIRMATIONS_COLLECTION,
+  buildAutoReplyText,
+  claimWhatsappAutoReply,
+  detectAutoReplyLanguage,
+  sendWhatsAppText,
+} from "@/lib/whatsappSend";
 import {
   extractWhatsappEvents,
   toWhatsappReplyRecord,
@@ -58,6 +84,10 @@ export const dynamic = "force-dynamic";
 
 const COLLECTION = "whatsappReplies";
 const STATUS_COLLECTION = "whatsappStatuses";
+const SENT_COLLECTION = "whatsappSent";
+// Most recent orders considered for the phone fallback (same bound
+// the admin replies page uses).
+const ORDER_MATCH_LIMIT = 100;
 
 function logEvent(code, extra = {}) {
   console.log(JSON.stringify({ event: "whatsapp_webhook", code, ...extra }));
@@ -118,8 +148,9 @@ export async function POST(request) {
     const { messages, statuses } = extractWhatsappEvents(body);
 
     for (const message of messages) {
+      let record = null;
       try {
-        const record = toWhatsappReplyRecord(message);
+        record = toWhatsappReplyRecord(message);
         // Fall back to a synthetic id when Meta sends no message id.
         const docId =
           record.id ||
@@ -139,6 +170,19 @@ export async function POST(request) {
           id: (message && message.id) || null,
           error: error && error.message ? error.message : String(error),
         });
+        record = null;
+      }
+      // Auto-reply runs only for a stored reply, and never breaks
+      // the 200 below.
+      if (record) {
+        try {
+          await handleAutoReply(record);
+        } catch (error) {
+          logError("AUTO_REPLY_FAILED", {
+            id: record.id || null,
+            error: error && error.message ? error.message : String(error),
+          });
+        }
       }
     }
 
@@ -159,4 +203,234 @@ export async function POST(request) {
   }
 
   return NextResponse.json({ ok: true });
+}
+
+// ---- Auto-reply / auto-cancel (Islam 2026-12-10) ----
+//
+// Runs after a Confirm/Cancel reply is stored. Never throws and
+// never changes the 200 above: every failure is logged and the reply
+// stays visible for staff to answer by hand.
+//
+// Order resolution, in order:
+//   1. the reply's contextId (the wamid of the template it answers)
+//      -> the wamid -> order record the auto-send wrote at send time;
+//   2. the sender's phone -> the most recent order for that phone
+//      (same match as the admin page). No record and no phone match
+//      means NO auto-reply — never guess an order number.
+
+// Resolve { orderId, orderNumber } for a stored reply, or null.
+async function resolveAutoReplyOrder(record) {
+  const contextId =
+    record && typeof record.contextId === "string" ? record.contextId : null;
+  if (contextId) {
+    try {
+      const raw = await firestoreAdminGet(
+        WHATSAPP_CONFIRMATIONS_COLLECTION,
+        contextId,
+      );
+      const link = raw ? parseFirestoreDoc(raw) : null;
+      if (link && link.orderId) {
+        return {
+          orderId: String(link.orderId),
+          orderNumber: String(link.orderNumber || link.orderId),
+        };
+      }
+    } catch (error) {
+      logError("AUTO_REPLY_LINK_LOOKUP_FAILED", {
+        contextId,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  }
+
+  const senderKey = normalizePhoneForMatch(record?.from || "");
+  if (!senderKey) return null;
+  try {
+    const rows = await serverOrderStore.query("Orders", {
+      orderBy: { field: "Created at", direction: "DESCENDING" },
+      limit: ORDER_MATCH_LIMIT,
+    });
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const data = row?.data || {};
+      for (const rawPhone of [data.Phone, data["Shipping Phone"]]) {
+        if (normalizePhoneForMatch(rawPhone) === senderKey) {
+          return { orderId: String(row.id), orderNumber: String(row.id) };
+        }
+      }
+    }
+  } catch (error) {
+    logError("AUTO_REPLY_ORDER_MATCH_FAILED", {
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+  return null;
+}
+
+// Cancel the order when the admin edit route would allow it:
+// WIND_Web only, still unfulfilled ("لم يتم التجهيز"), and never
+// when a shipper already has it (Magex or Bosta markers). The write
+// uses the same server-side commit (with the version precondition,
+// so a concurrent edit wins instead of being clobbered). Returns
+// true only when the status actually became "cancelled".
+async function tryAutoCancelOrder(orderId, order, version) {
+  if (!order || order.data_source !== "WIND_Web") return false;
+  if (normalizeFulfillment(order["Fulfillment Status"]) !== "unfulfilled") {
+    return false;
+  }
+  if (
+    order.magexSubmittedAt ||
+    order.magexShipmentId ||
+    order.bostaTrackingNumber ||
+    order.bostaDeliveryId
+  ) {
+    return false;
+  }
+  try {
+    await serverOrderStore.commit([
+      {
+        collection: "Orders",
+        id: orderId,
+        data: { "Fulfillment Status": "cancelled" },
+        version,
+        merge: true,
+      },
+    ]);
+    return true;
+  } catch (error) {
+    logError("AUTO_CANCEL_FAILED", {
+      orderId,
+      error: error && error.message ? error.message : String(error),
+    });
+    return false;
+  }
+}
+
+async function handleAutoReply(record) {
+  const intent = record?.intent;
+  if (intent !== "confirm" && intent !== "cancel") return;
+
+  const senderKey = normalizePhoneForMatch(record?.from || "");
+  if (!senderKey) return;
+  // Test senders (Islam's own number) never get an auto-reply.
+  if (senderKey === DEFAULT_TEST_PHONE) {
+    logEvent("AUTO_REPLY_SKIPPED_TEST_SENDER", {
+      id: record.id || null,
+      intent,
+    });
+    return;
+  }
+
+  const link = await resolveAutoReplyOrder(record);
+  if (!link) {
+    logEvent("AUTO_REPLY_NO_ORDER", { id: record.id || null, intent });
+    return;
+  }
+
+  let orderRecord = null;
+  try {
+    orderRecord = await serverOrderStore.get("Orders", link.orderId);
+  } catch (error) {
+    logError("AUTO_REPLY_ORDER_LOAD_FAILED", {
+      orderId: link.orderId,
+      error: error && error.message ? error.message : String(error),
+    });
+    return;
+  }
+  const order = orderRecord?.data || null;
+  if (!order) {
+    logEvent("AUTO_REPLY_NO_ORDER", { id: record.id || null, intent });
+    return;
+  }
+  if (order.isTest === true) {
+    logEvent("AUTO_REPLY_SKIPPED_TEST_ORDER", {
+      id: record.id || null,
+      orderId: link.orderId,
+      intent,
+    });
+    return;
+  }
+
+  // One auto-reply per (order, intent).
+  if (!(await claimWhatsappAutoReply(link.orderId, intent))) {
+    logEvent("AUTO_REPLY_ALREADY_SENT", {
+      id: record.id || null,
+      orderId: link.orderId,
+      intent,
+    });
+    return;
+  }
+
+  const language = detectAutoReplyLanguage({
+    buttonId: record.buttonId,
+    text: record.text,
+  });
+  const to = normalizeWhatsAppPhone(record.from);
+  if (!to) return;
+
+  let text;
+  let cancelled = false;
+  if (intent === "cancel") {
+    // Decide the text AFTER the cancel attempt: only a really
+    // cancelled order gets the "has been cancelled" text.
+    cancelled = await tryAutoCancelOrder(
+      link.orderId,
+      order,
+      orderRecord.version,
+    );
+    text = cancelled
+      ? buildAutoReplyText({
+          intent,
+          language,
+          orderNumber: link.orderNumber,
+        })
+      : STAFF_FOLLOWUP_TEXT[language];
+  } else {
+    text = buildAutoReplyText({
+      intent,
+      language,
+      orderNumber: link.orderNumber,
+    });
+  }
+  if (!text) return;
+
+  const sent = await sendWhatsAppText({ to, body: text });
+  if (!sent.ok) {
+    logError("AUTO_REPLY_SEND_FAILED", {
+      id: record.id || null,
+      orderId: link.orderId,
+      intent,
+      metaCode: sent.metaCode ?? null,
+      error: sent.error || null,
+    });
+    return;
+  }
+
+  // Store the auto-reply like a manual reply so the thread shows it
+  // as an outgoing bubble (conversationId = the inbound reply wamid).
+  // A store failure must not present a sent message as failed.
+  try {
+    await firestoreAdminSet(SENT_COLLECTION, sent.wamid, {
+      id: sent.wamid,
+      to,
+      text,
+      sentAt: new Date().toISOString(),
+      sentBy: "auto",
+      conversationId: record.id || null,
+    });
+  } catch (error) {
+    logError("AUTO_REPLY_STORE_FAILED", {
+      id: record.id || null,
+      orderId: link.orderId,
+      wamid: sent.wamid,
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+
+  logEvent("AUTO_REPLY_SENT", {
+    id: record.id || null,
+    orderId: link.orderId,
+    intent,
+    wamid: sent.wamid,
+    cancelled,
+  });
 }

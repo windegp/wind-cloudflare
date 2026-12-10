@@ -6,12 +6,43 @@
 // digest.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const kvState = vi.hoisted(() => ({ store: new Map() }));
+
 const mocks = vi.hoisted(() => ({
   firestoreAdminSet: vi.fn(),
+  firestoreAdminGet: vi.fn(),
+  serverOrderStore: {
+    get: vi.fn(),
+    query: vi.fn(),
+    commit: vi.fn(),
+  },
 }));
 
-vi.mock("@/lib/firestoreAdmin", () => ({
-  firestoreAdminSet: mocks.firestoreAdminSet,
+vi.mock("@/lib/firestoreAdmin", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    firestoreAdminSet: mocks.firestoreAdminSet,
+    firestoreAdminGet: mocks.firestoreAdminGet,
+  };
+});
+
+// The auto-reply claims use the real claim pattern (direct KV
+// get/put), backed here by an in-memory map.
+vi.mock("@/lib/kv-cache", () => ({
+  getKV: vi.fn(async () => ({
+    get: async (key) => kvState.store.get(key) ?? null,
+    put: async (key, value) => {
+      kvState.store.set(key, value);
+    },
+    delete: async (key) => {
+      kvState.store.delete(key);
+    },
+  })),
+}));
+
+vi.mock("@/lib/serverOrderStore", () => ({
+  serverOrderStore: mocks.serverOrderStore,
 }));
 
 import { GET, POST } from "@/app/api/whatsapp/webhook/route";
@@ -90,7 +121,13 @@ function webhookBody(overrides = {}) {
 beforeEach(() => {
   vi.stubEnv("WHATSAPP_VERIFY_TOKEN", VERIFY_TOKEN);
   vi.stubEnv("WHATSAPP_APP_SECRET", APP_SECRET);
+  vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "test-token");
   mocks.firestoreAdminSet.mockResolvedValue({});
+  mocks.firestoreAdminGet.mockResolvedValue(null);
+  mocks.serverOrderStore.get.mockResolvedValue(null);
+  mocks.serverOrderStore.query.mockResolvedValue([]);
+  mocks.serverOrderStore.commit.mockResolvedValue({});
+  kvState.store.clear();
 });
 
 afterEach(() => {
@@ -249,5 +286,245 @@ describe("POST inbound events", () => {
     );
     const [, docId] = replyWrites[0];
     expect(docId).toMatch(/^no-id-\d+-[a-z0-9]+$/);
+  });
+});
+
+describe("POST auto-reply / auto-cancel", () => {
+  const CUSTOMER_PHONE = "201001234567";
+  const ORDER_ID = "WIND-9";
+  const TEMPLATE_WAMID = "wamid.template-9";
+
+  // A Confirm tap from a real customer (not the test phone), answering
+  // the template message wamid.template-9.
+  function autoReplyBody(messageOverrides = {}) {
+    return {
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: "1143539221919746",
+          changes: [
+            {
+              field: "messages",
+              value: {
+                messaging_product: "whatsapp",
+                messages: [
+                  {
+                    from: CUSTOMER_PHONE,
+                    id: "wamid.reply-9",
+                    timestamp: "1796728320",
+                    type: "button",
+                    button: { payload: "Confirm", text: "Confirm" },
+                    context: { id: TEMPLATE_WAMID },
+                    ...messageOverrides,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  // The wamid -> order record the auto-send wrote at send time.
+  function linkRecord(orderId = ORDER_ID) {
+    return {
+      name: `projects/p/databases/(default)/documents/whatsappConfirmations/${TEMPLATE_WAMID}`,
+      fields: {
+        orderId: { stringValue: orderId },
+        orderNumber: { stringValue: orderId },
+      },
+    };
+  }
+
+  function orderDoc(overrides = {}) {
+    return {
+      data: {
+        "Fulfillment Status": "unfulfilled",
+        data_source: "WIND_Web",
+        isTest: false,
+        Phone: "01001234567",
+        ...overrides,
+      },
+      version: "v1",
+    };
+  }
+
+  function linkOrder(docOverrides = {}) {
+    mocks.firestoreAdminGet.mockResolvedValue(linkRecord());
+    mocks.serverOrderStore.get.mockResolvedValue(orderDoc(docOverrides));
+  }
+
+  function sentTextBodies() {
+    return fetch.mock.calls
+      .map(([, init]) => JSON.parse(init.body))
+      .filter((body) => body.type === "text")
+      .map((body) => body.text.body);
+  }
+
+  function sentWrites() {
+    return mocks.firestoreAdminSet.mock.calls.filter(
+      ([collection]) => collection === "whatsappSent",
+    );
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ messages: [{ id: "wamid.auto-9" }] }), {
+          status: 200,
+        }),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the English confirm text for a linked Confirm tap and stores it as an outgoing bubble", async () => {
+    linkOrder();
+    const res = await post(autoReplyBody());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sentTextBodies()).toEqual([
+      "Order Confirmed! Your order #WIND-9 from WIND Shopping is confirmed ✅ Thank you for your trust",
+    ]);
+    expect(sentWrites()).toHaveLength(1);
+    expect(sentWrites()[0][1]).toBe("wamid.auto-9");
+    expect(sentWrites()[0][2]).toMatchObject({
+      to: CUSTOMER_PHONE,
+      sentBy: "auto",
+      conversationId: "wamid.reply-9",
+    });
+  });
+
+  it("sends the Arabic confirm text for a تأكيد tap", async () => {
+    linkOrder();
+    const res = await post(
+      autoReplyBody({ button: { payload: "تأكيد", text: "تأكيد" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(sentTextBodies()).toEqual([
+      "تم تأكيد الطلب! تم تأكيد طلبك رقم #WIND-9 من WIND Shopping ✅ شكراً لثقتك",
+    ]);
+  });
+
+  it("digit 1 resolves the order by phone and replies in Arabic", async () => {
+    mocks.serverOrderStore.query.mockResolvedValue([
+      { id: ORDER_ID, data: { Phone: "01001234567" } },
+    ]);
+    mocks.serverOrderStore.get.mockResolvedValue(orderDoc());
+    const body = autoReplyBody({
+      type: "text",
+      text: { body: "1" },
+    });
+    delete body.entry[0].changes[0].value.messages[0].button;
+    delete body.entry[0].changes[0].value.messages[0].context;
+    const res = await post(body);
+    expect(res.status).toBe(200);
+    expect(mocks.firestoreAdminGet).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toEqual([
+      "تم تأكيد الطلب! تم تأكيد طلبك رقم #WIND-9 من WIND Shopping ✅ شكراً لثقتك",
+    ]);
+  });
+
+  it("cancel on a cancellable order cancels it and sends the cancelled text", async () => {
+    linkOrder();
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).toHaveBeenCalledTimes(1);
+    expect(mocks.serverOrderStore.commit).toHaveBeenCalledWith([
+      {
+        collection: "Orders",
+        id: ORDER_ID,
+        data: { "Fulfillment Status": "cancelled" },
+        version: "v1",
+        merge: true,
+      },
+    ]);
+    expect(sentTextBodies()).toEqual([
+      "Order Cancelled. Your order #WIND-9 from WIND Shopping has been cancelled. Thank you for letting us know.",
+    ]);
+  });
+
+  it("cancel on a shipped order changes nothing and sends the staff follow-up", async () => {
+    linkOrder({ "Fulfillment Status": "shipped" });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toEqual([
+      "We received your cancellation request — our team will contact you to confirm.",
+    ]);
+  });
+
+  it("cancel on a submitted order changes nothing (Magex guard)", async () => {
+    linkOrder({ magexShipmentId: "MG123" });
+    const res = await post(
+      autoReplyBody({ button: { payload: "إلغاء", text: "إلغاء" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toEqual([
+      "استلمنا طلب الإلغاء، وفريقنا هيتواصل معاك للتأكيد.",
+    ]);
+  });
+
+  it("cancel with no linked order sends nothing", async () => {
+    const res = await post(autoReplyBody());
+    expect(res.status).toBe(200);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+  });
+
+  it("a second Confirm tap for the same order sends nothing", async () => {
+    linkOrder();
+    expect((await post(autoReplyBody())).status).toBe(200);
+    expect((await post(autoReplyBody())).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing for the test sender or a test order", async () => {
+    linkOrder();
+    const testSender = webhookBody();
+    expect((await post(testSender)).status).toBe(200);
+    expect(fetch).not.toHaveBeenCalled();
+
+    linkOrder({ isTest: true });
+    expect((await post(autoReplyBody())).status).toBe(200);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("still answers 200 when the Meta send fails", async () => {
+    linkOrder();
+    fetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ error: { code: 131047, message: "window" } }),
+        { status: 400 },
+      ),
+    );
+    const res = await post(autoReplyBody());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(sentWrites()).toHaveLength(0);
+  });
+
+  it("sends nothing for free text or reschedule", async () => {
+    linkOrder();
+    const free = autoReplyBody({ type: "text", text: { body: "hello" } });
+    delete free.entry[0].changes[0].value.messages[0].button;
+    delete free.entry[0].changes[0].value.messages[0].context;
+    expect((await post(free)).status).toBe(200);
+    const reschedule = autoReplyBody({ type: "text", text: { body: "3" } });
+    delete reschedule.entry[0].changes[0].value.messages[0].button;
+    delete reschedule.entry[0].changes[0].value.messages[0].context;
+    expect((await post(reschedule)).status).toBe(200);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

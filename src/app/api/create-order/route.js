@@ -15,6 +15,7 @@ import { sendNewOrderNotification } from '@/lib/fcmAdmin';
 import { verifyCheckoutQuote } from '@/lib/checkoutQuoteToken';
 import { enforceRateLimit, escapeHtml, safeHttpUrl } from '@/lib/apiGuards';
 import { claimOrderSend } from '@/lib/orderSendCap';
+import { sendOrderConfirmationWhatsApp } from '@/lib/whatsappSend';
 import { verifyLegacyCardPaid } from '@/lib/legacyCardPayment';
 import { assertStoredOrderMatches } from '@/lib/orderRequestGuard';
 import { OrderStoreError } from '@/lib/serverOrderStore';
@@ -274,6 +275,25 @@ export async function POST(req) {
         orderId: orderNumber,
       });
     }
+
+    // WhatsApp auto-confirmation (Islam 2026-12-10): the Arabic
+    // template goes out immediately, next to the emails/push. The
+    // helper never throws and never fails the order: a skipped or
+    // failed send is logged inside it. It fires for COD, InstaPay
+    // and paid card_success; the `card` (iframe) path returns before
+    // this point, so no confirmation goes out before payment.
+    // Test orders never trigger a send.
+    await sendOrderConfirmationWhatsApp({
+      orderId,
+      orderNumber,
+      total: trustedTotal,
+      phone:
+        storedOrder?.Phone ||
+        storedOrder?.["Shipping Phone"] ||
+        phone ||
+        formData?.phone,
+      isTest: storedOrder?.isTest === true,
+    });
 
     const recipientEmail = customerEmail || formData.email;
     if (typeof recipientEmail === 'string' && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(recipientEmail)) {
