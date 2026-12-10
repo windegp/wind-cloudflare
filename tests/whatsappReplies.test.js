@@ -3,9 +3,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ARCHIVE_IDLE_MS,
+  ARCHIVE_TERMINAL_MS,
   buildConversations,
+  buildThreads,
   conversationMatchesSearch,
   conversationStatus,
+  splitThreads,
+  threadArchiveState,
+  threadMatchesSearch,
+  threadStatus,
   detectOutgoingLanguage,
   formatCairoDate,
   formatCairoDateTime,
@@ -698,5 +705,233 @@ describe("buildConversations sentReplies", () => {
       sent: [sent({ conversationId: "wamid.nope" })],
     });
     expect(conv.sentReplies).toEqual([]);
+  });
+});
+
+// ============================================
+// 💬 محادثة واحدة لكل عميل (buildThreads)
+// ============================================
+
+const HOUR = 60 * 60 * 1000;
+const NOW = Date.parse("2026-12-10T09:00:00.000Z");
+const at = (hoursAgo) => new Date(NOW - hoursAgo * HOUR).toISOString();
+
+describe("buildThreads", () => {
+  it("puts every reply and status change of one phone into one conversation", () => {
+    const threads = buildThreads({
+      replies: [
+        reply({ _id: "wamid.r1", receivedAt: at(6) }),
+        reply({
+          _id: "wamid.r2",
+          receivedAt: at(2),
+          intent: "cancel",
+          buttonText: "Cancel",
+          buttonId: "Cancel",
+          contextId: null,
+        }),
+      ],
+      statuses: [status({ _id: "wamid.s1", receivedAt: at(7) })],
+      orders: [order()],
+      now: NOW,
+    });
+
+    expect(threads).toHaveLength(1);
+    const thread = threads[0];
+    expect(thread.id).toBe("01158473555");
+    expect(thread.phone).toBe("201158473555");
+    expect(thread.customerName).toBe("شيريهان محمد");
+    // الحالة = آخر نية فقط، والتأكيد القديم يفضل في التاريخ.
+    expect(thread.state).toBe("cancel");
+    expect(
+      thread.messages.filter((m) => m.kind === "in").map((m) => m.intent),
+    ).toEqual(["confirm", "cancel"]);
+    // مرتبة بالوقت تصاعديًا.
+    const times = thread.messages.map((m) => Date.parse(m.at));
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(thread.lastMessage.kind).toBe("in");
+    // كل مستندات المصدر محفوظة للحذف الجماعي.
+    expect([...thread.deleteIds.ids].sort()).toEqual(["wamid.r1", "wamid.r2"]);
+    expect(thread.deleteIds.contextIds).toEqual(["wamid.s1"]);
+  });
+
+  it("exposes a real document id for the reply route", () => {
+    const threads = buildThreads({
+      replies: [reply({ _id: "wamid.r1", receivedAt: at(3) })],
+      statuses: [],
+      orders: [],
+      now: NOW,
+    });
+    // المحادثة مفتاحية بالرقم، فالرد يحتاج مستندًا حقيقيًا.
+    expect(threads[0].id).toBe("01158473555");
+    expect(threads[0].replyTargetId).toBe("wamid.r1");
+  });
+
+  it("counts unread as customer messages after the last read", () => {
+    const threads = buildThreads({
+      replies: [
+        reply({ _id: "wamid.r1", receivedAt: at(10) }),
+        reply({ _id: "wamid.r2", receivedAt: at(1) }),
+      ],
+      statuses: [],
+      orders: [],
+      reads: [{ phone: "201158473555", lastReadAt: at(5) }],
+      now: NOW,
+    });
+    expect(threads[0].unread).toBe(1);
+    expect(threads[0].lastReadAt).toBe(at(5));
+  });
+
+  it("treats a conversation with no marker as fully unread", () => {
+    const threads = buildThreads({
+      replies: [reply({ _id: "wamid.r1", receivedAt: at(4) })],
+      statuses: [],
+      orders: [],
+      now: NOW,
+    });
+    expect(threads[0].unread).toBe(1);
+    expect(threads[0].lastReadAt).toBe(null);
+  });
+
+  it("sorts by last activity, newest first", () => {
+    const threads = buildThreads({
+      replies: [
+        reply({ _id: "wamid.old", from: "201000000001", receivedAt: at(9) }),
+        reply({ _id: "wamid.new", from: "201000000002", receivedAt: at(1) }),
+      ],
+      statuses: [],
+      orders: [],
+      now: NOW,
+    });
+    expect(threads.map((t) => t.phone)).toEqual([
+      "201000000002",
+      "201000000001",
+    ]);
+  });
+});
+
+describe("threadStatus", () => {
+  it("labels the latest intent", () => {
+    expect(threadStatus({ state: "confirm" })).toEqual({
+      key: "confirm",
+      label: "تم التأكيد",
+    });
+    expect(threadStatus({ state: "cancel" })).toEqual({
+      key: "cancel",
+      label: "تم الإلغاء",
+    });
+  });
+
+  it("labels a thread with no customer reply as waiting", () => {
+    expect(threadStatus({ state: null, messages: [{ kind: "out" }] })).toEqual({
+      key: "waiting",
+      label: "في انتظار الرد",
+    });
+    expect(threadStatus({ state: null, messages: [] })).toEqual({
+      key: "waiting",
+      label: "في انتظار الرد",
+    });
+  });
+
+  it("labels a free-text reply", () => {
+    expect(
+      threadStatus({ state: null, messages: [{ kind: "in", text: "تمام" }] }),
+    ).toEqual({ key: "text", label: "رد نصي" });
+  });
+});
+
+describe("threadMatchesSearch", () => {
+  const thread = {
+    phone: "201158473555",
+    customerName: "شيريهان محمد",
+    order: { number: 1003, label: "#1003" },
+    messages: [{ kind: "in", text: "عايزة أغيّر المقاس" }],
+  };
+
+  it("matches everything on an empty query", () => {
+    expect(threadMatchesSearch(thread, "")).toBe(true);
+    expect(threadMatchesSearch(thread, "   ")).toBe(true);
+  });
+
+  it("matches by phone in either form", () => {
+    expect(threadMatchesSearch(thread, "01158473555")).toBe(true);
+    expect(threadMatchesSearch(thread, "201158473555")).toBe(true);
+    expect(threadMatchesSearch(thread, "0115")).toBe(true);
+  });
+
+  it("matches by order number, label, name and message text", () => {
+    expect(threadMatchesSearch(thread, "1003")).toBe(true);
+    expect(threadMatchesSearch(thread, "#1003")).toBe(true);
+    expect(threadMatchesSearch(thread, "شيريهان")).toBe(true);
+    expect(threadMatchesSearch(thread, "المقاس")).toBe(true);
+  });
+
+  it("does not match an unrelated query", () => {
+    expect(threadMatchesSearch(thread, "9999")).toBe(false);
+    expect(threadMatchesSearch(thread, "محمد علي")).toBe(false);
+  });
+});
+
+describe("threadArchiveState", () => {
+  const base = { activityMs: NOW - 1 * HOUR, fulfillment: null };
+
+  it("keeps a quiet conversation open until 14 days pass", () => {
+    expect(
+      threadArchiveState(
+        { ...base, activityMs: NOW - ARCHIVE_IDLE_MS + HOUR },
+        NOW,
+      ),
+    ).toEqual({ archived: false, reason: null });
+    expect(
+      threadArchiveState(
+        { ...base, activityMs: NOW - ARCHIVE_IDLE_MS - HOUR },
+        NOW,
+      ),
+    ).toEqual({ archived: true, reason: "idle" });
+  });
+
+  it("archives a finished order after 3 quiet days", () => {
+    for (const fulfillment of ["delivered", "cancelled"]) {
+      expect(
+        threadArchiveState(
+          { activityMs: NOW - ARCHIVE_TERMINAL_MS - HOUR, fulfillment },
+          NOW,
+        ),
+      ).toEqual({ archived: true, reason: "terminal" });
+      expect(
+        threadArchiveState(
+          { activityMs: NOW - ARCHIVE_TERMINAL_MS + HOUR, fulfillment },
+          NOW,
+        ),
+      ).toEqual({ archived: false, reason: null });
+    }
+  });
+
+  it("does not archive early while the order is still in progress", () => {
+    for (const fulfillment of ["unfulfilled", "prepared", "shipped", null]) {
+      expect(
+        threadArchiveState(
+          { activityMs: NOW - 5 * 24 * HOUR, fulfillment },
+          NOW,
+        ),
+      ).toEqual({ archived: false, reason: null });
+    }
+  });
+});
+
+describe("splitThreads", () => {
+  it("splits archived threads out of the open list and caps each side", () => {
+    const list = [
+      { id: "a", archived: false },
+      { id: "b", archived: true },
+      { id: "c", archived: false },
+      { id: "d", archived: true },
+    ];
+    const { threads, archived } = splitThreads(list, { limit: 1 });
+    expect(threads.map((t) => t.id)).toEqual(["a"]);
+    expect(archived.map((t) => t.id)).toEqual(["b"]);
+  });
+
+  it("survives a missing list", () => {
+    expect(splitThreads(undefined)).toEqual({ threads: [], archived: [] });
   });
 });

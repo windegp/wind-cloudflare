@@ -88,35 +88,52 @@ direct 200 for verification.
 - Read path: admin page `/admin/whatsapp`
   (`src/app/admin/whatsapp/page.js`, in the sidebar as "ردود واتساب",
   `orders.view` gate via `ROUTE_PERMISSIONS` in `src/lib/rbac.js`).
-  It shows one collapsed card per conversation — customer name, phone,
-  reply status, and an arrow to expand the order details, the
-  conversation thread, the delivery state, and the delete button.
-  Cards are conversations, not raw replies: a reply that arrived
-  (`whatsappReplies`) or a confirmation sent via the Cloud API with no
-  reply yet (`whatsappStatuses` with no matching reply, "في انتظار
-  الرد"). The customer name and the order come from the Orders
+  It shows one conversation per customer, keyed by phone number: every
+  reply (`whatsappReplies`) and every confirmation sent via the Cloud
+  API (`whatsappStatuses`) becomes a message inside that customer's
+  thread instead of its own card. The thread's state badge is the
+  customer's latest intent only (confirm then cancel shows "تم الإلغاء",
+  and the earlier confirm stays in the message history). Each row shows
+  the name, the phone, the last message preview, the state badge and the
+  unread count, newest activity first. Unread counts customer messages
+  that arrived after staff last opened that conversation: opening it
+  writes one marker per phone (`whatsappReads`, doc id = the normalised
+  phone) through `POST /api/admin/whatsapp/read`, gated by `orders.view`
+  — the marker is a per-conversation "seen" stamp, not a change to any
+  business record. The customer name and the order come from the Orders
   collection, matched by phone (most recent order for that phone — see
-  the limits below). The page has search by phone/order number/name,
-  filters by reply status, per-card delete and multi-select bulk delete
-  (checkbox beside the name; both with a confirmation step), copy
-  phone/order-number buttons, and all times rendered in Africa/Cairo
-  explicitly. Data comes from `GET /api/admin/whatsapp/replies`
-  (`src/app/api/admin/whatsapp/replies/route.js`) — staff with
+  the limits below). The page has search by phone/order number/name
+  (search always covers the archived conversations too), filters by
+  state, a tab per list (المفتوحة / المؤرشف), per-conversation delete
+  and multi-select bulk delete (checkbox beside the name; both with a
+  confirmation step), copy phone/order-number buttons, and all times
+  rendered in Africa/Cairo explicitly.
+- Archiving is derived at read time in `buildThreads` — no record is
+  deleted, moved or rewritten, and the archived list is the same data
+  with a different filter. A conversation is archived when it has had no
+  activity for 14 days, or when the matched order is in a terminal
+  state ("Fulfillment Status" of `delivered` or `cancelled`, normalised
+  by `src/lib/fulfillmentStatus.js`) and 3 days have passed. Archived
+  conversations leave the default list, stay under the archived tab, and
+  stay in search.
+- Data comes from `GET /api/admin/whatsapp/replies`
+  (`src/app/api/admin/whatsapp/replies/route.js`), which returns
+  `threads` (open) and `archived`, each capped at 50 — staff with
   `orders.view` can read; deleting needs `orders.edit`, so the
   view-only role cannot erase replies — and deletes go through
   `DELETE` on the same route (single `{id}` or bulk
-  `{ids, contextIds, statusIds}`, each capped at 50; deleting a reply
-  also deletes the delivery-status record of the message it answered
-  and the status record the reply was linked to — a free-text reply has
-  no `contextId`, so `statusIds` is what removes its delivery record —
-  so the conversation does not reappear as "waiting"; every successful
-  delete is logged with the acting uid). The page hides every delete
-  affordance — the checkbox, the bulk bar and the per-card delete —
-  for anyone without `orders.edit` (the view-only role), so nobody
-  sees a button that answers 403. Pure
-  conversation-building, phone matching, and Cairo-date helpers live in
-  `src/lib/whatsappReplies.js`. No client code reads the collections;
-  Firestore console is the fallback read path.
+  `{ids, contextIds, statusIds}`, each capped at 50; deleting a
+  conversation collects those ids from every message in its thread, so a
+  reply, its answered-message status record and its own status record
+  all go — a free-text reply has no `contextId`, so `statusIds` is what
+  removes its delivery record — and the thread does not reappear as
+  "waiting"; every successful delete is logged with the acting uid). The
+  page hides every delete affordance — the checkbox, the bulk bar and the
+  per-conversation delete — for anyone without `orders.edit` (the
+  view-only role), so nobody sees a button that answers 403. Pure
+  thread-building, phone matching, archive rules and Cairo-date helpers
+  live in `src/lib/whatsappReplies.js`. No client code reads the
+  collections; Firestore console is the fallback read path.
 - No middleware blocks the route: `src/middleware.js` is a no-op with an
   empty matcher.
 
@@ -135,7 +152,10 @@ lives on `/admin/whatsapp` itself.
   `{ conversationId, text }` — never a phone number: the server
   resolves the recipient from Firestore (`whatsappReplies` first,
   then `whatsappStatuses`), so a staff member cannot message an
-  arbitrary number. Text is 1–4096 characters, trimmed.
+  arbitrary number. Because a thread is keyed by phone, the page sends
+  the thread's `replyTargetId`, which is a real document id from one of
+  those two collections (`buildThreads` keeps it for exactly this).
+  Text is 1–4096 characters, trimmed.
 - Send: `POST https://graph.facebook.com/v22.0/1506822452515307/messages`
   with `Authorization: Bearer ${WHATSAPP_ACCESS_TOKEN}`, body
   `{ messaging_product: "whatsapp", to, type: "text", text:

@@ -3,13 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import {
-  conversationMatchesSearch,
-  conversationStatus,
   DELIVERY_STATUS_LABEL,
   formatCairoDate,
   formatCairoDateTime,
   formatCairoTime,
-  incomingReplyWord,
+  threadMatchesSearch,
+  threadStatus,
 } from "@/lib/whatsappReplies";
 import {
   ChevronDown,
@@ -23,10 +22,12 @@ import { Copy } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
-// ردود واتساب — شاشة أدمن تعرض محادثات تأكيد الطلبات: كل بطاقة
-// تُظهر اسم العميل وحالة الرد، وبالضغط على السهم بجانب الاسم تظهر
-// تفاصيل الطلب والمحادثة وحالة التسليم، مع حذف فردي وجماعي، وصندوق
-// رد لإرسال رسالة نصية للعميل عبر Cloud API (صلاحية orders.edit).
+// ردود واتساب — شاشة أدمن: محادثة واحدة لكل عميل (مفتاحها رقم
+// الهاتف)، وكل رد أو تغيير حالة رسالة جوّه المحادثة. القائمة تعرض
+// الاسم والرقم ومعاينة آخر رسالة وحالة المحادثة (آخر نية للعميل)
+// وعدّاد الرسائل غير المقروءة. بالضغط على السهم تظهر تفاصيل الطلب
+// والخيط الكامل وحالة التسليم، مع حذف فردي وجماعي، وصندوق رد عبر
+// Cloud API (صلاحية orders.edit).
 // المصدر: GET /api/admin/whatsapp/replies (صلاحية orders.view)؛
 // الإرسال: POST /api/admin/whatsapp/reply.
 // الصفحة محمية كمان من layout الأدمن عن طريق ROUTE_PERMISSIONS
@@ -174,7 +175,9 @@ function ReplyBox({ conversation, onSent }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          conversationId: conversation.id,
+          // المعرّف اللي بيتبعت هو مستند حقيقي في whatsappReplies أو
+          // whatsappStatuses (المحادثة مفتاحية بالرقم، فمش صالح للخادم).
+          conversationId: conversation.replyTargetId || conversation.id,
           text: body,
           sendId: sendIdRef.current,
         }),
@@ -266,8 +269,12 @@ export default function WhatsappRepliesPage() {
   const [canReply, setCanReply] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [archivedThreads, setArchivedThreads] = useState([]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  // تبويب القائمة: المحادثات المفتوحة أو المؤرشفة. الأرشفة عرض فقط،
+  // ولا تحذف أي سجل — المؤرشفة تفضل كاملة ومتاحة في البحث.
+  const [tab, setTab] = useState("open");
   const [expanded, setExpanded] = useState(() => new Set());
   const [selected, setSelected] = useState(() => new Set());
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -299,9 +306,8 @@ export default function WhatsappRepliesPage() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok)
         throw new Error(json.error || `status ${res.status}`);
-      setConversations(
-        Array.isArray(json.conversations) ? json.conversations : [],
-      );
+      setConversations(Array.isArray(json.threads) ? json.threads : []);
+      setArchivedThreads(Array.isArray(json.archived) ? json.archived : []);
       // الحذف والرد متاحان فقط لمن يملك orders.edit
       // (مالك/أدمن/موظف طلبات). الافتراضي إخفاء: أي فشل أو غياب
       // للحقل = بلا أدوات حذف وبلا صندوق رد.
@@ -319,32 +325,67 @@ export default function WhatsappRepliesPage() {
   }, [load]);
 
   const stats = useMemo(() => {
-    const waiting = conversations.filter((c) => c.kind === "waiting").length;
-    const confirmed = conversations.filter(
-      (c) => c.intent === "confirm",
+    const waiting = conversations.filter(
+      (c) => threadStatus(c).key === "waiting",
     ).length;
-    return { total: conversations.length, waiting, confirmed };
+    const confirmed = conversations.filter((c) => c.state === "confirm").length;
+    const unread = conversations.filter((c) => (c.unread || 0) > 0).length;
+    return { total: conversations.length, waiting, confirmed, unread };
   }, [conversations]);
 
+  // البحث يشمل المؤرشفة دائمًا، حتى وهي خارج القائمة الافتراضية.
+  const searching = query.trim().length > 0;
   const visible = useMemo(() => {
     const q = query.trim();
-    return conversations.filter((conv) => {
+    const source = q
+      ? [...conversations, ...archivedThreads]
+      : tab === "archived"
+        ? archivedThreads
+        : conversations;
+    return source.filter((conv) => {
       if (filter === "test" && !conv.isTest) return false;
       if (filter !== "all" && filter !== "test") {
-        if (conversationStatus(conv).key !== filter) return false;
+        if (threadStatus(conv).key !== filter) return false;
       }
-      return conversationMatchesSearch(conv, q);
+      return threadMatchesSearch(conv, q);
     });
-  }, [conversations, query, filter]);
+  }, [conversations, archivedThreads, tab, query, filter]);
 
-  const toggleExpand = useCallback((id) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  // فتح المحادثة = آخر قراءة لها: العدّاد يتصفّر محليًا فورًا،
+  // والعلامة تُحفظ على الخادم لكل الفريق (whatsappReads). فشل الحفظ
+  // لا يعطّل الصفحة؛ العدّاد يرجع مع أول تحديث لو لم تُكتب العلامة.
+  const markRead = useCallback(async (conv) => {
+    if (!conv || !conv.phone || !(conv.unread > 0)) return;
+    setConversations((prev) =>
+      prev.map((c) => (c.id === conv.id ? { ...c, unread: 0 } : c)),
+    );
+    try {
+      await adminFetch("/api/admin/whatsapp/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: conv.phone }),
+      });
+    } catch {
+      // تتحدث مع أول تحميل تالٍ
+    }
   }, []);
+
+  const toggleExpand = useCallback(
+    (conv) => {
+      const id = conv.id;
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) {
+          next.delete(id);
+        } else {
+          next.add(id);
+          markRead(conv);
+        }
+        return next;
+      });
+    },
+    [markRead],
+  );
 
   const toggleSelect = useCallback((id) => {
     setSelected((prev) => {
@@ -371,24 +412,33 @@ export default function WhatsappRepliesPage() {
   // بذلك — الرسالة وصلت للعميل، لكنها لن تظهر بعد تحديث الصفحة.
   const appendSentReply = useCallback((conversationId, message, stored) => {
     setConversations((prev) =>
-      prev.map((c) =>
-        c.id === conversationId
-          ? {
-              ...c,
-              sentReplies: [
-                ...(c.sentReplies || []),
-                {
-                  id: message.id,
-                  text: message.text,
-                  sentAt: message.sentAt,
-                  sentBy: message.sentBy,
-                  status: null,
-                  statusReceivedAt: null,
+      prev
+        .map((c) =>
+          c.id === conversationId
+            ? {
+                ...c,
+                messages: [
+                  ...(c.messages || []),
+                  {
+                    kind: "out",
+                    id: message.id,
+                    at: message.sentAt,
+                    text: message.text,
+                    status: null,
+                    statusReceivedAt: null,
+                    sentBy: message.sentBy,
+                  },
+                ],
+                lastMessage: {
+                  kind: "out",
+                  preview: String(message.text || "").replace(/\s+/g, " ").trim(),
+                  at: message.sentAt,
                 },
-              ],
-            }
-          : c,
-      ),
+                activityMs: Date.parse(message.sentAt || "") || c.activityMs,
+              }
+            : c,
+        )
+        .sort((a, b) => (b.activityMs || 0) - (a.activityMs || 0)),
     );
     setToast(
       stored === false
@@ -403,17 +453,16 @@ export default function WhatsappRepliesPage() {
       deleteTarget.kind === "bulk"
         ? conversations.filter((c) => selected.has(c.id))
         : [deleteTarget.conversation];
-    const ids = targets.map((c) => c.id).filter(Boolean);
-    const contextIds = targets
-      .map((c) => c.contextId)
-      .filter(Boolean)
-      .filter((v, i, arr) => arr.indexOf(v) === i);
-    // سجل التسليم المرتبط بالرد: لرد نصي حر لا يوجد contextId، فمن غيره
-    // يفضل السجل وتظهر بطاقة "في انتظار الرد" بعد الحذف.
-    const statusIds = targets
-      .map((c) => c.statusId)
-      .filter(Boolean)
-      .filter((v, i, arr) => arr.indexOf(v) === i);
+    // المحادثة الواحدة ممكن تحمل عشرات السجلات (ردود + حالات)، فالـ
+    // ids اللي بتتبعت هي كل سجلات المحادثة، بحد أقصى 50 لكل قائمة
+    // (نفس حد الـ API).
+    const collect = (field) =>
+      [...new Set(targets.flatMap((c) => c.deleteIds?.[field] || []))]
+        .filter(Boolean)
+        .slice(0, 50);
+    const ids = collect("ids");
+    const contextIds = collect("contextIds");
+    const statusIds = collect("statusIds");
     if (!ids.length) {
       setDeleteTarget(null);
       return;
@@ -481,7 +530,7 @@ export default function WhatsappRepliesPage() {
         </button>
       </div>
 
-      {!loading && !error && conversations.length > 0 && (
+      {!loading && !error && (conversations.length > 0 || archivedThreads.length > 0) && (
         <div className="grid grid-cols-3 gap-3 mb-5">
           <div className="bg-white rounded-2xl border border-gray-200 p-4">
             <p className="text-2xl font-black text-[#202223]">
@@ -504,8 +553,32 @@ export default function WhatsappRepliesPage() {
         </div>
       )}
 
-      {!loading && !error && conversations.length > 0 && (
+      {!loading && !error && (conversations.length > 0 || archivedThreads.length > 0) && (
         <div className="bg-white rounded-2xl border border-gray-200 p-4 mb-4">
+          <div
+            className="flex gap-2 mb-3"
+            role="tablist"
+            aria-label="قائمة المحادثات"
+          >
+            {[
+              { key: "open", label: `المفتوحة (${conversations.length})` },
+              { key: "archived", label: `المؤرشف (${archivedThreads.length})` },
+            ].map((t) => (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={`px-3 py-1.5 rounded-full text-sm font-bold border ${
+                  tab === t.key
+                    ? "bg-[#008060] text-white border-[#008060]"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3">
             <Search size={16} className="text-gray-400 shrink-0" />
             <input
@@ -593,7 +666,7 @@ export default function WhatsappRepliesPage() {
         </div>
       )}
 
-      {!loading && !error && conversations.length === 0 && (
+      {!loading && !error && conversations.length === 0 && archivedThreads.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center">
           <p className="font-bold text-[#202223] mb-1">
             لا توجد محادثات بعد
@@ -604,7 +677,13 @@ export default function WhatsappRepliesPage() {
         </div>
       )}
 
-      {!loading && !error && conversations.length > 0 && visible.length === 0 && (
+      {!loading && !error && searching && (
+        <p className="text-xs text-gray-500 mb-3">
+          نتائج البحث تشمل المحادثات المؤرشفة أيضًا.
+        </p>
+      )}
+
+      {!loading && !error && (conversations.length > 0 || archivedThreads.length > 0) && visible.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center">
           <p className="font-bold text-[#202223] mb-1">
             لا توجد نتائج مطابقة
@@ -619,7 +698,7 @@ export default function WhatsappRepliesPage() {
         <div className="space-y-3">
           {visible.map((conv) => {
             const isOpen = expanded.has(conv.id);
-            const status = conversationStatus(conv);
+            const status = threadStatus(conv);
             const initial = (conv.customerName || "").trim().charAt(0) || "؟";
             const headerLabel = conv.customerName
               ? `عرض تفاصيل ${conv.customerName}`
@@ -634,7 +713,7 @@ export default function WhatsappRepliesPage() {
                   tabIndex={0}
                   aria-expanded={isOpen}
                   aria-label={headerLabel}
-                  onClick={() => toggleExpand(conv.id)}
+                  onClick={() => toggleExpand(conv)}
                   onKeyDown={(e) => {
                     // تجاهل لوحة المفاتيح عندما يكون التركيز على
                     // عنصر تفاعلي داخل السطر (مربع التحديد أو زر
@@ -643,7 +722,7 @@ export default function WhatsappRepliesPage() {
                     if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      toggleExpand(conv.id);
+                      toggleExpand(conv);
                     }
                   }}
                   className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50"
@@ -685,19 +764,24 @@ export default function WhatsappRepliesPage() {
                           تجريبية
                         </span>
                       )}
+                      {conv.archived && (
+                        <span className="px-2 py-0.5 rounded-lg bg-gray-100 text-gray-600 font-bold text-xs">
+                          مؤرشف
+                        </span>
+                      )}
                     </span>
                     <span className="flex items-center gap-2 mt-0.5">
                       <span
                         className="text-sm text-gray-500 font-bold"
                         dir="ltr"
                       >
-                        {conv.from || "—"}
+                        {conv.phone || "—"}
                       </span>
-                      {conv.from && (
+                      {conv.phone && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            copyText(conv.from, (v) =>
+                            copyText(conv.phone, (v) =>
                               setToast(`تم النسخ: ${v}`),
                             );
                           }}
@@ -714,7 +798,26 @@ export default function WhatsappRepliesPage() {
                         </span>
                       )}
                     </span>
+                    <span className="flex items-center gap-2 mt-1 text-sm text-gray-500 min-w-0">
+                      <span className="truncate">
+                        {conv.lastMessage?.preview || "لا توجد رسائل بعد"}
+                      </span>
+                      <span className="shrink-0 text-xs text-gray-400">
+                        {conv.lastMessage?.at
+                          ? formatCairoDateTime(conv.lastMessage.at)
+                          : ""}
+                      </span>
+                    </span>
                   </span>
+                  {conv.unread > 0 && (
+                    <span
+                      className="shrink-0 min-w-6 h-6 px-1.5 rounded-full bg-[#008060] text-white text-xs font-black flex items-center justify-center"
+                      aria-label={`${conv.unread} رسالة غير مقروءة`}
+                      title={`${conv.unread} رسالة غير مقروءة`}
+                    >
+                      {conv.unread}
+                    </span>
+                  )}
                   <span
                     className={`w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
                     aria-hidden="true"
@@ -810,109 +913,99 @@ export default function WhatsappRepliesPage() {
                     <section className="wa-chat" aria-label="المحادثة">
                       <h3 className="wa-chat-title">المحادثة</h3>
                       <div className="wa-thread">
-                        {(conv.statusReceivedAt || conv.replyReceivedAt) && (
-                          <div className="wa-day">
-                            {formatCairoDate(
-                              conv.statusReceivedAt || conv.replyReceivedAt,
-                            )}
-                          </div>
-                        )}
-                        {conv.outgoing ? (
-                          <div className="wa-bubble wa-out">
-                            <div className="wa-from">WIND Shopping</div>
-                            <p className="wa-tpl-head">
-                              {conv.outgoing.header}
-                            </p>
-                            <p className="wa-tpl-lines">
-                              {conv.outgoing.body}
-                            </p>
-                            <div className="wa-tpl-btns" aria-hidden="true">
-                              {conv.outgoing.buttons.map((label, i) => (
-                                <span
-                                  key={label}
-                                  className={
-                                    conv.outgoing.tapped === i
-                                      ? "wa-tapped"
-                                      : undefined
-                                  }
-                                >
-                                  {label}
-                                </span>
-                              ))}
-                            </div>
-                            <OutgoingFoot
-                              status={conv.outgoing.status}
-                              statusReceivedAt={
-                                conv.outgoing.statusReceivedAt
-                              }
-                            />
-                          </div>
-                        ) : (
-                          <div className="wa-bubble wa-out">
-                            <div className="wa-from">WIND Shopping</div>
-                            <p className="wa-tpl-lines">
-                              {conv.order
-                                ? `أُرسلت رسالة تأكيد للطلب ${conv.order.label} بإجمالي ${formatMoney(conv.order.total)}.`
-                                : "أُرسلت رسالة تأكيد الطلب."}
-                            </p>
-                            <OutgoingFoot
-                              status={conv.status}
-                              statusReceivedAt={conv.statusReceivedAt}
-                            />
-                          </div>
-                        )}
-
-                        {conv.kind === "reply" ? (
-                          <div className="wa-bubble wa-in">
-                            <div className="wa-from">الرد</div>
-                            <p>
-                              <span className="wa-reply-word">
-                                {incomingReplyWord(conv)}
-                              </span>
-                            </p>
-                            <div className="wa-foot">
-                              <span>
-                                {formatCairoDateTime(conv.replyReceivedAt)}
-                              </span>
-                            </div>
-                          </div>
-                        ) : (
+                        {conv.messages.length === 0 && (
                           <div className="wa-awaiting">
-                            لم يصل رد بعد — سيظهر هنا فور اختيار العميل
-                            «تأكيد الطلب» أو «إلغاء الطلب».
+                            لا توجد رسائل في هذه المحادثة بعد.
                           </div>
                         )}
-
-                        {(conv.sentReplies || []).map((sent) => (
-                          <div key={sent.id} className="wa-bubble wa-out">
-                            <div className="wa-from">WIND Shopping</div>
-                            <p className="wa-tpl-lines">{sent.text}</p>
-                            <OutgoingFoot
-                              status={sent.status}
-                              statusReceivedAt={sent.statusReceivedAt}
-                            />
-                          </div>
-                        ))}
+                        {conv.messages.map((message, index) => {
+                          const previous = conv.messages[index - 1];
+                          const day = message.at
+                            ? formatCairoDate(message.at)
+                            : null;
+                          const showDay =
+                            day &&
+                            (!previous?.at ||
+                              formatCairoDate(previous.at) !== day);
+                          const key = message.id || `${index}`;
+                          if (message.kind === "out") {
+                            return (
+                              <React.Fragment key={key}>
+                                {showDay && <div className="wa-day">{day}</div>}
+                                <div className="wa-bubble wa-out">
+                                  <div className="wa-from">WIND Shopping</div>
+                                  {message.outgoing ? (
+                                    <>
+                                      <p className="wa-tpl-head">
+                                        {message.outgoing.header}
+                                      </p>
+                                      <p className="wa-tpl-lines">
+                                        {message.outgoing.body}
+                                      </p>
+                                      <div
+                                        className="wa-tpl-btns"
+                                        aria-hidden="true"
+                                      >
+                                        {message.outgoing.buttons.map(
+                                          (label, i) => (
+                                            <span
+                                              key={label}
+                                              className={
+                                                message.outgoing.tapped === i
+                                                  ? "wa-tapped"
+                                                  : undefined
+                                              }
+                                            >
+                                              {label}
+                                            </span>
+                                          ),
+                                        )}
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <p className="wa-tpl-lines">
+                                      {message.text ||
+                                        message.summary ||
+                                        "رسالة تأكيد الطلب"}
+                                    </p>
+                                  )}
+                                  <OutgoingFoot
+                                    status={message.status}
+                                    statusReceivedAt={message.statusReceivedAt}
+                                  />
+                                </div>
+                              </React.Fragment>
+                            );
+                          }
+                          return (
+                            <React.Fragment key={key}>
+                              {showDay && <div className="wa-day">{day}</div>}
+                              <div className="wa-bubble wa-in">
+                                <div className="wa-from">العميل</div>
+                                <p>
+                                  <span className="wa-reply-word">
+                                    {message.word || message.text || "—"}
+                                  </span>
+                                </p>
+                                {message.at && (
+                                  <div className="wa-foot">
+                                    <span>
+                                      {formatCairoDateTime(message.at)}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </React.Fragment>
+                          );
+                        })}
                       </div>
-                      {conv.kind === "reply" && conv.replyReceivedAt && (
-                        <p className="wa-delivery-note">
-                          {conv.status === "read"
-                            ? `تم تسليم الرسالة وقراءتها، ووصل الرد في ${formatCairoDateTime(conv.replyReceivedAt)}.`
-                            : conv.status === "delivered"
-                              ? `تم تسليم الرسالة، ووصل الرد في ${formatCairoDateTime(conv.replyReceivedAt)}.`
-                              : `وصل الرد في ${formatCairoDateTime(conv.replyReceivedAt)}.`}
-                        </p>
-                      )}
-                      {conv.kind === "waiting" && (
+                      {!conv.messages.some((m) => m.kind === "in") && (
                         <p className="wa-delivery-note">
                           أُرسلت الرسالة، ولم يرد العميل بعد.
                         </p>
                       )}
                       {canReply && (
-                        <ReplyBox
-                          conversation={conv}
-                          onSent={appendSentReply}
-                        />
+                        <ReplyBox conversation={conv} onSent={appendSentReply} />
                       )}
                     </section>
                     </div>

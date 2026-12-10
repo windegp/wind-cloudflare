@@ -79,6 +79,16 @@ function sentDoc(id, conversationId, text) {
   };
 }
 
+function isoAgo(hours) {
+  return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+}
+
+function sentDocAt(id, conversationId, text, sentAt) {
+  const doc = sentDoc(id, conversationId, text);
+  doc.fields.sentAt = { stringValue: sentAt };
+  return doc;
+}
+
 function get() {
   return GET(new Request(URL));
 }
@@ -136,19 +146,20 @@ describe("GET /api/admin/whatsapp/replies", () => {
     expect((await get()).status).toBe(403);
   });
 
-  it("returns enriched conversations newest first", async () => {
+  it("groups every reply from one phone into a single thread, newest first", async () => {
+    const recent = isoAgo(3);
+    const older = isoAgo(5);
+    const status = isoAgo(4);
     mocks.firestoreAdminList.mockImplementation((collection) => {
       if (collection === "whatsappReplies")
         return Promise.resolve([
-          replyDoc("wamid.old", "2026-12-08T10:00:00.000Z", {
+          replyDoc("wamid.old", older, {
             contextId: { stringValue: "wamid.sent-old" },
           }),
-          replyDoc("wamid.new", "2026-12-08T12:00:00.000Z"),
+          replyDoc("wamid.new", recent),
         ]);
       if (collection === "whatsappStatuses")
-        return Promise.resolve([
-          statusDoc("wamid.sent1", "2026-12-08T11:00:00.000Z"),
-        ]);
+        return Promise.resolve([statusDoc("wamid.sent1", status)]);
       return Promise.resolve([]);
     });
     mocks.serverOrderStoreQuery.mockResolvedValueOnce([
@@ -160,6 +171,7 @@ describe("GET /api/admin/whatsapp/replies", () => {
           "Order Number": 1003,
           Total: 742,
           "Payment Method": "cod",
+          "Fulfillment Status": "shipped",
           "Created at": "2026-12-08 21:39:00 +0200",
           lineItems: [],
         },
@@ -169,20 +181,31 @@ describe("GET /api/admin/whatsapp/replies", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
-    expect(body.conversations).toHaveLength(2);
-    expect(body.conversations[0]).toMatchObject({
-      id: "wamid.new",
-      kind: "reply",
+    expect(body.threads).toHaveLength(1);
+    const thread = body.threads[0];
+    expect(thread).toMatchObject({
+      phone: "201055351494",
       customerName: "شيريهان محمد",
+      state: "confirm",
+      unread: 2,
+      archived: false,
+    });
+    expect(thread.order).toMatchObject({ label: "#1003", total: 742 });
+    // كل رد ورسالة التأكيد المقابلة له في نفس المحادثة، مرتبة بالوقت.
+    expect(thread.messages.map((m) => m.kind)).toEqual([
+      "out",
+      "in",
+      "out",
+      "in",
+    ]);
+    expect(thread.messages[3]).toMatchObject({
+      id: "wamid.new",
       intent: "confirm",
-      status: "read",
+      at: recent,
     });
-    expect(body.conversations[0].order).toMatchObject({
-      label: "#1003",
-      total: 742,
-    });
-    expect(body.conversations[1].id).toBe("wamid.old");
-    expect(body.conversations[1].status).toBe(null);
+    expect(thread.lastMessage).toMatchObject({ kind: "in" });
+    // معرّف مستند حقيقي يصلح لمسار الرد (المحادثة مفتاحية بالرقم).
+    expect(thread.replyTargetId).toBe("wamid.new");
     expect(mocks.firestoreAdminList).toHaveBeenCalledWith("whatsappReplies");
     expect(mocks.firestoreAdminList).toHaveBeenCalledWith("whatsappStatuses");
     expect(mocks.serverOrderStoreQuery).toHaveBeenCalledWith("Orders", {
@@ -191,11 +214,116 @@ describe("GET /api/admin/whatsapp/replies", () => {
     });
   });
 
-  it("adds a waiting card for an unanswered sent message", async () => {
+  it("keeps the latest intent as the state and the earlier one in history", async () => {
+    mocks.firestoreAdminList.mockImplementation((collection) =>
+      collection === "whatsappReplies"
+        ? Promise.resolve([
+            replyDoc("wamid.confirm", isoAgo(6)),
+            replyDoc("wamid.cancel", isoAgo(2), {
+              intent: { stringValue: "cancel" },
+              buttonText: { stringValue: "Cancel" },
+              buttonId: { stringValue: "Cancel" },
+            }),
+          ])
+        : Promise.resolve([]),
+    );
+    const body = await (await get()).json();
+    expect(body.threads).toHaveLength(1);
+    expect(body.threads[0].state).toBe("cancel");
+    const intents = body.threads[0].messages
+      .filter((m) => m.kind === "in")
+      .map((m) => m.intent);
+    expect(intents).toEqual(["confirm", "cancel"]);
+  });
+
+  it("counts only customer messages newer than the last read", async () => {
+    const readAt = isoAgo(5);
+    mocks.firestoreAdminList.mockImplementation((collection) =>
+      collection === "whatsappReplies"
+        ? Promise.resolve([
+            replyDoc("wamid.first", isoAgo(9)),
+            replyDoc("wamid.second", isoAgo(1), {
+              intent: { stringValue: "cancel" },
+            }),
+          ])
+        : Promise.resolve([]),
+    );
+    mocks.firestoreAdminListAll.mockImplementation((collection) =>
+      Promise.resolve(
+        collection === "whatsappReads"
+          ? {
+              documents: [
+                {
+                  name: "projects/wind-reviews/databases/(default)/documents/whatsappReads/201055351494",
+                  fields: {
+                    phone: { stringValue: "201055351494" },
+                    lastReadAt: { stringValue: readAt },
+                  },
+                },
+              ],
+              truncated: false,
+            }
+          : { documents: [], truncated: false },
+      ),
+    );
+    const body = await (await get()).json();
+    expect(body.threads).toHaveLength(1);
+    expect(body.threads[0].unread).toBe(1);
+    expect(body.threads[0].lastReadAt).toBe(readAt);
+  });
+
+  it("archives an idle thread and a finished one, keeping both out of the open list", async () => {
+    mocks.firestoreAdminList.mockImplementation((collection) =>
+      collection === "whatsappReplies"
+        ? Promise.resolve([
+            // نشاط جديد: تفضل مفتوحة.
+            replyDoc("wamid.fresh", isoAgo(2)),
+            // بلا نشاط 15 يومًا: مؤرشفة.
+            replyDoc("wamid.idle", isoAgo(24 * 15), {
+              from: { stringValue: "201222222222" },
+            }),
+            // طلب مُسلَّم وآخر نشاط 4 أيام: مؤرشفة.
+            replyDoc("wamid.done", isoAgo(24 * 4), {
+              // 201033333333 يُطبَّع إلى 01033333333 فيطابق هاتف الطلب.
+              from: { stringValue: "201033333333" },
+            }),
+          ])
+        : Promise.resolve([]),
+    );
+    mocks.serverOrderStoreQuery.mockResolvedValueOnce([
+      {
+        id: "order-3",
+        data: {
+          "Billing Name": "عميل مُسلَّم",
+          Phone: "01033333333",
+          "Order Number": 1009,
+          Total: 500,
+          "Fulfillment Status": "delivered",
+          "Created at": "2026-11-01 10:00:00 +0200",
+          lineItems: [],
+        },
+      },
+    ]);
+    const body = await (await get()).json();
+    expect(body.threads.map((t) => t.phone)).toEqual(["201055351494"]);
+    const archived = Object.fromEntries(
+      body.archived.map((t) => [t.phone, t.archivedReason]),
+    );
+    expect(archived).toEqual({
+      "201222222222": "idle",
+      "201033333333": "terminal",
+    });
+    // لا حذف: كل الرسائل موجودة في المحادثة المؤرشفة.
+    const done = body.archived.find((t) => t.phone === "201033333333");
+    expect(done.messages).toHaveLength(2);
+    expect(done.deleteIds.ids).toEqual(["wamid.done"]);
+  });
+
+  it("adds a waiting thread for an unanswered sent message", async () => {
     mocks.firestoreAdminList.mockImplementation((collection) => {
       if (collection === "whatsappStatuses")
         return Promise.resolve([
-          statusDoc("wamid.sent2", "2026-12-09T10:00:00.000Z", {
+          statusDoc("wamid.sent2", isoAgo(4), {
             to: { stringValue: "201222222222" },
             status: { stringValue: "delivered" },
           }),
@@ -203,22 +331,28 @@ describe("GET /api/admin/whatsapp/replies", () => {
       return Promise.resolve([]);
     });
     const body = await (await get()).json();
-    expect(body.conversations).toHaveLength(1);
-    expect(body.conversations[0]).toMatchObject({
+    expect(body.threads).toHaveLength(1);
+    expect(body.threads[0]).toMatchObject({
+      phone: "201222222222",
+      state: null,
+      unread: 0,
+    });
+    expect(body.threads[0].messages).toHaveLength(1);
+    expect(body.threads[0].messages[0]).toMatchObject({
+      kind: "out",
       id: "wamid.sent2",
-      kind: "waiting",
-      from: "201222222222",
       status: "delivered",
     });
+    expect(body.threads[0].lastMessage).toMatchObject({ kind: "out" });
+    expect(body.threads[0].replyTargetId).toBe("wamid.sent2");
   });
 
-  it("caps the list at 50 conversations", async () => {
+  it("caps the list at 50 threads", async () => {
     const docs = Array.from({ length: 60 }, (_, i) =>
-      replyDoc(
-        `wamid.${String(i).padStart(2, "0")}`,
-        `2026-12-08T${String(i % 24).padStart(2, "0")}:00:00.000Z`,
-        { contextId: { stringValue: `wamid.sent-${i}` } },
-      ),
+      replyDoc(`wamid.${String(i).padStart(2, "0")}`, isoAgo(60 - i), {
+        from: { stringValue: `2012${String(i).padStart(8, "0")}` },
+        contextId: { stringValue: `wamid.sent-${i}` },
+      }),
     );
     mocks.firestoreAdminList.mockImplementation((collection) =>
       collection === "whatsappReplies"
@@ -226,35 +360,53 @@ describe("GET /api/admin/whatsapp/replies", () => {
         : Promise.resolve([]),
     );
     const body = await (await get()).json();
-    expect(body.conversations).toHaveLength(50);
+    expect(body.threads).toHaveLength(50);
+    expect(body.archived).toHaveLength(0);
   });
 
-  it("still returns replies when the statuses list fails", async () => {
+  it("still returns threads when the statuses list fails", async () => {
     mocks.firestoreAdminList.mockImplementation((collection) => {
       if (collection === "whatsappReplies")
-        return Promise.resolve([
-          replyDoc("wamid.new", "2026-12-08T12:00:00.000Z"),
-        ]);
+        return Promise.resolve([replyDoc("wamid.new", isoAgo(2))]);
       return Promise.reject(new Error("boom"));
     });
     const body = await (await get()).json();
     expect(body.ok).toBe(true);
-    expect(body.conversations).toHaveLength(1);
-    expect(body.conversations[0].status).toBe(null);
+    expect(body.threads).toHaveLength(1);
+    // لا سجل تسليم ولا طلب مرتبط، فالمحادثة فيها الرد الوارد فقط.
+    expect(body.threads[0].messages.map((m) => m.kind)).toEqual(["in"]);
   });
 
-  it("still returns replies when the orders lookup fails", async () => {
+  it("still returns threads when the orders lookup fails", async () => {
     mocks.firestoreAdminList.mockImplementation((collection) =>
       collection === "whatsappReplies"
-        ? Promise.resolve([replyDoc("wamid.new", "2026-12-08T12:00:00.000Z")])
+        ? Promise.resolve([replyDoc("wamid.new", isoAgo(2))])
         : Promise.resolve([]),
     );
     mocks.serverOrderStoreQuery.mockRejectedValueOnce(new Error("boom"));
     const body = await (await get()).json();
     expect(body.ok).toBe(true);
-    expect(body.conversations).toHaveLength(1);
-    expect(body.conversations[0].customerName).toBe(null);
-    expect(body.conversations[0].order).toBe(null);
+    expect(body.threads).toHaveLength(1);
+    expect(body.threads[0].customerName).toBe(null);
+    expect(body.threads[0].order).toBe(null);
+    expect(body.threads[0].fulfillment).toBe(null);
+  });
+
+  it("still returns threads when the read markers fail", async () => {
+    mocks.firestoreAdminList.mockImplementation((collection) =>
+      collection === "whatsappReplies"
+        ? Promise.resolve([replyDoc("wamid.new", isoAgo(2))])
+        : Promise.resolve([]),
+    );
+    mocks.firestoreAdminListAll.mockImplementation((collection) =>
+      collection === "whatsappReads"
+        ? Promise.reject(new Error("boom"))
+        : Promise.resolve({ documents: [], truncated: false }),
+    );
+    const body = await (await get()).json();
+    expect(body.ok).toBe(true);
+    expect(body.threads).toHaveLength(1);
+    expect(body.threads[0].unread).toBe(1);
   });
 
   it("answers 503 when the replies list fails", async () => {
@@ -307,38 +459,57 @@ describe("GET /api/admin/whatsapp/replies", () => {
     }
   });
 
-  it("attaches sent replies with their delivery status", async () => {
+  it("keeps a reply sent from the page in the thread with its delivery status", async () => {
+    const replyAt = isoAgo(6);
+    const sentAt = isoAgo(2);
+    const readAt = isoAgo(1);
     mocks.firestoreAdminList.mockImplementation((collection) => {
       if (collection === "whatsappReplies")
-        return Promise.resolve([
-          replyDoc("wamid.new", "2026-12-08T12:00:00.000Z"),
-        ]);
+        return Promise.resolve([replyDoc("wamid.new", replyAt)]);
       if (collection === "whatsappStatuses")
         return Promise.resolve([
-          statusDoc("wamid.sent1", "2026-12-08T11:00:00.000Z"),
-          statusDoc("wamid.sent-reply-1", "2026-12-08T12:30:00.000Z", {
-            status: { stringValue: "delivered" },
+          statusDoc("wamid.sent1", isoAgo(7)),
+          statusDoc("wamid.sent-reply-1", readAt, {
+            status: { stringValue: "read" },
           }),
         ]);
       return Promise.resolve([]);
     });
-    mocks.firestoreAdminListAll.mockResolvedValue({
-      documents: [
-        sentDoc("wamid.sent-reply-1", "wamid.new", "تمام، هنشحن طلبك."),
-      ],
-      truncated: false,
-    });
+    mocks.firestoreAdminListAll.mockImplementation((collection) =>
+      Promise.resolve(
+        collection === "whatsappSent"
+          ? {
+              documents: [
+                sentDocAt(
+                  "wamid.sent-reply-1",
+                  "wamid.new",
+                  "تمام، هنشحن طلبك.",
+                  sentAt,
+                ),
+              ],
+              truncated: false,
+            }
+          : { documents: [], truncated: false },
+      ),
+    );
     const body = await (await get()).json();
     expect(body.ok).toBe(true);
     expect(body.canReply).toBe(true);
     expect(mocks.firestoreAdminListAll).toHaveBeenCalledWith("whatsappSent");
-    expect(body.conversations).toHaveLength(1);
-    expect(body.conversations[0].sentReplies).toHaveLength(1);
-    expect(body.conversations[0].sentReplies[0]).toMatchObject({
-      id: "wamid.sent-reply-1",
+    expect(body.threads).toHaveLength(1);
+    const sent = body.threads[0].messages.find(
+      (m) => m.id === "wamid.sent-reply-1",
+    );
+    expect(sent).toMatchObject({
+      kind: "out",
       text: "تمام، هنشحن طلبك.",
-      status: "delivered",
-      statusReceivedAt: "2026-12-08T12:30:00.000Z",
+      status: "read",
+      statusReceivedAt: readAt,
+    });
+    // الرسالة المرسلة هي آخر نشاط، فتظهر في معاينة القائمة.
+    expect(body.threads[0].lastMessage).toMatchObject({
+      kind: "out",
+      preview: "تمام، هنشحن طلبك.",
     });
   });
 });
