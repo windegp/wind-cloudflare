@@ -137,7 +137,15 @@ direct 200 for verification.
   reply, its answered-message status record and its own status record
   all go — a free-text reply has no `contextId`, so `statusIds` is what
   removes its delivery record — and the thread does not reappear as
-  "waiting"; every successful delete is logged with the acting uid). The
+  "waiting"; every successful delete is logged with the acting uid).
+  `ids` may be empty when `contextIds` or `statusIds` are given: a
+  conversation still "waiting" for a reply has no `whatsappReplies` doc,
+  so its status ids are the only records to remove (a fully empty
+  request is still rejected). The response returns `threads` — the
+  thread ids (normalised phones) whose records were removed — and
+  `deletedDocs`, every document id actually deleted; the page is keyed
+  by phone, not by document id, so it drops the rows by thread id from
+  both the open and the archived list. The
   page hides every delete affordance — the checkbox, the bulk bar and the
   per-conversation delete — for anyone without `orders.edit` (the
   view-only role), so nobody sees a button that answers 403. Pure

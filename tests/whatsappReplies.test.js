@@ -9,6 +9,8 @@ import {
   buildThreads,
   conversationMatchesSearch,
   conversationStatus,
+  deletePayloadFor,
+  threadsRemovedByDelete,
   splitThreads,
   threadArchiveState,
   threadMatchesSearch,
@@ -984,5 +986,109 @@ describe("splitThreads", () => {
 
   it("survives a missing list", () => {
     expect(splitThreads(undefined)).toEqual({ threads: [], archived: [] });
+  });
+});
+
+describe("deletePayloadFor", () => {
+  it("sends the status ids of a conversation that has no reply yet", () => {
+    // محادثة "في انتظار الرد" ملهاش رد، فمعرّف مستندها في contextIds
+    // و statusIds بس — والطلب لازم يتبعت برضه.
+    const payload = deletePayloadFor([
+      {
+        id: "01001234567",
+        deleteIds: {
+          ids: [],
+          contextIds: ["wamid.sent"],
+          statusIds: ["wamid.sent"],
+        },
+      },
+    ]);
+    expect(payload).toEqual({
+      ids: [],
+      contextIds: ["wamid.sent"],
+      statusIds: ["wamid.sent"],
+    });
+  });
+
+  it("collects every record of every selected conversation without repeats", () => {
+    const payload = deletePayloadFor([
+      {
+        id: "a",
+        deleteIds: {
+          ids: ["wamid.r1"],
+          contextIds: ["wamid.s1"],
+          statusIds: ["wamid.s1"],
+        },
+      },
+      {
+        id: "b",
+        deleteIds: { ids: ["wamid.r2"], contextIds: [], statusIds: [] },
+      },
+    ]);
+    expect(payload.ids).toEqual(["wamid.r1", "wamid.r2"]);
+    expect(payload.contextIds).toEqual(["wamid.s1"]);
+    expect(payload.statusIds).toEqual(["wamid.s1"]);
+  });
+
+  it("caps each list at the API limit and survives missing deleteIds", () => {
+    const many = Array.from({ length: 60 }, (_, i) => `wamid.${i}`);
+    const payload = deletePayloadFor(
+      [
+        { id: "a", deleteIds: { ids: many } },
+        { id: "b" },
+        null,
+      ],
+      { limit: 50 },
+    );
+    expect(payload.ids).toHaveLength(50);
+    expect(payload.contextIds).toEqual([]);
+    expect(payload.statusIds).toEqual([]);
+  });
+});
+
+describe("threadsRemovedByDelete", () => {
+  const targets = [
+    {
+      id: "01001234567",
+      deleteIds: {
+        ids: ["wamid.r1"],
+        contextIds: ["wamid.s1"],
+        statusIds: ["wamid.s1"],
+      },
+    },
+    {
+      id: "01099999999",
+      deleteIds: { ids: [], contextIds: ["wamid.s2"], statusIds: ["wamid.s2"] },
+    },
+  ];
+
+  it("removes the threads the server reported by thread id", () => {
+    // الصفحة مفهرسة بالرقم، فبنتفلتر بمعرّف المحادثة مش بمعرّف المستند.
+    const removed = threadsRemovedByDelete(targets, {
+      threads: ["01001234567"],
+      deletedDocs: ["wamid.r1", "wamid.s1"],
+    });
+    expect([...removed]).toEqual(["01001234567"]);
+  });
+
+  it("falls back to the deleted doc ids when the server could not name the thread", () => {
+    const removed = threadsRemovedByDelete(targets, {
+      threads: [],
+      deletedDocs: ["wamid.r1", "wamid.s1", "wamid.s2"],
+    });
+    expect([...removed].sort()).toEqual(["01001234567", "01099999999"]);
+  });
+
+  it("keeps a thread whose reply was not deleted", () => {
+    const removed = threadsRemovedByDelete(targets, {
+      threads: [],
+      deletedDocs: ["wamid.s1", "wamid.s2"],
+    });
+    expect([...removed]).toEqual(["01099999999"]);
+  });
+
+  it("survives a response with no fields", () => {
+    expect(threadsRemovedByDelete(undefined, {})).toEqual(new Set());
+    expect([...threadsRemovedByDelete(targets, {})]).toEqual([]);
   });
 });

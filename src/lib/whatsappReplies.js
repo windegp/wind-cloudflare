@@ -635,6 +635,55 @@ export function splitThreads(list, { limit = CONVERSATION_LIMIT } = {}) {
   };
 }
 
+// ---- الحذف: تجهيز الطلب وتحديد ما اختفى من القائمة ----
+//
+// المحادثة الواحدة ممكن تحمل عشرات السجلات (ردود + حالات تسليم)،
+// فالحذف بيبعت كل سجلات المحادثة. الحد 50 لكل قائمة (نفس حد الـ API).
+//
+// محادثة "في انتظار الرد" ملهاش رد، فمعرّف مستندها في contextIds و
+// statusIds بس — من غير الـ ids. عشان كده الطلب بيتجمّع من التلاتة،
+// والسيرفر بيقبل ids فاضية لو فيه contextIds أو statusIds.
+export function deletePayloadFor(targets, { limit = 50 } = {}) {
+  const list = Array.isArray(targets) ? targets : [];
+  const collect = (field) =>
+    [...new Set(list.flatMap((conv) => conv?.deleteIds?.[field] || []))]
+      .filter(Boolean)
+      .slice(0, limit);
+  return {
+    ids: collect("ids"),
+    contextIds: collect("contextIds"),
+    statusIds: collect("statusIds"),
+  };
+}
+
+// أنهي محادثات لازم تختفي من القائمة بعد الحذف، بمعرّف المحادثة (رقم
+// الهاتف) مش بمعرّف المستند — الصفحة مفهرسة بالرقم. السيرفر بيرجّع
+// معرّفات المحادثات اللي اتشالت؛ ولو قراءة سجل فشلت في السيرفر وما
+// رجعش معرّف المحادثة، بنعتبر المحادثة اتشالت لو كل سجلاتها اتشالت
+// فعلًا (الرد الوحيد اللي فشل حذفه بيسيبها ظاهرة).
+export function threadsRemovedByDelete(targets, { threads, deletedDocs } = {}) {
+  const removedThreads = new Set(Array.isArray(threads) ? threads : []);
+  const deletedIds = new Set(Array.isArray(deletedDocs) ? deletedDocs : []);
+  const removed = new Set();
+  for (const conv of Array.isArray(targets) ? targets : []) {
+    const id = conv?.id;
+    if (!id) continue;
+    if (removedThreads.has(id)) {
+      removed.add(id);
+      continue;
+    }
+    const docIds = [
+      ...(conv.deleteIds?.ids || []),
+      ...(conv.deleteIds?.contextIds || []),
+      ...(conv.deleteIds?.statusIds || []),
+    ].filter(Boolean);
+    if (docIds.length && docIds.every((docId) => deletedIds.has(docId))) {
+      removed.add(id);
+    }
+  }
+  return removed;
+}
+
 export function buildThreads({
   replies,
   statuses,

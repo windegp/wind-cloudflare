@@ -23,6 +23,15 @@
 //           every delete affordance and the reply box for roles that
 //           may not use them.
 //   DELETE { ids: [...], contextIds?: [...], statusIds?: [...] } ->
+//           ids may be EMPTY when contextIds or statusIds are given: a
+//           conversation with no customer reply ("waiting") has no
+//           whatsappReplies doc, so its status doc ids are the only
+//           records to remove. A fully empty request is still a 400.
+//           The response carries `threads` (the thread ids — normalised
+//           phones — whose records were removed, because the page is
+//           keyed by phone, not by document id) and `deletedDocs`
+//           (every document id actually deleted), so the page can drop
+//           the rows from both the open and the archived list.
 //           deletes the given conversations: the reply doc, the status
 //           doc of the same id, the status doc of the answered message
 //           (contextId), and the status doc the reply was linked to
@@ -46,6 +55,7 @@
 import { NextResponse } from "next/server";
 import {
   firestoreAdminDelete,
+  firestoreAdminGet,
   firestoreAdminList,
   firestoreAdminListAll,
   parseFirestoreDoc,
@@ -54,7 +64,12 @@ import { validDocId } from "@/lib/docId";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { hasAnyPermission } from "@/lib/rbac";
-import { CONVERSATION_LIMIT, buildThreads, splitThreads } from "@/lib/whatsappReplies";
+import {
+  CONVERSATION_LIMIT,
+  buildThreads,
+  normalizePhoneForMatch,
+  splitThreads,
+} from "@/lib/whatsappReplies";
 
 export const dynamic = "force-dynamic";
 
@@ -202,8 +217,11 @@ export async function DELETE(request) {
   const contextIds = Array.isArray(body?.contextIds) ? body.contextIds : [];
   const statusIds = Array.isArray(body?.statusIds) ? body.statusIds : [];
 
+  // محادثة "في انتظار الرد" ملهاش رد، فسجلاتها في contextIds و
+  // statusIds بس. عشان كده ids ممكن تكون فاضية لو فيه سجلات تانية،
+  // والطلب الفاضي تمامًا هو اللي بيترفض.
   if (
-    !ids.length ||
+    (!ids.length && !contextIds.length && !statusIds.length) ||
     ids.length > DELETE_LIMIT ||
     contextIds.length > DELETE_LIMIT ||
     statusIds.length > DELETE_LIMIT ||
@@ -218,11 +236,32 @@ export async function DELETE(request) {
   }
 
   const failed = [];
+  // معرّفات المحادثات اللي اتشالت فعلًا (رقم الهاتف بعد التطبيع) —
+  // الصفحة مفهرسة بالرقم مش بمعرّف المستند، فبترجّع لها عشان تشيل
+  // الصفوف من القائمة والمؤرشف مع بعض.
+  const removedThreads = new Set();
+  const deletedDocs = new Set();
+  const rememberThread = async (collection, id) => {
+    try {
+      const doc = parseFirestoreDoc(await firestoreAdminGet(collection, id));
+      const phone = normalizePhoneForMatch(doc?.from || doc?.to || "");
+      if (phone) removedThreads.add(phone);
+    } catch (error) {
+      logEvent("DELETE_THREAD_LOOKUP_FAILED", {
+        collection,
+        id,
+        error: error && error.message ? error.message : String(error),
+      });
+    }
+  };
   // سجل الحذف: من حذف (uid) وماذا حُذف بالضبط. console.error لأن
   // removeConsole في البرودكشن بيشيل console.log.
-  const logDeleted = (collection, id) =>
+  const logDeleted = (collection, id) => {
+    deletedDocs.add(id);
     logEvent("REPLIES_DELETED", { uid: auth.uid || null, collection, id });
+  };
   for (const id of ids) {
+    await rememberThread(REPLIES_COLLECTION, id);
     try {
       await firestoreAdminDelete(REPLIES_COLLECTION, id);
       logDeleted(REPLIES_COLLECTION, id);
@@ -245,6 +284,7 @@ export async function DELETE(request) {
     }
   }
   for (const contextId of new Set(contextIds)) {
+    await rememberThread(STATUSES_COLLECTION, contextId);
     try {
       await firestoreAdminDelete(STATUSES_COLLECTION, contextId);
       logDeleted(STATUSES_COLLECTION, contextId);
@@ -261,6 +301,7 @@ export async function DELETE(request) {
   const handledStatusIds = new Set([...ids, ...contextIds]);
   for (const statusId of new Set(statusIds)) {
     if (handledStatusIds.has(statusId)) continue;
+    await rememberThread(STATUSES_COLLECTION, statusId);
     try {
       await firestoreAdminDelete(STATUSES_COLLECTION, statusId);
       logDeleted(STATUSES_COLLECTION, statusId);
@@ -314,5 +355,10 @@ export async function DELETE(request) {
     );
   }
 
-  return NextResponse.json({ ok: true, deleted: ids });
+  return NextResponse.json({
+    ok: true,
+    deleted: ids,
+    threads: [...removedThreads],
+    deletedDocs: [...deletedDocs],
+  });
 }
