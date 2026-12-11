@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   firestoreAdminList: vi.fn(),
   firestoreAdminListAll: vi.fn(),
   firestoreAdminDelete: vi.fn(),
+  firestoreAdminGet: vi.fn(),
   serverOrderStoreQuery: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ vi.mock("@/lib/firestoreAdmin", async (importOriginal) => {
     firestoreAdminList: mocks.firestoreAdminList,
     firestoreAdminListAll: mocks.firestoreAdminListAll,
     firestoreAdminDelete: mocks.firestoreAdminDelete,
+    firestoreAdminGet: mocks.firestoreAdminGet,
   };
 });
 
@@ -536,7 +538,7 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
       contextIds: ["wamid.sent1"],
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, deleted: ["wamid.r1"] });
+    expect(await res.json()).toMatchObject({ ok: true, deleted: ["wamid.r1"] });
     expect(mocks.firestoreAdminDelete).toHaveBeenCalledWith(
       "whatsappReplies",
       "wamid.r1",
@@ -555,7 +557,7 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
   it("accepts the single-id form and bulk ids", async () => {
     const single = await del({ id: "wamid.r1" });
     expect(single.status).toBe(200);
-    expect(await single.json()).toEqual({
+    expect(await single.json()).toMatchObject({
       ok: true,
       deleted: ["wamid.r1"],
     });
@@ -566,7 +568,7 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
       contextIds: ["wamid.sent1", "wamid.sent1"],
     });
     expect(bulk.status).toBe(200);
-    expect(await bulk.json()).toEqual({
+    expect(await bulk.json()).toMatchObject({
       ok: true,
       deleted: ["wamid.r1", "wamid.r2"],
     });
@@ -576,6 +578,64 @@ describe("DELETE /api/admin/whatsapp/replies", () => {
         ([c, id]) => c === "whatsappStatuses" && id === "wamid.sent1",
       ),
     ).toHaveLength(1);
+  });
+
+  it("deletes a waiting conversation that has no reply doc", async () => {
+    // محادثة "في انتظار الرد": مفيش رد، فالسجلات في statusIds بس.
+    mocks.firestoreAdminGet.mockResolvedValue(
+      statusDoc("wamid.sent2", "2026-12-10T10:00:00Z"),
+    );
+    const res = await del({
+      ids: [],
+      contextIds: ["wamid.sent2"],
+      statusIds: ["wamid.sent2"],
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    // سجل التسليم اتحذف مرة واحدة (contextId و statusId نفس المستند).
+    expect(
+      mocks.firestoreAdminDelete.mock.calls.filter(
+        ([collection, id]) =>
+          collection === "whatsappStatuses" && id === "wamid.sent2",
+      ),
+    ).toHaveLength(1);
+    // الصفحة مفهرسة بالرقم، فالسيرفر بيرجّع معرّف المحادثة.
+    expect(body.threads).toEqual(["01055351494"]);
+    expect(body.deletedDocs).toEqual(["wamid.sent2"]);
+  });
+
+  it("returns the thread ids and every deleted doc id", async () => {
+    mocks.firestoreAdminGet.mockImplementation((collection, id) =>
+      Promise.resolve(
+        collection === "whatsappReplies"
+          ? replyDoc(id, "2026-12-10T10:00:00Z")
+          : statusDoc(id, "2026-12-10T10:00:00Z"),
+      ),
+    );
+    const res = await del({ ids: ["wamid.r1"], contextIds: ["wamid.sent1"] });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.threads).toEqual(["01055351494"]);
+    expect([...body.deletedDocs].sort()).toEqual(["wamid.r1", "wamid.sent1"]);
+  });
+
+  it("still deletes when the thread lookup fails, just without the thread id", async () => {
+    mocks.firestoreAdminGet.mockRejectedValue(new Error("firestore down"));
+    const res = await del({ ids: ["wamid.r1"] });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.threads).toEqual([]);
+    expect(body.deletedDocs).toEqual(["wamid.r1"]);
+  });
+
+  it("rejects a request with no ids at all", async () => {
+    for (const bad of [{}, { ids: [], contextIds: [], statusIds: [] }]) {
+      const res = await del(bad);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ ok: false, error: "invalid_ids" });
+    }
+    expect(mocks.firestoreAdminDelete).not.toHaveBeenCalled();
   });
 
   it("rejects empty, oversized and unsafe ids", async () => {

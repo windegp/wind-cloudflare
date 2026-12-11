@@ -7,8 +7,10 @@ import {
   formatCairoDate,
   formatCairoDateTime,
   formatCairoTime,
+  deletePayloadFor,
   normalizePhoneForMatch,
   threadMatchesSearch,
+  threadsRemovedByDelete,
   threadStatus,
 } from "@/lib/whatsappReplies";
 import {
@@ -457,21 +459,19 @@ export default function WhatsappRepliesPage() {
 
   const doDelete = useCallback(async () => {
     if (!deleteTarget || deleting) return;
+    // التحديد ممكن يشمل محادثات في تاب المؤرشف، فبناخد من القائمتين
+    // مع بعض بدل القائمة المفتوحة بس.
     const targets =
       deleteTarget.kind === "bulk"
-        ? conversations.filter((c) => selected.has(c.id))
+        ? [...conversations, ...archivedThreads].filter((c) =>
+            selected.has(c.id),
+          )
         : [deleteTarget.conversation];
-    // المحادثة الواحدة ممكن تحمل عشرات السجلات (ردود + حالات)، فالـ
-    // ids اللي بتتبعت هي كل سجلات المحادثة، بحد أقصى 50 لكل قائمة
-    // (نفس حد الـ API).
-    const collect = (field) =>
-      [...new Set(targets.flatMap((c) => c.deleteIds?.[field] || []))]
-        .filter(Boolean)
-        .slice(0, 50);
-    const ids = collect("ids");
-    const contextIds = collect("contextIds");
-    const statusIds = collect("statusIds");
-    if (!ids.length) {
+    // المحادثة الواحدة ممكن تحمل عشرات السجلات (ردود + حالات)، فبنبعت
+    // كل سجلات المحادثة. محادثة "في انتظار الرد" ملهاش رد خالص،
+    // فسجلاتها في contextIds و statusIds بس — ولازم تتحذف برضه.
+    const { ids, contextIds, statusIds } = deletePayloadFor(targets);
+    if (!ids.length && !contextIds.length && !statusIds.length) {
       setDeleteTarget(null);
       return;
     }
@@ -485,20 +485,30 @@ export default function WhatsappRepliesPage() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok)
         throw new Error(json.error || `status ${res.status}`);
-      const deleted = new Set(ids);
-      setConversations((prev) => prev.filter((c) => !deleted.has(c.id)));
+      // الصفحة مفهرسة بمعرّف المحادثة (رقم الهاتف)، مش بمعرّف المستند،
+      // فبنشيل الصفوف بمعرّف المحادثة اللي السيرفر رجّعه. والمؤرشف
+      // بيتفلتر كمان، وإلا المحادثة تفضل في تاب المؤرشف وعدّاده.
+      const removed = threadsRemovedByDelete(targets, {
+        threads: json.threads,
+        deletedDocs: json.deletedDocs,
+      });
+      setConversations((prev) => prev.filter((c) => !removed.has(c.id)));
+      setArchivedThreads((prev) => prev.filter((c) => !removed.has(c.id)));
       setSelected((prev) => {
         const next = new Set(prev);
-        ids.forEach((id) => next.delete(id));
+        removed.forEach((id) => next.delete(id));
         return next;
       });
       setExpanded((prev) => {
         const next = new Set(prev);
-        ids.forEach((id) => next.delete(id));
+        removed.forEach((id) => next.delete(id));
         return next;
       });
+      const removedCount = removed.size || targets.length;
       setToast(
-        ids.length === 1 ? "تم حذف المحادثة." : `تم حذف ${countLabel(ids.length)}.`,
+        removedCount === 1
+          ? "تم حذف المحادثة."
+          : `تم حذف ${countLabel(removedCount)}.`,
       );
     } catch {
       setToast("تعذّر الحذف، حاول مرة أخرى.");
@@ -506,7 +516,7 @@ export default function WhatsappRepliesPage() {
       setDeleting(false);
       setDeleteTarget(null);
     }
-  }, [deleteTarget, deleting, conversations, selected]);
+  }, [deleteTarget, deleting, conversations, archivedThreads, selected]);
 
   const allVisibleSelected =
     visible.length > 0 && visible.every((c) => selected.has(c.id));
