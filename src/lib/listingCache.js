@@ -68,6 +68,20 @@ export async function fetchCategoryFirstPage(db, slug, limitCount = CATEGORY_PAG
   return serializeData({ products, lastDocId: cursor ? cursor.id : null, hasMore });
 }
 
+/** Shared KV-first category listing. A lazy DB factory is only called on a valid cache miss. */
+export async function getCachedCategoryFirstPage(db, slug, { kvGet, kvSet }) {
+  if (!isCacheableCategorySlug(slug)) return null;
+
+  const key = categoryPageKey(slug);
+  const cached = await kvGet(key);
+  if (cached) return { data: cached, cache: "HIT" };
+
+  const data = await fetchCategoryFirstPage(typeof db === "function" ? db() : db, slug);
+  // Empty results are not cached, so unknown slugs cannot fill KV.
+  if (data.products.length > 0) await kvSet(key, data, LISTING_TTL_SECONDS);
+  return { data, cache: "MISS" };
+}
+
 /** Same query as useRelatedProducts step 2: up to 6 products in the collection (own product and hidden ones are removed by the client). */
 export async function fetchRelatedByCollection(db, value) {
   const snap = await getDocs(
