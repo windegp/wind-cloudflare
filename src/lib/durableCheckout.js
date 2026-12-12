@@ -7,14 +7,18 @@ import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 export const CHECKOUT_ATTEMPTS = "WindCheckoutAttempts";
 export const CHECKOUT_OUTBOX = "WindCheckoutOutbox";
 // The counter, its document id and the index key live with the allocator so
-// the manual-order flow and the web checkout share one sequence.
-export { ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID, orderNumberIndexId };
+// the manual-order flow and the web checkout share one sequence. Imported for
+// local use and re-exported for the durable-flow tests; consumers that only
+// need the constants import them from the allocator directly (a re-export of
+// imported bindings did not survive the production bundle for track-order).
 import {
   ORDER_NUMBER_COLLECTION,
   ORDER_SEQUENCE_ID,
   SEQUENCE_FLOOR,
   orderNumberIndexId,
 } from "@/lib/orderNumberAllocation";
+
+export { ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID, orderNumberIndexId };
 export class CheckoutPersistenceError extends Error {
   constructor(code, status, message) { super(message); this.code = code; this.status = status; }
 }

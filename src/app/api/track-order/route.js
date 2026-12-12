@@ -1,7 +1,11 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { parseDisplayNumber } from "@/lib/orderDisplayNumber";
 import { validDocId } from "@/lib/docId";
-import { CHECKOUT_ATTEMPTS, ORDER_NUMBER_COLLECTION, orderNumberIndexId } from "@/lib/durableCheckout";
+import { CHECKOUT_ATTEMPTS } from "@/lib/durableCheckout";
+import {
+  ORDER_NUMBER_COLLECTION,
+  orderNumberIndexId,
+} from "@/lib/orderNumberAllocation";
 import { NextResponse } from "next/server";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import {
@@ -88,7 +92,15 @@ export async function POST(request) {
       return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
     }
     return NextResponse.json({ found: true, order: toPublicOrder(order, orderNumber) }, { headers: HEADERS });
-  } catch {
+  } catch (error) {
+    // كود الخطأ بس — بلا بيانات عميل ولا أرقام — عشان أي عطل زي ده يبان
+    // في السجلات بدل ما يتحوّل لرسالة عامة بلا أثر.
+    console.error(
+      JSON.stringify({
+        event: "track_order_failed",
+        code: error && error.code ? error.code : "UNKNOWN",
+      }),
+    );
     return NextResponse.json(
       { found: false, message: "حصلت مشكلة مؤقتة. حاول تاني بعد شوية." },
       { status: 500, headers: HEADERS }
