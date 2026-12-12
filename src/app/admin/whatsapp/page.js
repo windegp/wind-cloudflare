@@ -13,6 +13,7 @@ import {
   threadsRemovedByDelete,
   threadStatus,
 } from "@/lib/whatsappReplies";
+import { splitWhatsappLines } from "@/lib/whatsappTextFormat";
 import {
   ChevronDown,
   MessageSquare,
@@ -982,9 +983,24 @@ export default function WhatsappRepliesPage() {
                                     </>
                                   ) : (
                                     <p className="wa-tpl-lines">
-                                      {message.text ||
-                                        message.summary ||
-                                        "رسالة تأكيد الطلب"}
+                                      {/* سطر مغلّف بنجمتين مفردتين زي
+                                          واتساب = عريض، ومن غير النجمات.
+                                          باقي السطور زي ما هي حرفيًا،
+                                          والفواصل بينها محفوظة (pre-line). */}
+                                      {splitWhatsappLines(
+                                        message.text ||
+                                          message.summary ||
+                                          "رسالة تأكيد الطلب",
+                                      ).map((line, index) => (
+                                        <React.Fragment key={index}>
+                                          {index > 0 ? "\n" : null}
+                                          {line.bold ? (
+                                            <strong>{line.text}</strong>
+                                          ) : (
+                                            line.text
+                                          )}
+                                        </React.Fragment>
+                                      ))}
                                     </p>
                                   )}
                                   <OutgoingFoot
