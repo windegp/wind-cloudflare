@@ -455,6 +455,64 @@ describe("POST auto-reply / auto-cancel", () => {
     ]);
   });
 
+  it("cancels a web order that has no Fulfillment Status at all", async () => {
+    // الشيك آوت ما بيكتبش الحقل، فالمستند الحقيقي مش فيه المفتاح خالص.
+    linkOrder({ "Fulfillment Status": undefined });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).toHaveBeenCalledTimes(1);
+    expect(mocks.serverOrderStore.commit).toHaveBeenCalledWith([
+      {
+        collection: "Orders",
+        id: ORDER_ID,
+        data: { "Fulfillment Status": "cancelled" },
+        version: "v1",
+        merge: true,
+      },
+    ]);
+    expect(sentTextBodies()).toEqual([
+      "*Order Cancelled!*\nYour order #WIND-9 from WIND Shopping is cancelled ✅\nThank you for letting us know",
+    ]);
+  });
+
+  it("still blocks a missing-status order that already went to a shipper", async () => {
+    linkOrder({ "Fulfillment Status": undefined, bostaTrackingNumber: "BST-1" });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toEqual([
+      "We received your cancellation request — our team will contact you to confirm.",
+    ]);
+  });
+
+  it("never auto-cancels a paid order that has no Fulfillment Status", async () => {
+    linkOrder({ "Fulfillment Status": undefined, "Financial Status": "paid" });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toEqual([
+      "We received your cancellation request — our team will contact you to confirm.",
+    ]);
+  });
+
+  it("never auto-cancels a test order that has no Fulfillment Status", async () => {
+    linkOrder({ "Fulfillment Status": undefined, isTest: true });
+    const res = await post(
+      autoReplyBody({ button: { payload: "Cancel", text: "Cancel" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.serverOrderStore.commit).not.toHaveBeenCalled();
+    expect(sentTextBodies()).toEqual([
+      "We received your cancellation request — our team will contact you to confirm.",
+    ]);
+  });
+
   it("cancel on a shipped order changes nothing and sends the staff follow-up", async () => {
     linkOrder({ "Fulfillment Status": "shipped" });
     const res = await post(
