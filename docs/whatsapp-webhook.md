@@ -252,15 +252,22 @@ gets an automatic answer. Shared helper: `src/lib/whatsappSend.js`
   $0.0036 per template message (Utility, Egypt).
 - Auto-reply — `POST /api/whatsapp/webhook`, after a reply is stored
   with intent `confirm` or `cancel` (button id or digit 1/2). The
-  approved texts, verbatim ({{1}} = order number):
-  - Confirm EN: "Order Confirmed! Your order #{{1}} from WIND
-    Shopping is confirmed ✅ Thank you for your trust"
-  - Confirm AR: "تم تأكيد الطلب! تم تأكيد طلبك رقم #{{1}} من
-    WIND Shopping ✅ شكراً لثقتك"
-  - Cancel EN: "Order Cancelled. Your order #{{1}} from WIND
-    Shopping has been cancelled. Thank you for letting us know."
-  - Cancel AR: "تم إلغاء الطلب. تم إلغاء طلبك رقم #{{1}} من
-    WIND Shopping. شكراً لإبلاغنا."
+  approved texts, verbatim ({{1}} = order number). Three lines each,
+  sent as one free-form text message: the first line is wrapped in
+  asterisks, which WhatsApp renders bold, and the lines are separated
+  by `\n`. The no-number variants (`AUTO_REPLY_NO_NUMBER_TEXTS`, sent
+  when the order has no display number) follow the same three lines
+  without the order number.
+  - Confirm EN — line 1: "*Order Confirmed!*", line 2: "Your order
+    #{{1}} from WIND Shopping is confirmed ✅", line 3: "Thank you for
+    your trust"
+  - Confirm AR — line 1: "*تم تأكيد الطلب!*", line 2: "طلبك رقم #{{1}}
+    من WIND Shopping تم تأكيده ✅", line 3: "شكراً لثقتك"
+  - Cancel EN — line 1: "*Order Cancelled!*", line 2: "Your order
+    #{{1}} from WIND Shopping is cancelled ✅", line 3: "Thank you for
+    letting us know"
+  - Cancel AR — line 1: "*تم إلغاء الطلب!*", line 2: "طلبك رقم #{{1}}
+    من WIND Shopping تم إلغاؤه ✅", line 3: "شكراً لإبلاغنا"
   The number in the text is read literally from the
   `whatsappConfirmations` record the auto-send wrote (or, on the
   phone fallback, from the order document's own number). When there
@@ -302,8 +309,8 @@ gets an automatic answer. Shared helper: `src/lib/whatsappSend.js`
   exception: when the order is ALREADY cancelled at the moment of the
   reply (a previous attempt cancelled it and its WhatsApp send
   failed, so the retry runs on a cancelled order), the retry sends the
-  "has been cancelled" text with the order number instead of the
-  follow-up, and it never commits a second cancel.
+  cancelled text with the order number instead of the follow-up, and
+  it never commits a second cancel.
 
 ## v1 limits (deliberate)
 

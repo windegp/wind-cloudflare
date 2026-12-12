@@ -403,7 +403,7 @@ async function handleAutoReply(record) {
     let cancelled = false;
     if (intent === "cancel") {
       // Decide the text AFTER the cancel attempt: only a really
-      // cancelled order gets the "has been cancelled" text.
+      // cancelled order gets the cancelled text.
       cancelled = await tryAutoCancelOrder(
         link.orderId,
         order,

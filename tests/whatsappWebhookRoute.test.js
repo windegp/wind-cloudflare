@@ -393,7 +393,7 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(await res.json()).toEqual({ ok: true });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(sentTextBodies()).toEqual([
-      "Order Confirmed! Your order #WIND-9 from WIND Shopping is confirmed ✅ Thank you for your trust",
+      "*Order Confirmed!*\nYour order #WIND-9 from WIND Shopping is confirmed ✅\nThank you for your trust",
     ]);
     expect(sentWrites()).toHaveLength(1);
     expect(sentWrites()[0][1]).toBe("wamid.auto-9");
@@ -411,7 +411,7 @@ describe("POST auto-reply / auto-cancel", () => {
     );
     expect(res.status).toBe(200);
     expect(sentTextBodies()).toEqual([
-      "تم تأكيد الطلب! تم تأكيد طلبك رقم #WIND-9 من WIND Shopping ✅ شكراً لثقتك",
+      "*تم تأكيد الطلب!*\nطلبك رقم #WIND-9 من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
     ]);
   });
 
@@ -430,7 +430,7 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(res.status).toBe(200);
     expect(mocks.firestoreAdminGet).not.toHaveBeenCalled();
     expect(sentTextBodies()).toEqual([
-      "تم تأكيد الطلب! تم تأكيد طلبك رقم #WIND-9 من WIND Shopping ✅ شكراً لثقتك",
+      "*تم تأكيد الطلب!*\nطلبك رقم #WIND-9 من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
     ]);
   });
 
@@ -451,7 +451,7 @@ describe("POST auto-reply / auto-cancel", () => {
       },
     ]);
     expect(sentTextBodies()).toEqual([
-      "Order Cancelled. Your order #WIND-9 from WIND Shopping has been cancelled. Thank you for letting us know.",
+      "*Order Cancelled!*\nYour order #WIND-9 from WIND Shopping is cancelled ✅\nThank you for letting us know",
     ]);
   });
 
@@ -584,7 +584,7 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(res.status).toBe(200);
     expect(mocks.serverOrderStore.commit).toHaveBeenCalledTimes(1);
     expect(sentTextBodies()).toEqual([
-      "Order Cancelled. Your order #WIND-9 from WIND Shopping has been cancelled. Thank you for letting us know.",
+      "*Order Cancelled!*\nYour order #WIND-9 from WIND Shopping is cancelled ✅\nThank you for letting us know",
     ]);
   });
 
@@ -605,7 +605,7 @@ describe("POST auto-reply / auto-cancel", () => {
     delete body.entry[0].changes[0].value.messages[0].context;
     expect((await post(body)).status).toBe(200);
     expect(sentTextBodies()).toEqual([
-      "تم تأكيد الطلب! تم تأكيد طلبك رقم #1003 من WIND Shopping ✅ شكراً لثقتك",
+      "*تم تأكيد الطلب!*\nطلبك رقم #1003 من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
     ]);
   });
 
@@ -620,7 +620,7 @@ describe("POST auto-reply / auto-cancel", () => {
     delete body.entry[0].changes[0].value.messages[0].context;
     expect((await post(body)).status).toBe(200);
     expect(sentTextBodies()).toEqual([
-      "تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك",
+      "*تم تأكيد الطلب!*\nطلبك من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
     ]);
   });
 
@@ -638,7 +638,7 @@ describe("POST auto-reply / auto-cancel", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(sentWrites()).toHaveLength(1);
     expect(sentTextBodies()[1]).toBe(
-      "Order Confirmed! Your order #WIND-9 from WIND Shopping is confirmed ✅ Thank you for your trust",
+      "*Order Confirmed!*\nYour order #WIND-9 from WIND Shopping is confirmed ✅\nThank you for your trust",
     );
   });
 
@@ -664,7 +664,7 @@ describe("POST auto-reply / auto-cancel", () => {
 
     // نص الإلغاء برقم العرض، مفيش نص متابعة، ومفيش إلغاء تاني.
     expect(sentTextBodies().at(-1)).toBe(
-      "Order Cancelled. Your order #WIND-9 from WIND Shopping has been cancelled. Thank you for letting us know.",
+      "*Order Cancelled!*\nYour order #WIND-9 from WIND Shopping is cancelled ✅\nThank you for letting us know",
     );
     expect(sentTextBodies()).not.toContain(
       "We received your cancellation request — our team will contact you to confirm.",

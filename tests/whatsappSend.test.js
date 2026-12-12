@@ -67,7 +67,7 @@ describe("buildAutoReplyText (approved Vesper-style texts, verbatim)", () => {
         orderNumber: "WIND-1",
       }),
     ).toBe(
-      "Order Confirmed! Your order #WIND-1 from WIND Shopping is confirmed ✅ Thank you for your trust",
+      "*Order Confirmed!*\nYour order #WIND-1 from WIND Shopping is confirmed ✅\nThank you for your trust",
     );
   });
 
@@ -79,7 +79,7 @@ describe("buildAutoReplyText (approved Vesper-style texts, verbatim)", () => {
         orderNumber: "WIND-1",
       }),
     ).toBe(
-      "تم تأكيد الطلب! تم تأكيد طلبك رقم #WIND-1 من WIND Shopping ✅ شكراً لثقتك",
+      "*تم تأكيد الطلب!*\nطلبك رقم #WIND-1 من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
     );
   });
 
@@ -91,7 +91,7 @@ describe("buildAutoReplyText (approved Vesper-style texts, verbatim)", () => {
         orderNumber: "WIND-1",
       }),
     ).toBe(
-      "Order Cancelled. Your order #WIND-1 from WIND Shopping has been cancelled. Thank you for letting us know.",
+      "*Order Cancelled!*\nYour order #WIND-1 from WIND Shopping is cancelled ✅\nThank you for letting us know",
     );
   });
 
@@ -103,7 +103,7 @@ describe("buildAutoReplyText (approved Vesper-style texts, verbatim)", () => {
         orderNumber: "WIND-1",
       }),
     ).toBe(
-      "تم إلغاء الطلب. تم إلغاء طلبك رقم #WIND-1 من WIND Shopping. شكراً لإبلاغنا.",
+      "*تم إلغاء الطلب!*\nطلبك رقم #WIND-1 من WIND Shopping تم إلغاؤه ✅\nشكراً لإبلاغنا",
     );
   });
 
@@ -122,18 +122,18 @@ describe("buildAutoReplyText (approved Vesper-style texts, verbatim)", () => {
     // ممنوع معرّف مستند كرقم: النص بيتبعت بدون رقم بدل ما نخترع واحد.
     expect(
       buildAutoReplyText({ intent: "confirm", language: "ar", orderNumber: " " }),
-    ).toBe("تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك");
+    ).toBe("*تم تأكيد الطلب!*\nطلبك من WIND Shopping تم تأكيده ✅\nشكراً لثقتك");
     expect(buildAutoReplyText({ intent: "confirm", language: "ar" })).toBe(
-      "تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك",
+      "*تم تأكيد الطلب!*\nطلبك من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
     );
     expect(buildAutoReplyText({ intent: "confirm", language: "en" })).toBe(
-      "Order Confirmed! Your order from WIND Shopping is confirmed ✅ Thank you for your trust",
+      "*Order Confirmed!*\nYour order from WIND Shopping is confirmed ✅\nThank you for your trust",
     );
     expect(buildAutoReplyText({ intent: "cancel", language: "ar" })).toBe(
-      "تم إلغاء الطلب. تم إلغاء طلبك من WIND Shopping. شكراً لإبلاغنا.",
+      "*تم إلغاء الطلب!*\nطلبك من WIND Shopping تم إلغاؤه ✅\nشكراً لإبلاغنا",
     );
     expect(buildAutoReplyText({ intent: "cancel", language: "en" })).toBe(
-      "Order Cancelled. Your order from WIND Shopping has been cancelled. Thank you for letting us know.",
+      "*Order Cancelled!*\nYour order from WIND Shopping is cancelled ✅\nThank you for letting us know",
     );
   });
 
