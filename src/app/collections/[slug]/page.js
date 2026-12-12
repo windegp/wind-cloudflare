@@ -6,7 +6,7 @@ import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { buildBreadcrumbJsonLd } from "../../../lib/seo-helpers";
 
-const VIRTUAL = new Set(["shop-all", "sale"]);
+const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
 
 // Use edge-compatible Firebase when running on edge runtime
 const isEdgeRuntime = typeof window === 'undefined' && process.env.NEXT_RUNTIME === 'edge';

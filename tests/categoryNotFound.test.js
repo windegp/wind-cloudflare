@@ -26,7 +26,7 @@ it("returns missing-category metadata and calls notFound for an unknown slug", a
   expect(mocks.notFound).toHaveBeenCalledOnce();
 });
 
-it.each(["shop-all", "sale"])("keeps %s visible and indexable without a Firestore document", async (slug) => {
+it.each(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"])("keeps %s visible and indexable without a Firestore document", async (slug) => {
   expect(await generateMetadata(args(slug))).toMatchObject({
     alternates: { canonical: `https://windeg.com/collections/${slug}` },
   });
