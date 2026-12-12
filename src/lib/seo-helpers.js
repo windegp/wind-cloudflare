@@ -3,34 +3,40 @@
 // دوال بناء JSON-LD بسيطة، بدون أي علاقة بـ Tracking/Pixel/CAPI/GA4/Catalog.
 // الهدف فقط: تفادي تكرار نفس الـ schema في أكثر من مكان.
 
+import { CONTACT_INFO } from "./contactInfo";
+
 const SITE_URL = "https://windeg.com";
 
-/**
- * Organization / OnlineStore JSON-LD — يُستخدم مرة واحدة فقط في Root Layout.
- * logoUrl: القيمة القادمة من settings.logoUrl مع fallback لـ /logo.png (نفس منطق Navbar).
- */
+export function buildMerchantReturnPolicyJsonLd(settings) {
+  return {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "EG",
+    returnPolicyCountry: "EG",
+    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+    merchantReturnDays: settings?.returnPolicy?.merchantReturnDays ?? 14,
+    itemDefectReturnFees: "https://schema.org/FreeReturn",
+    customerRemorseReturnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
+  };
+}
+
+/** OnlineStore JSON-LD, rendered once by the root layout. */
 export function buildOrganizationJsonLd(settings) {
-  const logo = settings?.logoUrl || `${SITE_URL}/logo.png`;
-  const merchantReturnDays = settings?.returnPolicy?.merchantReturnDays ?? 14;
   return {
     "@context": "https://schema.org",
     "@type": "OnlineStore",
-    "name": "WIND Shopping",
-    "url": SITE_URL,
-    "logo": logo,
-    // 🔥 MerchantReturnPolicy — لا يوجد returnFees عام (السياسة تختلف حسب السبب)،
-    // ولا returnMethod (غير محدد صراحة في سياسة الموقع الحالية). merchantReturnDays
-    // من settings.returnPolicy (قابل للتعديل من لوحة الأدمن)، الباقي قيم بنيوية ثابتة
-    // (عيب صناعة/منتج خطأ = مجاني، تغيير مقاس/لون = العميل يتحمل المصاريف).
-    "hasMerchantReturnPolicy": {
-      "@type": "MerchantReturnPolicy",
-      "applicableCountry": "EG",
-      "returnPolicyCountry": "EG",
-      "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
-      "merchantReturnDays": merchantReturnDays,
-      "itemDefectReturnFees": "https://schema.org/FreeReturn",
-      "customerRemorseReturnFees": "https://schema.org/ReturnFeesCustomerResponsibility"
-    }
+    name: "WIND Shopping",
+    url: SITE_URL,
+    logo: settings?.logoUrl || `${SITE_URL}/logo.png`,
+    telephone: CONTACT_INFO.phone.href.slice("tel:".length),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: "Villa 27, Samira Moussa Street, Fifth District",
+      addressLocality: "El Obour",
+      addressRegion: "Cairo Governorate",
+      addressCountry: "EG",
+    },
+    sameAs: [CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href],
+    hasMerchantReturnPolicy: buildMerchantReturnPolicyJsonLd(settings),
   };
 }
 
@@ -106,3 +112,19 @@ export function buildBreadcrumbJsonLd(items = []) {
   };
 }
 
+
+export function buildProductBreadcrumbJsonLd(product, id, sourceCategory) {
+  const items = [{ name: "WIND Shopping", url: SITE_URL }];
+  const firstCollection = Array.isArray(product.collections) ? product.collections[0] : null;
+  const collectionSlug = [firstCollection, sourceCategory]
+    .filter((value) => typeof value === "string")
+    .map((value) => value.trim().replace(/^\/+/, ""))
+    .find((value) => /^(?!\.{1,2}$)[\p{L}\p{M}\p{N}._-]{1,100}$/u.test(value));
+  if (collectionSlug) {
+    const name = collectionSlug.split(/[-_]+/).filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+    if (name) items.push({ name, url: `${SITE_URL}/collections/${encodeURIComponent(collectionSlug)}` });
+  }
+  items.push({ name: product.title, url: `${SITE_URL}/products/${id}` });
+  return buildBreadcrumbJsonLd(items);
+}
