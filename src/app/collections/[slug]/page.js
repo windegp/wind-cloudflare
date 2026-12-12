@@ -1,9 +1,12 @@
 import { getDb } from "../../../lib/firebase"; 
 import { getFirebaseEdge, getEdgeDb } from "../../../lib/firebase-edge";
 import { collection, query, where, getDocs, limit } from "firebase/firestore/lite";
+import { notFound } from "next/navigation";
 import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { buildBreadcrumbJsonLd } from "../../../lib/seo-helpers";
+
+const VIRTUAL = new Set(["shop-all", "sale"]);
 
 // Use edge-compatible Firebase when running on edge runtime
 const isEdgeRuntime = typeof window === 'undefined' && process.env.NEXT_RUNTIME === 'edge';
@@ -65,7 +68,8 @@ async function getCategoryData(slug) {
       return category;
     }
   } catch (error) {
-    console.error("Error fetching category data:", error);
+    if (!VIRTUAL.has(slug)) throw error;
+    console.error("Error fetching virtual category data:", error);
   }
   return null;
 }
@@ -74,6 +78,9 @@ async function getCategoryData(slug) {
 export async function generateMetadata({ params }) {
   const { slug } = await params;
   const category = await getCategoryData(slug);
+  if (!category && !VIRTUAL.has(slug)) {
+    return { title: "القسم غير موجود | WIND", robots: { index: false, follow: false } };
+  }
 
   const formatSlugToName = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
   const fallbackTitle = slug === 'isdal' ? 'الإسدالات' : slug === 'shawls' ? 'الشيلان' : formatSlugToName(slug);
@@ -101,6 +108,7 @@ export default async function CategoryPageServer({ params }) {
   const { slug } = await params;
   
   const categoryData = await getCategoryData(slug);
+  if (!categoryData && !VIRTUAL.has(slug)) notFound();
   
   const formatSlugToName = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
   const fallbackTitle = slug === 'isdal' ? 'الإسدالات' : slug === 'shawls' ? 'الشيلان' : formatSlugToName(slug);
