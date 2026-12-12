@@ -1366,6 +1366,10 @@ export default function CheckoutPage() {
         }, 25000, "الاتصال بطيء وقت تأكيد الطلب. حاول تاني، ومش هيتكرر الطلب لأن رقمه ثابت.");
 
         if (!res.ok) throw new Error('حدث خطأ في إنشاء الطلب');
+        // رقم الطلب المعروض اللي رجع من السيرفر (1851…). للعرض بس: مش
+        // داخل في الدفع ولا في التتبع ولا في الإيميلات.
+        const created = await res.json().catch(() => ({}));
+        const createdNumber = Number(created?.data?.orderNumber);
 
         // 🔥 لازم نحفظ بيانات السلة هنا (snapshot) قبل clearCart()
         // وإلا cartItems تصبح فاضية أو جزئية وقت إرسال Purchase بسبب إعادة الرندر بعد await
@@ -1445,7 +1449,11 @@ export default function CheckoutPage() {
         // Not used for tracking, emails or payment checks.
         try {
           sessionStorage.setItem("wind_order_display_v1", JSON.stringify({
-            orderId, paymentMethod, customerEmail: formData.email,
+            orderId,
+            ...(Number.isSafeInteger(createdNumber) && createdNumber >= 1001
+              ? { orderNumber: createdNumber }
+              : {}),
+            paymentMethod, customerEmail: formData.email,
             formData: { firstName: formData.firstName, lastName: formData.lastName, address: formData.address, city: formData.city, governorate: formData.governorate, phone: formData.phone },
             lineItems: Array.isArray(quote.lineItems) ? quote.lineItems.map(i => ({ productTitle: i.productTitle || i.name, price: i.price, quantity: i.quantity, selectedSize: i.selectedSize, selectedColor: i.selectedColor, image: i.image })) : [],
             subtotal: quote.subtotal, discount: quote.discount, shipping: quote.shipping, total: quote.total,
