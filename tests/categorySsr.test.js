@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
+import { beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ getPage: vi.fn(), ready: vi.fn(), getDocs: vi.fn(), getDoc: vi.fn(), startAfter: vi.fn() }));
+vi.mock("@/context/CartContext", () => ({ useCart: () => ({ offers: [] }) }));
+vi.mock("@/context/GlobalLoaderContext", () => ({ usePageReady: () => ({ signalPageReady: mocks.ready }), useGlobalLoader: () => ({ isVisible: false }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/collections/knitwear", notFound: () => { throw new Error("not found"); } }));
+vi.mock("next/link", async () => {
+  const { createElement } = await import("react");
+  return { default: ({ children, href, ...props }) => createElement("a", { href, ...props }, children) };
+});
+vi.mock("@/components/QuickViewModal", () => ({ default: () => null }));
+vi.mock("@/components/products/ProductReviews", () => ({ default: () => null }));
+vi.mock("@/components/icons-extra", () => Object.fromEntries(["ChevronDown", "Layout", "ShoppingBag", "Eye", "Heart", "Star", "X"].map(k => [k, () => null])));
+vi.mock("@/lib/firebase", () => ({ getDb: () => ({}) }));
+vi.mock("@/lib/firebase-edge", () => ({ getEdgeDb: () => ({}) }));
+vi.mock("@/lib/kv-cache", () => ({ kvGet: async () => ({ name: "Knitwear", description: "Winter collection" }), kvSet: vi.fn() }));
+vi.mock("@/lib/listingCache", () => ({ getCachedCategoryFirstPage: mocks.getPage }));
+vi.mock("firebase/firestore/lite", () => ({
+  collection: vi.fn(), doc: vi.fn((_db, _collection, id) => ({ id })), getDoc: mocks.getDoc, getDocs: mocks.getDocs,
+  query: vi.fn(), where: vi.fn(), limit: vi.fn(), orderBy: vi.fn(), startAfter: mocks.startAfter,
+  documentId: vi.fn(), deleteDoc: vi.fn(), updateDoc: vi.fn(), increment: vi.fn(), setDoc: vi.fn(),
+  Timestamp: {}, serverTimestamp: vi.fn(), getCountFromServer: vi.fn(), addDoc: vi.fn(),
+}));
+
+import ProductCard from "@/components/products/ProductCard";
+
+const sample = (i) => ({ id: `item-${i}`, handle: `item-${i}`, title: `Sample ${i}`, price: 200, collections: ["knitwear"], reviewsCount: 0 });
+beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); });
+
+it("server-renders ProductCard's anchor and title without mounting it", () => {
+  const html = renderToStaticMarkup(createElement(ProductCard, sample(1)));
+  const holder = document.createElement("div");
+  holder.innerHTML = html;
+  expect(holder.querySelector('a[href="/products/item-1"] h3')?.textContent).toBe("Sample 1");
+});
+
+const { default: CategoryPage } = await import("@/app/collections/[slug]/page");
+const { default: CategoryView } = await import("@/app/collections/[slug]/CategoryView");
+const params = Promise.resolve({ slug: "knitwear" });
+const initialProducts = Array.from({ length: 12 }, (_, i) => sample(i + 1));
+const categoryLinks = (root) => [...root.querySelectorAll('a[href^="/products/"]:has(h3)')];
+
+it("renders the existing grid with 12 linked titles, one h1 and a matching ItemList", async () => {
+  mocks.getPage.mockResolvedValueOnce({ data: { products: initialProducts, lastDocId: "item-12", hasMore: true } });
+  const element = await CategoryPage({ params });
+  const holder = document.createElement("div");
+  holder.innerHTML = renderToStaticMarkup(element);
+  expect(holder.querySelectorAll("h1")).toHaveLength(1);
+  expect(holder.textContent).toContain("Winter collection");
+  const links = categoryLinks(holder).map((node) => node.getAttribute("href"));
+  expect(links).toEqual(initialProducts.map((p) => `/products/${p.id}`));
+  const collection = JSON.parse(holder.querySelector('script[type="application/ld+json"]').textContent);
+  expect(collection.mainEntity["@type"]).toBe("ItemList");
+  expect(collection.mainEntity.itemListElement.map(({ url }) => new URL(url).pathname)).toEqual(links);
+});
+
+it("keeps the category heading and client loading fallback if the shared getter fails", async () => {
+  mocks.getPage.mockRejectedValueOnce(new Error("temporary Firestore failure"));
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const holder = document.createElement("div");
+    holder.innerHTML = renderToStaticMarkup(await CategoryPage({ params }));
+    expect(holder.querySelectorAll("h1")).toHaveLength(1);
+    expect(holder.textContent).toContain("Winter collection");
+    expect(categoryLinks(holder)).toHaveLength(0);
+    expect(JSON.parse(holder.querySelector('script[type="application/ld+json"]').textContent)).not.toHaveProperty("mainEntity");
+  } finally { error.mockRestore(); }
+});
+
+it("hydrates without mismatch, fetches one ratings batch, and continues using the seeded cursor", async () => {
+  const { reviewsCount: _reviews, ...unrated } = sample(1);
+  const cursor = { id: "item-12", data: () => sample(12) };
+  mocks.getDoc.mockResolvedValueOnce(cursor);
+  mocks.getDocs.mockResolvedValueOnce({ empty: false, docs: [{ id: "item-13", data: () => sample(13) }] });
+  const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ stats: { "item-1": { count: 3, rating: 4.9 } } }) }));
+  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const error = vi.spyOn(console, "error");
+  const recoverable = vi.fn();
+  const view = createElement(CategoryView, {
+    initialSlug: "knitwear",
+    initialCategoryData: { name: "Knitwear", description: "Winter collection" },
+    initialProducts: [unrated, ...initialProducts.slice(1)],
+    initialLastDocId: "item-12",
+    initialHasMore: true,
+  });
+  const holder = document.createElement("div");
+  holder.innerHTML = renderToString(view);
+  document.body.append(holder);
+  let root;
+  try {
+    await act(async () => { root = hydrateRoot(holder, view, { onRecoverableError: recoverable }); });
+    expect(recoverable).not.toHaveBeenCalled();
+    expect(error.mock.calls.flat().join(" ")).not.toMatch(/hydration/i);
+    expect(mocks.ready).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/api\/product-stats-batch\?/));
+    expect(holder.textContent).toContain("4.9");
+    const more = [...holder.querySelectorAll("button")].find((button) => button.textContent.includes("اكتشف المزيد"));
+    expect(more).toBeTruthy();
+    await act(async () => { more.click(); });
+    expect(mocks.getDoc).toHaveBeenCalledWith({ id: "item-12" });
+    expect(mocks.startAfter).toHaveBeenCalledWith(cursor);
+    expect(categoryLinks(holder)).toHaveLength(13);
+    expect(fetcher.mock.calls.flat().join(" ")).not.toContain("/api/category-products");
+    expect(mocks.ready).toHaveBeenCalledOnce();
+  } finally {
+    if (root) await act(async () => root.unmount());
+    holder.remove(); error.mockRestore(); vi.unstubAllGlobals();
+  }
+});

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { getDb } from "../../../lib/firebase";
 import { collection, query, where, getDocs, limit, orderBy, startAfter, doc, getDoc } from 'firebase/firestore/lite';
@@ -20,18 +20,21 @@ const SORT_OPTIONS = [
   { value: 'price-desc', label: 'السعر: من الأعلى إلى الأقل' },
 ];
 
-export default function CategoryView({ initialSlug, initialCategoryData }) {
+export default function CategoryView({ initialSlug, initialCategoryData, initialProducts, initialLastDocId, initialHasMore }) {
+  const seeded = Array.isArray(initialProducts) && initialProducts.length > 0;
+  const seededIds = useRef(new Set(seeded ? initialProducts.map((product) => product.id) : []));
+  const seededStatsRequest = useRef(null);
   const pathname = usePathname();
   const currentSlug = initialSlug;
   const { signalPageReady } = usePageReady();
   const { isVisible: loaderActive } = useGlobalLoader();
 
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => seeded ? initialProducts : []);
   const [categoryData, setCategoryData] = useState(initialCategoryData);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!seeded);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [lastDoc, setLastDoc] = useState(null);
-  const [hasMore, setHasMore] = useState(false);
+  const [lastDoc, setLastDoc] = useState(() => seeded && initialLastDocId ? { id: initialLastDocId } : null);
+  const [hasMore, setHasMore] = useState(seeded && Boolean(initialHasMore));
   const [isSeoExpanded, setIsSeoExpanded] = useState(false);
 
   // Toolbar state
@@ -39,7 +42,7 @@ export default function CategoryView({ initialSlug, initialCategoryData }) {
   const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [gridColumns, setGridColumns] = useState(4); // 3 or 4 columns
 
-  const { data: swrData, error, isValidating } = usePaginatedProducts(currentSlug, PAGE_SIZE, null);
+  const { data: swrData } = usePaginatedProducts(currentSlug, PAGE_SIZE, null, { skipFirstFetch: seeded });
 
   useEffect(() => {
     if (swrData && !lastDoc) {
@@ -49,6 +52,27 @@ export default function CategoryView({ initialSlug, initialCategoryData }) {
       setLoading(false);
     }
   }, [swrData]);
+
+  useEffect(() => {
+    if (!seeded) return;
+    let active = true;
+    if (!seededStatsRequest.current) {
+      const handles = [...new Set(initialProducts.map((product) => product.handle || product.id).filter(Boolean))];
+      if (!handles.length) return;
+      seededStatsRequest.current = fetch(`/api/product-stats-batch?handles=${encodeURIComponent(handles.join(","))}`)
+        .then((response) => response.ok ? response.json() : null)
+        .catch(() => null);
+    }
+    seededStatsRequest.current.then((result) => {
+      if (!active || !result?.stats) return;
+      setProducts((previous) => previous.map((product) => {
+        if (!seededIds.current.has(product.id)) return product;
+        const stat = result.stats[product.handle || product.id];
+        return stat ? { ...product, reviewsCount: stat.count, rating: stat.rating } : product;
+      }));
+    });
+    return () => { active = false; };
+  }, [seeded, initialProducts]);
 
   // Close sort dropdown on outside click
   useEffect(() => {
@@ -181,11 +205,14 @@ export default function CategoryView({ initialSlug, initialCategoryData }) {
     }
   };
 
+  const ready = !loading && Boolean(products.length || categoryData.name);
+  const lastReadyPath = useRef(null);
   useEffect(() => {
-    if (!loading && (products.length > 0 || categoryData.name)) {
+    if (ready && lastReadyPath.current !== pathname) {
+      lastReadyPath.current = pathname;
       signalPageReady();
     }
-  }, [loading, products, categoryData.name, pathname, signalPageReady]);
+  }, [ready, pathname, signalPageReady]);
 
   const hasBanner = categoryData.image || categoryData.bannerImage;
   const desktopGridCols = gridColumns === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3';
@@ -324,7 +351,7 @@ export default function CategoryView({ initialSlug, initialCategoryData }) {
             <>
               <div className={`grid grid-cols-2 md:grid-cols-3 ${desktopGridCols} gap-4 md:gap-6 lg:gap-7`}>
                 {products.map((product) => (
-                  <ProductCard key={product.id} {...product} sourceCategory={currentSlug} />
+                  <ProductCard key={product.id} {...product} sourceCategory={currentSlug} skipIndividualStats={seededIds.current.has(product.id)} />
                 ))}
               </div>
 
