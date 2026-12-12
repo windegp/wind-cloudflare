@@ -316,7 +316,12 @@ async function tryAutoCancelOrder(orderId, order, version) {
   // طلبات التجربة لا تُلغى أوتوماتيك أبدًا.
   if (order.isTest === true) return false;
   if (!isUnpaidOrder(order)) return false;
-  if (normalizeFulfillment(order["Fulfillment Status"]) !== "unfulfilled") {
+  // مستند الطلب من الشيك آوت ما بيكتبش "Fulfillment Status" خالص، فالحقل
+  // غايب مش "unfulfilled". الغياب معناه غير مجهّز — نفس الافتراض اللي في
+  // قايمة الأدمن (matchesStatusFilter) وفي بوابة تعديل الطلب.
+  const fulfillment =
+    normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
+  if (fulfillment !== "unfulfilled") {
     return false;
   }
   if (
