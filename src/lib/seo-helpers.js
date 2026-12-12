@@ -113,18 +113,26 @@ export function buildBreadcrumbJsonLd(items = []) {
 }
 
 
-export function buildProductBreadcrumbJsonLd(product, id, sourceCategory) {
+const GENERAL_COLLECTIONS = ["shop-all", "best-sellers", "new-arrivals", "sale"];
+
+export function getProductBreadcrumbCategory(product, sourceCategory) {
+  const cleanSlug = (value) => {
+    if (typeof value !== "string") return null;
+    const slug = value.trim().replace(/^\/+/, "");
+    return /^(?!\.{1,2}$)[\p{L}\p{M}\p{N}._'-]{1,100}$/u.test(slug) && /[\p{L}\p{N}]/u.test(slug) ? slug : null;
+  };
+  const collections = Array.isArray(product.collections) ? product.collections.map(cleanSlug).filter(Boolean) : [];
+  const categories = collections.length ? collections : Array.isArray(product.categories) ? product.categories.map(cleanSlug).filter(Boolean) : [];
+  const slug = cleanSlug(sourceCategory) || categories.find((value) => !GENERAL_COLLECTIONS.some((term) => value.includes(term))) || categories[0];
+  if (!slug) return null;
+  const cleanName = slug.split(/[-_]+/).filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+  return { cleanName, href: `/collections/${encodeURIComponent(slug)}` };
+}
+
+export function buildProductBreadcrumbJsonLd(product, id, category) {
   const items = [{ name: "WIND Shopping", url: SITE_URL }];
-  const firstCollection = Array.isArray(product.collections) ? product.collections[0] : null;
-  const collectionSlug = [firstCollection, sourceCategory]
-    .filter((value) => typeof value === "string")
-    .map((value) => value.trim().replace(/^\/+/, ""))
-    .find((value) => /^(?!\.{1,2}$)[\p{L}\p{M}\p{N}._-]{1,100}$/u.test(value));
-  if (collectionSlug) {
-    const name = collectionSlug.split(/[-_]+/).filter(Boolean)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
-    if (name) items.push({ name, url: `${SITE_URL}/collections/${encodeURIComponent(collectionSlug)}` });
-  }
+  if (category) items.push({ name: category.cleanName, url: `${SITE_URL}${category.href}` });
   items.push({ name: product.title, url: `${SITE_URL}/products/${id}` });
   return buildBreadcrumbJsonLd(items);
 }

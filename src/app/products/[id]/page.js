@@ -7,7 +7,7 @@ import { cache } from 'react';
 import { redirect, notFound } from 'next/navigation';
 import { kvGet, kvSet } from "@/lib/kv-cache"; // 🔥 KV Cache
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
-import { buildProductBreadcrumbJsonLd, buildShippingDetailsJsonLd } from "@/lib/seo-helpers";
+import { buildProductBreadcrumbJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
 
@@ -181,7 +181,8 @@ export default async function Page({ params, searchParams }) {
   }
 
   // 🔥 SEO: BreadcrumbList منفصل تماماً عن Product schema أعلاه — بدون أي تعديل عليه
-  const breadcrumbJsonLd = buildProductBreadcrumbJsonLd(product, id, sourceCat);
+  const breadcrumbCategory = getProductBreadcrumbCategory(product, sourceCat);
+  const breadcrumbJsonLd = buildProductBreadcrumbJsonLd(product, id, breadcrumbCategory);
 
   // تأمين أخير لضمان تمرير داتا نظيفة للواجهة
   const sanitizedProduct = JSON.parse(JSON.stringify(product));
@@ -196,7 +197,7 @@ export default async function Page({ params, searchParams }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
       />
-      <ProductView initialProduct={sanitizedProduct} sourceCategory={sourceCat} /> 
+      <ProductView initialProduct={sanitizedProduct} breadcrumbCategory={breadcrumbCategory} />
     </>
   );
 }
