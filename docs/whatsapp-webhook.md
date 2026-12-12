@@ -150,8 +150,14 @@ direct 200 for verification.
   per-conversation delete — for anyone without `orders.edit` (the
   view-only role), so nobody sees a button that answers 403. Pure
   thread-building, phone matching, archive rules and Cairo-date helpers
-  live in `src/lib/whatsappReplies.js`. No client code reads the
-  collections; Firestore console is the fallback read path.
+  live in `src/lib/whatsappReplies.js`. In the thread, a line wrapped in
+  single asterisks (starts and ends with `*`, no other `*` inside, not
+  blank inside) is shown bold without the asterisks, the way WhatsApp
+  renders it; every other line is shown exactly as stored
+  (`src/lib/whatsappTextFormat.js`, display only — the stored text,
+  what was sent, the list preview and search are unchanged). No client
+  code reads the collections; Firestore console is the fallback read
+  path.
 - No middleware blocks the route: `src/middleware.js` is a no-op with an
   empty matcher.
 

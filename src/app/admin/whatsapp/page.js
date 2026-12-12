@@ -13,6 +13,7 @@ import {
   threadsRemovedByDelete,
   threadStatus,
 } from "@/lib/whatsappReplies";
+import WhatsappMessageText from "@/components/WhatsappMessageText";
 import {
   ChevronDown,
   MessageSquare,
@@ -982,9 +983,14 @@ export default function WhatsappRepliesPage() {
                                     </>
                                   ) : (
                                     <p className="wa-tpl-lines">
-                                      {message.text ||
-                                        message.summary ||
-                                        "رسالة تأكيد الطلب"}
+                                      {/* سطر مغلّف بنجمتين مفردتين زي
+                                          واتساب = عريض، ومن غير النجمات.
+                                          باقي السطور زي ما هي حرفيًا،
+                                          والفواصل بينها محفوظة (pre-line). */}
+                                      <WhatsappMessageText
+                                        text={message.text || message.summary}
+                                        fallback="رسالة تأكيد الطلب"
+                                      />
                                     </p>
                                   )}
                                   <OutgoingFoot
