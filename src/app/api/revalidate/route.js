@@ -7,6 +7,8 @@ import { getDb } from '@/lib/firebase';
 import { kvGet } from '@/lib/kv-cache';
 import { collectionsOf, listingKeysForCollections, readProductCollectionsFromFirestore } from '@/lib/listingCache';
 
+import { SITEMAP_KV_KEY } from '@/lib/sitemapCache';
+
 export const dynamic = 'force-dynamic';
 
 // Customer pages may only refresh the cache of ONE product after a like or a review.
@@ -68,7 +70,7 @@ export async function POST(request) {
     keysToDelete = ['homepage_data_v1'];
     revalidatePath('/');
   } else if (type === 'sitemap') {
-    keysToDelete.push('sitemap_products_v1');
+    keysToDelete.push(SITEMAP_KV_KEY);
   } else if ((type === 'product' || type === 'product_update') && id) {
     // عند تعديل/إنشاء/حذف منتج → نحذف sitemap cache كمان
     // اجمع المفاتيح المطلوبة من دون الكتابة فوق القيم السابقة
@@ -76,7 +78,7 @@ export async function POST(request) {
   new Set([
     `product_${id}`,
     'homepage_data_v1',
-    'sitemap_products_v1',
+    SITEMAP_KV_KEY,
     'fb_catalog_xml_v9',
     'google_catalog_xml_v1',
     ...keysToDelete,
@@ -106,7 +108,7 @@ export async function POST(request) {
     revalidatePath('/');
   }
   else if (type === 'collection' && slug) {
-    keysToDelete = [`collection_${slug}`, 'homepage_data_v1', ...listingKeysForCollections([slug])];
+    keysToDelete = [`collection_${slug}`, 'homepage_data_v1', SITEMAP_KV_KEY, ...listingKeysForCollections([slug])];
     revalidatePath('/');
     revalidatePath(`/collections/${slug}`);
   } else if (type === 'offers') {
@@ -150,5 +152,6 @@ export async function POST(request) {
       { status: 502 }
     );
   }
+  if (keysToDelete.includes(SITEMAP_KV_KEY)) revalidatePath('/sitemap.xml');
   return Response.json({ revalidated: true, keys: keysToDelete, timestamp: Date.now() });
 }

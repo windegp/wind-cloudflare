@@ -65,6 +65,14 @@ describe("POST /api/revalidate", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("invalidates the new sitemap cache for sitemap, product and collection updates", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({ ok: true });
+    for (const body of [{ type: "sitemap" }, { type: "product", id: "123" }, { type: "collection", slug: "knitwear" }]) {
+      expect((await call(body, { authorization: "Bearer test" })).status).toBe(200);
+      expect(mocks.kvDeleteMany).toHaveBeenLastCalledWith(expect.arrayContaining(["sitemap_v2"]));
+    }
+  });
+
   it("invalidates both offers cache keys after admin edits", async () => {
     mocks.verifyAdminPermission.mockResolvedValue({ ok: true });
     const res = await call({ type: "offers" }, { authorization: "Bearer <redacted>" });
