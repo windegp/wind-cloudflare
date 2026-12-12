@@ -4,6 +4,7 @@ import { collection, query, where, getDocs, limit } from "firebase/firestore/lit
 import { notFound } from "next/navigation";
 import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
+import { getCachedCategoryFirstPage } from "@/lib/listingCache";
 import { buildBreadcrumbJsonLd } from "../../../lib/seo-helpers";
 
 const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
@@ -119,6 +120,14 @@ export default async function CategoryPageServer({ params }) {
     description: "تشكيلة حصرية من WIND تناسب ذوقك." 
   });
 
+  let firstPage = null;
+  try {
+    const result = await getCachedCategoryFirstPage(firestoreDb, slug, { kvGet, kvSet });
+    firstPage = result?.data ?? null;
+  } catch (error) {
+    console.error("Error preloading category products:", error);
+  }
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -127,6 +136,17 @@ export default async function CategoryPageServer({ params }) {
     "url": `https://windeg.com/collections/${slug}`,
     "image": finalCategoryData.image || ""
   };
+
+  if (firstPage?.products.length) {
+    jsonLd.mainEntity = {
+      "@type": "ItemList",
+      itemListElement: firstPage.products.map(({ handle, id }, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        url: `https://windeg.com/products/${handle || id}`,
+      })),
+    };
+  }
 
   // 🔥 SEO: BreadcrumbList منفصل تماماً عن CollectionPage schema أعلاه — بدون أي تعديل عليه
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
@@ -138,13 +158,20 @@ export default async function CategoryPageServer({ params }) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c") }}
       />
-      <CategoryView initialSlug={slug} initialCategoryData={finalCategoryData} />
+      <CategoryView
+        key={slug}
+        initialSlug={slug}
+        initialCategoryData={finalCategoryData}
+        initialProducts={firstPage?.products ?? null}
+        initialLastDocId={firstPage?.lastDocId ?? null}
+        initialHasMore={firstPage?.hasMore ?? false}
+      />
     </>
   );
 }

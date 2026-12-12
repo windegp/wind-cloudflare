@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'next-page-jsx',
     enforce: 'pre',
     transform(source, id) {
-      if (/src\/app\/(collections\/\[slug\]|products\/\[id\])\/page\.js$/.test(id)) {
+      if (/src\/(?:app\/(?:collections\/\[slug\]\/(?:page|CategoryView)|products\/\[id\]\/page)|components\/products\/ProductCard)\.js$/.test(id)) {
         return transformWithEsbuild(source, id, { loader: 'jsx', jsx: 'automatic' });
       }
     },

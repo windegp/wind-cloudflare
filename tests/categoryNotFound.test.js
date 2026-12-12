@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({ getDocs: vi.fn(), notFound: vi.fn() }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
 vi.mock("@/lib/firebase", () => ({ getDb: () => ({}) }));
 vi.mock("@/lib/firebase-edge", () => ({ getEdgeDb: () => ({}) }));
+vi.mock("@/lib/listingCache", () => ({ getCachedCategoryFirstPage: async () => null }));
 vi.mock("@/lib/kv-cache", () => ({ kvGet: async () => null, kvSet: async () => {} }));
 vi.mock("firebase/firestore/lite", () => ({
   collection: vi.fn(), query: vi.fn(), where: vi.fn(), limit: vi.fn(), getDocs: mocks.getDocs,

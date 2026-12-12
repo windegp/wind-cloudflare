@@ -51,6 +51,9 @@ export default function ProductCard(props) {
       return; // ✅ No API call needed - props are live!
     }
 
+    // The server-seeded category grid fetches these ratings in one batch.
+    if (props.skipIndividualStats) return;
+
     // 🔥 PRIORITY 2: No props? Check sessionStorage
     const cachedData = sessionStorage.getItem(cacheKey);
     if (cachedData) {
@@ -71,7 +74,7 @@ export default function ProductCard(props) {
 
     // 🔥 PRIORITY 3: No props, no fresh cache → fetch from API
     fetchStats(handleToSearch, cacheKey, false);
-  }, [props.id, props.handle, props.reviewsCount, props.rating]);
+  }, [props.id, props.handle, props.reviewsCount, props.rating, props.skipIndividualStats]);
 
   // Separate fetch function for cleaner control
   const fetchStats = async (handleToSearch, cacheKey, silent) => {

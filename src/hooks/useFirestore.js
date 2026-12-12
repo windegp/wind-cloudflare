@@ -287,7 +287,7 @@ export const useHomepageProductsSections = () => {
 
 // هوك جلب منتجات القسم مع Pagination لدعم التصفح اللانهائي
 // هوك جلب منتجات القسم مع Pagination حسب عدد المنتجات الظاهرة فعليًا.
-export const usePaginatedProducts = (categorySlug, limitCount = 10, lastVisibleDoc = null) => {
+export const usePaginatedProducts = (categorySlug, limitCount = 10, lastVisibleDoc = null, { skipFirstFetch = false } = {}) => {
   const fetcher = async () => {
     const db = getDb();
     const productsRef = collection(db, "products");
@@ -392,7 +392,7 @@ export const usePaginatedProducts = (categorySlug, limitCount = 10, lastVisibleD
 
   const lastDocId = lastVisibleDoc ? lastVisibleDoc.id : 'start';
 
-  return useSWR(`paginated-products-${categorySlug}-${lastDocId}`, fetcher, {
+  return useSWR(skipFirstFetch && !lastVisibleDoc ? null : `paginated-products-${categorySlug}-${lastDocId}`, fetcher, {
     revalidateOnFocus: false,
     dedupingInterval: 300000,
   });
