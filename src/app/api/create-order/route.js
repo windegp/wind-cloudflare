@@ -18,7 +18,8 @@ import { claimOrderSend } from '@/lib/orderSendCap';
 import { dispatchInBackground, displayOrderNumber, sendOrderConfirmationWhatsApp } from '@/lib/whatsappSend';
 import { verifyLegacyCardPaid } from '@/lib/legacyCardPayment';
 import { assertStoredOrderMatches } from '@/lib/orderRequestGuard';
-import { OrderStoreError } from '@/lib/serverOrderStore';
+import { allocateOrderNumber } from '@/lib/orderNumberAllocation';
+import { OrderStoreError, serverOrderStore } from '@/lib/serverOrderStore';
 
 // Generate unique order number with format: WND-YYYYMMDD-TTTT
 function generateOrderNumber() {
@@ -190,8 +191,16 @@ export async function POST(req) {
     const sendLimit = paymentMethod === "card_success" ? 1 : undefined;
     if (!(await claimOrderSend(orderId, sendLimit))) {
       if (paymentMethod === "card_success") {
+        // إعادة إرسال: نرجّع الرقم المخزّن على الطلب (لو موجود) بدل معرّف الطلب.
+        const stored = await serverOrderStore
+          .getData("Orders", orderId)
+          .catch(() => null);
         return NextResponse.json(
-          { success: true, alreadySent: true, data: { orderNumber: orderId } },
+          {
+            success: true,
+            alreadySent: true,
+            data: { orderNumber: displayOrderNumber({ ...(stored || storedOrder || {}), orderId }) },
+          },
           { status: 200 }
         );
       }
@@ -201,7 +210,23 @@ export async function POST(req) {
       );
     }
 
-    const orderNumber = orderId; // 🔥 توحيد رقم الطلب مع اللي اتسجل في الداتا بيز بدل ما نولد واحد جديد للإيميل
+    // رقم الطلب المعروض: تتابع واحد مشترك مع الطلبات اليدوية يبدأ من 1851.
+    // التخصيص بيحصل بعد التحقق من الدفع وبعد claimOrderSend، فالطلب اللي
+    // الدفع بتاعه ما نجحش ما بيحرقش رقم. ولو التخصيص نفسه فشل، الطلب
+    // بيكمل بمعرّفه زي الأول — الترقيم ما يفشّلش طلبًا مدفوعًا.
+    let orderNumber = displayOrderNumber({ ...(storedOrder || {}), orderId });
+    try {
+      const allocation = await allocateOrderNumber(orderId);
+      orderNumber = allocation.orderNumber;
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: "order_number_allocation_failed",
+          orderId,
+          code: error && error.code ? error.code : null,
+        }),
+      );
+    }
 
     // --- تجهيز بيانات الإيميل ---
     // نستخدم قيمة shipping الفعلية المرسلة من صفحة الدفع مباشرة
@@ -272,7 +297,7 @@ export async function POST(req) {
       await sendNewOrderNotification({
         title: `طلب جديد من WIND`,
         body: `${formData.firstName} • ${displayPaymentMethod} • ${trustedTotal} ${CURRENCY} • #${orderNumber}`,
-        orderId: orderNumber,
+        orderId,
       });
     }
 
@@ -288,7 +313,7 @@ export async function POST(req) {
     await dispatchInBackground(
       sendOrderConfirmationWhatsApp({
         orderId,
-        orderNumber: displayOrderNumber({ ...(storedOrder || {}), orderId }),
+        orderNumber: String(orderNumber),
         total: trustedTotal,
         phone:
           storedOrder?.Phone ||

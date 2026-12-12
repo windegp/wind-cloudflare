@@ -172,3 +172,46 @@ it("does not expose sequential lookup data when canonical record is missing", as
   expect(response.status).toBe(404); expect(ordersReads()).toEqual([]);
   expect(JSON.stringify(await response.json())).not.toContain("WIND-D-");
 });
+
+// ---- الرقم التسلسلي للطلبات العادية (مش مسار الـdurable) ----
+function seedNormalOrderLookup(orderOverrides = {}) {
+  serverGetMock.mockImplementation(async (collection, id) => {
+    if (collection === "WindCheckoutEffects" && id === "order_number_1851") {
+      return { data: { orderId: "WIND-12345-AB", orderNumber: 1851 } };
+    }
+    if (collection === "Orders" && id === "WIND-12345-AB") {
+      return { data: { ...order, "Order Number": 1851, ...orderOverrides } };
+    }
+    return null;
+  });
+}
+
+it("resolves a normal order by its sequential number", async () => {
+  seedNormalOrderLookup();
+  const response = await call({ orderNumber: "#1851", phone: "01012345678" });
+  expect(response.status).toBe(200);
+  const data = await response.json();
+  expect(data.found).toBe(true);
+  expect(data.order.orderNumber).toBe("#1851");
+  expect(serverGetMock).toHaveBeenCalledWith("Orders", "WIND-12345-AB");
+});
+
+it("keeps the phone check for a number resolved to a normal order", async () => {
+  seedNormalOrderLookup();
+  const wrong = await call({ orderNumber: "#1851", phone: "01099999999" });
+  expect(wrong.status).toBe(404);
+});
+
+it("refuses a normal order that does not carry the number it was found by", async () => {
+  serverGetMock.mockImplementation(async (collection, id) => {
+    if (collection === "WindCheckoutEffects" && id === "order_number_1851") {
+      return { data: { orderId: "WIND-12345-AB", orderNumber: 1851 } };
+    }
+    if (collection === "Orders" && id === "WIND-12345-AB") {
+      return { data: { ...order } };
+    }
+    return null;
+  });
+  const response = await call({ orderNumber: "#1851", phone: "01012345678" });
+  expect(response.status).toBe(404);
+});

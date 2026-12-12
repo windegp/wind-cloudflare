@@ -1,5 +1,6 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { parseDisplayNumber } from "@/lib/orderDisplayNumber";
+import { validDocId } from "@/lib/docId";
 import { CHECKOUT_ATTEMPTS, ORDER_NUMBER_COLLECTION, orderNumberIndexId } from "@/lib/durableCheckout";
 import { NextResponse } from "next/server";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
@@ -13,6 +14,9 @@ import {
 export const dynamic = "force-dynamic";
 
 const HEADERS = { "Cache-Control": "no-store, private" };
+// معرّف مسار الـdurable (UUID بتاع كاشير). أي معرّف تاني على الفهرس
+// معناه طلب عادي، والرقم بيتقرا من مستند الطلب.
+const DURABLE_ORDER_ID = /^WIND-D-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // Same answer for "no such order" and "wrong phone", so the endpoint cannot be used
 // to find out which order numbers exist.
 const NOT_FOUND = { found: false, message: "مش لاقيين طلب بالبيانات دي. راجع رقم الطلب ورقم الموبايل." };
@@ -43,8 +47,21 @@ export async function POST(request) {
       const index = await serverOrderStore.get(ORDER_NUMBER_COLLECTION, orderNumberIndexId(displayNumber));
       const resolved = index?.data?.orderId;
       if (index?.data?.orderNumber !== displayNumber || typeof resolved !== "string" ||
-          !/^WIND-D-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(resolved)) {
+          !validDocId(resolved)) {
         return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+      }
+      // طلب عادي (مش مسار الـdurable): الرقم مكتوب على مستند الطلب نفسه،
+      // والتحقق بالهاتف زي أي مسار تاني. الأرقام قابلة للتعداد، فالهاتف
+      // هو اللي بيأذن بالقراءة — مش الرقم ولا الفهرس.
+      if (!DURABLE_ORDER_ID.test(resolved)) {
+        const order = await serverOrderStore.getData("Orders", resolved);
+        if (!order || Number(order["Order Number"]) !== displayNumber) {
+          return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+        }
+        if (!isTrackableOrder(order) || !phoneMatchesOrder(phone, order)) {
+          return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+        }
+        return NextResponse.json({ found: true, order: toPublicOrder(order, resolved) }, { headers: HEADERS });
       }
       // Sequential numbers are enumerable. Authorize against the private canonical
       // phone, never a browser-writable Orders projection or the index alone.
