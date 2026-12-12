@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { knownPaymentMethod, parseDisplayRecord, mergeDisplayOrder, formatMoney } from "@/lib/thankYouDisplay";
+import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
 describe("thank-you display helpers", () => {
   it("only labels known payment methods (no silent card default)", () => {
@@ -24,6 +25,19 @@ describe("thank-you display helpers", () => {
     expect(mergeDisplayOrder(null, { orderId: "A" })).toEqual({ orderId: "A" });
     expect(mergeDisplayOrder({ orderId: "A" }, null)).toEqual({ orderId: "A" });
   });
+  it("shows the sequential number saved with the display record", () => {
+    // طلب كاش/إنستاباي مالوش إيصال موقّع، فالصفحة بتقرا سجل العرض.
+    // من غيره كانت بتعرض معرّف المستند (#WIND-…) بدل رقم الطلب.
+    const record = { orderId: "WIND-26570-8H", orderNumber: 1851, paymentMethod: "cod", total: 550 };
+    const raw = JSON.stringify(record);
+    const view = mergeDisplayOrder(null, parseDisplayRecord(raw, "WIND-26570-8H"));
+    expect(orderDisplayLabel(view, "WIND-26570-8H")).toBe("#1851");
+    const verified = mergeDisplayOrder({ orderId: "WIND-26570-8H", total: 550 }, record);
+    expect(orderDisplayLabel(verified, "WIND-26570-8H")).toBe("#1851");
+    const plain = mergeDisplayOrder(null, { orderId: "WIND-26570-8H", paymentMethod: "cod" });
+    expect(orderDisplayLabel(plain, "WIND-26570-8H")).toBe("WIND-26570-8H");
+  });
+
   it("formats money", () => {
     expect(formatMoney(1250)).toBe("1,250 ج.م");
     expect(formatMoney("x")).toBe("");
