@@ -6,10 +6,15 @@ import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 
 export const CHECKOUT_ATTEMPTS = "WindCheckoutAttempts";
 export const CHECKOUT_OUTBOX = "WindCheckoutOutbox";
-// Reuse the existing private namespace, never publicly writable siteSettings counters.
-export const ORDER_NUMBER_COLLECTION = "WindCheckoutEffects";
-export const ORDER_SEQUENCE_ID = "order_sequence_v1";
-export const orderNumberIndexId = number => `order_number_${number}`;
+// The counter, its document id and the index key live with the allocator so
+// the manual-order flow and the web checkout share one sequence.
+export { ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID, orderNumberIndexId };
+import {
+  ORDER_NUMBER_COLLECTION,
+  ORDER_SEQUENCE_ID,
+  SEQUENCE_FLOOR,
+  orderNumberIndexId,
+} from "@/lib/orderNumberAllocation";
 export class CheckoutPersistenceError extends Error {
   constructor(code, status, message) { super(message); this.code = code; this.status = status; }
 }
@@ -92,8 +97,10 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       const committed = await store.get(CHECKOUT_ATTEMPTS, orderId);
       if (committed) return receipt(committed);
       const sequence = await store.get(ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID);
-      const lastNumber = sequence ? sequence.data.lastNumber : 1000;
-      if (!Number.isSafeInteger(lastNumber) || lastNumber < 1000 || lastNumber >= Number.MAX_SAFE_INTEGER) {
+      // يبدأ الترقيم من 1851 (تكملة متجر شوبيفاي)، والعداد ممكن يكون أقل
+      // من كده لو اتظبط يدويًا — الحد الأدنى بيتحسب في كل الأحوال.
+      const lastNumber = sequence ? sequence.data.lastNumber : SEQUENCE_FLOOR;
+      if (!Number.isSafeInteger(lastNumber) || lastNumber < SEQUENCE_FLOOR || lastNumber >= Number.MAX_SAFE_INTEGER) {
         fail("ORDER_SEQUENCE_INVALID", 503, "تعذر إصدار رقم الطلب حالياً. حاول لاحقاً بنفس المحاولة.");
       }
       const orderNumber = lastNumber + 1;

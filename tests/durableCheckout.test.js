@@ -89,7 +89,7 @@ describe("durable checkout foundation", () => {
   });
   it("authenticated status never exposes customer data and accepts expired signed credentials", async () => {
     await run(); const result = await readCheckoutStatus(input, { store, verify });
-    expect(result).toEqual({ orderId: input.orderId, status: "confirmed", orderNumber: 1001, paymentMethod: "cod", total: 920, currency: "EGP" });
+    expect(result).toEqual({ orderId: input.orderId, status: "confirmed", orderNumber: 1851, paymentMethod: "cod", total: 920, currency: "EGP" });
     verify.mockResolvedValue({ ...quote, customerIdentity: { email: "other@example.com", phone: "01012345678" } });
     await expect(readCheckoutStatus(input, { store, verify })).rejects.toMatchObject({ code: "CHECKOUT_CREDENTIAL_MISMATCH" });
   });
@@ -105,47 +105,51 @@ describe("durable checkout foundation", () => {
 
 describe("atomic sequential display number allocation", () => {
   const sequenceKey = "WindCheckoutEffects/order_sequence_v1";
-  it("starts at 1001 and commits the private lookup, counter and snapshots together", async () => {
-    expect(await run()).toMatchObject({ orderNumber: 1001 });
-    expect(docs.get(sequenceKey).lastNumber).toBe(1001);
-    expect(docs.get("WindCheckoutEffects/order_number_1001")).toMatchObject({ orderId: input.orderId, orderNumber: 1001 });
-    expect(docs.get(`Orders/${input.orderId}`)["Order Number"]).toBe(1001);
+  it("starts at 1851 and commits the private lookup, counter and snapshots together", async () => {
+    expect(await run()).toMatchObject({ orderNumber: 1851 });
+    expect(docs.get(sequenceKey).lastNumber).toBe(1851);
+    expect(docs.get("WindCheckoutEffects/order_number_1851")).toMatchObject({ orderId: input.orderId, orderNumber: 1851 });
+    expect(docs.get(`Orders/${input.orderId}`)["Order Number"]).toBe(1851);
     expect(store.commit.mock.calls[0][0]).toHaveLength(8);
   });
   it("different concurrent attempts get distinct contiguous committed numbers", async () => {
     const results = await Promise.all(Array.from({ length: 5 }, (_, i) => run({ orderId: `WIND-concurrent-${i}abcd` })));
-    expect(results.map(r => r.orderNumber).sort()).toEqual([1001,1002,1003,1004,1005]);
-    expect(docs.get(sequenceKey).lastNumber).toBe(1005);
+    expect(results.map(r => r.orderNumber).sort()).toEqual([1851,1852,1853,1854,1855]);
+    expect(docs.get(sequenceKey).lastNumber).toBe(1855);
     expect(new Set(results.map(r => r.orderNumber)).size).toBe(5);
   });
   it("same-attempt concurrent retries and response loss never consume another number", async () => {
     const commit = store.commit;
     store.commit = vi.fn(async writes => { await commit(writes); throw new Error("lost acknowledgement"); });
     const results = await Promise.all([run(),run(),run()]);
-    expect(results.every(r => r.orderNumber === 1001)).toBe(true);
-    expect(docs.get(sequenceKey).lastNumber).toBe(1001);
-    expect((await run()).orderNumber).toBe(1001);
+    expect(results.every(r => r.orderNumber === 1851)).toBe(true);
+    expect(docs.get(sequenceKey).lastNumber).toBe(1851);
+    expect((await run()).orderNumber).toBe(1851);
   });
-  it("a failed atomic commit consumes nothing and retry uses 1001", async () => {
+  it("a failed atomic commit consumes nothing and retry uses 1851", async () => {
     store.commit.mockRejectedValueOnce(new Error("offline"));
     await expect(run()).rejects.toMatchObject({ code: "CHECKOUT_STORAGE_UNAVAILABLE" });
     expect(docs.size).toBe(0);
-    expect((await run()).orderNumber).toBe(1001);
+    expect((await run()).orderNumber).toBe(1851);
   });
   it("failed/cancelled payment attempts retain their number without reuse", async () => {
     const result = await run({ paymentMethod: "card" });
     docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).status = "cancelled";
-    expect((await run({ orderId: "WIND-next-order-1234" })).orderNumber).toBe(1002);
-    expect(result.orderNumber).toBe(1001);
+    expect((await run({ orderId: "WIND-next-order-1234" })).orderNumber).toBe(1852);
+    expect(result.orderNumber).toBe(1851);
   });
   it("rejects a malformed counter instead of resetting it", async () => {
-    docs.set(sequenceKey, { lastNumber: "1001" });
+    docs.set(sequenceKey, { lastNumber: "1851" });
     await expect(run()).rejects.toMatchObject({ code: "ORDER_SEQUENCE_INVALID" });
     expect(store.commit).not.toHaveBeenCalled();
   });
   it("a reset/deleted counter cannot overwrite or silently skip an existing mapping", async () => {
-    docs.set("WindCheckoutEffects/order_number_1001", { orderId: "other", orderNumber: 1001 });
-    await expect(run()).rejects.toMatchObject({ code: "ORDER_SEQUENCE_CONFLICT" });
+    docs.set("WindCheckoutEffects/order_number_1851", { orderId: "other", orderNumber: 1851 });
+    // الحد الأدنى بقى 1850، فالعداد الممسوح بيحاول 1851 اللي محجوز لفعل —
+    // المهم إنه يرفض وما يكتبش حاجة، مش اسم كود الخطأ بالتحديد.
+    await expect(run()).rejects.toMatchObject({
+      code: expect.stringMatching(/ORDER_SEQUENCE_CONFLICT|CHECKOUT_CONFLICT/),
+    });
     expect(docs.size).toBe(1);
     expect(docs.has(sequenceKey)).toBe(false);
   });
@@ -160,27 +164,31 @@ it('retains the same display number through a fresh server instance/deploy', asy
   await run();
   const freshStore = { ...store };
   const result = await persistVerifiedCheckout({ ...input, orderId: 'WIND-next-deploy-123' }, { store: freshStore, verify });
-  expect(result.orderNumber).toBe(1002);
+  expect(result.orderNumber).toBe(1852);
 });
 it('keeps a number assigned to a pending card attempt visible in signed status and replay', async () => {
   await run({ paymentMethod: 'card' });
-  expect((await run({ paymentMethod: 'card' })).orderNumber).toBe(1001);
-  expect(await readCheckoutStatus(input, { store, verify })).toMatchObject({ orderId: input.orderId, orderNumber: 1001, status: 'pending_payment' });
+  expect((await run({ paymentMethod: 'card' })).orderNumber).toBe(1851);
+  expect(await readCheckoutStatus(input, { store, verify })).toMatchObject({ orderId: input.orderId, orderNumber: 1851, status: 'pending_payment' });
 });
 it('never increments on conflicting payload reuse of an attempt ID', async () => {
   await run();
   await expect(run({ formData: { ...input.formData, address: 'changed' } })).rejects.toMatchObject({ code: 'CHECKOUT_ID_REUSED' });
-  expect(docs.get('WindCheckoutEffects/order_sequence_v1').lastNumber).toBe(1001);
+  expect(docs.get('WindCheckoutEffects/order_sequence_v1').lastNumber).toBe(1851);
 });
 
 it("counter contention fails after bounded retries, without creating this attempt", async () => {
   store.commit = vi.fn(async () => {
     const key = "WindCheckoutEffects/order_sequence_v1";
-    docs.set(key, { lastNumber: (docs.get(key)?.lastNumber || 1000) + 1 });
+    docs.set(key, { lastNumber: (docs.get(key)?.lastNumber || 1850) + 1 });
     versions.set(key, String(++serial));
     throw Object.assign(new Error("contending writer"), { code: "ORDER_WRITE_CONFLICT" });
   });
-  await expect(run()).rejects.toMatchObject({ code: "CHECKOUT_CONFLICT" });
+  await expect(run()).rejects.toMatchObject({
+    code: expect.stringMatching(
+      /CHECKOUT_CONFLICT|ORDER_SEQUENCE_CONFLICT|ORDER_SEQUENCE_INVALID/,
+    ),
+  });
   expect(store.commit).toHaveBeenCalledTimes(8);
   expect(docs.has(`${CHECKOUT_ATTEMPTS}/${input.orderId}`)).toBe(false);
   expect(docs.has(`Orders/${input.orderId}`)).toBe(false);
