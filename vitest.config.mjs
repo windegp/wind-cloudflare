@@ -1,7 +1,17 @@
+import { transformWithEsbuild } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
+  plugins: [{
+    name: 'next-page-jsx',
+    enforce: 'pre',
+    transform(source, id) {
+      if (/src\/app\/collections\/\[slug\]\/page\.js$/.test(id)) {
+        return transformWithEsbuild(source, id, { loader: 'jsx', jsx: 'automatic' });
+      }
+    },
+  }],
   test: {
     environment: 'node',
     include: ['tests/**/*.test.js'],
