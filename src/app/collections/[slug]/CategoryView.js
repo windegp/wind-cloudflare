@@ -29,6 +29,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
   const { signalPageReady } = usePageReady();
   const { isVisible: loaderActive } = useGlobalLoader();
 
+  const [seededStatsFailed, setSeededStatsFailed] = useState(false);
   const [products, setProducts] = useState(() => seeded ? initialProducts : []);
   const [categoryData, setCategoryData] = useState(initialCategoryData);
   const [loading, setLoading] = useState(!seeded);
@@ -64,7 +65,13 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
         .catch(() => null);
     }
     seededStatsRequest.current.then((result) => {
-      if (!active || !result?.stats) return;
+      if (!active) return;
+      if (!result?.stats) {
+        // The settled batch stays in the ref. Restore the cards' normal lookup
+        // for this visit without retrying the batch on later renders.
+        setSeededStatsFailed(true);
+        return;
+      }
       setProducts((previous) => previous.map((product) => {
         if (!seededIds.current.has(product.id)) return product;
         const stat = result.stats[product.handle || product.id];
@@ -351,7 +358,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
             <>
               <div className={`grid grid-cols-2 md:grid-cols-3 ${desktopGridCols} gap-4 md:gap-6 lg:gap-7`}>
                 {products.map((product) => (
-                  <ProductCard key={product.id} {...product} sourceCategory={currentSlug} skipIndividualStats={seededIds.current.has(product.id)} />
+                  <ProductCard key={product.id} {...product} sourceCategory={currentSlug} skipIndividualStats={!seededStatsFailed && seededIds.current.has(product.id)} />
                 ))}
               </div>
 

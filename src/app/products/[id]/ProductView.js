@@ -1,7 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, usePathname } from "next/navigation";
-import Link from "next/link";
 import { useCart } from "../../../context/CartContext";
 import { usePageReady, useGlobalLoader } from "../../../context/GlobalLoaderContext";
 import { getDb } from "../../../lib/firebase";
@@ -19,8 +18,9 @@ import { getCatalogId } from "@/lib/catalogId";
 import { gaViewItem, gaAddToCart } from "@/lib/gaTrack";
 import { getInventoryPresentation, INVENTORY_STATUS } from "@/lib/inventoryHelpers";
 import { getProductDisplayOffers } from "@/lib/productOfferDisplay";
+import ProductBreadcrumb from "./ProductBreadcrumb";
 
-export default function ProductView({ initialProduct, sourceCategory }) {
+export default function ProductView({ initialProduct, breadcrumbCategory }) {
   const { id } = useParams();
   const pathname = usePathname();
 
@@ -589,40 +589,6 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
   const thumbScrollUp   = () => setThumbScrollTop(prev => Math.max(0, prev - 1));
   const thumbScrollDown = () => setThumbScrollTop(prev => Math.min(Math.max(0, gallery.length - VISIBLE_THUMBS), prev + 1));
 
-  // دالة مساعدة لحساب بيانات الـ breadcrumb — مرة واحدة بس
-  const getBreadcrumbCategory = () => {
-    const safeCollections = product?.collections || [];
-    const safeCategories  = product?.categories  || [];
-    const availableCats   = safeCollections.length > 0 ? safeCollections : safeCategories;
-    let displayCategory   = sourceCategory;
-    if (!displayCategory && availableCats.length > 0) {
-      const generalTerms  = ['shop-all', 'best-sellers', 'new-arrivals', 'sale'];
-      const specific      = availableCats.filter(c => typeof c === 'string' && !generalTerms.some(t => c.includes(t)));
-      displayCategory     = specific.length > 0 ? specific[0] : availableCats[0];
-    }
-    if (!displayCategory) return null;
-    const cleanName = String(displayCategory).replace(/^\//, '').replace(/-/g, ' ').split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-    const href      = `/collections/${String(displayCategory).replace(/^\//, '')}`;
-    return { cleanName, href };
-  };
-
-  const breadcrumbCat = getBreadcrumbCategory();
-
-  // Breadcrumb مشترك
-  const Breadcrumb = ({ className = "" }) => (
-    <nav className={`flex items-center gap-4 text-[12px] text-[#AAAAAA] flex-nowrap overflow-hidden ${className}`}>
-      <span className="shrink-0"><Link href="/" className="hover:text-[#111111] transition-colors">الرئيسية</Link></span>
-      {breadcrumbCat && (
-        <>
-          <span className="text-[#DDDDDD] shrink-0">›</span>
-          <span className="shrink-0"><Link href={breadcrumbCat.href} className="hover:text-[#111111] transition-colors">{breadcrumbCat.cleanName}</Link></span>
-        </>
-      )}
-      <span className="text-[#DDDDDD] shrink-0">›</span>
-      <span className="text-[#333333] font-medium truncate min-w-0">{product.title}</span>
-    </nav>
-  );
-
   // Accordion مشترك - تم تحويله لدالة عادية لمنع إعادة الرسم وإغلاق التاب
  const renderAccordionSections = () => (
     <div className="space-y-0">
@@ -649,7 +615,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
 
         {/* Breadcrumb Mobile */}
         <div className="px-5 pt-3 pb-5" dir="rtl">
-          <Breadcrumb />
+          <ProductBreadcrumb category={breadcrumbCategory} title={product.title} />
         </div>
 
       
@@ -1065,7 +1031,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
         {/* Breadcrumb Desktop — full width, above everything */}
         <div className="border-b border-[#F2F2F2]">
           <div className="max-w-[1440px] mx-auto px-12 py-4" dir="rtl">
-            <Breadcrumb />
+            <ProductBreadcrumb category={breadcrumbCategory} title={product.title} />
           </div>
         </div>
 
@@ -1118,8 +1084,8 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
             {renderCustomHtml('above_title')}
 
             {/* Category */}
-            {breadcrumbCat && (
-              <p className="text-[10px] text-[#AAAAAA] tracking-[0.12em] uppercase mb-3 font-medium">{breadcrumbCat.cleanName}</p>
+            {breadcrumbCategory && (
+              <p className="text-[10px] text-[#AAAAAA] tracking-[0.12em] uppercase mb-3 font-medium">{breadcrumbCategory.cleanName}</p>
             )}
 
             {/* Title */}

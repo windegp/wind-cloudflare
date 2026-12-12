@@ -112,3 +112,42 @@ it("hydrates without mismatch, fetches one ratings batch, and continues using th
     holder.remove(); error.mockRestore(); vi.unstubAllGlobals();
   }
 });
+
+it.each(["rejected", "non-2xx"])("falls back once per seeded card when the ratings batch is %s", async (failure) => {
+  const fetcher = vi.fn(async (url) => {
+    if (url.startsWith("/api/product-stats-batch?")) {
+      if (failure === "rejected") throw new Error("network failure");
+      return { ok: false };
+    }
+    if (url === "/api/product-stats?handle=item-1") {
+      return { ok: true, json: async () => ({ count: 3, rating: 4.8 }) };
+    }
+    return { ok: false };
+  });
+  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const products = [sample(1), sample(2)].map(({ reviewsCount, ...product }) => product);
+  const view = createElement(CategoryView, {
+    initialSlug: "knitwear",
+    initialCategoryData: { name: "Knitwear", description: "Winter collection" },
+    initialProducts: products,
+  });
+  const holder = document.createElement("div");
+  holder.innerHTML = renderToString(view);
+  document.body.append(holder);
+  let root;
+  try {
+    await act(async () => { root = hydrateRoot(holder, view); });
+    expect(holder.textContent).toContain("4.8");
+    // A user-driven re-render must not retry the failed batch or failed item lookup.
+    await act(async () => { holder.querySelector('button[aria-label="عرض 3 أعمدة"]').click(); });
+    expect(fetcher.mock.calls.map(([url]) => url).sort()).toEqual([
+      "/api/product-stats-batch?handles=item-1%2Citem-2",
+      "/api/product-stats?handle=item-1",
+      "/api/product-stats?handle=item-2",
+    ]);
+  } finally {
+    if (root) await act(async () => root.unmount());
+    holder.remove(); vi.unstubAllGlobals();
+  }
+});

@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ kvGet: vi.fn() }));
@@ -9,8 +11,9 @@ vi.mock("@/lib/getProductStatsServer", () => ({ getProductStatsServer: async () 
 vi.mock("@/app/products/[id]/ProductView", () => ({ default: () => null }));
 
 import ProductPage from "@/app/products/[id]/page";
+import ProductBreadcrumb from "@/app/products/[id]/ProductBreadcrumb.jsx";
 import { CONTACT_INFO } from "@/lib/contactInfo";
-import { buildMerchantReturnPolicyJsonLd, buildOrganizationJsonLd, buildProductBreadcrumbJsonLd } from "@/lib/seo-helpers";
+import { buildMerchantReturnPolicyJsonLd, buildOrganizationJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 
 it("puts the store-wide return policy and public contact details on OnlineStore", () => {
   const store = buildOrganizationJsonLd();
@@ -26,7 +29,7 @@ it("puts the store-wide return policy and public contact details on OnlineStore"
 
 it("renders a Product with a SKU, no Offer policy override, and a three-item breadcrumb", async () => {
   mocks.kvGet.mockResolvedValueOnce({ id: "bolero", title: "Bolero", sku: "SKU-27", collections: ["knitwear"] });
-  const page = await ProductPage({ params: Promise.resolve({ id: "bolero" }), searchParams: Promise.resolve({ cat: "sale" }) });
+  const page = await ProductPage({ params: Promise.resolve({ id: "bolero" }), searchParams: Promise.resolve({}) });
   const [product, breadcrumb] = page.props.children.slice(0, 2).map((node) => JSON.parse(node.props.dangerouslySetInnerHTML.__html));
   expect(product.sku).toBe("SKU-27");
   expect(product.offers).toHaveProperty("shippingDetails");
@@ -38,8 +41,21 @@ it("renders a Product with a SKU, no Offer policy override, and a three-item bre
   ]);
 });
 
-it("uses the browsing category only when there is no valid saved collection", () => {
-  expect(buildProductBreadcrumbJsonLd({ title: "Bolero" }, "bolero", "sale").itemListElement[1].item)
-    .toBe("https://windeg.com/collections/sale");
-  expect(buildProductBreadcrumbJsonLd({ title: "Bolero" }, "bolero", "../admin").itemListElement).toHaveLength(2);
+it("uses the same visible and JSON-LD crumb when the browsing category differs from the saved one", async () => {
+  mocks.kvGet.mockResolvedValueOnce({ id: "knit-wide-pant", title: "Knit Wide Pant", collections: ["new-arrivals"] });
+  const page = await ProductPage({ params: Promise.resolve({ id: "knit-wide-pant" }), searchParams: Promise.resolve({ cat: "womens-pants" }) });
+  const [, script, view] = page.props.children;
+  const middle = JSON.parse(script.props.dangerouslySetInnerHTML.__html).itemListElement[1];
+  const visible = renderToStaticMarkup(createElement(ProductBreadcrumb, {
+    category: view.props.breadcrumbCategory,
+    title: view.props.initialProduct.title,
+  }));
+  expect(middle).toMatchObject({ name: "Womens Pants", item: "https://windeg.com/collections/womens-pants" });
+  expect(visible).toMatch(new RegExp(`<a[^>]+href="${new URL(middle.item).pathname}"[^>]*>${middle.name}</a>`));
+});
+
+it("falls back to the same specific saved category and rejects unsafe browsing paths", () => {
+  expect(getProductBreadcrumbCategory({ collections: ["new-arrivals", "/knitwear"] }, "../admin"))
+    .toEqual({ cleanName: "Knitwear", href: "/collections/knitwear" });
+  expect(getProductBreadcrumbCategory({}, "../admin")).toBeNull();
 });
