@@ -68,7 +68,8 @@ export async function generateMetadata() {
       images: [logo],
     },
     alternates: {
-      canonical: 'https://windeg.com',
+      // './' tells Next to resolve against the current pathname; '/' always points home.
+      canonical: './',
     },
   };
 }
