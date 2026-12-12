@@ -422,6 +422,28 @@ describe("POST /api/create-order WhatsApp auto-send", () => {
     );
   });
 
+  it("a test order confirms without taking a number from the real sequence", async () => {
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      isTest: true,
+      "Payment Method": "cod",
+      "Financial Status": "pending",
+    });
+    const quoteToken = await signCheckoutQuote(quote, "WND-24");
+    const res = await call({
+      paymentMethod: "cod",
+      orderId: "WND-24",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(200);
+    expect(allocateOrderNumber).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ data: { orderNumber: "WND-24" } });
+  });
+
   it("a card order that has not paid yet never allocates a number", async () => {
     vi.stubEnv("KASHIER_MERCHANT_ID", "MID123");
     vi.stubEnv("KASHIER_API_KEY", "test-kashier-key");

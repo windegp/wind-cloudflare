@@ -215,17 +215,21 @@ export async function POST(req) {
     // الدفع بتاعه ما نجحش ما بيحرقش رقم. ولو التخصيص نفسه فشل، الطلب
     // بيكمل بمعرّفه زي الأول — الترقيم ما يفشّلش طلبًا مدفوعًا.
     let orderNumber = displayOrderNumber({ ...(storedOrder || {}), orderId });
-    try {
-      const allocation = await allocateOrderNumber(orderId);
-      orderNumber = allocation.orderNumber;
-    } catch (error) {
-      console.error(
-        JSON.stringify({
-          event: "order_number_allocation_failed",
-          orderId,
-          code: error && error.code ? error.code : null,
-        }),
-      );
+    // طلبات التجربة ما بتاخدش رقم من التتابع الحقيقي: نفس الإشارة اللي
+    // إرسال واتساب بيعتمد عليها. الطلب بيكمل برقمه المعروض زي الأول.
+    if (storedOrder?.isTest !== true) {
+      try {
+        const allocation = await allocateOrderNumber(orderId);
+        orderNumber = allocation.orderNumber;
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "order_number_allocation_failed",
+            orderId,
+            code: error && error.code ? error.code : null,
+          }),
+        );
+      }
     }
 
     // --- تجهيز بيانات الإيميل ---
