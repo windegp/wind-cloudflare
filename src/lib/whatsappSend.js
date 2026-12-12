@@ -249,19 +249,25 @@ export function formatBareTotal(total) {
 }
 
 // ---- Approved auto-reply texts (verbatim) ----
+//
+// Three lines, approved by Islam 2026-12-12 (Vesper-style reference):
+// bold title with "!", then order number + confirmed/cancelled + ✅
+// (no dot before the checkmark), then the thank-you line on its own.
+// WhatsApp renders *…* as bold; plain text cannot do the reference's
+// light-grey subtitle, so the second line stays regular weight.
 
 export const AUTO_REPLY_TEXTS = {
   confirm: {
-    en: "Order Confirmed! Your order #{{1}} from WIND Shopping is confirmed ✅ Thank you for your trust",
-    ar: "تم تأكيد الطلب! تم تأكيد طلبك رقم #{{1}} من WIND Shopping ✅ شكراً لثقتك",
+    en: "*Order Confirmed!*\nYour order #{{1}} from WIND Shopping is confirmed ✅\nThank you for your trust",
+    ar: "*تم تأكيد الطلب!*\nطلبك رقم #{{1}} من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
   },
   cancel: {
-    en: "Order Cancelled. Your order #{{1}} from WIND Shopping has been cancelled. Thank you for letting us know.",
-    ar: "تم إلغاء الطلب. تم إلغاء طلبك رقم #{{1}} من WIND Shopping. شكراً لإبلاغنا.",
+    en: "*Order Cancelled!*\nYour order #{{1}} from WIND Shopping is cancelled ✅\nThank you for letting us know",
+    ar: "*تم إلغاء الطلب!*\nطلبك رقم #{{1}} من WIND Shopping تم إلغاؤه ✅\nشكراً لإبلاغنا",
   },
 };
 
-// Sent instead of the "has been cancelled" text when the order cannot
+// Sent instead of the cancelled text when the order cannot
 // be auto-cancelled (already preparing/shipped/submitted, or no linked
 // order): the order is unchanged, staff follow up from the page.
 export const STAFF_FOLLOWUP_TEXT = {
@@ -273,12 +279,12 @@ export const STAFF_FOLLOWUP_TEXT = {
 // بدل ما نبعت معرّف مستند للعميل.
 export const AUTO_REPLY_NO_NUMBER_TEXTS = {
   confirm: {
-    en: "Order Confirmed! Your order from WIND Shopping is confirmed ✅ Thank you for your trust",
-    ar: "تم تأكيد الطلب! تم تأكيد طلبك من WIND Shopping ✅ شكراً لثقتك",
+    en: "*Order Confirmed!*\nYour order from WIND Shopping is confirmed ✅\nThank you for your trust",
+    ar: "*تم تأكيد الطلب!*\nطلبك من WIND Shopping تم تأكيده ✅\nشكراً لثقتك",
   },
   cancel: {
-    en: "Order Cancelled. Your order from WIND Shopping has been cancelled. Thank you for letting us know.",
-    ar: "تم إلغاء الطلب. تم إلغاء طلبك من WIND Shopping. شكراً لإبلاغنا.",
+    en: "*Order Cancelled!*\nYour order from WIND Shopping is cancelled ✅\nThank you for letting us know",
+    ar: "*تم إلغاء الطلب!*\nطلبك من WIND Shopping تم إلغاؤه ✅\nشكراً لإبلاغنا",
   },
 };
 
