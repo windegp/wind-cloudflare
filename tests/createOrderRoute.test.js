@@ -16,6 +16,14 @@ vi.mock("@/lib/kv-cache", () => ({
 vi.mock("@/lib/legacyCardPayment", () => ({ verifyLegacyCardPaid: vi.fn() }));
 vi.mock("@/lib/orderRequestGuard", () => ({ assertStoredOrderMatches: vi.fn(async () => ({})) }));
 vi.mock("@/lib/firestoreAdmin", () => ({ firestoreAdminSet: vi.fn(async () => ({})) }));
+// الترقيم الحقيقي محتاج Firestore؛ الافتراضي هنا إن التخصيص بيفشل، فالطلب
+// بيكمل بالرقم المعروض على المستند زي الأول. الاختبارات اللي بتهمها
+// التخصيص بتضبط النتيجة بنفسها.
+vi.mock("@/lib/orderNumberAllocation", () => ({
+  allocateOrderNumber: vi.fn(async () => {
+    throw new Error("store unavailable");
+  }),
+}));
 
 // No Worker execution context in tests by default: dispatchInBackground
 // then awaits the work, which keeps the auto-send assertions
@@ -34,6 +42,7 @@ import { signCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { verifyLegacyCardPaid } from "@/lib/legacyCardPayment";
 import { assertStoredOrderMatches } from "@/lib/orderRequestGuard";
 import { firestoreAdminSet } from "@/lib/firestoreAdmin";
+import { allocateOrderNumber } from "@/lib/orderNumberAllocation";
 
 const quote = {
   subtotal: 500,
@@ -383,6 +392,95 @@ describe("POST /api/create-order WhatsApp auto-send", () => {
     });
     expect(res.status).toBe(200);
     expect(graphCalls()).toHaveLength(1);
+  });
+
+  it("allocates the order number for a COD order and uses it everywhere", async () => {
+    allocateOrderNumber.mockResolvedValueOnce({ orderNumber: 1851, allocated: true });
+    const quoteToken = await signCheckoutQuote(quote, "WND-20");
+    const res = await call({
+      paymentMethod: "cod",
+      orderId: "WND-20",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { orderNumber: 1851 } });
+    expect(allocateOrderNumber).toHaveBeenCalledWith("WND-20");
+    const emails = fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(
+      emails.some(
+        (email) =>
+          String(email.subject || "").includes("1851") ||
+          String(email.html || "").includes("1851"),
+      ),
+    ).toBe(true);
+    expect(sendNewOrderNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: "WND-20" }),
+    );
+  });
+
+  it("a card order that has not paid yet never allocates a number", async () => {
+    vi.stubEnv("KASHIER_MERCHANT_ID", "MID123");
+    vi.stubEnv("KASHIER_API_KEY", "test-kashier-key");
+    vi.stubEnv("NEXT_PUBLIC_BASE_URL", "https://windeg.com");
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      isTest: false,
+      "Payment Method": "card",
+      "Financial Status": "pending_payment",
+    });
+    const quoteToken = await signCheckoutQuote(quote, "WND-21");
+    const res = await call({
+      paymentMethod: "card",
+      orderId: "WND-21",
+      quoteToken,
+      amount: 550,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(200);
+    expect(allocateOrderNumber).not.toHaveBeenCalled();
+  });
+
+  it("an unpaid card_success never allocates a number", async () => {
+    verifyLegacyCardPaid.mockResolvedValueOnce({ paid: false, reason: "NOT_PAID" });
+    const quoteToken = await signCheckoutQuote(quote, "WND-22");
+    const res = await call({
+      paymentMethod: "card_success",
+      orderId: "WND-22",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).not.toBe(200);
+    expect(allocateOrderNumber).not.toHaveBeenCalled();
+  });
+
+  it("a failed allocation still confirms the order with the number it already has", async () => {
+    assertStoredOrderMatches.mockResolvedValue({
+      Phone: "01001234567",
+      "Order Number": 1003,
+    });
+    allocateOrderNumber.mockRejectedValueOnce(new Error("firestore down"));
+    const quoteToken = await signCheckoutQuote(quote, "WND-23");
+    const res = await call({
+      paymentMethod: "cod",
+      orderId: "WND-23",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { orderNumber: "1003" } });
   });
 
   it("the card iframe path sends nothing (no payment yet)", async () => {
