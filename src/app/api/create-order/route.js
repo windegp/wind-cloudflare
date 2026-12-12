@@ -237,7 +237,7 @@ export async function POST(req) {
       ? `0 ${CURRENCY} (شحن مجاني)`
       : `${actualShipping} ${CURRENCY}`;
     
-    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, signedQuote });
+    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, orderId, signedQuote });
     const displayPaymentMethod = PAYMENT_METHOD_DISPLAY[paymentMethod?.toUpperCase()?.replace('-', '_')] || paymentMethod;
     const emailKeyPrefix = paymentMethod === "card_success"
       ? `order-${orderNumber}-card-paid`

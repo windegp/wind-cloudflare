@@ -128,6 +128,28 @@ describe("POST /api/create-order", () => {
     }
   });
 
+  it("links the admin order to the order document id, not the display number", async () => {
+    allocateOrderNumber.mockResolvedValueOnce({ orderNumber: 1852, allocated: true });
+    const quoteToken = await signCheckoutQuote(quote, "WIND-26570-8H");
+    const res = await call({
+      paymentMethod: "cod",
+      orderId: "WIND-26570-8H",
+      quoteToken,
+      subtotal: 500,
+      shipping: 50,
+      total: 550,
+      formData,
+    });
+    expect(res.status).toBe(200);
+    const htmls = fetch.mock.calls.map(([, init]) => JSON.parse(init.body).html);
+    const adminHtml = htmls.find((html) => html.includes("/admin/orders/"));
+    expect(adminHtml).toBeTruthy();
+    expect(adminHtml).toContain("/admin/orders/WIND-26570-8H");
+    expect(adminHtml).not.toContain("/admin/orders/1852");
+    const customerHtml = htmls.find((html) => !html.includes("/admin/orders/"));
+    expect(customerHtml).toContain("#1852");
+  });
+
   it("rejects before sending when the stored order does not match the request", async () => {
     const { OrderStoreError } = await import("@/lib/serverOrderStore");
     assertStoredOrderMatches.mockRejectedValueOnce(new OrderStoreError("ORDER_STATE_MISMATCH", 409));
