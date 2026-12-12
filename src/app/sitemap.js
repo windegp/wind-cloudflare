@@ -1,79 +1,80 @@
-import { getDb } from "@/lib/firebase"; 
+import { getDb } from "@/lib/firebase";
 import { collection, getDocs, query, limit } from "firebase/firestore/lite";
 import { kvGet, kvSet } from "@/lib/kv-cache";
+import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 
 export const revalidate = 86400;
 
-const SITEMAP_KV_KEY = "sitemap_products_v1";
+const HIDDEN = new Set(["hidden", "draft", "archived", "unpublished"]);
+
+function modifiedAt(value) {
+  if (value == null) return undefined;
+  const date = new Date(typeof value.seconds === "number" ? value.seconds * 1000 : value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
 
 export default async function sitemap() {
   const baseUrl = "https://windeg.com";
-
-  // 1. جرب KV أولاً — بيوفر 1000 Firestore reads لكل bot request
-  let fbProducts = [];
+  let products = [];
+  let collections = [];
   try {
     const cached = await kvGet(SITEMAP_KV_KEY);
-    if (cached && Array.isArray(cached)) {
-      fbProducts = cached;
+    if (Array.isArray(cached?.products) && Array.isArray(cached?.collections)) {
+      ({ products, collections } = cached);
     } else {
-      // KV miss — اجيب من Firestore وخزّن
       const db = getDb();
-      const q = query(collection(db, "products"), limit(1000));
-      const querySnapshot = await getDocs(q);
-      fbProducts = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        handle: doc.data().handle,
-        updatedAt: doc.data().updatedAt || null,
-        status: doc.data().status,
-      }));
-      // خزّن في KV — يُحذف عند /api/revalidate?type=sitemap أو product update
-      await kvSet(SITEMAP_KV_KEY, fbProducts);
-    }
-  } catch (error) {
-    console.error("Error fetching products for sitemap:", error);
-  }
-
-  // 2. المنتجات (Firestore فقط — تمت إزالة staticProducts القديمة/التجريبية)
-  const allProducts = fbProducts;
-
-  // 3. تحويل المنتجات لروابط مع معالجة ذكية للتاريخ
-  const productEntries = allProducts.map((p) => {
-    const identifier = p.id || p.handle; 
-    
-    // --- معالجة التاريخ لضمان عدم حدوث Error ---
-    let finalDate = new Date(); 
-
-    if (p.updatedAt) {
-      try {
-        if (p.updatedAt.seconds) {
-          finalDate = new Date(p.updatedAt.seconds * 1000);
-        } else {
-          const parsedDate = new Date(p.updatedAt);
-          if (!isNaN(parsedDate.getTime())) {
-            finalDate = parsedDate;
-          }
-        }
-      } catch (e) {
-        finalDate = new Date();
+      const [productResult, collectionResult] = await Promise.allSettled([
+        getDocs(query(collection(db, "products"), limit(1000))),
+        getDocs(query(collection(db, "collections"), limit(200))),
+      ]);
+      products = (productResult.value?.docs || []).map((doc) => {
+        const { handle, updatedAt, status, collections } = doc.data();
+        return { id: doc.id, handle, updatedAt, status, collections };
+      });
+      collections = (collectionResult.value?.docs || []).map((doc) => {
+        const { slug, updatedAt } = doc.data();
+        return { slug: String(slug || doc.id).replace(/^\//, ""), updatedAt };
+      });
+      if (productResult.status === "fulfilled" && collectionResult.status === "fulfilled") {
+        await kvSet(SITEMAP_KV_KEY, { products, collections });
+      } else {
+        console.error("Error fetching sitemap data:", productResult.reason || collectionResult.reason);
       }
     }
+  } catch (error) {
+    console.error("Error fetching sitemap data:", error);
+  }
 
-    return {
-      url: `${baseUrl}/products/${identifier}`,
-      lastModified: finalDate,
-      changeFrequency: 'daily',
+  const collectionDates = new Map([["shop-all", undefined], ["sale", undefined]]);
+  for (const { slug, updatedAt } of collections) {
+    if (!slug) continue;
+    const date = modifiedAt(updatedAt);
+    const previous = collectionDates.get(slug);
+    if (!previous || (date && date > previous)) collectionDates.set(slug, date);
+  }
+
+  let newestProductDate;
+  const productEntries = [];
+  for (const product of products) {
+    const date = modifiedAt(product.updatedAt);
+    if (date && (!newestProductDate || date > newestProductDate)) newestProductDate = date;
+    if (HIDDEN.has(String(product.status || "active").toLowerCase())) continue;
+    productEntries.push({
+      url: `${baseUrl}/products/${product.id || product.handle}`,
+      lastModified: date,
+      changeFrequency: "daily",
       priority: 0.7,
-    };
-  });
+    });
+  }
 
-  // 4. إرجاع الروابط النهائية
   return [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 1.0,
-    },
+    { url: baseUrl, lastModified: newestProductDate, changeFrequency: "weekly", priority: 1 },
+    ...Array.from(collectionDates, ([slug, lastModified]) => ({
+      url: `${baseUrl}/collections/${slug}`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    })),
     ...productEntries,
   ];
 }
