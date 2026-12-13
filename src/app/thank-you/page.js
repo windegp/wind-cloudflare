@@ -360,7 +360,7 @@ function SuccessContent() {
                 {addressLines.length > 0 && (
                   <Field title="عنوان الشحن">{addressLines.map((line, i) => <span key={i} className="block">{line}</span>)}</Field>
                 )}
-                <Field title="طريقة الشحن">شحن قياسي · ٣ - ٥ أيام عمل</Field>
+                <Field title="طريقة الشحن">شحن قياسي · ٢ - ٥ أيام عمل</Field>
               </div>
               <div>
                 {paymentInfo && (

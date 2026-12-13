@@ -13,7 +13,7 @@ vi.mock("@/app/products/[id]/ProductView", () => ({ default: () => null }));
 import ProductPage from "@/app/products/[id]/page";
 import ProductBreadcrumb from "@/app/products/[id]/ProductBreadcrumb.jsx";
 import { CONTACT_INFO } from "@/lib/contactInfo";
-import { buildCollectionJsonLd, buildMerchantReturnPolicyJsonLd, buildOrganizationJsonLd, buildProductJsonLd, buildWebSiteJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
+import { buildShippingDetailsJsonLd, buildCollectionJsonLd, buildMerchantReturnPolicyJsonLd, buildOrganizationJsonLd, buildProductJsonLd, buildWebSiteJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 
 it("puts the store-wide return policy and public contact details on OnlineStore", () => {
   const store = buildOrganizationJsonLd();
@@ -110,4 +110,14 @@ it("builds a named ItemList for collections and drops empty fields", () => {
     "@type": "ListItem", position: 1, url: "https://windeg.com/products/bolero", name: "Bolero",
   });
   expect(page.mainEntity.itemListElement[1]).not.toHaveProperty("name");
+});
+
+
+it("uses a 2 to 5 day transit window without a separate handling time", () => {
+  const shipping = buildShippingDetailsJsonLd({ promotions: { shippingCost: 70 } });
+  expect(shipping.deliveryTime).toEqual({
+    "@type": "ShippingDeliveryTime",
+    transitTime: { "@type": "QuantitativeValue", minValue: 2, maxValue: 5, unitCode: "DAY" },
+  });
+  expect(shipping.shippingRate).toMatchObject({ maxValue: 70, currency: "EGP" });
 });
