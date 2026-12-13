@@ -298,6 +298,15 @@ describe("POST /api/admin/orders/manual — test order", () => {
     expect(body).toMatchObject({ orderId: ORDER_ID, orderNumber: null, testMarked: true });
   });
 
+  it("returns an old test receipt without writing staff audit, running jobs, or sending Meta", async () => {
+    mocks.persistVerifiedCheckout.mockResolvedValueOnce({ orderId: ORDER_ID, status: "confirmed", orderNumber: 1851, replay: true, legacyTestReplay: true });
+    const body = await (await post(TEST_BODY)).json();
+    expect(body).toMatchObject({ success: true, replay: true, test: true, orderId: ORDER_ID, orderNumber: 1851 });
+    expect(mocks.recordManualOrderCreator).not.toHaveBeenCalled();
+    expect(mocks.processCheckoutJob).not.toHaveBeenCalled();
+    expect(mocks.sendManualOrderPurchase).not.toHaveBeenCalled();
+  });
+
   it("treats anything other than a boolean true as a normal order", async () => {
     await post({ ...BODY, isTest: "true" });
     expect(mocks.sendManualOrderPurchase).toHaveBeenCalledTimes(1);
