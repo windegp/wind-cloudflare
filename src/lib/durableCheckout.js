@@ -91,14 +91,16 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   const receipt = async ({ data }) => {
     const rejectReplay = () => fail("CHECKOUT_ID_REUSED", 409, "هذا الطلب محفوظ ببيانات مختلفة. تحقق من حالته قبل بدء طلب جديد.");
     if (data.fingerprint !== fingerprint) rejectReplay();
+    let legacyTestReplay = false;
     if ((data.isTest === true) !== testOrder) {
       // Older manual test orders were marked only on the Orders projection.
       // Recover the existing receipt, never allocate a number or rewrite the record.
       if (!testOrder || Object.hasOwn(data, "isTest")) rejectReplay();
       const projection = await store.get("Orders", orderId);
       if (projection?.data?.isTest !== true) rejectReplay();
+      legacyTestReplay = true;
     }
-    return { persisted: true, replay: true, orderId, ...(validDisplayNumber(data.orderNumber) ? { orderNumber: data.orderNumber } : {}), status: data.status, paymentMethod: data.paymentMethod, financials: data.financials };
+    return { persisted: true, replay: true, ...(legacyTestReplay ? { legacyTestReplay: true } : {}), orderId, ...(validDisplayNumber(data.orderNumber) ? { orderNumber: data.orderNumber } : {}), status: data.status, paymentMethod: data.paymentMethod, financials: data.financials };
   };
   try {
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);

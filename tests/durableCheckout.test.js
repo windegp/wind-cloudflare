@@ -53,10 +53,11 @@ describe("durable checkout foundation", () => {
     store.commit.mockClear();
 
     await expect(persistVerifiedCheckout(input, { store, verify, isManualTestOrder: true }))
-      .resolves.toMatchObject({ replay: true, orderId: input.orderId, orderNumber: 1851 });
+      .resolves.toMatchObject({ replay: true, legacyTestReplay: true, orderId: input.orderId, orderNumber: 1851 });
     expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId], ["Orders", input.orderId]]);
     expect(store.commit).not.toHaveBeenCalled();
     expect(docs).toEqual(before);
+    expect([...docs.keys()].filter((key) => key.startsWith(`${CHECKOUT_ATTEMPTS}/`))).toEqual([`${CHECKOUT_ATTEMPTS}/${input.orderId}`]);
   });
 
   it.each([undefined, false, "true"])("does not reinterpret a canonical attempt with an unproven projection marker (%s)", async (marker) => {
@@ -82,8 +83,29 @@ describe("durable checkout foundation", () => {
     expect(store.commit).not.toHaveBeenCalled();
   });
 
-  it("does not trust a test marker in the public checkout payload", async () => {
-    expect(await run({ isTest: true, isManualTestOrder: true })).toMatchObject({ orderNumber: 1851 });
+  it.each([undefined, false, true, "true"])("does not consult the exception for normal orders, regardless of projection marker (%s)", async (marker) => {
+    await run();
+    docs.get(`Orders/${input.orderId}`).isTest = marker;
+    store.get.mockClear();
+    store.commit.mockClear();
+    const receipt = await persistVerifiedCheckout(input, { store, verify, isManualTestOrder: false });
+    expect(receipt).toMatchObject({ replay: true, orderNumber: 1851 });
+    expect(receipt).not.toHaveProperty("legacyTestReplay");
+    expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId]]);
+    expect(store.commit).not.toHaveBeenCalled();
+  });
+
+  it("ignores public test flags for creation and replay, even with a true projection marker", async () => {
+    const payloadFlags = { isTest: true, isManualTestOrder: true };
+    expect(await run(payloadFlags)).toMatchObject({ orderNumber: 1851 });
+    docs.get(`Orders/${input.orderId}`).isTest = true;
+    store.get.mockClear();
+    store.commit.mockClear();
+    const receipt = await run(payloadFlags);
+    expect(receipt).toMatchObject({ replay: true, orderNumber: 1851 });
+    expect(receipt).not.toHaveProperty("legacyTestReplay");
+    expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId]]);
+    expect(store.commit).not.toHaveBeenCalled();
   });
 
   it("writes sanitized Bosta area ids to the order projection only, never into the snapshot or fingerprint", async () => {
