@@ -11,7 +11,7 @@ import QuickViewModal from "@/components/QuickViewModal";
 import ProductReviews from "@/components/products/ProductReviews";
 import { useCart } from "@/context/CartContext";
 import { getProductDisplayOffers } from "@/lib/productOfferDisplay";
-import { productImageAlt, colorSwatchAlt } from "@/lib/imageAlt";
+import { productImageAlt, colorSwatchAlt, displayedProductImageAlt } from "@/lib/imageAlt";
 
 export default function ProductCard(props) {
   const [mergedProduct, setMergedProduct] = useState(props);
@@ -285,7 +285,7 @@ mergedProduct;
               <img
                 ref={cardImageRef}
                 src={cardImageSrc}
-                alt={productImageAlt(mergedProduct, { color: activeColorIdx !== null ? cardColors[activeColorIdx] : "" })}
+                alt={displayedProductImageAlt(mergedProduct, { image: activeCardImage || defaultProductImage, selectedColor: cardColors[activeColorIdx] })}
                 width={800}
                 height={1000}
                 onLoad={() => setLoadedImageSrc(cardImageSrc)}

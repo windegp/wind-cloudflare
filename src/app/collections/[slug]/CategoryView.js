@@ -363,7 +363,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
             <>
               <div className={`grid grid-cols-2 md:grid-cols-3 ${desktopGridCols} gap-4 md:gap-6 lg:gap-7`}>
                 {products.map((product, productIndex) => (
-                  <ProductCard key={product.id} {...product} priority={!hasBanner && productIndex < 4} sourceCategory={currentSlug} skipIndividualStats={!seededStatsFailed && seededIds.current.has(product.id)} />
+                  <ProductCard key={product.id} {...product} priority={!hasBanner && productIndex === 0} sourceCategory={currentSlug} skipIndividualStats={!seededStatsFailed && seededIds.current.has(product.id)} />
                 ))}
               </div>
 

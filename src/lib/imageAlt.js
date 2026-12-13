@@ -61,6 +61,14 @@ export function productImageAlt(product, options = {}) {
   return cap(parts.join(" – "));
 }
 
+// A selected color is not necessarily the color of the displayed image.
+export function displayedProductImageAlt(product, { image, selectedColor, index, total } = {}) {
+  const mapped = selectedColor ? product?.colorSwatches?.[selectedColor] : null;
+  const color = typeof mapped === "string" && mapped.includes("/") && mapped === image
+    ? selectedColor : undefined;
+  return productImageAlt(product, { color, index, total });
+}
+
 /** وصف صورة قسم/تشكيلة. */
 export function collectionImageAlt(name) {
   const value = clean(name);

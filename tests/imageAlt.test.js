@@ -4,6 +4,7 @@ import {
   collectionImageAlt,
   colorSwatchAlt,
   productImageAlt,
+  displayedProductImageAlt,
 } from "../src/lib/imageAlt.js";
 
 describe("productImageAlt", () => {
@@ -78,5 +79,15 @@ describe("bannerImageAlt and colorSwatchAlt", () => {
       "بلوفر هاي كول – لون بيج"
     );
     expect(colorSwatchAlt("بيج")).toBe("لون بيج");
+  });
+});
+
+
+describe("displayedProductImageAlt", () => {
+  const product = { title: "كارديجان", colorSwatches: { أزرق: "/images/blue.webp", أحمر: "#fa0000" } };
+  it("names a selected color only when its mapped photo is displayed", () => {
+    expect(displayedProductImageAlt(product, { selectedColor: "أزرق", image: "/images/blue.webp" })).toBe("كارديجان – لون أزرق");
+    expect(displayedProductImageAlt(product, { selectedColor: "أزرق", image: "/images/side.webp", index: 1, total: 3 })).toBe("كارديجان – صورة 2");
+    expect(displayedProductImageAlt(product, { selectedColor: "أحمر", image: "/images/front.webp" })).toBe("كارديجان");
   });
 });

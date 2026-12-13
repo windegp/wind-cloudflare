@@ -99,7 +99,7 @@ export default function HeroSection({ data }) {
                 {mobileSrc && <source media={HERO_MOBILE_MEDIA} srcSet={mobileSrc} />}
                 <img
                   src={slide.image}
-                  alt={bannerImageAlt(slide.title, 'تشكيلة WIND الشتوية')}
+                  alt={bannerImageAlt(slide.title, 'تشكيلة WIND')}
                   fetchPriority={index === 0 ? "high" : "low"}
                   loading={index === 0 ? "eager" : "lazy"}
                   decoding="async"
