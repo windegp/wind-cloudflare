@@ -6,7 +6,7 @@ import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { getCachedCategoryFirstPage } from "@/lib/listingCache";
 import { buildBreadcrumbJsonLd, buildCollectionJsonLd } from "../../../lib/seo-helpers";
-import { COLLECTION_SEO_COPY } from "../../../lib/seoCopyOverrides";
+import { buildSeoTitle } from "../../../lib/seoFields";
 
 const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
 // صفحات ترتيب داخلية (الأعلى تقييماً/إعجاباً): نفس المنتجات بترتيب مختلف،
@@ -90,11 +90,11 @@ export async function generateMetadata({ params }) {
   const formatSlugToName = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
   const fallbackTitle = slug === 'isdal' ? 'الإسدالات' : slug === 'shawls' ? 'الشيلان' : formatSlugToName(slug);
 
-  const approvedCopy = COLLECTION_SEO_COPY[slug];
-  const title = category?.seoTitle || category?.name || fallbackTitle;
-  const description = approvedCopy?.description || category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${title} في WIND. جودة وتصاميم عصرية.`;
-  // النص المعتمد شامل اسم البراند، فما نضيفش | WIND تاني (كان بيطلع WIND | WIND)
-  const fullTitle = approvedCopy?.title || `${title} | WIND`;
+  // عنوان ووصف SEO من خانات الإدارة (seoTitle/seoDescription) — قرار إسلام:
+  // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.
+  const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${category?.name || fallbackTitle} في WIND. دفع عند الاستلام ومعاينة عند الاستلام واسترجاع 14 يوم.`;
+  // العنوان المخزن ممكن يكون شامل اسم البراند، فما نضيفش | WIND تاني
+  const fullTitle = buildSeoTitle(category?.seoTitle, category?.name || fallbackTitle);
 
   return {
     title: fullTitle,

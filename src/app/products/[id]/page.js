@@ -11,7 +11,7 @@ import { buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJ
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
 import { isProductVisible } from "@/lib/variantOptions";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
-import { PRODUCT_SEO_COPY } from "@/lib/seoCopyOverrides";
+import { buildSeoTitle } from "@/lib/seoFields";
 
 // Use edge-compatible Firebase when running on edge runtime
 const isEdgeRuntime = typeof window === 'undefined' && process.env.NEXT_RUNTIME === 'edge';
@@ -82,16 +82,16 @@ export async function generateMetadata({ params }) {
 
   if (!product) return { title: "المنتج غير موجود | WIND" };
 
-  // سحب بيانات السيو من حقل الـ seo (Map) في فايربيز
-  const approvedCopy = PRODUCT_SEO_COPY[id];
-  const finalTitle = approvedCopy?.title || product.seo?.title || `${product.title} | WIND`;
+  // عنوان ووصف SEO من خانات الإدارة (seo.title/seo.description) — قرار إسلام:
+  // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.
+  const finalTitle = buildSeoTitle(product.seo?.title, product.title);
   
   // تنظيف الوصف الأساسي من الـ HTML كبديل آمن لو مفيش وصف سيو
   const cleanFallbackDesc = product.description 
     ? String(product.description).replace(/<[^>]+>/g, '').substring(0, 160) 
     : `اكتشف ${product.title} من WIND Shopping، بتصميم عصري وجودة مختارة بعناية لتناسب أسلوبك.`;
     
-  const finalDescription = approvedCopy?.description || product.seo?.description || cleanFallbackDesc;
+  const finalDescription = product.seo?.description || cleanFallbackDesc;
 
   const ogImage = product.images?.[0] || product.mainImage || "";
   return {
