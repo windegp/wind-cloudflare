@@ -11,6 +11,7 @@ import QuickViewModal from "@/components/QuickViewModal";
 import ProductReviews from "@/components/products/ProductReviews";
 import { useCart } from "@/context/CartContext";
 import { getProductDisplayOffers } from "@/lib/productOfferDisplay";
+import { productImageAlt, colorSwatchAlt, displayedProductImageAlt } from "@/lib/imageAlt";
 
 export default function ProductCard(props) {
   const [mergedProduct, setMergedProduct] = useState(props);
@@ -284,16 +285,22 @@ mergedProduct;
               <img
                 ref={cardImageRef}
                 src={cardImageSrc}
-                alt={title}
+                alt={displayedProductImageAlt(mergedProduct, { image: activeCardImage || defaultProductImage, selectedColor: cardColors[activeColorIdx] })}
+                width={800}
+                height={1000}
                 onLoad={() => setLoadedImageSrc(cardImageSrc)}
                 onError={() => setLoadedImageSrc(null)}
                 className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ease-out ${imgLoaded ? 'scale-100 opacity-100' : 'scale-[1.15] opacity-0'} group-hover:scale-105 ${hoverImageUrl ? (isHovered ? 'opacity-0' : 'opacity-100') : ''}`}
-                loading="lazy"
+                loading={props.priority ? "eager" : "lazy"}
+                fetchPriority={props.priority ? "high" : undefined}
+                decoding="async"
               />
               {hoverImageUrl && (
                 <img
                   src={getImageUrl(hoverImageUrl)}
-                  alt={title}
+                  alt={productImageAlt(mergedProduct, { index: 1, total: images.length })}
+                  width={800}
+                  height={1000}
                   className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ease-out group-hover:scale-105 ${isHovered ? 'opacity-100' : 'opacity-0'}`}
                   loading="lazy"
                 />
@@ -365,7 +372,7 @@ mergedProduct;
                     title={formatVariable(colorName)}
                   >
                     <div className="w-full h-full rounded-full overflow-hidden" style={!isImg ? { backgroundColor: swatchValue } : {}}>
-                       {isImg && <img src={getImageUrl(swatchValue)} alt={colorName} className="w-full h-full object-cover" />}
+                       {isImg && <img src={getImageUrl(swatchValue)} alt={colorSwatchAlt(colorName, mergedProduct)} loading="lazy" decoding="async" className="w-full h-full object-cover" />}
                     </div>
                   </button>
                 );

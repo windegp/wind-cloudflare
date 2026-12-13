@@ -1,4 +1,5 @@
 "use client";
+import { collectionImageAlt } from "@/lib/imageAlt";
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { getDb } from "../../../lib/firebase";
@@ -239,7 +240,10 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
 
               <img
                 src={categoryData.bannerImage || categoryData.image}
-                alt={categoryData.name}
+                alt={collectionImageAlt(categoryData.name)}
+                fetchPriority="high"
+                loading="eager"
+                decoding="async"
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/20 to-transparent" />
@@ -358,8 +362,8 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
           {!loading && products.length > 0 ? (
             <>
               <div className={`grid grid-cols-2 md:grid-cols-3 ${desktopGridCols} gap-4 md:gap-6 lg:gap-7`}>
-                {products.map((product) => (
-                  <ProductCard key={product.id} {...product} sourceCategory={currentSlug} skipIndividualStats={!seededStatsFailed && seededIds.current.has(product.id)} />
+                {products.map((product, productIndex) => (
+                  <ProductCard key={product.id} {...product} priority={!hasBanner && productIndex === 0} sourceCategory={currentSlug} skipIndividualStats={!seededStatsFailed && seededIds.current.has(product.id)} />
                 ))}
               </div>
 

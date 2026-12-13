@@ -79,6 +79,27 @@ it("reveals a client-mounted card image on load and hides it on error", async ()
   }
 });
 
+it("does not name a plain swatch color when the card photo stays the same", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const image = "https://media.example.test/front.webp";
+  const view = createElement(ProductCard, { ...sample(1), images: [image], colors: ["Red"], colorSwatches: { Red: "#f00" } });
+  const holder = document.createElement("div");
+  document.body.append(holder);
+  const root = createRoot(holder);
+  try {
+    await act(async () => root.render(view));
+    const photo = holder.querySelector('img[loading="lazy"]');
+    const swatch = holder.querySelector("button[title=Red]");
+    expect(swatch).toBeTruthy();
+    await act(async () => swatch.click());
+    expect(photo.getAttribute("src")).toBe(image);
+    expect(photo.alt).toBe("Sample 1");
+  } finally {
+    await act(async () => root.unmount());
+    holder.remove(); vi.unstubAllGlobals();
+  }
+});
+
 const { default: CategoryPage } = await import("@/app/collections/[slug]/page");
 const { default: CategoryView } = await import("@/app/collections/[slug]/CategoryView");
 const params = Promise.resolve({ slug: "knitwear" });
