@@ -88,19 +88,27 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   // Issued/expires-at token metadata deliberately excluded: same quote can be freshly signed on retry.
   const fingerprint = await checkoutFingerprint({ customer, financials, paymentMethod });
   const testOrder = isManualTestOrder === true;
-  const receipt = record => {
-    if (record.data.fingerprint !== fingerprint || (record.data.isTest === true) !== testOrder) fail("CHECKOUT_ID_REUSED", 409, "هذا الطلب محفوظ ببيانات مختلفة. تحقق من حالته قبل بدء طلب جديد.");
-    return { persisted: true, replay: true, orderId, ...(validDisplayNumber(record.data.orderNumber) ? { orderNumber: record.data.orderNumber } : {}), status: record.data.status, paymentMethod: record.data.paymentMethod, financials: record.data.financials };
+  const receipt = async ({ data }) => {
+    const rejectReplay = () => fail("CHECKOUT_ID_REUSED", 409, "هذا الطلب محفوظ ببيانات مختلفة. تحقق من حالته قبل بدء طلب جديد.");
+    if (data.fingerprint !== fingerprint) rejectReplay();
+    if ((data.isTest === true) !== testOrder) {
+      // Older manual test orders were marked only on the Orders projection.
+      // Recover the existing receipt, never allocate a number or rewrite the record.
+      if (!testOrder || Object.hasOwn(data, "isTest")) rejectReplay();
+      const projection = await store.get("Orders", orderId);
+      if (projection?.data?.isTest !== true) rejectReplay();
+    }
+    return { persisted: true, replay: true, orderId, ...(validDisplayNumber(data.orderNumber) ? { orderNumber: data.orderNumber } : {}), status: data.status, paymentMethod: data.paymentMethod, financials: data.financials };
   };
   try {
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);
-    if (existing) return receipt(existing);
+    if (existing) return await receipt(existing);
     if (expired) fail("INVALID_CHECKOUT_QUOTE", 409, "انتهت صلاحية التسعير. راجع الإجمالي ثم أعد المحاولة.");
     // Allocation, mapping and order creation share a single CAS-protected commit.
     // Retries after a lost acknowledgement recover by UUID, never increment alone.
     for (let allocation = 0; allocation < 8; allocation++) {
       const committed = await store.get(CHECKOUT_ATTEMPTS, orderId);
-      if (committed) return receipt(committed);
+      if (committed) return await receipt(committed);
       const sequence = testOrder ? null : await store.get(ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID);
       // يبدأ الترقيم من 1851 (تكملة متجر شوبيفاي)، والعداد ممكن يكون أقل
       // من كده لو اتظبط يدويًا — الحد الأدنى بيتحسب في كل الأحوال.
@@ -145,7 +153,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         // Commit response may be lost after a successful atomic write. Always resolve by key.
         for (let attempt = 0; attempt < 2; attempt++) {
           const recovered = await store.get(CHECKOUT_ATTEMPTS, orderId);
-          if (recovered) return receipt(recovered);
+          if (recovered) return await receipt(recovered);
         }
         if (error.code === "ORDER_WRITE_CONFLICT") {
           // A pre-existing projection or number mapping is not ours to overwrite.

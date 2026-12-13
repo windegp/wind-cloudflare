@@ -44,6 +44,43 @@ describe("durable checkout foundation", () => {
     expect(await run({ orderId: "WIND-next-real-123" })).toMatchObject({ orderNumber: 1851 });
   });
 
+  it("replays an older manual test order marked only in Orders without changing its number", async () => {
+    await run();
+    const projection = docs.get(`Orders/${input.orderId}`);
+    projection.isTest = true; // Old manual flow marked the projection after persistence.
+    const before = structuredClone(docs);
+    store.get.mockClear();
+    store.commit.mockClear();
+
+    await expect(persistVerifiedCheckout(input, { store, verify, isManualTestOrder: true }))
+      .resolves.toMatchObject({ replay: true, orderId: input.orderId, orderNumber: 1851 });
+    expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId], ["Orders", input.orderId]]);
+    expect(store.commit).not.toHaveBeenCalled();
+    expect(docs).toEqual(before);
+  });
+
+  it.each([undefined, false, "true"])("does not reinterpret a canonical attempt with an unproven projection marker (%s)", async (marker) => {
+    await run();
+    docs.get(`Orders/${input.orderId}`).isTest = marker;
+    store.commit.mockClear();
+    await expect(persistVerifiedCheckout(input, { store, verify, isManualTestOrder: true }))
+      .rejects.toMatchObject({ code: "CHECKOUT_ID_REUSED", status: 409 });
+    expect(store.commit).not.toHaveBeenCalled();
+  });
+
+  it("does not consult the projection to override a fingerprint mismatch or explicit canonical marker", async () => {
+    await run();
+    docs.get(`Orders/${input.orderId}`).isTest = true;
+    const options = { store, verify, isManualTestOrder: true };
+    store.get.mockClear();
+    await expect(persistVerifiedCheckout({ ...input, formData: { ...input.formData, address: "Changed" } }, options))
+      .rejects.toMatchObject({ code: "CHECKOUT_ID_REUSED" });
+    docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).isTest = false;
+    await expect(persistVerifiedCheckout(input, options)).rejects.toMatchObject({ code: "CHECKOUT_ID_REUSED" });
+    expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId], [CHECKOUT_ATTEMPTS, input.orderId]]);
+    expect(store.commit).toHaveBeenCalledOnce();
+  });
+
   it("does not trust a test marker in the public checkout payload", async () => {
     expect(await run({ isTest: true, isManualTestOrder: true })).toMatchObject({ orderNumber: 1851 });
   });
