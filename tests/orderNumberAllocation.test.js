@@ -93,6 +93,13 @@ function makeStore({
 }
 
 describe("allocateOrderNumber", () => {
+  it("does not allocate a sequence number to a marked test order", async () => {
+    const store = makeStore({ lastNumber: 1855, order: { isTest: true } });
+    expect(await allocateOrderNumber(ORDER_ID, { store })).toEqual({ orderNumber: null, allocated: false });
+    expect(store.state.sequence.lastNumber).toBe(1855);
+    expect(store.state.commits).toEqual([]);
+  });
+
   it("starts at 1851 when the counter document does not exist yet", async () => {
     const store = makeStore();
     const result = await allocateOrderNumber(ORDER_ID, { store });

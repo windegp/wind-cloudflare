@@ -220,7 +220,7 @@ export async function POST(req) {
     if (storedOrder?.isTest !== true) {
       try {
         const allocation = await allocateOrderNumber(orderId);
-        orderNumber = allocation.orderNumber;
+        orderNumber = allocation.orderNumber ?? orderNumber;
       } catch (error) {
         console.error(
           JSON.stringify({

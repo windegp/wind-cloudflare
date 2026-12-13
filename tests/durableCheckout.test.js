@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }));
+import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 import { persistVerifiedCheckout, readCheckoutStatus, CHECKOUT_ATTEMPTS, ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID, orderNumberIndexId } from "@/lib/durableCheckout";
 
 const quote = { subtotal: 1000, discount: 150, shipping: 70, total: 920, cartItems: [{ id: "A", qty: 1 }], lineItems: [{ productId: "A", price: 1000, quantity: 1 }], discountLines: [{ source: "first_order", amount: 150, label: "خصم الطلب الأول" }], customerIdentity: { email: "new@example.com", phone: "01012345678", governorate: "Cairo" } };
@@ -25,6 +26,28 @@ describe("durable checkout foundation", () => {
     expect(docs.get(`Orders/${input.orderId}`)).toMatchObject({ Total: 920, "Financial Status": "pending" });
     expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).financials.lineItems).toEqual(quote.lineItems);
   });
+  it("never reads or reserves a number for a manual test order and retains its label on replay", async () => {
+    const options = { store, verify, isManualTestOrder: true };
+    const test = await persistVerifiedCheckout(input, options);
+    const record = docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`);
+    const projection = docs.get(`Orders/${input.orderId}`);
+    expect(test).not.toHaveProperty("orderNumber");
+    expect(record).toMatchObject({ orderId: input.orderId, isTest: true });
+    expect(projection).toMatchObject({ Name: input.orderId, isTest: true });
+    expect(projection).not.toHaveProperty("Order Number");
+    expect(orderDisplayLabel(record)).toBe(input.orderId);
+    expect(orderDisplayLabel(projection)).toBe(input.orderId);
+    expect(store.get.mock.calls.some(([collection]) => collection === ORDER_NUMBER_COLLECTION)).toBe(false);
+    expect([...docs.keys()].some((key) => key.startsWith(`${ORDER_NUMBER_COLLECTION}/`) || key.endsWith(".customer_counters"))).toBe(false);
+    expect(await persistVerifiedCheckout(input, options)).toMatchObject({ replay: true, orderId: input.orderId });
+    expect(store.commit).toHaveBeenCalledOnce();
+    expect(await run({ orderId: "WIND-next-real-123" })).toMatchObject({ orderNumber: 1851 });
+  });
+
+  it("does not trust a test marker in the public checkout payload", async () => {
+    expect(await run({ isTest: true, isManualTestOrder: true })).toMatchObject({ orderNumber: 1851 });
+  });
+
   it("writes sanitized Bosta area ids to the order projection only, never into the snapshot or fingerprint", async () => {
     const ids = { bostaAreaCityId: "FceDyHXwpSYYF9zGW", bostaAreaZoneId: "z3", bostaAreaDistrictId: "d3", bostaAreaSource: "customer" };
     await run({ bostaAreaFields: ids });

@@ -40,7 +40,7 @@ export async function checkoutFingerprint(value) {
  * The caller may only start payment once this returns persisted=true.
  * Canonical snapshot and jobs are private. Orders is a compatibility projection.
  */
-export async function persistVerifiedCheckout(input, { store = serverOrderStore, verify = verifyCheckoutQuote, now = () => new Date() } = {}) {
+export async function persistVerifiedCheckout(input, { store = serverOrderStore, verify = verifyCheckoutQuote, now = () => new Date(), isManualTestOrder = false } = {}) {
   const { orderId, paymentMethod, quoteToken } = input || {};
   if (typeof orderId !== "string" || !/^WIND-[A-Za-z0-9-]{8,100}$/.test(orderId)) fail("INVALID_CHECKOUT_ID");
   if (!["card", "cod", "instapay"].includes(paymentMethod)) fail("INVALID_PAYMENT_METHOD");
@@ -87,8 +87,9 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   };
   // Issued/expires-at token metadata deliberately excluded: same quote can be freshly signed on retry.
   const fingerprint = await checkoutFingerprint({ customer, financials, paymentMethod });
+  const testOrder = isManualTestOrder === true;
   const receipt = record => {
-    if (record.data.fingerprint !== fingerprint) fail("CHECKOUT_ID_REUSED", 409, "هذا الطلب محفوظ ببيانات مختلفة. تحقق من حالته قبل بدء طلب جديد.");
+    if (record.data.fingerprint !== fingerprint || (record.data.isTest === true) !== testOrder) fail("CHECKOUT_ID_REUSED", 409, "هذا الطلب محفوظ ببيانات مختلفة. تحقق من حالته قبل بدء طلب جديد.");
     return { persisted: true, replay: true, orderId, ...(validDisplayNumber(record.data.orderNumber) ? { orderNumber: record.data.orderNumber } : {}), status: record.data.status, paymentMethod: record.data.paymentMethod, financials: record.data.financials };
   };
   try {
@@ -100,19 +101,20 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     for (let allocation = 0; allocation < 8; allocation++) {
       const committed = await store.get(CHECKOUT_ATTEMPTS, orderId);
       if (committed) return receipt(committed);
-      const sequence = await store.get(ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID);
+      const sequence = testOrder ? null : await store.get(ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID);
       // يبدأ الترقيم من 1851 (تكملة متجر شوبيفاي)، والعداد ممكن يكون أقل
       // من كده لو اتظبط يدويًا — الحد الأدنى بيتحسب في كل الأحوال.
       const lastNumber = sequence ? sequence.data.lastNumber : SEQUENCE_FLOOR;
-      if (!Number.isSafeInteger(lastNumber) || lastNumber < SEQUENCE_FLOOR || lastNumber >= Number.MAX_SAFE_INTEGER) {
+      if (!testOrder && (!Number.isSafeInteger(lastNumber) || lastNumber < SEQUENCE_FLOOR || lastNumber >= Number.MAX_SAFE_INTEGER)) {
         fail("ORDER_SEQUENCE_INVALID", 503, "تعذر إصدار رقم الطلب حالياً. حاول لاحقاً بنفس المحاولة.");
       }
-      const orderNumber = lastNumber + 1;
+      const orderNumber = testOrder ? undefined : lastNumber + 1;
+      const orderIdentity = testOrder ? { isTest: true } : { orderNumber };
       const timestamp = now().toISOString();
       const status = paymentMethod === "card" ? "pending_payment" : "confirmed";
-      const record = { schemaVersion: 1, orderId, orderNumber, fingerprint, paymentMethod, customer, financials, status, createdAt: timestamp };
+      const record = { schemaVersion: 1, orderId, ...orderIdentity, fingerprint, paymentMethod, customer, financials, status, createdAt: timestamp };
       const projection = {
-        Name: orderId, "Order Number": orderNumber, Email: customer.email, Phone: customer.phone, "Alternate Phone": customer.altPhone,
+        Name: orderId, ...(testOrder ? { isTest: true } : { "Order Number": orderNumber }), Email: customer.email, Phone: customer.phone, "Alternate Phone": customer.altPhone,
         "Billing Name": `${customer.firstName} ${customer.lastName}`, "Shipping Address1": `${customer.address}${customer.landmark ? ` - ${customer.landmark}` : ""}`,
         "Shipping City": customer.city, "Shipping Province": customer.governorate, "Shipping Phone": customer.phone, "Shipping Zip": customer.postalCode,
         Subtotal: financials.subtotal, Shipping: financials.shipping, Total: financials.total, Currency: financials.currency,
@@ -123,13 +125,15 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         "Free Shipping Applied": financials.shipping === 0, lineItems: financials.lineItems,
         ...bostaArea,
       };
-      const jobs = paymentMethod === "card" ? [] : ["customer_counters", "admin_email", "customer_email", "admin_push"];
+      const jobs = paymentMethod === "card" ? [] : [
+        ...(testOrder ? [] : ["customer_counters"]), "admin_email", "customer_email", "admin_push",
+      ];
       const writes = [
-        { collection: ORDER_NUMBER_COLLECTION, id: ORDER_SEQUENCE_ID,
+        ...(testOrder ? [] : [{ collection: ORDER_NUMBER_COLLECTION, id: ORDER_SEQUENCE_ID,
           ...(sequence ? { version: sequence.version } : { create: true }),
           data: { lastNumber: orderNumber, updatedAt: timestamp } },
         { collection: ORDER_NUMBER_COLLECTION, id: orderNumberIndexId(orderNumber), create: true,
-          data: { orderId, orderNumber, createdAt: timestamp } },
+          data: { orderId, orderNumber, createdAt: timestamp } }]),
         { collection: CHECKOUT_ATTEMPTS, id: orderId, data: record, create: true },
         // Never overwrite an older/browser-created order using the same key.
         { collection: "Orders", id: orderId, data: projection, create: true },
@@ -146,13 +150,14 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         if (error.code === "ORDER_WRITE_CONFLICT") {
           // A pre-existing projection or number mapping is not ours to overwrite.
           if (await store.get("Orders", orderId)) fail("CHECKOUT_CONFLICT", 409, "الطلب قيد التحقق. أعد المحاولة بنفس رقم الطلب، ولا تبدأ دفعاً جديداً.");
+          if (testOrder) throw error;
           const latest = await store.get(ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID);
           if ((latest?.data.lastNumber ?? 1000) === lastNumber) fail("ORDER_SEQUENCE_CONFLICT", 503, "تعذر إصدار رقم الطلب حالياً. حاول لاحقاً بنفس المحاولة.");
           continue;
         }
         throw error;
       }
-      return { persisted: true, replay: false, orderId, orderNumber, status, paymentMethod, financials };
+      return { persisted: true, replay: false, orderId, ...orderIdentity, status, paymentMethod, financials };
     }
     fail("CHECKOUT_CONFLICT", 409, "الطلب قيد التحقق. أعد المحاولة بنفس رقم الطلب، ولا تبدأ دفعاً جديداً.");
   } catch (error) {
