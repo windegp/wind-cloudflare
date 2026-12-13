@@ -18,6 +18,16 @@ function clean(value = "") {
   return String(value || "").replace(/\s+/g, " ").trim();
 }
 
+function arabicMaterial(value) {
+  const material = clean(value);
+  if (/^cotton$/i.test(material)) return "قطن";
+  // Keep the Arabic wording when the catalogue supplies a parenthetical English gloss.
+  const arabic = clean(material.replace(/\([^()]*[A-Za-z][^()]*\)/g, (part) =>
+    /\p{Script=Arabic}/u.test(part) ? part : " ",
+  ));
+  return /\p{Script=Arabic}/u.test(arabic) && !/[A-Za-z]/.test(arabic) ? arabic : "";
+}
+
 function stripBrandSuffix(title) {
   return clean(title)
     .replace(/\|\s*WIND(\s*مصر)?\s*$/i, "")
@@ -55,7 +65,7 @@ export function buildFeedTitle({ seoTitle, title, material, fit, color, size } =
   if (!base) return "";
 
   const parts = [base];
-  for (const fact of [material, fit]) {
+  for (const fact of [arabicMaterial(material), fit]) {
     if (fact && !containsFact(base, fact) && !parts.some((part) => containsFact(part, fact))) {
       parts.push(clean(fact));
     }
@@ -75,7 +85,9 @@ const PROMO_PATTERN =
   /(شحن|خصم|عرض|تخفيض|دفع عند الاستلام|معاينة|استرجاع|استبدال|%|٪|جنيه|EGP|free\s*shipping|sale|discount)/i;
 
 function factualSentences(text) {
+  // htmlToPlainText removes the inline spans but keeps their adjacent labels.
   return clean(text)
+    .replace(/(?:اقرأ المزيد\s*(?:عرض أقل)?|عرض أقل)(?=$|[^\p{L}\p{M}])/gu, " ")
     .split(/(?<=[.!؟?])\s+/)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length > 2 && !PROMO_PATTERN.test(sentence));
@@ -112,7 +124,7 @@ export function buildFeedDescription({
   }
 
   const joined = sentences.join(" ");
-  const fabricFact = clean(fabric) || clean(material);
+  const fabricFact = arabicMaterial(fabric) || arabicMaterial(material);
   if (fabricFact && !containsFact(joined, fabricFact)) push(`الخامة: ${fabricFact}`);
   if (fit && !containsFact(joined, fit)) push(`القصة: ${fit}`);
 

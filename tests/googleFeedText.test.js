@@ -4,6 +4,7 @@ import {
   buildFeedTitle,
   deriveGenderAge,
 } from "@/lib/googleFeedText";
+import { htmlToPlainText } from "@/lib/htmlToPlainText";
 
 describe("buildFeedTitle", () => {
   it("builds WIND + SEO title + color + size without duplicating brand", () => {
@@ -64,6 +65,22 @@ describe("buildFeedDescription", () => {
     expect(description).not.toContain("خصم");
     expect(description).not.toContain("شحن");
     expect(description).not.toContain("%");
+  });
+
+  it("preserves the real catalogue details text after the read-more toggle, but removes an actual offer", () => {
+    // Same inline toggle spans and following details block as half-zipped-sweater.
+    const html = '<details><summary><span class="more-text">اقرأ المزيد</span><span class="less-text">عرض أقل</span></summary>' +
+      '<div>يأتي هذا الموديل بقصة مريحة مع ياقة عالية ونصف سوستة وأكمام طويلة بأساور مضلعة، وتصميم لونين أنيق يبرز تفاصيل القطعة. نعتمد على خامة الميلتون الشتوي الناعمة. عرض خاص: خصم 20%.</div></details>';
+    const output = buildFeedDescription({ description: htmlToPlainText(html) });
+    expect(output).toBe("يأتي هذا الموديل بقصة مريحة مع ياقة عالية ونصف سوستة وأكمام طويلة بأساور مضلعة، وتصميم لونين أنيق يبرز تفاصيل القطعة. نعتمد على خامة الميلتون الشتوي الناعمة.");
+  });
+
+  it("uses Arabic material labels in generated text and omits an unknown Latin value", () => {
+    expect(buildFeedDescription({ material: "Cotton" })).toBe("الخامة: قطن.");
+    expect(buildFeedDescription({ fabric: "Unknown Fibers", material: "Cotton" })).toBe("الخامة: قطن.");
+    expect(buildFeedDescription({ fabric: "سمر ميلتون فاخر (Premium Summer Melton)" })).toBe("الخامة: سمر ميلتون فاخر.");
+    expect(buildFeedDescription({ material: "Unknown Fibers" })).toBe("");
+    expect(buildFeedTitle({ title: "بنطلون رياضي", material: "Cotton" })).toBe("WIND بنطلون رياضي - قطن");
   });
 
   it("differentiates variant rows by color and size", () => {
