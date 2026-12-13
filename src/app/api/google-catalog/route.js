@@ -1,5 +1,6 @@
 // app/api/google-catalog/route.js
 // Google Merchant Center feed — intentionally independent from Meta/TikTok feeds.
+import { catalogVariantPrice, readCatalogPrice } from "@/lib/catalogPrice";
 import { NextResponse } from "next/server";
 import { getKV } from "@/lib/kv-cache";
 import { getMetaAvailability } from "@/lib/inventoryHelpers";
@@ -12,7 +13,7 @@ import { optionIndexesFromProductOptions, resolveVariantOption } from "@/lib/var
 const SITE_URL = "https://windeg.com";
 const BRAND = "WIND Shopping";
 const CURRENCY = "EGP";
-const KV_KEY = "google_catalog_xml_v1";
+const KV_KEY = "google_catalog_xml_v2";
 
 export const dynamic = "force-dynamic";
 
@@ -139,7 +140,7 @@ function identifierXml(variant, productFields) {
 
   if (gtin) return `<g:gtin>${escapeXml(gtin)}</g:gtin>`;
   const mpn =
-    variant?.sku?.stringValue || productFields.sku?.stringValue || "";
+    variant?.mpn?.stringValue?.trim() || productFields.mpn?.stringValue?.trim() || "";
   if (mpn) return `<g:mpn>${escapeXml(mpn)}</g:mpn>`;
   // بدون GTIN أو MPN لازم نقول لجوجل صراحة إن مفيش معرف، وإلا المنتج يترفض
   return `<g:identifier_exists>no</g:identifier_exists>`;
@@ -256,7 +257,7 @@ export async function GET() {
           fields.seo?.mapValue?.fields?.description?.stringValue ||
           ""
         ) || title; // الوصف إجباري عند جوجل؛ العنوان بديل صادق لو الوصف فاضي
-        const basePrice = readFirestoreString(fields, "price") || "0";
+        const basePrice = readCatalogPrice(fields.price);
         const compareAtPrice = readFirestoreString(fields, "compareAtPrice");
         const images = readFirestoreArray(fields, "images");
         const colorSwatches = readFirestoreMap(fields, "colorSwatches");
@@ -273,8 +274,6 @@ export async function GET() {
         const itemGroupTitle = title;
         const mainImage = images[0] || "";
         if (!mainImage || !title) continue;
-        // منتج بدون سعر حقيقي لا يدخل الفيد (جوجل يرفض price صفر)
-        if (!(parseFloat(basePrice) > 0)) continue;
 
         const { colorOptionIndex, sizeOptionIndex } =
           optionIndexesFromProductOptions(productOptions);
@@ -284,6 +283,9 @@ export async function GET() {
         const isVariantProduct = hasColors || hasSizes;
 
         if (!isVariantProduct) {
+          const pricedVariant = variants.find((variant) => catalogVariantPrice(variant, null) !== null);
+          const price = basePrice ?? catalogVariantPrice(pricedVariant, null);
+          if (price === null) continue;
           items.push(makeItem({
             id: handle,
             title,
@@ -292,7 +294,7 @@ export async function GET() {
             image: mainImage,
             additionalImages: images.slice(1, 11),
             availability: productAvailability(fields, variants),
-            price: basePrice,
+            price,
             compareAtPrice,
             gender,
             ageGroup,
@@ -300,7 +302,7 @@ export async function GET() {
             pattern,
             googleCategory,
             productType,
-            identifiers: identifierXml({}, fields),
+            identifiers: identifierXml(basePrice === null ? pricedVariant : null, fields),
           }));
           continue;
         }
@@ -316,10 +318,9 @@ export async function GET() {
 
           const key = `${slugifyColor(color)}|${slugify(size)}`;
           if (emittedKeys.has(key)) continue;
+          const variantPrice = catalogVariantPrice(variant, basePrice);
+          if (variantPrice === null) continue;
           emittedKeys.add(key);
-
-          const variantPrice = variant.price?.stringValue || basePrice;
-          if (!(parseFloat(variantPrice) > 0)) continue;
           const variantCompareAt = variant.compareAtPrice?.stringValue || compareAtPrice;
           const variantImage = color
   ? colorSwatches[slugifyColor(color)] || colorSwatches[color] || mainImage

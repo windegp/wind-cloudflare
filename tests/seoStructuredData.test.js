@@ -19,9 +19,10 @@ it("puts the store-wide return policy and public contact details on OnlineStore"
   const store = buildOrganizationJsonLd();
   expect(store.telephone).toBe(CONTACT_INFO.phone.href.slice(4));
   expect(store.sameAs).toEqual([CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href, CONTACT_INFO.tiktok.href]);
-  // رسوم الاسترجاع غير موثقة في الموقع — لا تُدّعى في الـ schema
-  expect(store.hasMerchantReturnPolicy).not.toHaveProperty("itemDefectReturnFees");
-  expect(store.hasMerchantReturnPolicy).not.toHaveProperty("customerRemorseReturnFees");
+  expect(store.hasMerchantReturnPolicy).toMatchObject({
+    itemDefectReturnFees: "https://schema.org/FreeReturn",
+    customerRemorseReturnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
+  });
   expect(store.address).toEqual({
     "@type": "PostalAddress", streetAddress: "Villa 27, Samira Moussa Street, Fifth District",
     addressLocality: "El Obour", addressRegion: "Cairo Governorate", addressCountry: "EG",
@@ -71,7 +72,7 @@ it("links WebSite to the store and declares language", () => {
   expect(store["@id"]).toBe("https://windeg.com/#store");
   expect(store.currenciesAccepted).toBe("EGP");
   expect(store.contactPoint).toMatchObject({ contactType: "customer service", areaServed: "EG" });
-  expect(store.hasShippingService).toMatchObject({ "@type": "ShippingService" });
+  expect(store).not.toHaveProperty("hasShippingService");
 });
 
 it("omits offers when price is not a positive number, and drops empty image/description", () => {

@@ -30,10 +30,10 @@ it("category first page comes from the API, with stats merged and the cursor as 
   expect(r.products[0]).toMatchObject({ reviewsCount: 3, rating: 4.5 });
   expect(r.lastDoc).toEqual({ id: "b" }); expect(r.hasMore).toBe(true);
 });
-it("falls back to the same Firestore query when the API is down", async () => {
+it.each(["shawls", "top-rated-all-time"])("Firestore fallback excludes drafts and redirects for %s", async (slug) => {
   mockFetch({});
-  fs.docs = [{ id: "z", handle: "z", variants: [] }];
-  const r = await usePaginatedProducts("shawls", 12, null).fetcher();
+  fs.docs = [{ id: "z", handle: "z", status: "Active", variants: [] }, { id: "draft", status: "Draft" }, { id: "redirect", status: "Redirected" }];
+  const r = await usePaginatedProducts(slug, 12, null).fetcher();
   expect(fs.calls).toBeGreaterThan(0); expect(r.products.map((p) => p.id)).toEqual(["z"]);
 });
 it("later pages and other page sizes never use the cached first page", async () => {

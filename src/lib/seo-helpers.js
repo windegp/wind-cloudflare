@@ -20,8 +20,8 @@ export function buildMerchantReturnPolicyJsonLd(settings) {
     returnPolicyCountry: "EG",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: settings?.returnPolicy?.merchantReturnDays ?? 14,
-    // ملحوظة: رسوم الاسترجاع (عيب/تغيير رأي) غير موثقة في أي مكان بالموقع أو
-    // الإعدادات، فلا تُدّعى هنا. إرسال FreeReturn بدون تحقق = بيانات غير صادقة لجوجل.
+    itemDefectReturnFees: "https://schema.org/FreeReturn",
+    customerRemorseReturnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
   };
 }
 
@@ -57,11 +57,6 @@ export function buildOrganizationJsonLd(settings) {
     sameAs: [CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href, CONTACT_INFO.tiktok.href],
     hasMerchantReturnPolicy: buildMerchantReturnPolicyJsonLd(settings),
   };
-  const shipping = buildShippingDetailsJsonLd(settings);
-  if (shipping) {
-    const { "@type": _offerType, ...shippingFields } = shipping;
-    store.hasShippingService = { "@type": "ShippingService", ...shippingFields };
-  }
   return store;
 }
 

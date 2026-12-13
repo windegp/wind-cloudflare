@@ -79,8 +79,8 @@ export async function POST(request) {
     `product_${id}`,
     'homepage_data_v1',
     SITEMAP_KV_KEY,
-    'fb_catalog_xml_v9',
-    'google_catalog_xml_v1',
+    'fb_catalog_xml_v10',
+    'google_catalog_xml_v2',
     ...keysToDelete,
   ])
 );
@@ -121,9 +121,9 @@ export async function POST(request) {
     keysToDelete = ['site_settings_v1'];
     revalidatePath('/', 'layout');
   } else if (type === 'fb_catalog') {
-    keysToDelete = ['fb_catalog_xml_v9'];
+    keysToDelete = ['fb_catalog_xml_v10'];
     } else if (type === 'google_catalog') {
-    keysToDelete = ['google_catalog_xml_v1'];
+    keysToDelete = ['google_catalog_xml_v2'];
   } else if (type === 'all') {
   try {
     const kv = await getKV();

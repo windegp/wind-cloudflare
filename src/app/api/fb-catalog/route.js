@@ -1,4 +1,5 @@
 // app/api/fb-catalog/route.js
+import { catalogVariantPrice, readCatalogPrice } from "@/lib/catalogPrice";
 import { NextResponse } from "next/server";
 import { getKV } from "@/lib/kv-cache"; 
 import { getMetaAvailability } from "@/lib/inventoryHelpers";
@@ -12,7 +13,7 @@ const SITE_URL = "https://windeg.com";
 const BRAND = "WIND Shopping";
 const CURRENCY = "EGP";
 // 🌟 تم تغيير المفتاح هنا لكسر الكاش القديم تماماً وإجبار السيرفر على التحديث
-const KV_KEY = "fb_catalog_xml_v9";
+const KV_KEY = "fb_catalog_xml_v10";
 
 // اجبار Next.js على عدم كاش الـ Route نفسه في Vercel
 export const dynamic = 'force-dynamic';
@@ -160,9 +161,7 @@ export async function GET() {
         const baseTitle = p.title ?? "";
         const rawDescription = p.description || p.seoDescription || "";
         const cleanDescription = escapeXml(htmlToPlainText(rawDescription));
-        const basePrice = p.price ?? "0";
-        // منتج بدون سعر حقيقي لا يدخل الكتالوج (سعر صفر = رفض عند Meta)
-        if (!(parseFloat(basePrice) > 0)) continue;
+        const productPrice = readCatalogPrice(rawFields.price);
         const compareAtPrice = p.compareAtPrice ?? "";
         const images = Array.isArray(p.images) ? p.images : [];
         const colorSwatches = p.colorSwatches ?? {};
@@ -231,6 +230,10 @@ export async function GET() {
         // ── هل المنتج عنده ألوان أو مقاسات فعلاً؟ ───────────────────────
         const productHasColors = variants.some(v => getVariantColorValue(v) !== "");
         const productHasSizes  = variants.some(v => getVariantSizeValue(v)  !== "");
+
+        const firstPricedVariant = variants.find((v) => catalogVariantPrice(v, productPrice) !== null);
+        const basePrice = productPrice ?? catalogVariantPrice(firstPricedVariant, null);
+        if (basePrice === null) continue;
 
         // ---- منتج بدون variants ----
         if (variants.length === 0) {
@@ -344,8 +347,9 @@ export async function GET() {
           });
           const availability = anyInStock ? "in stock" : "out of stock";
 
-          const firstV   = variants[0] ?? {};
-          const vPrice   = firstV["price"]?.stringValue ?? basePrice;
+          const firstV = firstPricedVariant;
+          if (!firstV) continue;
+          const vPrice = catalogVariantPrice(firstV, productPrice);
           const vCompare = firstV["compareAtPrice"]?.stringValue ?? compareAtPrice;
           const hasSale  = vCompare && parseFloat(vCompare) > parseFloat(vPrice);
 
@@ -385,7 +389,8 @@ export async function GET() {
           const colorValue = getVariantColorValue(v);
           const colorKey   = slugifyColor(colorValue);
 
-          if (seenColors.has(colorKey)) continue;
+          const variantPrice = catalogVariantPrice(v, productPrice);
+          if (seenColors.has(colorKey) || variantPrice === null) continue;
           seenColors.add(colorKey);
 
           // اجمع المقاسات المتاحة لهذا اللون بالذبط
@@ -404,7 +409,6 @@ export async function GET() {
             )];
           }
 
-          const variantPrice   = v["price"]?.stringValue ?? basePrice;
           const variantCompare = v["compareAtPrice"]?.stringValue ?? compareAtPrice;
 
           // Phase 6: availability لهذا اللون — من inventoryStatus فقط (Golden Rule)

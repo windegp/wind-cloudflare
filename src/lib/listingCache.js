@@ -19,8 +19,9 @@ export const LISTING_TTL_SECONDS = 6 * 60 * 60;
 const SPECIAL_SLUGS = new Set(["top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
 const SAFE_VALUE = /^[^\s\\?#]{1,100}$/;
 
-export const categoryPageKey = (slug) => `catpage_${slug}`;
-export const relatedKey = (value) => `relcol_${value}`;
+export const categoryPageKey = (slug) => `catpage_v2:${slug}`;
+const isVisibleListingProduct = (product) => isProductVisible(product) && !isProductHiddenFromListings(product.variants);
+export const relatedKey = (value) => `relcol_v2:${value}`;
 
 export function isCacheableCategorySlug(slug) {
   return typeof slug === "string" && SAFE_VALUE.test(slug) && !slug.includes("/") && !SPECIAL_SLUGS.has(slug);
@@ -61,7 +62,7 @@ export async function fetchCategoryFirstPage(db, slug, limitCount = CATEGORY_PAG
       ...snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         // مسودة/محوّل لا يظهر في القوائم ولا في HTML الـ SSR ولا في ItemList
-        .filter((p) => isProductVisible(p) && !isProductHiddenFromListings(p.variants))
+        .filter(isVisibleListingProduct)
     );
     hasMore = snap.docs.length === remaining;
     if (snap.docs.length < remaining) { hasMore = false; break; }
@@ -76,7 +77,9 @@ export async function getCachedCategoryFirstPage(db, slug, { kvGet, kvSet }) {
 
   const key = categoryPageKey(slug);
   const cached = await kvGet(key);
-  if (cached) return { data: cached, cache: "HIT" };
+  if (Array.isArray(cached?.products)) {
+    return { data: { ...cached, products: cached.products.filter(isVisibleListingProduct) }, cache: "HIT" };
+  }
 
   const data = await fetchCategoryFirstPage(typeof db === "function" ? db() : db, slug);
   // Empty results are not cached, so unknown slugs cannot fill KV.

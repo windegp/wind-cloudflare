@@ -9,6 +9,7 @@
 // htmlToPlainText لتنظيف الوصف، و getGoogleProductCategory لتصنيف التجارة.
 // لا تعديل على Firestore ولا على catalogId.js.
 
+import { catalogVariantPrice, readCatalogPrice } from "@/lib/catalogPrice";
 import { getCatalogId } from "@/lib/catalogId";
 import { htmlToPlainText } from "@/lib/htmlToPlainText";
 import { GENERIC_COLLECTIONS } from "@/lib/constants";
@@ -87,9 +88,7 @@ export async function GET() {
         const seoDescription = rawFields["seo"]?.mapValue?.fields?.description?.stringValue ?? "";
         const rawDescription = f("description") || seoDescription || "";
         const cleanDescription = htmlToPlainText(rawDescription);
-        const price = parseFloat(f("price")) || 0;
-        // منتج بدون سعر حقيقي لا يدخل الكتالوج (سعر صفر = رفض)
-        if (!(price > 0)) continue;
+        const basePrice = readCatalogPrice(rawFields.price);
         const compareAtPrice = parseFloat(f("compareAtPrice")) || 0;
         const gender = f("gender");
         const ageGroup = f("ageGroup");
@@ -137,6 +136,8 @@ export async function GET() {
         for (const v of variants) {
           const colorValue = getVariantColorValue(v);
           const colorKey = colorValue.trim().toLowerCase();
+          const price = basePrice ?? catalogVariantPrice(v, null);
+          if (price === null) continue;
 
           if (colorValue) {
             if (colorsSeen.has(colorKey)) continue;
@@ -216,7 +217,8 @@ sale_price:
           });
         }
 
-        if (variants.length === 0) {
+        if (variants.length === 0 && basePrice !== null) {
+          const price = basePrice;
           rows.push({
             sku_id: getCatalogId(handle, ""),
             item_group_id: handle,

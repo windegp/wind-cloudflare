@@ -1,3 +1,4 @@
+import { isProductVisible } from "@/lib/variantOptions";
 import { getDb } from "@/lib/firebase";
 import { kvGet, kvSet } from "@/lib/kv-cache";
 import {
@@ -13,7 +14,7 @@ export async function GET(request) {
 
   const key = relatedKey(value);
   const cached = await kvGet(key);
-  if (cached) return Response.json({ products: cached }, { headers: { "X-Cache": "HIT" } });
+  if (Array.isArray(cached)) return Response.json({ products: cached.filter(isProductVisible) }, { headers: { "X-Cache": "HIT" } });
 
   try {
     const products = await fetchRelatedByCollection(getDb(), value);
