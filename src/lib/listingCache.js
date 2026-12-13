@@ -6,6 +6,7 @@
 
 import { collection, query, where, getDocs, limit, orderBy, startAfter, doc, getDoc } from "firebase/firestore/lite";
 import { isProductHiddenFromListings } from "@/lib/inventoryHelpers";
+import { isProductVisible } from "@/lib/variantOptions";
 
 export const CATEGORY_PAGE_SIZE = 12;
 export const RELATED_QUERY_LIMIT = 6;
@@ -59,7 +60,8 @@ export async function fetchCategoryFirstPage(db, slug, limitCount = CATEGORY_PAG
     products.push(
       ...snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((p) => !isProductHiddenFromListings(p.variants))
+        // مسودة/محوّل لا يظهر في القوائم ولا في HTML الـ SSR ولا في ItemList
+        .filter((p) => isProductVisible(p) && !isProductHiddenFromListings(p.variants))
     );
     hasMore = snap.docs.length === remaining;
     if (snap.docs.length < remaining) { hasMore = false; break; }
@@ -87,7 +89,9 @@ export async function fetchRelatedByCollection(db, value) {
   const snap = await getDocs(
     query(collection(db, "products"), where("collections", "array-contains", value), limit(RELATED_QUERY_LIMIT))
   );
-  return serializeData(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  return serializeData(
+    snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((p) => isProductVisible(p))
+  );
 }
 
 /** Cache keys to clear when a product changes: its old and new collections, with and without a leading slash. */

@@ -86,11 +86,11 @@ export default async function RootLayout({ children }) {
         {/* 🔥 SEO JSON-LD — Organization/OnlineStore + WebSite. لا علاقة لها بأي Tracking/Pixel/CAPI/GA4 أدناه. */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd).replace(/</g, "\\u003c") }}
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c") }}
         />
 
         {/*

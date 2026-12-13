@@ -5,7 +5,13 @@ import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 
 export const revalidate = 86400;
 
-const HIDDEN = new Set(["hidden", "draft", "archived", "unpublished"]);
+// قيم status الحقيقية في لوحة التحكم: Active / Draft / Redirected.
+// أي قيمة غير Active (أو غيابها لمنتج قديم) لا تدخل الـ sitemap —
+// خصوصاً Redirected لأن رابطه بيحوّل، والـ sitemap لا يجب أن يحمل روابط محوّلة.
+function isVisibleStatus(status) {
+  if (status == null || status === "") return true;
+  return String(status).trim().toLowerCase() === "active";
+}
 
 // encodeURIComponent leaves a few reserved punctuation characters unchanged.
 function encodePathSegment(segment) {
@@ -63,9 +69,10 @@ export default async function sitemap() {
   let newestProductDate;
   const productEntries = [];
   for (const product of products) {
+    if (!isVisibleStatus(product.status)) continue;
     const date = modifiedAt(product.updatedAt);
+    // lastmod الصفحة الرئيسية من المنتجات الظاهرة فقط، مش من مسودة/محوّل
     if (date && (!newestProductDate || date > newestProductDate)) newestProductDate = date;
-    if (HIDDEN.has(String(product.status || "active").toLowerCase())) continue;
     productEntries.push({
       url: `${baseUrl}/products/${encodePathSegment(product.id || product.handle)}`,
       lastModified: date,

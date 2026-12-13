@@ -9,6 +9,7 @@ import { kvGet, kvSet } from "@/lib/kv-cache"; // 🔥 KV Cache
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
 import { buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
+import { isProductVisible } from "@/lib/variantOptions";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
 
 // Use edge-compatible Firebase when running on edge runtime
@@ -90,17 +91,20 @@ export async function generateMetadata({ params }) {
     
   const finalDescription = product.seo?.description || cleanFallbackDesc;
 
+  const ogImage = product.images?.[0] || product.mainImage || "";
   return {
     title: finalTitle,
     description: finalDescription,
     keywords: product.tags ? product.tags.split(',').map(tag => tag.trim()) : [],
-    alternates: { canonical: `https://windeg.com/products/${id}` },
+    // منتج مسودة/غير نشط: الصفحة تفتح للمعاينة لكن جوجل ما يفهرسهاش
+    ...(isProductVisible(product) ? {} : { robots: { index: false, follow: false } }),
+    alternates: { canonical: `https://windeg.com/products/${encodeURIComponent(id)}` },
     openGraph: {
       title: finalTitle,
       description: finalDescription,
-      url: `https://windeg.com/products/${id}`, // ✅ تم تحديث الرابط بـ S
+      url: `https://windeg.com/products/${encodeURIComponent(id)}`,
       siteName: 'WIND',
-      images: [{ url: product.images?.[0] || product.mainImage || "" }],
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
       type: 'website',
     },
   };
@@ -158,16 +162,23 @@ export default async function Page({ params, searchParams }) {
   // تأمين أخير لضمان تمرير داتا نظيفة للواجهة
   const sanitizedProduct = JSON.parse(JSON.stringify(product));
 
+  // منتج غير نشط (مسودة): لا JSON-LD لجوجل أصلاً، مع noindex في الـ metadata.
+  const visible = isProductVisible(product);
+  const jsonLdHtml = (data) => JSON.stringify(data).replace(/</g, "\\u003c");
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
+      {visible && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }}
+        />
+      )}
+      {visible && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLdHtml(breadcrumbJsonLd) }}
+        />
+      )}
       <ProductView initialProduct={sanitizedProduct} breadcrumbCategory={breadcrumbCategory} />
     </>
   );

@@ -6,6 +6,7 @@ import { getCatalogId, slugifyColor } from "@/lib/catalogId";
 import { GENERIC_COLLECTIONS } from "@/lib/constants";
 import { htmlToPlainText } from "@/lib/htmlToPlainText";
 import { getGoogleProductCategory } from "@/lib/productTaxonomy";
+import { optionIndexesFromProductOptions, resolveVariantOption } from "@/lib/variantOptions";
 
 const SITE_URL = "https://windeg.com";
 const BRAND = "WIND Shopping";
@@ -160,6 +161,8 @@ export async function GET() {
         const rawDescription = p.description || p.seoDescription || "";
         const cleanDescription = escapeXml(htmlToPlainText(rawDescription));
         const basePrice = p.price ?? "0";
+        // منتج بدون سعر حقيقي لا يدخل الكتالوج (سعر صفر = رفض عند Meta)
+        if (!(parseFloat(basePrice) > 0)) continue;
         const compareAtPrice = p.compareAtPrice ?? "";
         const images = Array.isArray(p.images) ? p.images : [];
         const colorSwatches = p.colorSwatches ?? {};
@@ -219,55 +222,11 @@ export async function GET() {
         const productOptions = fArrMaps("options");
         // productOptions = [{name:{stringValue:"لون"}, values:{stringValue:"red,blue"}}, ...]
 
-        // ── دوال الكشف (متطابقة مع admin/products/create) ──────────────
-        const isColorOptName = (name = "") => {
-          const n = name.toLowerCase().trim();
-          return n.includes("color") || n.includes("colour") ||
-                 n.includes("لون")   || n.includes("الوان");
-        };
-        const isSizeOptName  = (name = "") => {
-          const n = name.toLowerCase().trim();
-          return n.includes("size") || n.includes("مقاس") || n.includes("حجم");
-        };
-
-        // ── تحديد طبيعة الـ options من مستوى المنتج ──────────────────────
-        // نستخدم هذا للـ fallback عندما لا يحمل الـ variant اسم الخيار
-        let productColorOptIndex = -1; // 1 أو 2
-        let productSizeOptIndex  = -1;
-        for (const opt of productOptions) {
-          const optName = opt["name"]?.stringValue ?? "";
-          if (isColorOptName(optName)) {
-            // نحدد هل هو في option1 أم option2 بناءً على ترتيبه في المصفوفة
-            productColorOptIndex = productOptions.indexOf(opt) === 0 ? 1 : 2;
-          } else if (isSizeOptName(optName)) {
-            productSizeOptIndex  = productOptions.indexOf(opt) === 0 ? 1 : 2;
-          }
-        }
-
-        // ── دالة قراءة قيمة الخيار من variant باستخدام اسمه ──────────────
-        // تقرأ option1Name/option2Name من الـ variant ذاته أولاً،
-        // ثم تتراجع لـ productColorOptIndex / productSizeOptIndex
-        const getVariantColorValue = (v) => {
-          const n1 = v["option1Name"]?.stringValue ?? "";
-          const n2 = v["option2Name"]?.stringValue ?? "";
-          if (isColorOptName(n1)) return v["option1Value"]?.stringValue ?? "";
-          if (isColorOptName(n2)) return v["option2Value"]?.stringValue ?? "";
-          // fallback: استخدم الترتيب المحدد من options المنتج
-          if (productColorOptIndex === 1) return v["option1Value"]?.stringValue ?? "";
-          if (productColorOptIndex === 2) return v["option2Value"]?.stringValue ?? "";
-          return "";
-        };
-
-        const getVariantSizeValue  = (v) => {
-          const n1 = v["option1Name"]?.stringValue ?? "";
-          const n2 = v["option2Name"]?.stringValue ?? "";
-          if (isSizeOptName(n1)) return v["option1Value"]?.stringValue ?? "";
-          if (isSizeOptName(n2)) return v["option2Value"]?.stringValue ?? "";
-          // fallback
-          if (productSizeOptIndex === 1) return v["option1Value"]?.stringValue ?? "";
-          if (productSizeOptIndex === 2) return v["option2Value"]?.stringValue ?? "";
-          return "";
-        };
+        // معرفة اللون/المقاس: مصدر واحد مشترك في @/lib/variantOptions
+        const { colorOptionIndex: productColorOptIndex, sizeOptionIndex: productSizeOptIndex } =
+          optionIndexesFromProductOptions(productOptions);
+        const getVariantColorValue = (v) => resolveVariantOption(v, "color", productColorOptIndex);
+        const getVariantSizeValue = (v) => resolveVariantOption(v, "size", productSizeOptIndex);
 
         // ── هل المنتج عنده ألوان أو مقاسات فعلاً؟ ───────────────────────
         const productHasColors = variants.some(v => getVariantColorValue(v) !== "");

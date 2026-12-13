@@ -4,6 +4,7 @@
 // الهدف فقط: تفادي تكرار نفس الـ schema في أكثر من مكان.
 
 import { CONTACT_INFO } from "./contactInfo";
+import { extractProductColorsSizes, isProductVisible } from "./variantOptions";
 
 const SITE_URL = "https://windeg.com";
 export const STORE_ID = `${SITE_URL}/#store`;
@@ -19,8 +20,8 @@ export function buildMerchantReturnPolicyJsonLd(settings) {
     returnPolicyCountry: "EG",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: settings?.returnPolicy?.merchantReturnDays ?? 14,
-    itemDefectReturnFees: "https://schema.org/FreeReturn",
-    customerRemorseReturnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
+    // ملحوظة: رسوم الاسترجاع (عيب/تغيير رأي) غير موثقة في أي مكان بالموقع أو
+    // الإعدادات، فلا تُدّعى هنا. إرسال FreeReturn بدون تحقق = بيانات غير صادقة لجوجل.
   };
 }
 
@@ -53,7 +54,7 @@ export function buildOrganizationJsonLd(settings) {
       addressRegion: "Cairo Governorate",
       addressCountry: "EG",
     },
-    sameAs: [CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href],
+    sameAs: [CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href, CONTACT_INFO.tiktok.href],
     hasMerchantReturnPolicy: buildMerchantReturnPolicyJsonLd(settings),
   };
   const shipping = buildShippingDetailsJsonLd(settings);
@@ -160,7 +161,7 @@ export function getProductBreadcrumbCategory(product, sourceCategory) {
 export function buildProductBreadcrumbJsonLd(product, id, category) {
   const items = [{ name: "WIND Shopping", url: SITE_URL }];
   if (category) items.push({ name: category.cleanName, url: `${SITE_URL}${category.href}` });
-  items.push({ name: product.title, url: `${SITE_URL}/products/${id}` });
+  items.push({ name: product.title, url: `${SITE_URL}/products/${encodeURIComponent(id)}` });
   return buildBreadcrumbJsonLd(items);
 }
 
@@ -192,11 +193,22 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
   if (description) jsonLd.description = description;
   if (category?.cleanName) jsonLd.category = category.cleanName;
 
+  // اللون والمقاس والخامة موجودين فعلاً في بيانات المنتج:
+  // اللون/المقاس من options أو variants (variantOptions.js)، والخامة من
+  // خانة material في لوحة التحكم. يُرسل كل واحد فقط لو متعبي فعلاً.
+  const { colors, sizes } = extractProductColorsSizes(product);
+  if (colors.length === 1) jsonLd.color = colors[0];
+  else if (colors.length > 1) jsonLd.color = colors;
+  if (sizes.length === 1) jsonLd.size = sizes[0];
+  else if (sizes.length > 1) jsonLd.size = sizes;
+  const material = typeof product.material === "string" ? product.material.trim() : "";
+  if (material) jsonLd.material = material;
+
   const price = Number(product.price);
   if (Number.isFinite(price) && price > 0) {
     jsonLd.offers = {
       "@type": "Offer",
-      url: `${SITE_URL}/products/${id}`,
+      url: `${SITE_URL}/products/${encodeURIComponent(id)}`,
       priceCurrency: "EGP",
       price,
       availability,
@@ -228,7 +240,7 @@ export function buildCollectionJsonLd(category, slug, products = []) {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: category.name,
-    url: `${SITE_URL}/collections/${slug}`,
+    url: `${SITE_URL}/collections/${encodeURIComponent(slug)}`,
     isPartOf: { "@id": WEBSITE_ID },
   };
   const description = (category.seoDescription || category.description || "").trim();
@@ -236,12 +248,12 @@ export function buildCollectionJsonLd(category, slug, products = []) {
   if (typeof category.image === "string" && category.image.trim()) jsonLd.image = category.image;
 
   const items = (Array.isArray(products) ? products : [])
-    .filter((p) => p && (p.handle || p.id))
+    .filter((p) => p && (p.handle || p.id) && isProductVisible(p))
     .map((p, index) => {
       const item = {
         "@type": "ListItem",
         position: index + 1,
-        url: `${SITE_URL}/products/${p.handle || p.id}`,
+        url: `${SITE_URL}/products/${encodeURIComponent(p.handle || p.id)}`,
       };
       if (typeof p.title === "string" && p.title.trim()) item.name = p.title.trim();
       return item;

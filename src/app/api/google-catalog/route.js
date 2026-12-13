@@ -7,6 +7,7 @@ import { slugifyColor } from "@/lib/catalogId";
 import { GENERIC_COLLECTIONS } from "@/lib/constants";
 import { htmlToPlainText } from "@/lib/htmlToPlainText";
 import { getGoogleProductCategory } from "@/lib/productTaxonomy";
+import { optionIndexesFromProductOptions, resolveVariantOption } from "@/lib/variantOptions";
 
 const SITE_URL = "https://windeg.com";
 const BRAND = "WIND Shopping";
@@ -91,35 +92,12 @@ function readFirestoreArrayMaps(fields, field) {
     .filter((value) => value && Object.keys(value).length > 0) ?? [];
 }
 
-function isColorOption(name = "") {
-  const normalized = String(name).toLowerCase().trim();
-  return normalized.includes("color") || normalized.includes("colour") || normalized.includes("لون") || normalized.includes("الوان");
-}
-
-function isSizeOption(name = "") {
-  const normalized = String(name).toLowerCase().trim();
-  return normalized.includes("size") || normalized.includes("مقاس") || normalized.includes("حجم");
-}
-
-function variantColor(variant, colorOptionIndex) {
-  const name1 = variant.option1Name?.stringValue ?? "";
-  const name2 = variant.option2Name?.stringValue ?? "";
-  if (isColorOption(name1)) return variant.option1Value?.stringValue ?? "";
-  if (isColorOption(name2)) return variant.option2Value?.stringValue ?? "";
-  if (colorOptionIndex === 1) return variant.option1Value?.stringValue ?? "";
-  if (colorOptionIndex === 2) return variant.option2Value?.stringValue ?? "";
-  return "";
-}
-
-function variantSize(variant, sizeOptionIndex) {
-  const name1 = variant.option1Name?.stringValue ?? "";
-  const name2 = variant.option2Name?.stringValue ?? "";
-  if (isSizeOption(name1)) return variant.option1Value?.stringValue ?? "";
-  if (isSizeOption(name2)) return variant.option2Value?.stringValue ?? "";
-  if (sizeOptionIndex === 1) return variant.option1Value?.stringValue ?? "";
-  if (sizeOptionIndex === 2) return variant.option2Value?.stringValue ?? "";
-  return "";
-}
+// معرفة اللون/المقاس من variant: مصدر واحد مشترك في @/lib/variantOptions
+// (كان مكرراً هنا وفي fb-catalog و tiktok-catalog).
+const variantColor = (variant, colorOptionIndex) =>
+  resolveVariantOption(variant, "color", colorOptionIndex);
+const variantSize = (variant, sizeOptionIndex) =>
+  resolveVariantOption(variant, "size", sizeOptionIndex);
 
 function variantAvailability(variant) {
   const availability = getMetaAvailability(variant?.inventoryStatus?.stringValue);
@@ -141,7 +119,8 @@ function productAvailability(fields, variants) {
 function priceXml(price, compareAtPrice) {
   const current = parseFloat(price);
   const compare = parseFloat(compareAtPrice);
-  if (!Number.isFinite(current)) return "";
+  // سعر صفر/ناقص = منتج مرفوض عند جوجل؛ لا يُرسل أصلاً (يُستبعد قبل هنا)
+  if (!Number.isFinite(current) || current <= 0) return "";
 
   if (Number.isFinite(compare) && compare > current) {
     return `<g:price>${compare.toFixed(2)} ${CURRENCY}</g:price>\n        <g:sale_price>${current.toFixed(2)} ${CURRENCY}</g:sale_price>`;
@@ -158,8 +137,12 @@ function identifierXml(variant, productFields) {
     productFields.barcode?.stringValue ||
     "";
 
-  if (!gtin) return "";
-  return `<g:gtin>${escapeXml(gtin)}</g:gtin>`;
+  if (gtin) return `<g:gtin>${escapeXml(gtin)}</g:gtin>`;
+  const mpn =
+    variant?.sku?.stringValue || productFields.sku?.stringValue || "";
+  if (mpn) return `<g:mpn>${escapeXml(mpn)}</g:mpn>`;
+  // بدون GTIN أو MPN لازم نقول لجوجل صراحة إن مفيش معرف، وإلا المنتج يترفض
+  return `<g:identifier_exists>no</g:identifier_exists>`;
 }
 
 function productTypeAndLabels(fields) {
@@ -272,7 +255,7 @@ export async function GET() {
           readFirestoreString(fields, "description") ||
           fields.seo?.mapValue?.fields?.description?.stringValue ||
           ""
-        );
+        ) || title; // الوصف إجباري عند جوجل؛ العنوان بديل صادق لو الوصف فاضي
         const basePrice = readFirestoreString(fields, "price") || "0";
         const compareAtPrice = readFirestoreString(fields, "compareAtPrice");
         const images = readFirestoreArray(fields, "images");
@@ -290,14 +273,11 @@ export async function GET() {
         const itemGroupTitle = title;
         const mainImage = images[0] || "";
         if (!mainImage || !title) continue;
+        // منتج بدون سعر حقيقي لا يدخل الفيد (جوجل يرفض price صفر)
+        if (!(parseFloat(basePrice) > 0)) continue;
 
-        let colorOptionIndex = -1;
-        let sizeOptionIndex = -1;
-        productOptions.forEach((option, index) => {
-          const optionName = option.name?.stringValue ?? "";
-          if (isColorOption(optionName)) colorOptionIndex = index === 0 ? 1 : 2;
-          if (isSizeOption(optionName)) sizeOptionIndex = index === 0 ? 1 : 2;
-        });
+        const { colorOptionIndex, sizeOptionIndex } =
+          optionIndexesFromProductOptions(productOptions);
 
         const hasColors = variants.some((variant) => variantColor(variant, colorOptionIndex));
         const hasSizes = variants.some((variant) => variantSize(variant, sizeOptionIndex));
@@ -339,6 +319,7 @@ export async function GET() {
           emittedKeys.add(key);
 
           const variantPrice = variant.price?.stringValue || basePrice;
+          if (!(parseFloat(variantPrice) > 0)) continue;
           const variantCompareAt = variant.compareAtPrice?.stringValue || compareAtPrice;
           const variantImage = color
   ? colorSwatches[slugifyColor(color)] || colorSwatches[color] || mainImage

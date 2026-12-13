@@ -18,7 +18,10 @@ import { buildCollectionJsonLd, buildMerchantReturnPolicyJsonLd, buildOrganizati
 it("puts the store-wide return policy and public contact details on OnlineStore", () => {
   const store = buildOrganizationJsonLd();
   expect(store.telephone).toBe(CONTACT_INFO.phone.href.slice(4));
-  expect(store.sameAs).toEqual([CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href]);
+  expect(store.sameAs).toEqual([CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href, CONTACT_INFO.tiktok.href]);
+  // رسوم الاسترجاع غير موثقة في الموقع — لا تُدّعى في الـ schema
+  expect(store.hasMerchantReturnPolicy).not.toHaveProperty("itemDefectReturnFees");
+  expect(store.hasMerchantReturnPolicy).not.toHaveProperty("customerRemorseReturnFees");
   expect(store.address).toEqual({
     "@type": "PostalAddress", streetAddress: "Villa 27, Samira Moussa Street, Fifth District",
     addressLocality: "El Obour", addressRegion: "Cairo Governorate", addressCountry: "EG",
