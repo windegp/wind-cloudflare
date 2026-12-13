@@ -17,6 +17,36 @@ function clean(value) {
     .trim();
 }
 
+// This is display text only. Look up the raw swatch before localizing its name.
+const ARABIC_COLOR_LABELS = new Map([
+  ["baby blue", "أزرق فاتح"], ["beige", "بيج"], ["black", "أسود"],
+  ["blue", "أزرق"], ["blue orange", "أزرق وبرتقالي"],
+  ["blue white black", "أزرق وأبيض وأسود"], ["bronze", "برونزي"],
+  ["brown", "بني"], ["burgundu", "عنابي"], ["burgundy", "عنابي"],
+  ["camel", "جملي"], ["chocolate", "بني شوكولاتي"],
+  ["clear", "أبيض"], ["cream", "كريمي"], ["coral pink", "وردي مرجاني"],
+  ["fuchsia", "وردي فاقع"], ["fushia", "وردي فاقع"], ["gold", "ذهبي"],
+  ["gray", "رمادي"], ["green", "أخضر"], ["grey", "رمادي"],
+  ["jeans blue", "أزرق جينز"], ["light blue", "أزرق فاتح"],
+  ["mint", "أخضر نعناعي"], ["navy", "أزرق بحري"], ["off white", "أبيض عاجي"],
+  ["olive", "أخضر زيتوني"], ["orange", "برتقالي"], ["pink", "وردي"],
+  ["purple", "بنفسجي"], ["red", "أحمر"], ["rose", "وردي"],
+  ["rose gold", "ذهبي وردي"], ["silver", "فضي"], ["terracotta", "طوبي"],
+  ["turquoise", "فيروزي"], ["whit", "أبيض"], ["white", "أبيض"],
+  ["white navy", "أبيض وأزرق بحري"], ["yellow", "أصفر"],
+  ["أوف وايت", "أبيض عاجي"], ["كافيه", "بني فاتح"], ["موف", "بنفسجي"],
+  ["نبيتي", "عنابي"], ["مسطردة", "أصفر خردلي"],
+]);
+
+function arabicColorLabel(value) {
+  const raw = clean(value);
+  const key = clean(raw.toLowerCase().replace(/[-_/]+/g, " "));
+  const mapped = ARABIC_COLOR_LABELS.get(key);
+  if (mapped) return mapped;
+  // Keep a catalog label written wholly in Arabic. Never echo unknown Latin or mixed labels.
+  return /^(?=.*\p{Script=Arabic})[\p{Script=Arabic}\p{M}\s]+$/u.test(raw) ? raw : "";
+}
+
 function cap(text) {
   const value = clean(text);
   if (value.length <= MAX_ALT_LENGTH) return value;
@@ -36,7 +66,7 @@ function includesText(haystack, needle) {
  */
 export function productImageAlt(product, options = {}) {
   const title = clean(product?.title || product?.name);
-  const color = clean(options.color);
+  const color = arabicColorLabel(options.color);
   const index = Number.isInteger(options.index) ? options.index : null;
   const total = Number.isInteger(options.total) ? options.total : null;
 
@@ -85,7 +115,7 @@ export function bannerImageAlt(title, fallback = "تشكيلة WIND") {
 
 /** وصف صورة لون (swatch). */
 export function colorSwatchAlt(colorName, product) {
-  const color = clean(colorName);
+  const color = arabicColorLabel(colorName);
   const title = clean(product?.title || product?.name);
   if (color && title) return cap(`${title} – لون ${color}`);
   if (color) return cap(`لون ${color}`);

@@ -106,11 +106,9 @@ export async function POST(request) {
   // كتابة إضافية على نفس مستند الطلب (merge + شرط النسخة). بتحاول كمان
   // في حالة الإعادة، لأن محاولة سابقة ممكن تكون حفظت الطلب ووقعت قبل
   // ما تكتب الأثر. أي فشل هنا ما بيفشّلش الطلب.
-  const audit = await recordManualOrderCreator({
-    orderId: input.orderId,
-    uid: auth.uid,
-    role: auth.role,
-  });
+  const audit = persisted.legacyTestReplay
+    ? { recorded: false, reason: "legacy_test_replay" }
+    : await recordManualOrderCreator({ orderId: input.orderId, uid: auth.uid, role: auth.role });
 
   // Stored atomically with the order; the sequence is never reserved for this attempt.
   const testMarked = input.isTest;

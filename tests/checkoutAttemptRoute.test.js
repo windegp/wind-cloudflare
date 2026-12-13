@@ -7,7 +7,7 @@ vi.mock("@/lib/bostaCheckoutArea", () => ({ resolveCheckoutBostaArea: vi.fn(asyn
 import { POST } from "@/app/api/checkout-attempt/route";
 import { persistVerifiedCheckout } from "@/lib/durableCheckout";
 import { checkoutIframeData } from "@/lib/checkoutPaymentSetup";
-const call = () => POST(new Request("https://windeg.com/api/checkout-attempt", { method: "POST", body: JSON.stringify({ orderId: "WIND-route-1234", paymentMethod: "card" }) }));
+const call = (payload = {}) => POST(new Request("https://windeg.com/api/checkout-attempt", { method: "POST", body: JSON.stringify({ orderId: "WIND-route-1234", paymentMethod: "card", ...payload }) }));
 beforeEach(() => {
   vi.clearAllMocks(); delete process.env.CHECKOUT_DURABLE_ENABLED;
   process.env.FIREBASE_PROJECT_ID = "wind-reviews"; process.env.CHECKOUT_RECOVERY_ENABLED = "true";
@@ -38,4 +38,12 @@ it("returns display number but keeps UUID as the payment setup reference", async
   const result = await (await call()).json();
   expect(result.orderNumber).toBe(1001);
   expect(checkoutIframeData).toHaveBeenCalledWith("WIND-D-a1b2c3d4-1234-4123-8123-123456789abc", 100);
+});
+
+
+it("never passes a server-side test option from public JSON", async () => {
+  process.env.CHECKOUT_DURABLE_ENABLED = "true";
+  const response = await call({ isTest: true, isManualTestOrder: true });
+  expect(response.status).toBe(200);
+  expect(persistVerifiedCheckout.mock.calls).toEqual([[expect.objectContaining({ isTest: true, isManualTestOrder: true })]]);
 });
