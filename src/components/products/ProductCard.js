@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { ShoppingBag, Eye, Heart, Star, X } from '@/components/icons-extra';
@@ -25,7 +25,8 @@ export default function ProductCard(props) {
   });
   const [isReviewsModalCardOpen, setReviewsModalCardOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [imgLoaded, setImgLoaded] = useState(false);
+  const cardImageRef = useRef(null);
+  const [loadedImageSrc, setLoadedImageSrc] = useState(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -256,6 +257,14 @@ mergedProduct;
   const safeRating = Number(reviewsData.rating) || 5;
   const fullStarsCount = Math.round(safeRating);
 
+  const cardImageSrc = getImageUrl(activeCardImage || defaultProductImage);
+  const imgLoaded = loadedImageSrc === cardImageSrc;
+  useEffect(() => {
+    const img = cardImageRef.current;
+    // SSR and cached images may finish before React attaches onLoad.
+    if (img?.complete && img.naturalWidth > 0) setLoadedImageSrc(cardImageSrc);
+  }, [cardImageSrc]);
+
   // 🔥 Image hover preview: switch to second image on hover if gallery has > 1 image
   const hasMultipleImages = images && images.length > 1;
   const hoverImageUrl = hasMultipleImages && isHovered ? images[1] : null;
@@ -273,9 +282,11 @@ mergedProduct;
           <Link href={productLink} className="block w-full h-full" onClick={(e) => e.stopPropagation()}>
             <div className="relative w-full h-full">
               <img
-                src={getImageUrl(activeCardImage || defaultProductImage)}
+                ref={cardImageRef}
+                src={cardImageSrc}
                 alt={title}
-                onLoad={() => setImgLoaded(true)}
+                onLoad={() => setLoadedImageSrc(cardImageSrc)}
+                onError={() => setLoadedImageSrc(null)}
                 className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ease-out ${imgLoaded ? 'scale-100 opacity-100' : 'scale-[1.15] opacity-0'} group-hover:scale-105 ${hoverImageUrl ? (isHovered ? 'opacity-0' : 'opacity-100') : ''}`}
                 loading="lazy"
               />

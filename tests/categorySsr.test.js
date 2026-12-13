@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
-import { hydrateRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ getPage: vi.fn(), ready: vi.fn(), getDocs: vi.fn(), getDoc: vi.fn(), startAfter: vi.fn() }));
@@ -36,6 +36,47 @@ it("server-renders ProductCard's anchor and title without mounting it", () => {
   const holder = document.createElement("div");
   holder.innerHTML = html;
   expect(holder.querySelector('a[href="/products/item-1"] h3')?.textContent).toBe("Sample 1");
+});
+
+it.each([1080, 0])("hydrates an already-complete card image (naturalWidth %s) without waiting for onLoad", async (width) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const view = createElement(ProductCard, { ...sample(1), images: ["https://media.example.test/item.webp"] });
+  const holder = document.createElement("div");
+  holder.innerHTML = renderToString(view);
+  document.body.append(holder);
+  const image = holder.querySelector('img[loading="lazy"]');
+  expect(image.classList.contains("opacity-0")).toBe(true);
+  Object.defineProperties(image, { complete: { value: true }, naturalWidth: { value: width } });
+  let root;
+  try {
+    await act(async () => { root = hydrateRoot(holder, view); });
+    expect(holder.querySelector('img[loading="lazy"]')).toBe(image);
+    expect(image.classList.contains("opacity-100")).toBe(width > 0);
+    expect(image.classList.contains("opacity-0")).toBe(width === 0);
+  } finally {
+    if (root) await act(async () => root.unmount());
+    holder.remove(); vi.unstubAllGlobals();
+  }
+});
+
+it("reveals a client-mounted card image on load and hides it on error", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const view = createElement(ProductCard, { ...sample(1), images: ["https://media.example.test/item.webp"] });
+  const holder = document.createElement("div");
+  document.body.append(holder);
+  const root = createRoot(holder);
+  try {
+    await act(async () => root.render(view));
+    const image = holder.querySelector('img[loading="lazy"]');
+    expect(image.classList.contains("opacity-0")).toBe(true);
+    await act(async () => image.dispatchEvent(new Event("load")));
+    expect(image.classList.contains("opacity-100")).toBe(true);
+    await act(async () => image.dispatchEvent(new Event("error")));
+    expect(image.classList.contains("opacity-0")).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    holder.remove(); vi.unstubAllGlobals();
+  }
 });
 
 const { default: CategoryPage } = await import("@/app/collections/[slug]/page");
