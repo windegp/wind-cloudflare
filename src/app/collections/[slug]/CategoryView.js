@@ -1,5 +1,6 @@
 "use client";
 import { collectionImageAlt } from "@/lib/imageAlt";
+import { parseCollectionContent } from "@/lib/collectionContent";
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { getDb } from "../../../lib/firebase";
@@ -38,7 +39,6 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
   const [loadingMore, setLoadingMore] = useState(false);
   const [lastDoc, setLastDoc] = useState(() => seeded && initialLastDocId ? { id: initialLastDocId } : null);
   const [hasMore, setHasMore] = useState(seeded && Boolean(initialHasMore));
-  const [isSeoExpanded, setIsSeoExpanded] = useState(false);
 
   // Toolbar state
   const [sortBy, setSortBy] = useState('featured');
@@ -406,27 +406,38 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
           ) : null}
         </div>
 
-        {/* ── SEO BOTTOM DESCRIPTION ── */}
+        {/* ── COLLECTION CONTENT (admin bottomDescription, structured) ── */}
         {categoryData.bottomDescription && products.length > 0 && (
-          <div className="mt-20 pt-10 border-t border-[#EAEAEA] max-w-4xl mx-auto px-4 md:px-8">
-            <div className="relative">
-              <div className={`overflow-hidden transition-all duration-700 ease-in-out ${isSeoExpanded ? 'max-h-[2000px]' : 'max-h-24'}`}>
-                <div className="text-[#666] text-sm md:text-base leading-loose whitespace-pre-wrap text-justify font-tajawal">
-                  {categoryData.bottomDescription}
-                </div>
-              </div>
-              {!isSeoExpanded && (
-                <div className="absolute bottom-0 left-0 w-full h-16 bg-gradient-to-t from-white to-transparent pointer-events-none"></div>
-              )}
+          <section className="mt-20 pt-10 border-t border-[#EAEAEA] max-w-4xl mx-auto px-4 md:px-8" aria-label={`عن ${categoryData.name}`}>
+            <div className="text-[#555] text-sm md:text-base leading-loose font-tajawal">
+              {parseCollectionContent(categoryData.bottomDescription).map((block, index) => {
+                const renderSegments = (segments) => segments.map((segment, i) =>
+                  segment.type === "link" ? (
+                    <Link key={i} href={segment.href} className="text-[#1A1A1A] font-bold underline underline-offset-4 decoration-[#1A1A1A]/30 hover:decoration-[#1A1A1A]">
+                      {segment.text}
+                    </Link>
+                  ) : (
+                    <span key={i}>{segment.text}</span>
+                  )
+                );
+                if (block.type === "heading") {
+                  return block.level === 2 ? (
+                    <h2 key={index} className="text-[#1A1A1A] text-lg md:text-xl font-bold font-cairo mt-8 mb-3 first:mt-0">{renderSegments(block.segments)}</h2>
+                  ) : (
+                    <h3 key={index} className="text-[#1A1A1A] text-base md:text-lg font-bold font-cairo mt-6 mb-2">{renderSegments(block.segments)}</h3>
+                  );
+                }
+                if (block.type === "list") {
+                  return (
+                    <ul key={index} className="list-disc pr-5 space-y-1.5 my-3">
+                      {block.items.map((item, i) => <li key={i}>{renderSegments(item)}</li>)}
+                    </ul>
+                  );
+                }
+                return <p key={index} className="my-3">{renderSegments(block.segments)}</p>;
+              })}
             </div>
-            <button
-              onClick={() => setIsSeoExpanded(!isSeoExpanded)}
-              className="mt-6 mx-auto flex items-center gap-2 text-[#1A1A1A] font-bold text-xs md:text-sm uppercase tracking-widest hover:text-[#888] transition-colors bg-white border border-[#EAEAEA] px-6 py-2.5 rounded-full shadow-sm font-cairo"
-            >
-              {isSeoExpanded ? 'إخفاء التفاصيل' : 'اقرأ المزيد'}
-              <ChevronDown className={`transition-transform duration-300 ${isSeoExpanded ? 'rotate-180' : ''}`} size={16} />
-            </button>
-          </div>
+          </section>
         )}
 
       </div>

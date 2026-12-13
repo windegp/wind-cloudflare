@@ -304,13 +304,13 @@ try {
                         {/* 2. SEO Bottom Description */}
                         <div className="bg-white border border-gray-200 shadow-sm rounded-xl p-5 lg:p-6">
                             <h3 className="text-sm font-bold mb-1.5 text-[#202223]">وصف محركات البحث (SEO)</h3>
-                            <p className="text-[11px] text-gray-500 mb-4">هذا النص سيظهر أسفل المنتجات في صفحة القسم، لتحسين الأرشفة.</p>
+                            <p className="text-[11px] text-gray-500 mb-4">هذا النص سيظهر أسفل المنتجات في صفحة القسم. للعناوين ابدأ السطر بـ ## وللنقاط ابدأ بـ - وللروابط الداخلية اكتب [نص الرابط](/collections/اسم-القسم).</p>
                             <textarea 
                                 rows={6} 
                                 value={formData.bottomDescription} 
                                 onChange={(e) => setFormData({...formData, bottomDescription: e.target.value})} 
                                 className="w-full bg-white border border-gray-300 rounded-lg p-3 text-sm text-[#202223] focus:border-[#008060] focus:ring-1 focus:ring-[#008060] outline-none resize-y transition-all" 
-                                placeholder="اكتب وصفاً طويلاً يحتوي على الكلمات المفتاحية هنا..." 
+                                placeholder={"## عنوان\nنص تعريفي بالقسم...\n- نقطة\nرابط داخلي: [تشكيلة الشتاء](/collections/new-arrivals)"} 
                             />
                         </div>
 
