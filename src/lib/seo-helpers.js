@@ -82,7 +82,7 @@ export function buildWebSiteJsonLd() {
  * لـ US/AU/JP حسب توثيق Google الرسمي) — لذلك نستخدم shippingRate.maxValue (بدل value)
  * لتمثيل أعلى تكلفة شحن فعلية موجودة، وهو الاستخدام الموثّق رسمياً من Google لهذه الحالة
  * بالتحديد (تكلفة متغيرة وليست رقماً ثابتاً واحداً)، مع addressCountry: "EG" فقط.
- * transitTime (٣-٥ أيام عمل) مطابق حرفياً للنص المعروض فعلياً في checkout/thank-you —
+ * transitTime (٢-٥ أيام عمل) مطابق حرفياً للنص المعروض فعلياً في checkout/thank-you —
  * لا يوجد handlingTime لأنه غير موجود في أي مكان بالموقع فلا يُضاف.
  */
 export function buildShippingDetailsJsonLd(settings) {
@@ -111,7 +111,7 @@ export function buildShippingDetailsJsonLd(settings) {
       "@type": "ShippingDeliveryTime",
       "transitTime": {
         "@type": "QuantitativeValue",
-        "minValue": 3,
+        "minValue": 2,
         "maxValue": 5,
         "unitCode": "DAY"
       }

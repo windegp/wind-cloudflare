@@ -1880,7 +1880,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   </div>
                   <div>
                     <p className="font-semibold text-sm text-gray-800">شحن قياسي</p>
-                    <p className="text-xs text-gray-400">٣ - ٥ أيام عمل</p>
+                    <p className="text-xs text-gray-400">٢ - ٥ أيام عمل</p>
                   </div>
                 </div>
                 {shippingPending ? (
