@@ -6,6 +6,7 @@ import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { getCachedCategoryFirstPage } from "@/lib/listingCache";
 import { buildBreadcrumbJsonLd, buildCollectionJsonLd } from "../../../lib/seo-helpers";
+import { buildSeoTitle } from "../../../lib/seoFields";
 
 const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
 // صفحات ترتيب داخلية (الأعلى تقييماً/إعجاباً): نفس المنتجات بترتيب مختلف،
@@ -89,16 +90,19 @@ export async function generateMetadata({ params }) {
   const formatSlugToName = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
   const fallbackTitle = slug === 'isdal' ? 'الإسدالات' : slug === 'shawls' ? 'الشيلان' : formatSlugToName(slug);
 
-  const title = category?.seoTitle || category?.name || fallbackTitle;
-  const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${title} في WIND. جودة وتصاميم عصرية.`;
+  // عنوان ووصف SEO من خانات الإدارة (seoTitle/seoDescription) — قرار إسلام:
+  // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.
+  const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${category?.seoTitle || category?.name || fallbackTitle} في WIND. جودة وتصاميم عصرية.`;
+  // العنوان المخزن ممكن يكون شامل اسم البراند، فما نضيفش | WIND تاني
+  const fullTitle = buildSeoTitle(category?.seoTitle, category?.name || fallbackTitle);
 
   return {
-    title: `${title} | WIND`,
+    title: fullTitle,
     description: description,
     ...(NOINDEX_VIRTUAL.has(slug) ? { robots: { index: false, follow: true } } : {}),
     alternates: { canonical: `https://windeg.com/collections/${encodeURIComponent(slug)}` },
     openGraph: {
-      title: `${title} | WIND`,
+      title: fullTitle,
       description: description,
       url: `https://windeg.com/collections/${encodeURIComponent(slug)}`,
       siteName: 'WIND',

@@ -11,6 +11,7 @@ import { buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJ
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
 import { isProductVisible } from "@/lib/variantOptions";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
+import { buildSeoTitle } from "@/lib/seoFields";
 
 // Use edge-compatible Firebase when running on edge runtime
 const isEdgeRuntime = typeof window === 'undefined' && process.env.NEXT_RUNTIME === 'edge';
@@ -81,8 +82,9 @@ export async function generateMetadata({ params }) {
 
   if (!product) return { title: "المنتج غير موجود | WIND" };
 
-  // سحب بيانات السيو من حقل الـ seo (Map) في فايربيز
-  const finalTitle = product.seo?.title || `${product.title} | WIND`;
+  // عنوان ووصف SEO من خانات الإدارة (seo.title/seo.description) — قرار إسلام:
+  // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.
+  const finalTitle = buildSeoTitle(product.seo?.title, product.title);
   
   // تنظيف الوصف الأساسي من الـ HTML كبديل آمن لو مفيش وصف سيو
   const cleanFallbackDesc = product.description 
