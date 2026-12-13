@@ -2,6 +2,12 @@ import React from 'react';
 import Link from 'next/link';
 import './policy-design.css';
 
+export const metadata = {
+  title: 'مركز السياسات | WIND Shopping',
+  description: 'اطّلع على سياسات WIND Shopping للشحن والتوصيل والاستبدال والاسترجاع، وشروط الخدمة وسياسة الخصوصية.',
+  alternates: { canonical: 'https://windeg.com/policies' },
+};
+
 const policies = [
   ['01', 'shipping-policy', 'سياسة الشحن والتوصيل', 'Shipping Policy', 'مواعيد التوصيل، المحافظات المشمولة، وتكلفة الشحن.'],
   ['02', 'refund-policy', 'سياسة الاستبدال والاسترجاع', 'Refund Policy', 'شروط استرجاع المنتجات وضمان حقك في تجربة شراء آمنة.'],
@@ -11,7 +17,7 @@ const policies = [
 
 export default function PoliciesHub() {
   return (
-    <div className="wp" dir="rtl">
+    <div className="wp wp-policies-hub" dir="rtl">
       <div className="wp-shell">
         <nav className="wp-crumbs" aria-label="مسار التصفح">
           <Link href="/">الرئيسية</Link>
