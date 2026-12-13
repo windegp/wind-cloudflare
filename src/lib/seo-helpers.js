@@ -4,8 +4,14 @@
 // الهدف فقط: تفادي تكرار نفس الـ schema في أكثر من مكان.
 
 import { CONTACT_INFO } from "./contactInfo";
+import { extractProductColorsSizes, isProductVisible } from "./variantOptions";
 
 const SITE_URL = "https://windeg.com";
+export const STORE_ID = `${SITE_URL}/#store`;
+export const WEBSITE_ID = `${SITE_URL}/#website`;
+// نفس نص وصف الموقع في layout.js — مصدر واحد عشان ما يحصلش اختلاف بين meta وschema.
+export const STORE_DESCRIPTION =
+  "اكتشف تشكيلة مختارة بعناية تجمع بين التصميم العصري والراحة والجودة، وصمّم إطلالتك بأسلوب يعكس شخصيتك مع WIND Shopping.";
 
 export function buildMerchantReturnPolicyJsonLd(settings) {
   return {
@@ -21,13 +27,26 @@ export function buildMerchantReturnPolicyJsonLd(settings) {
 
 /** OnlineStore JSON-LD, rendered once by the root layout. */
 export function buildOrganizationJsonLd(settings) {
-  return {
+  const telephone = CONTACT_INFO.phone.href.slice("tel:".length);
+  const store = {
     "@context": "https://schema.org",
     "@type": "OnlineStore",
+    "@id": STORE_ID,
     name: "WIND Shopping",
     url: SITE_URL,
     logo: settings?.logoUrl || `${SITE_URL}/logo.png`,
-    telephone: CONTACT_INFO.phone.href.slice("tel:".length),
+    description: STORE_DESCRIPTION,
+    telephone,
+    contactPoint: {
+      "@type": "ContactPoint",
+      telephone,
+      contactType: "customer service",
+      areaServed: "EG",
+      availableLanguage: ["ar"],
+    },
+    // وسائل دفع حقيقية موجودة في checkout: كاش عند الاستلام + كارت (Kashier) + InstaPay.
+    currenciesAccepted: "EGP",
+    paymentAccepted: "Cash on Delivery, Credit Card, InstaPay",
     address: {
       "@type": "PostalAddress",
       streetAddress: "Villa 27, Samira Moussa Street, Fifth District",
@@ -35,9 +54,10 @@ export function buildOrganizationJsonLd(settings) {
       addressRegion: "Cairo Governorate",
       addressCountry: "EG",
     },
-    sameAs: [CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href],
+    sameAs: [CONTACT_INFO.facebook.href, CONTACT_INFO.instagram.href, CONTACT_INFO.tiktok.href],
     hasMerchantReturnPolicy: buildMerchantReturnPolicyJsonLd(settings),
   };
+  return store;
 }
 
 /**
@@ -47,8 +67,11 @@ export function buildWebSiteJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": WEBSITE_ID,
     "name": "WIND Shopping",
     "url": SITE_URL,
+    "inLanguage": "ar-EG",
+    "publisher": { "@id": STORE_ID },
   };
 }
 
@@ -133,6 +156,109 @@ export function getProductBreadcrumbCategory(product, sourceCategory) {
 export function buildProductBreadcrumbJsonLd(product, id, category) {
   const items = [{ name: "WIND Shopping", url: SITE_URL }];
   if (category) items.push({ name: category.cleanName, url: `${SITE_URL}${category.href}` });
-  items.push({ name: product.title, url: `${SITE_URL}/products/${id}` });
+  items.push({ name: product.title, url: `${SITE_URL}/products/${encodeURIComponent(id)}` });
   return buildBreadcrumbJsonLd(items);
+}
+
+/**
+ * Product JSON-LD لصفحة المنتج.
+ * قواعد صدق البيانات:
+ * - offers تُحذف تماماً لو السعر مش رقم أكبر من صفر (Google merchant listing
+ *   يشترط price > 0؛ سعر صفر/فاضي بيبوّظ الـ rich result كله).
+ * - الصور الفاضية والوصف الفاضي بيتحذفوا بدل ما يتبعتوا كقيم فاضية.
+ * - aggregateRating بس من تقييمات حقيقية (stats) وبعدد أكبر من صفر.
+ * - سياسة الاسترجاع على مستوى المتجر فقط (قرار PR #151) — لا تُكرر داخل Offer.
+ */
+export function buildProductJsonLd(product, id, { availability, shippingDetails, stats, category } = {}) {
+  const images = (Array.isArray(product.images) ? product.images : [product.mainImage])
+    .filter((src) => typeof src === "string" && src.trim());
+  const cleanDesc = product.description
+    ? String(product.description).replace(/<[^>]+>/g, "").substring(0, 200).trim()
+    : "";
+  const description = (product.seo?.description || cleanDesc || "").trim();
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    sku: product.sku || product.id || id,
+    brand: { "@type": "Brand", name: product.vendor || "WIND" },
+  };
+  if (images.length) jsonLd.image = images;
+  if (description) jsonLd.description = description;
+  if (category?.cleanName) jsonLd.category = category.cleanName;
+
+  // اللون والمقاس والخامة موجودين فعلاً في بيانات المنتج:
+  // اللون/المقاس من options أو variants (variantOptions.js)، والخامة من
+  // خانة material في لوحة التحكم. يُرسل كل واحد فقط لو متعبي فعلاً.
+  const { colors, sizes } = extractProductColorsSizes(product);
+  if (colors.length === 1) jsonLd.color = colors[0];
+  else if (colors.length > 1) jsonLd.color = colors;
+  if (sizes.length === 1) jsonLd.size = sizes[0];
+  else if (sizes.length > 1) jsonLd.size = sizes;
+  const material = typeof product.material === "string" ? product.material.trim() : "";
+  if (material) jsonLd.material = material;
+
+  const price = Number(product.price);
+  if (Number.isFinite(price) && price > 0) {
+    jsonLd.offers = {
+      "@type": "Offer",
+      url: `${SITE_URL}/products/${encodeURIComponent(id)}`,
+      priceCurrency: "EGP",
+      price,
+      availability,
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@id": STORE_ID },
+    };
+    if (shippingDetails) jsonLd.offers.shippingDetails = shippingDetails;
+  }
+
+  if (stats && stats.count > 0 && stats.rating > 0) {
+    jsonLd.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: stats.rating,
+      reviewCount: stats.count,
+      bestRating: 5,
+      worstRating: 1,
+    };
+  }
+  return jsonLd;
+}
+
+/**
+ * CollectionPage JSON-LD لصفحة الكولكشن، مع ItemList بأسماء المنتجات
+ * (الاسم بيخلي القائمة مفهومة لمحركات البحث والذكاء الاصطناعي، مش روابط بس).
+ * القيم الفاضية (وصف/صورة) بتتحذف بدل إرسالها فاضية.
+ */
+export function buildCollectionJsonLd(category, slug, products = []) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: category.name,
+    url: `${SITE_URL}/collections/${encodeURIComponent(slug)}`,
+    isPartOf: { "@id": WEBSITE_ID },
+  };
+  const description = (category.seoDescription || category.description || "").trim();
+  if (description) jsonLd.description = description;
+  if (typeof category.image === "string" && category.image.trim()) jsonLd.image = category.image;
+
+  const items = (Array.isArray(products) ? products : [])
+    .filter((p) => p && (p.handle || p.id) && isProductVisible(p))
+    .map((p, index) => {
+      const item = {
+        "@type": "ListItem",
+        position: index + 1,
+        url: `${SITE_URL}/products/${encodeURIComponent(p.handle || p.id)}`,
+      };
+      if (typeof p.title === "string" && p.title.trim()) item.name = p.title.trim();
+      return item;
+    });
+  if (items.length) {
+    jsonLd.mainEntity = {
+      "@type": "ItemList",
+      numberOfItems: items.length,
+      itemListElement: items,
+    };
+  }
+  return jsonLd;
 }

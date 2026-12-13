@@ -1,4 +1,5 @@
 // app/api/fb-catalog/route.js
+import { catalogVariantPrice, readCatalogPrice } from "@/lib/catalogPrice";
 import { NextResponse } from "next/server";
 import { getKV } from "@/lib/kv-cache"; 
 import { getMetaAvailability } from "@/lib/inventoryHelpers";
@@ -6,12 +7,13 @@ import { getCatalogId, slugifyColor } from "@/lib/catalogId";
 import { GENERIC_COLLECTIONS } from "@/lib/constants";
 import { htmlToPlainText } from "@/lib/htmlToPlainText";
 import { getGoogleProductCategory } from "@/lib/productTaxonomy";
+import { optionIndexesFromProductOptions, resolveVariantOption } from "@/lib/variantOptions";
 
 const SITE_URL = "https://windeg.com";
 const BRAND = "WIND Shopping";
 const CURRENCY = "EGP";
 // 🌟 تم تغيير المفتاح هنا لكسر الكاش القديم تماماً وإجبار السيرفر على التحديث
-const KV_KEY = "fb_catalog_xml_v9";
+const KV_KEY = "fb_catalog_xml_v10";
 
 // اجبار Next.js على عدم كاش الـ Route نفسه في Vercel
 export const dynamic = 'force-dynamic';
@@ -159,7 +161,7 @@ export async function GET() {
         const baseTitle = p.title ?? "";
         const rawDescription = p.description || p.seoDescription || "";
         const cleanDescription = escapeXml(htmlToPlainText(rawDescription));
-        const basePrice = p.price ?? "0";
+        const productPrice = readCatalogPrice(rawFields.price);
         const compareAtPrice = p.compareAtPrice ?? "";
         const images = Array.isArray(p.images) ? p.images : [];
         const colorSwatches = p.colorSwatches ?? {};
@@ -219,59 +221,19 @@ export async function GET() {
         const productOptions = fArrMaps("options");
         // productOptions = [{name:{stringValue:"لون"}, values:{stringValue:"red,blue"}}, ...]
 
-        // ── دوال الكشف (متطابقة مع admin/products/create) ──────────────
-        const isColorOptName = (name = "") => {
-          const n = name.toLowerCase().trim();
-          return n.includes("color") || n.includes("colour") ||
-                 n.includes("لون")   || n.includes("الوان");
-        };
-        const isSizeOptName  = (name = "") => {
-          const n = name.toLowerCase().trim();
-          return n.includes("size") || n.includes("مقاس") || n.includes("حجم");
-        };
-
-        // ── تحديد طبيعة الـ options من مستوى المنتج ──────────────────────
-        // نستخدم هذا للـ fallback عندما لا يحمل الـ variant اسم الخيار
-        let productColorOptIndex = -1; // 1 أو 2
-        let productSizeOptIndex  = -1;
-        for (const opt of productOptions) {
-          const optName = opt["name"]?.stringValue ?? "";
-          if (isColorOptName(optName)) {
-            // نحدد هل هو في option1 أم option2 بناءً على ترتيبه في المصفوفة
-            productColorOptIndex = productOptions.indexOf(opt) === 0 ? 1 : 2;
-          } else if (isSizeOptName(optName)) {
-            productSizeOptIndex  = productOptions.indexOf(opt) === 0 ? 1 : 2;
-          }
-        }
-
-        // ── دالة قراءة قيمة الخيار من variant باستخدام اسمه ──────────────
-        // تقرأ option1Name/option2Name من الـ variant ذاته أولاً،
-        // ثم تتراجع لـ productColorOptIndex / productSizeOptIndex
-        const getVariantColorValue = (v) => {
-          const n1 = v["option1Name"]?.stringValue ?? "";
-          const n2 = v["option2Name"]?.stringValue ?? "";
-          if (isColorOptName(n1)) return v["option1Value"]?.stringValue ?? "";
-          if (isColorOptName(n2)) return v["option2Value"]?.stringValue ?? "";
-          // fallback: استخدم الترتيب المحدد من options المنتج
-          if (productColorOptIndex === 1) return v["option1Value"]?.stringValue ?? "";
-          if (productColorOptIndex === 2) return v["option2Value"]?.stringValue ?? "";
-          return "";
-        };
-
-        const getVariantSizeValue  = (v) => {
-          const n1 = v["option1Name"]?.stringValue ?? "";
-          const n2 = v["option2Name"]?.stringValue ?? "";
-          if (isSizeOptName(n1)) return v["option1Value"]?.stringValue ?? "";
-          if (isSizeOptName(n2)) return v["option2Value"]?.stringValue ?? "";
-          // fallback
-          if (productSizeOptIndex === 1) return v["option1Value"]?.stringValue ?? "";
-          if (productSizeOptIndex === 2) return v["option2Value"]?.stringValue ?? "";
-          return "";
-        };
+        // معرفة اللون/المقاس: مصدر واحد مشترك في @/lib/variantOptions
+        const { colorOptionIndex: productColorOptIndex, sizeOptionIndex: productSizeOptIndex } =
+          optionIndexesFromProductOptions(productOptions);
+        const getVariantColorValue = (v) => resolveVariantOption(v, "color", productColorOptIndex);
+        const getVariantSizeValue = (v) => resolveVariantOption(v, "size", productSizeOptIndex);
 
         // ── هل المنتج عنده ألوان أو مقاسات فعلاً؟ ───────────────────────
         const productHasColors = variants.some(v => getVariantColorValue(v) !== "");
         const productHasSizes  = variants.some(v => getVariantSizeValue(v)  !== "");
+
+        const firstPricedVariant = variants.find((v) => catalogVariantPrice(v, productPrice) !== null);
+        const basePrice = productPrice ?? catalogVariantPrice(firstPricedVariant, null);
+        if (basePrice === null) continue;
 
         // ---- منتج بدون variants ----
         if (variants.length === 0) {
@@ -385,8 +347,9 @@ export async function GET() {
           });
           const availability = anyInStock ? "in stock" : "out of stock";
 
-          const firstV   = variants[0] ?? {};
-          const vPrice   = firstV["price"]?.stringValue ?? basePrice;
+          const firstV = firstPricedVariant;
+          if (!firstV) continue;
+          const vPrice = catalogVariantPrice(firstV, productPrice);
           const vCompare = firstV["compareAtPrice"]?.stringValue ?? compareAtPrice;
           const hasSale  = vCompare && parseFloat(vCompare) > parseFloat(vPrice);
 
@@ -426,7 +389,8 @@ export async function GET() {
           const colorValue = getVariantColorValue(v);
           const colorKey   = slugifyColor(colorValue);
 
-          if (seenColors.has(colorKey)) continue;
+          const variantPrice = catalogVariantPrice(v, productPrice);
+          if (seenColors.has(colorKey) || variantPrice === null) continue;
           seenColors.add(colorKey);
 
           // اجمع المقاسات المتاحة لهذا اللون بالذبط
@@ -445,7 +409,6 @@ export async function GET() {
             )];
           }
 
-          const variantPrice   = v["price"]?.stringValue ?? basePrice;
           const variantCompare = v["compareAtPrice"]?.stringValue ?? compareAtPrice;
 
           // Phase 6: availability لهذا اللون — من inventoryStatus فقط (Golden Rule)

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { getDb } from "../../../lib/firebase";
 import { collection, query, where, getDocs, limit, orderBy, startAfter, doc, getDoc } from 'firebase/firestore/lite';
 import { isProductHiddenFromListings } from '@/lib/inventoryHelpers';
+import { isProductVisible } from '@/lib/variantOptions';
 import { usePageReady, useGlobalLoader } from "../../../context/GlobalLoaderContext";
 import ProductCard from "../../../components/products/ProductCard";
 import { usePaginatedProducts } from "@/hooks/useFirestore";
@@ -153,7 +154,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
 
         const visibleItems = snap.docs
           .map(doc => ({ id: doc.id, ...doc.data() }))
-          .filter(p => !isProductHiddenFromListings(p.variants));
+          .filter(p => isProductVisible(p) && !isProductHiddenFromListings(p.variants));
 
         newItems.push(...visibleItems);
 

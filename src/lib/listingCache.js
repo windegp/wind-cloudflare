@@ -6,6 +6,7 @@
 
 import { collection, query, where, getDocs, limit, orderBy, startAfter, doc, getDoc } from "firebase/firestore/lite";
 import { isProductHiddenFromListings } from "@/lib/inventoryHelpers";
+import { isProductVisible } from "@/lib/variantOptions";
 
 export const CATEGORY_PAGE_SIZE = 12;
 export const RELATED_QUERY_LIMIT = 6;
@@ -18,8 +19,9 @@ export const LISTING_TTL_SECONDS = 6 * 60 * 60;
 const SPECIAL_SLUGS = new Set(["top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
 const SAFE_VALUE = /^[^\s\\?#]{1,100}$/;
 
-export const categoryPageKey = (slug) => `catpage_${slug}`;
-export const relatedKey = (value) => `relcol_${value}`;
+export const categoryPageKey = (slug) => `catpage_v2:${slug}`;
+const isVisibleListingProduct = (product) => isProductVisible(product) && !isProductHiddenFromListings(product.variants);
+export const relatedKey = (value) => `relcol_v2:${value}`;
 
 export function isCacheableCategorySlug(slug) {
   return typeof slug === "string" && SAFE_VALUE.test(slug) && !slug.includes("/") && !SPECIAL_SLUGS.has(slug);
@@ -59,7 +61,8 @@ export async function fetchCategoryFirstPage(db, slug, limitCount = CATEGORY_PAG
     products.push(
       ...snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((p) => !isProductHiddenFromListings(p.variants))
+        // مسودة/محوّل لا يظهر في القوائم ولا في HTML الـ SSR ولا في ItemList
+        .filter(isVisibleListingProduct)
     );
     hasMore = snap.docs.length === remaining;
     if (snap.docs.length < remaining) { hasMore = false; break; }
@@ -74,7 +77,9 @@ export async function getCachedCategoryFirstPage(db, slug, { kvGet, kvSet }) {
 
   const key = categoryPageKey(slug);
   const cached = await kvGet(key);
-  if (cached) return { data: cached, cache: "HIT" };
+  if (Array.isArray(cached?.products)) {
+    return { data: { ...cached, products: cached.products.filter(isVisibleListingProduct) }, cache: "HIT" };
+  }
 
   const data = await fetchCategoryFirstPage(typeof db === "function" ? db() : db, slug);
   // Empty results are not cached, so unknown slugs cannot fill KV.
@@ -87,7 +92,9 @@ export async function fetchRelatedByCollection(db, value) {
   const snap = await getDocs(
     query(collection(db, "products"), where("collections", "array-contains", value), limit(RELATED_QUERY_LIMIT))
   );
-  return serializeData(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  return serializeData(
+    snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((p) => isProductVisible(p))
+  );
 }
 
 /** Cache keys to clear when a product changes: its old and new collections, with and without a leading slash. */

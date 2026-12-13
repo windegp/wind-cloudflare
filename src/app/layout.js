@@ -13,7 +13,7 @@ import { Cairo, Tajawal } from 'next/font/google';
 import StoreLayout from "../components/layout/StoreLayout";
 import LiveTracker from "../components/LiveTracker";
 import { getSiteSettingsServer } from "../lib/getSiteSettingsServer";
-import { buildOrganizationJsonLd, buildWebSiteJsonLd } from "../lib/seo-helpers";
+import { buildOrganizationJsonLd, buildWebSiteJsonLd, STORE_DESCRIPTION } from "../lib/seo-helpers";
 
 const cairo = Cairo({
   subsets: ['arabic'],
@@ -30,7 +30,7 @@ const tajawal = Tajawal({
 });
 
 const SITE_TITLE = 'WIND Shopping | أسلوبك يبدأ من هنا';
-const SITE_DESCRIPTION = 'اكتشف تشكيلة مختارة بعناية تجمع بين التصميم العصري والراحة والجودة، وصمّم إطلالتك بأسلوب يعكس شخصيتك مع WIND Shopping.';
+const SITE_DESCRIPTION = STORE_DESCRIPTION;
 
 // 🔥 SEO: تحويل metadata الثابت إلى generateMetadata async
 // ملاحظة: هذا التحويل SEO-only — لا يغيّر أي منطق تتبع (Pixel/CAPI/GA4) الموجود
@@ -86,11 +86,11 @@ export default async function RootLayout({ children }) {
         {/* 🔥 SEO JSON-LD — Organization/OnlineStore + WebSite. لا علاقة لها بأي Tracking/Pixel/CAPI/GA4 أدناه. */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd).replace(/</g, "\\u003c") }}
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd).replace(/</g, "\\u003c") }}
         />
 
         {/*

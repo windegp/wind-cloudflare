@@ -5,9 +5,12 @@ import { notFound } from "next/navigation";
 import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { getCachedCategoryFirstPage } from "@/lib/listingCache";
-import { buildBreadcrumbJsonLd } from "../../../lib/seo-helpers";
+import { buildBreadcrumbJsonLd, buildCollectionJsonLd } from "../../../lib/seo-helpers";
 
 const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
+// صفحات ترتيب داخلية (الأعلى تقييماً/إعجاباً): نفس المنتجات بترتيب مختلف،
+// فهرستها = صفحات مكررة رفيعة. تفضل شغالة للعميلات لكن noindex.
+const NOINDEX_VIRTUAL = new Set(["top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
 
 // Use edge-compatible Firebase when running on edge runtime
 const isEdgeRuntime = typeof window === 'undefined' && process.env.NEXT_RUNTIME === 'edge';
@@ -92,11 +95,12 @@ export async function generateMetadata({ params }) {
   return {
     title: `${title} | WIND`,
     description: description,
-    alternates: { canonical: `https://windeg.com/collections/${slug}` },
+    ...(NOINDEX_VIRTUAL.has(slug) ? { robots: { index: false, follow: true } } : {}),
+    alternates: { canonical: `https://windeg.com/collections/${encodeURIComponent(slug)}` },
     openGraph: {
       title: `${title} | WIND`,
       description: description,
-      url: `https://windeg.com/collections/${slug}`,
+      url: `https://windeg.com/collections/${encodeURIComponent(slug)}`,
       siteName: 'WIND',
       images: [{ url: category?.image || "" }],
       type: 'website',
@@ -128,30 +132,12 @@ export default async function CategoryPageServer({ params }) {
     console.error("Error preloading category products:", error);
   }
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    "name": finalCategoryData.name,
-    "description": finalCategoryData.seoDescription || finalCategoryData.description || "",
-    "url": `https://windeg.com/collections/${slug}`,
-    "image": finalCategoryData.image || ""
-  };
-
-  if (firstPage?.products.length) {
-    jsonLd.mainEntity = {
-      "@type": "ItemList",
-      itemListElement: firstPage.products.map(({ handle, id }, index) => ({
-        "@type": "ListItem",
-        position: index + 1,
-        url: `https://windeg.com/products/${handle || id}`,
-      })),
-    };
-  }
+  const jsonLd = buildCollectionJsonLd(finalCategoryData, slug, firstPage?.products ?? []);
 
   // 🔥 SEO: BreadcrumbList منفصل تماماً عن CollectionPage schema أعلاه — بدون أي تعديل عليه
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: "WIND Shopping", url: "https://windeg.com" },
-    { name: finalCategoryData.name, url: `https://windeg.com/collections/${slug}` },
+    { name: finalCategoryData.name, url: `https://windeg.com/collections/${encodeURIComponent(slug)}` },
   ]);
 
   return (

@@ -9,10 +9,12 @@
 // htmlToPlainText لتنظيف الوصف، و getGoogleProductCategory لتصنيف التجارة.
 // لا تعديل على Firestore ولا على catalogId.js.
 
+import { catalogVariantPrice, readCatalogPrice } from "@/lib/catalogPrice";
 import { getCatalogId } from "@/lib/catalogId";
 import { htmlToPlainText } from "@/lib/htmlToPlainText";
 import { GENERIC_COLLECTIONS } from "@/lib/constants";
 import { getGoogleProductCategory } from "@/lib/productTaxonomy";
+import { optionIndexesFromProductOptions, resolveVariantOption } from "@/lib/variantOptions";
 
 const PROJECT_ID = "wind-reviews";
 const BRAND = "WIND Shopping";
@@ -86,7 +88,7 @@ export async function GET() {
         const seoDescription = rawFields["seo"]?.mapValue?.fields?.description?.stringValue ?? "";
         const rawDescription = f("description") || seoDescription || "";
         const cleanDescription = htmlToPlainText(rawDescription);
-        const price = parseFloat(f("price")) || 0;
+        const basePrice = readCatalogPrice(rawFields.price);
         const compareAtPrice = parseFloat(f("compareAtPrice")) || 0;
         const gender = f("gender");
         const ageGroup = f("ageGroup");
@@ -121,84 +123,11 @@ export async function GET() {
         // نفس منطق fb-catalog: نحدد أي option هو Color وأي option هو Size.
         const productOptions = fArrMaps("options");
 
-        const isColorOptName = (name = "") => {
-          const n = name.toLowerCase().trim();
-          return (
-            n.includes("color") ||
-            n.includes("colour") ||
-            n.includes("لون") ||
-            n.includes("الوان")
-          );
-        };
-
-        const isSizeOptName = (name = "") => {
-          const n = name.toLowerCase().trim();
-          return (
-            n.includes("size") ||
-            n.includes("مقاس") ||
-            n.includes("حجم")
-          );
-        };
-
-        let productColorOptIndex = -1;
-        let productSizeOptIndex = -1;
-
-        for (const opt of productOptions) {
-          const optName = opt["name"]?.stringValue ?? "";
-          const index = productOptions.indexOf(opt);
-
-          if (isColorOptName(optName)) {
-            productColorOptIndex = index === 0 ? 1 : 2;
-          } else if (isSizeOptName(optName)) {
-            productSizeOptIndex = index === 0 ? 1 : 2;
-          }
-        }
-
-        const getVariantColorValue = (v) => {
-          const n1 = v["option1Name"]?.stringValue ?? "";
-          const n2 = v["option2Name"]?.stringValue ?? "";
-
-          if (isColorOptName(n1)) {
-            return v["option1Value"]?.stringValue ?? "";
-          }
-
-          if (isColorOptName(n2)) {
-            return v["option2Value"]?.stringValue ?? "";
-          }
-
-          if (productColorOptIndex === 1) {
-            return v["option1Value"]?.stringValue ?? "";
-          }
-
-          if (productColorOptIndex === 2) {
-            return v["option2Value"]?.stringValue ?? "";
-          }
-
-          return v.color?.stringValue ?? "";
-        };
-
-        const getVariantSizeValue = (v) => {
-          const n1 = v["option1Name"]?.stringValue ?? "";
-          const n2 = v["option2Name"]?.stringValue ?? "";
-
-          if (isSizeOptName(n1)) {
-            return v["option1Value"]?.stringValue ?? "";
-          }
-
-          if (isSizeOptName(n2)) {
-            return v["option2Value"]?.stringValue ?? "";
-          }
-
-          if (productSizeOptIndex === 1) {
-            return v["option1Value"]?.stringValue ?? "";
-          }
-
-          if (productSizeOptIndex === 2) {
-            return v["option2Value"]?.stringValue ?? "";
-          }
-
-          return v.size?.stringValue ?? "";
-        };
+        // معرفة اللون/المقاس: مصدر واحد مشترك في @/lib/variantOptions
+        const { colorOptionIndex: productColorOptIndex, sizeOptionIndex: productSizeOptIndex } =
+          optionIndexesFromProductOptions(productOptions);
+        const getVariantColorValue = (v) => resolveVariantOption(v, "color", productColorOptIndex);
+        const getVariantSizeValue = (v) => resolveVariantOption(v, "size", productSizeOptIndex);
 
         // ── TikTok: row واحد لكل لون، والمقاسات داخل size ──────────────
         const colorsSeen = new Set();
@@ -207,6 +136,8 @@ export async function GET() {
         for (const v of variants) {
           const colorValue = getVariantColorValue(v);
           const colorKey = colorValue.trim().toLowerCase();
+          const price = basePrice ?? catalogVariantPrice(v, null);
+          if (price === null) continue;
 
           if (colorValue) {
             if (colorsSeen.has(colorKey)) continue;
@@ -286,7 +217,8 @@ sale_price:
           });
         }
 
-        if (variants.length === 0) {
+        if (variants.length === 0 && basePrice !== null) {
+          const price = basePrice;
           rows.push({
             sku_id: getCatalogId(handle, ""),
             item_group_id: handle,

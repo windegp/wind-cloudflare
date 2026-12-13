@@ -24,6 +24,8 @@ it("lists real and virtual collections and visible products with a stable home l
     doc("season's-coat", { status: "active", variants: [{ inventoryStatus: "SEASONAL" }] }),
     doc("hidden", { status: "hidden" }),
     doc("draft", { status: "DRAFT" }),
+    // رابط محوّل لا يدخل الـ sitemap، وتاريخه الأحدث لا يلوث lastmod الرئيسية
+    doc("moved", { status: "Redirected", updatedAt: "2027-01-01T00:00:00Z" }),
     doc("archived", { status: "archived" }),
     doc("unpublished", { status: "unpublished" }),
   ] : [doc("collection-id", { slug: "/knitwear" }), doc("winter", { slug: "/women's-winter-collection" }), doc("sale", {})] }));

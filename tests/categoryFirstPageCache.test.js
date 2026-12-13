@@ -23,7 +23,7 @@ it("does not initialize Firestore or query it on a cache hit", async () => {
   const data = { products: [{ id: "p1" }], lastDocId: "p1", hasMore: false };
   kvGet.mockResolvedValue(data);
   expect(await read("shawls")).toEqual({ data, cache: "HIT" });
-  expect(kvGet).toHaveBeenCalledExactlyOnceWith("catpage_shawls");
+  expect(kvGet).toHaveBeenCalledExactlyOnceWith("catpage_v2:shawls");
   expect(db).not.toHaveBeenCalled();
   expect(getDocs).not.toHaveBeenCalled();
   expect(kvSet).not.toHaveBeenCalled();
@@ -34,7 +34,7 @@ it("caches a nonempty miss once with the existing six-hour TTL", async () => {
   const data = { products: [{ id: "p1", title: "Shawl" }], lastDocId: "p1", hasMore: false };
   expect(await read("shawls")).toEqual({ data, cache: "MISS" });
   expect(db).toHaveBeenCalledOnce();
-  expect(kvSet).toHaveBeenCalledExactlyOnceWith("catpage_shawls", data, LISTING_TTL_SECONDS);
+  expect(kvSet).toHaveBeenCalledExactlyOnceWith("catpage_v2:shawls", data, LISTING_TTL_SECONDS);
 });
 
 it("never caches an empty result", async () => {
@@ -49,4 +49,19 @@ it.each(["", "a/b", "top-rated-all-time"])("touches neither KV nor Firestore for
   expect(kvSet).not.toHaveBeenCalled();
   expect(db).not.toHaveBeenCalled();
   expect(getDocs).not.toHaveBeenCalled();
+});
+
+it("filters stale draft, redirect and seasonal rows on hits without moving the cursor", async () => {
+  const data = { products: [
+    { id: "draft", status: "Draft" },
+    { id: "visible", status: "Active" },
+    { id: "seasonal", status: "Active", variants: [{ inventoryStatus: "SEASONAL" }] },
+    { id: "redirect", status: "Redirected" },
+  ], lastDocId: "redirect", hasMore: true };
+  kvGet.mockResolvedValue(data);
+  expect(await read("shawls")).toEqual({ cache: "HIT", data: {
+    products: [data.products[1]], lastDocId: "redirect", hasMore: true,
+  } });
+  expect(db).not.toHaveBeenCalled();
+  expect(kvSet).not.toHaveBeenCalled();
 });

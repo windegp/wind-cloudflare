@@ -1,11 +1,10 @@
 import { getDb } from "@/lib/firebase";
 import { collection, getDocs, query, limit } from "firebase/firestore/lite";
 import { kvGet, kvSet } from "@/lib/kv-cache";
+import { isProductVisible } from "@/lib/variantOptions";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 
 export const revalidate = 86400;
-
-const HIDDEN = new Set(["hidden", "draft", "archived", "unpublished"]);
 
 // encodeURIComponent leaves a few reserved punctuation characters unchanged.
 function encodePathSegment(segment) {
@@ -63,9 +62,10 @@ export default async function sitemap() {
   let newestProductDate;
   const productEntries = [];
   for (const product of products) {
+    if (!isProductVisible(product)) continue;
     const date = modifiedAt(product.updatedAt);
+    // lastmod الصفحة الرئيسية من المنتجات الظاهرة فقط، مش من مسودة/محوّل
     if (date && (!newestProductDate || date > newestProductDate)) newestProductDate = date;
-    if (HIDDEN.has(String(product.status || "active").toLowerCase())) continue;
     productEntries.push({
       url: `${baseUrl}/products/${encodePathSegment(product.id || product.handle)}`,
       lastModified: date,

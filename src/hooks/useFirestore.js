@@ -5,6 +5,7 @@ import {
   collection, getDocs, doc, getDoc, query, limit, 
   orderBy, where, startAfter, documentId
 } from 'firebase/firestore/lite';
+import { isProductVisible } from "@/lib/variantOptions";
 import { isProductHiddenFromListings } from '@/lib/inventoryHelpers';
 
 // =========================================================
@@ -305,7 +306,7 @@ export const usePaginatedProducts = (categorySlug, limitCount = 10, lastVisibleD
         if (res.ok) {
           const cached = await res.json();
           if (cached && Array.isArray(cached.products)) {
-            products.push(...cached.products);
+            products.push(...cached.products.filter(isProductVisible));
             cursor = cached.lastDocId ? { id: cached.lastDocId } : null;
             hasMore = Boolean(cached.hasMore);
             usedCache = true;
@@ -339,7 +340,7 @@ export const usePaginatedProducts = (categorySlug, limitCount = 10, lastVisibleD
 
       const visibleProducts = snap.docs
         .map(d => ({ id: d.id, ...d.data() }))
-        .filter(p => !isProductHiddenFromListings(p.variants));
+        .filter(p => isProductVisible(p) && !isProductHiddenFromListings(p.variants));
 
       products.push(...visibleProducts);
 
@@ -489,7 +490,7 @@ export const useRelatedProducts = (product) => {
 
     return Array.from(new Map(related.map(item => [item.id, item])).values())
       // 🔥 Phase 8: لا نقترح منتج SEASONAL كـ "منتجات ذات صلة"
-      .filter(p => !isProductHiddenFromListings(p.variants))
+      .filter(p => isProductVisible(p) && !isProductHiddenFromListings(p.variants))
       .slice(0, 5);
   };
 
