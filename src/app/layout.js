@@ -30,7 +30,7 @@ const tajawal = Tajawal({
 });
 
 // عنوان عام على نمط متاجر الملابس العامة (LC Waikiki/Max/DeFacto): تسوق + ملابس + خدمات، بدون حصر في فئة.
-const SITE_TITLE = 'WIND | تسوق الملابس أون لاين في مصر – دفع عند الاستلام ومعاينة';
+const SITE_TITLE = 'WIND | تسوق الملابس أون لاين في مصر';
 const SITE_DESCRIPTION = STORE_DESCRIPTION;
 
 // 🔥 SEO: تحويل metadata الثابت إلى generateMetadata async
