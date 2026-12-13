@@ -24,6 +24,22 @@ describe("buildFeedTitle", () => {
     ).toBe("WIND هودي شتوي - ميلتون - أوفر سايز");
   });
 
+  it("removes promotional SEO title clauses and falls back to the plain title when needed", () => {
+    expect(buildFeedTitle({ seoTitle: "هودي بغطاء رأس | خصم 20% | شحن مجاني", title: "هودي" })).toBe("WIND هودي بغطاء رأس");
+    expect(buildFeedTitle({ seoTitle: "خصم 20% وشحن مجاني", title: "هودي" })).toBe("WIND هودي");
+    expect(buildFeedTitle({ seoTitle: "شحن مجاني", title: "هودي - 250 جنيه" })).toBe("WIND هودي");
+    expect(buildFeedTitle({ seoTitle: "شحن مجاني", title: "خصم 20%" })).toBe("");
+  });
+
+  it.each(["S", "M", "L"])("keeps %s only once when already present as a title token", (size) => {
+    expect(buildFeedTitle({ title: `هودي (${size})`, size: size.toLowerCase() })).toBe(`WIND هودي (${size})`);
+  });
+
+  it("does not mistake a letter inside a word or another size for the size token", () => {
+    expect(buildFeedTitle({ title: "هودي XL", size: "L" })).toBe("WIND هودي XL - L");
+    expect(buildFeedTitle({ title: "Classic hoodie", size: "S" })).toBe("WIND Classic hoodie - S");
+  });
+
   it("caps titles at Google's 150 character limit", () => {
     const title = buildFeedTitle({ title: "بلوفر ".repeat(60) });
     expect(title.length).toBeLessThanOrEqual(150);

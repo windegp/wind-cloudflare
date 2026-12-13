@@ -283,9 +283,9 @@ export async function GET() {
         const productUrl = `${SITE_URL}/products/${handle}`;
         const itemGroupId = handle;
         const itemGroupTitle =
-          buildFeedTitle({ seoTitle, title, material, fit }) || title;
+          buildFeedTitle({ seoTitle, title, material, fit });
         const mainImage = images[0] || "";
-        if (!mainImage || !title) continue;
+        if (!mainImage || !title || !itemGroupTitle) continue;
 
         const { colorOptionIndex, sizeOptionIndex } =
           optionIndexesFromProductOptions(productOptions);

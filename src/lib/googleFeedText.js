@@ -31,10 +31,27 @@ function containsFact(text, fact) {
   return needle.length > 1 && haystack.includes(needle);
 }
 
+function containsSize(text, size) {
+  const tokens = (value) => clean(value).toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) || [];
+  const baseTokens = tokens(text);
+  const sizeTokens = tokens(size);
+  return sizeTokens.length > 0 && baseTokens.some((_, index) =>
+    sizeTokens.every((token, offset) => baseTokens[index + offset] === token),
+  );
+}
+
+function factualTitle(value) {
+  return stripBrandSuffix(value)
+    .split(/(?<=[.!؟?])\s+|\s*[|،؛]\s*|\s+[-–—]\s+/u)
+    .map((part) => part.trim().replace(/[.!؟?]+$/u, ""))
+    .filter((part) => part && !PROMO_PATTERN.test(part))
+    .join(" - ");
+}
+
 // Title pattern: WIND + product (type/material/fit from the approved SEO
 // title) + material/fit when missing + variant color + variant size.
 export function buildFeedTitle({ seoTitle, title, material, fit, color, size } = {}) {
-  const base = stripBrandSuffix(seoTitle) || stripBrandSuffix(title);
+  const base = factualTitle(seoTitle) || factualTitle(title);
   if (!base) return "";
 
   const parts = [base];
@@ -44,7 +61,7 @@ export function buildFeedTitle({ seoTitle, title, material, fit, color, size } =
     }
   }
   if (color && !containsFact(base, color)) parts.push(clean(color));
-  if (size && !containsFact(base, size)) parts.push(clean(size));
+  if (size && !containsSize(base, size)) parts.push(clean(size));
 
   const withBrand = `WIND ${parts.join(" - ")}`;
   return withBrand.length <= MAX_TITLE_LENGTH

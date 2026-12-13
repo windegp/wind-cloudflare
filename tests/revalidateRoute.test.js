@@ -76,9 +76,9 @@ describe("POST /api/revalidate", () => {
   it("invalidates current feed XML keys after product changes or an explicit catalog refresh", async () => {
     mocks.verifyAdminPermission.mockResolvedValue({ ok: true });
     for (const [type, keys] of [
-      ["product", ["fb_catalog_xml_v10", "google_catalog_xml_v2"]],
+      ["product", ["fb_catalog_xml_v10", "google_catalog_xml_v3"]],
       ["fb_catalog", ["fb_catalog_xml_v10"]],
-      ["google_catalog", ["google_catalog_xml_v2"]],
+      ["google_catalog", ["google_catalog_xml_v3"]],
     ]) {
       expect((await call({ type, id: "123" }, { authorization: "Bearer test" })).status).toBe(200);
       expect(mocks.kvDeleteMany).toHaveBeenLastCalledWith(expect.arrayContaining(keys));
