@@ -213,3 +213,18 @@ it.each(["rejected", "non-2xx"])("falls back once per seeded card when the ratin
     holder.remove(); vi.unstubAllGlobals();
   }
 });
+
+it("renders collection content once, with products and in the empty state", () => {
+  const bottomDescription = "## عن القسم\n\nمحتوى القسم مع [رابط داخلي](/collections/bolero).";
+  for (const initialProducts of [[sample(1)], []]) {
+    const holder = document.createElement("div");
+    holder.innerHTML = renderToStaticMarkup(createElement(CategoryView, {
+      initialSlug: "knitwear",
+      initialCategoryData: { name: "Knitwear", description: "Winter collection", bottomDescription },
+      initialProducts,
+    }));
+    expect(holder.querySelectorAll("h2")).toHaveLength(1);
+    expect(holder.querySelector("h2")?.textContent).toBe("عن القسم");
+    expect(holder.querySelector('a[href="/collections/bolero"]')?.textContent).toBe("رابط داخلي");
+  }
+});

@@ -407,7 +407,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
         </div>
 
         {/* ── COLLECTION CONTENT (admin bottomDescription, structured) ── */}
-        {categoryData.bottomDescription && products.length > 0 && (
+        {categoryData.bottomDescription && (
           <section className="mt-20 pt-10 border-t border-[#EAEAEA] max-w-4xl mx-auto px-4 md:px-8" aria-label={`عن ${categoryData.name}`}>
             <div className="text-[#555] text-sm md:text-base leading-loose font-tajawal">
               {parseCollectionContent(categoryData.bottomDescription).map((block, index) => {
