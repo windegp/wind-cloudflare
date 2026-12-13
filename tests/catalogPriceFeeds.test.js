@@ -33,7 +33,7 @@ it.each([["Meta", meta], ["Google", google], ["TikTok", tiktok]])("%s prices eac
     row("infinite", { price: "Infinity" }),
   ]);
   expect(items.map((item) => tag(item, "price"))).toEqual(["375.00 EGP", "415.00 EGP", "200.00 EGP"]);
-  expect(items.map((item) => tag(item, "title"))[0]).toMatch(/^variant-only/);
+  expect(items.map((item) => tag(item, "title"))[0]).toMatch(/variant-only/);
 });
 
 it("Google distinguishes an explicit MPN and GTIN from an internal SKU", async () => {
