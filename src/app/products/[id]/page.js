@@ -7,7 +7,7 @@ import { cache } from 'react';
 import { redirect, notFound } from 'next/navigation';
 import { kvGet, kvSet } from "@/lib/kv-cache"; // 🔥 KV Cache
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
-import { buildProductBreadcrumbJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
+import { buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
 
@@ -121,68 +121,39 @@ export default async function Page({ params, searchParams }) {
 
   if (!product) notFound();
 
-  // تنظيف الوصف الخاص بمخطط جوجل (Schema)
-  const cleanSchemaDesc = product.description 
-    ? String(product.description).replace(/<[^>]+>/g, '').substring(0, 200) 
-    : "";
-
-  // البيانات المنظمة JSON-LD لمحركات البحث
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    "name": product.title,
-    "sku": product.sku || product.id || id,
-    "image": product.images || [product.mainImage || ""],
-    "description": product.seo?.description || cleanSchemaDesc,
-    "brand": {
-      "@type": "Brand",
-      "name": product.vendor || "WIND"
-    },
-    "offers": {
-      "@type": "Offer",
-      "url": `https://windeg.com/products/${id}`, // ✅ تم تحديث الرابط بـ S
-      "priceCurrency": "EGP",
-      "price": product.price || "0",
-      "availability": (() => {
-        // Phase 6: availability من inventoryStatus — Golden Rule
-        // fallback للمنتجات legacy بدون variants (AD-2)
-        const variants = product.variants;
-        if (variants && Array.isArray(variants) && variants.length > 0) {
-          const anyPurchasable = variants.some(v => getVariantBehavior(v.inventoryStatus).canPurchase);
-          return anyPurchasable ? "https://schema.org/InStock" : "https://schema.org/OutOfStock";
-        }
-        // legacy fallback: منتجات بدون variants
-        const legacyAvailable = (Number(product.quantity) > 0 || product.sellOutOfStock === "Yes");
-        return legacyAvailable ? "https://schema.org/InStock" : "https://schema.org/OutOfStock";
-      })(),
-      "itemCondition": "https://schema.org/NewCondition"
+  // البيانات المنظمة JSON-LD لمحركات البحث — البناء في seo-helpers (buildProductJsonLd)
+  const availability = (() => {
+    // Phase 6: availability من inventoryStatus — Golden Rule
+    // fallback للمنتجات legacy بدون variants (AD-2)
+    const variants = product.variants;
+    if (variants && Array.isArray(variants) && variants.length > 0) {
+      const anyPurchasable = variants.some(v => getVariantBehavior(v.inventoryStatus).canPurchase);
+      return anyPurchasable ? "https://schema.org/InStock" : "https://schema.org/OutOfStock";
     }
-  };
+    // legacy fallback: منتجات بدون variants
+    const legacyAvailable = (Number(product.quantity) > 0 || product.sellOutOfStock === "Yes");
+    return legacyAvailable ? "https://schema.org/InStock" : "https://schema.org/OutOfStock";
+  })();
 
   // 🔥 SEO: shippingDetails — من نفس settings/siteSettings عبر getSiteSettingsServer()
   // (نفس دالة/كاش site_settings_v1 المستخدمة في layout.js — React cache() يمنع أي قراءة KV/Firestore
-  // مكررة في نفس الـ request)، مش من product_${id} cache. لا يُلمس أي حقل من jsonLd.offers الأصلي أعلاه.
+  // مكررة في نفس الـ request)، مش من product_${id} cache.
   const siteSettings = await getSiteSettingsServer();
   const shippingDetails = buildShippingDetailsJsonLd(siteSettings);
-  if (shippingDetails) {
-    jsonLd.offers.shippingDetails = shippingDetails;
-  }
 
   // 🔥 SEO: aggregateRating — يُضاف فقط لو فيه بيانات تقييمات حقيقية فعلاً (KV أولاً، Firestore عند MISS فقط)
-  // لا يُلمس أي حقل من jsonLd الأصلي أعلاه — إضافة خاصية جديدة بس بعد بنائه
   const productStats = await getProductStatsServer(product.handle || id);
-  if (productStats && productStats.count > 0 && productStats.rating > 0) {
-    jsonLd.aggregateRating = {
-      "@type": "AggregateRating",
-      "ratingValue": productStats.rating,
-      "reviewCount": productStats.count,
-      "bestRating": 5
-    };
-  }
 
-  // 🔥 SEO: BreadcrumbList منفصل تماماً عن Product schema أعلاه — بدون أي تعديل عليه
+  // 🔥 SEO: BreadcrumbList منفصل تماماً عن Product schema — ونفس الكاتيجوري بتتستخدم في category
   const breadcrumbCategory = getProductBreadcrumbCategory(product, sourceCat);
   const breadcrumbJsonLd = buildProductBreadcrumbJsonLd(product, id, breadcrumbCategory);
+
+  const jsonLd = buildProductJsonLd(product, id, {
+    availability,
+    shippingDetails,
+    stats: productStats,
+    category: breadcrumbCategory,
+  });
 
   // تأمين أخير لضمان تمرير داتا نظيفة للواجهة
   const sanitizedProduct = JSON.parse(JSON.stringify(product));

@@ -13,7 +13,7 @@ vi.mock("@/app/products/[id]/ProductView", () => ({ default: () => null }));
 import ProductPage from "@/app/products/[id]/page";
 import ProductBreadcrumb from "@/app/products/[id]/ProductBreadcrumb.jsx";
 import { CONTACT_INFO } from "@/lib/contactInfo";
-import { buildMerchantReturnPolicyJsonLd, buildOrganizationJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
+import { buildCollectionJsonLd, buildMerchantReturnPolicyJsonLd, buildOrganizationJsonLd, buildProductJsonLd, buildWebSiteJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 
 it("puts the store-wide return policy and public contact details on OnlineStore", () => {
   const store = buildOrganizationJsonLd();
@@ -28,7 +28,7 @@ it("puts the store-wide return policy and public contact details on OnlineStore"
 });
 
 it("renders a Product with a SKU, no Offer policy override, and a three-item breadcrumb", async () => {
-  mocks.kvGet.mockResolvedValueOnce({ id: "bolero", title: "Bolero", sku: "SKU-27", collections: ["knitwear"] });
+  mocks.kvGet.mockResolvedValueOnce({ id: "bolero", title: "Bolero", sku: "SKU-27", price: 845, collections: ["knitwear"] });
   const page = await ProductPage({ params: Promise.resolve({ id: "bolero" }), searchParams: Promise.resolve({}) });
   const [product, breadcrumb] = page.props.children.slice(0, 2).map((node) => JSON.parse(node.props.dangerouslySetInnerHTML.__html));
   expect(product.sku).toBe("SKU-27");
@@ -58,4 +58,52 @@ it("falls back to the same specific saved category and rejects unsafe browsing p
   expect(getProductBreadcrumbCategory({ collections: ["new-arrivals", "/knitwear"] }, "../admin"))
     .toEqual({ cleanName: "Knitwear", href: "/collections/knitwear" });
   expect(getProductBreadcrumbCategory({}, "../admin")).toBeNull();
+});
+
+it("links WebSite to the store and declares language", () => {
+  const site = buildWebSiteJsonLd();
+  expect(site.inLanguage).toBe("ar-EG");
+  expect(site.publisher).toEqual({ "@id": "https://windeg.com/#store" });
+  const store = buildOrganizationJsonLd();
+  expect(store["@id"]).toBe("https://windeg.com/#store");
+  expect(store.currenciesAccepted).toBe("EGP");
+  expect(store.contactPoint).toMatchObject({ contactType: "customer service", areaServed: "EG" });
+  expect(store.hasShippingService).toMatchObject({ "@type": "ShippingService" });
+});
+
+it("omits offers when price is not a positive number, and drops empty image/description", () => {
+  const noPrice = buildProductJsonLd({ title: "X", price: 0, images: [""], description: "" }, "x", { availability: "https://schema.org/InStock" });
+  expect(noPrice).not.toHaveProperty("offers");
+  expect(noPrice).not.toHaveProperty("image");
+  expect(noPrice).not.toHaveProperty("description");
+
+  const priced = buildProductJsonLd(
+    { title: "Y", price: "620", images: ["https://example.com/y.jpg", ""], description: "<p>وصف</p>" },
+    "y",
+    { availability: "https://schema.org/InStock", stats: { rating: 4.8, count: 12 }, category: { cleanName: "Knitwear" } },
+  );
+  expect(priced.offers.price).toBe(620);
+  expect(priced.offers.seller).toEqual({ "@id": "https://windeg.com/#store" });
+  expect(priced.image).toEqual(["https://example.com/y.jpg"]);
+  expect(priced.description).toBe("وصف");
+  expect(priced.category).toBe("Knitwear");
+  expect(priced.aggregateRating).toMatchObject({ ratingValue: 4.8, reviewCount: 12, worstRating: 1 });
+
+  const noReviews = buildProductJsonLd({ title: "Z", price: 100 }, "z", { stats: { rating: 0, count: 0 } });
+  expect(noReviews).not.toHaveProperty("aggregateRating");
+});
+
+it("builds a named ItemList for collections and drops empty fields", () => {
+  const page = buildCollectionJsonLd({ name: "Knitwear", description: "", image: "" }, "knitwear", [
+    { handle: "bolero", title: "Bolero" },
+    { id: "p2" },
+    { title: "no id" },
+  ]);
+  expect(page).not.toHaveProperty("description");
+  expect(page).not.toHaveProperty("image");
+  expect(page.mainEntity.numberOfItems).toBe(2);
+  expect(page.mainEntity.itemListElement[0]).toEqual({
+    "@type": "ListItem", position: 1, url: "https://windeg.com/products/bolero", name: "Bolero",
+  });
+  expect(page.mainEntity.itemListElement[1]).not.toHaveProperty("name");
 });
