@@ -29,7 +29,6 @@ import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
 import { processCheckoutJob } from "@/lib/checkoutOutbox";
 import { sendManualOrderPurchase } from "@/lib/metaPurchaseEvent";
 import { recordManualOrderCreator } from "@/lib/manualOrderAudit";
-import { firestoreAdminSet } from "@/lib/firestoreAdmin";
 import { ManualOrderError, normalizeManualOrderInput } from "@/lib/manualOrder";
 
 export const dynamic = "force-dynamic";
@@ -94,7 +93,7 @@ export async function POST(request) {
       quoteToken,
       formData: input.customer,
       bostaAreaFields: bostaAreaFields || undefined,
-    });
+    }, { isManualTestOrder: input.isTest });
   } catch (error) {
     if (error instanceof CheckoutPersistenceError) {
       return fail(error.code, error.status, error.message);
@@ -113,18 +112,8 @@ export async function POST(request) {
     role: auth.role,
   });
 
-  // ——— 🧪 علامة الطلب التجريبي ———
-  // كتابة إضافية (merge) على نفس مستند الطلب. مش بتلمس الحفظ ولا التسعير.
-  // أي فشل هنا ما بيفشّلش الطلب — أسوأ حالة: طلب تجريبي من غير شارة.
-  let testMarked = false;
-  if (input.isTest) {
-    try {
-      await firestoreAdminSet("Orders", input.orderId, { isTest: true });
-      testMarked = true;
-    } catch (error) {
-      console.error("[admin/manual-order] test flag failed:", error?.message || error);
-    }
-  }
+  // Stored atomically with the order; the sequence is never reserved for this attempt.
+  const testMarked = input.isTest;
 
   // ——— التسليم الفوري (أفضل جهد) ———
   // أي فشل هنا ما بيلغيش الطلب: الوظايف لسه في الـoutbox والـcron بيعيدها.

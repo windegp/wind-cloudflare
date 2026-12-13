@@ -83,6 +83,10 @@ export async function allocateOrderNumber(
       return { orderNumber: current, allocated: false };
     }
 
+    if (order.data?.isTest === true) {
+      return { orderNumber: null, allocated: false };
+    }
+
     const sequence = await store.get(ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID);
     const stored = sequence?.data?.lastNumber;
     const base =

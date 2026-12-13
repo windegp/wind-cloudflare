@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   processCheckoutJob: vi.fn(),
   sendManualOrderPurchase: vi.fn(),
   recordManualOrderCreator: vi.fn(),
-  firestoreAdminSet: vi.fn(),
 }));
 
 vi.mock("@/lib/verifyAdminIdToken", () => ({
@@ -55,7 +54,6 @@ vi.mock("@/lib/manualOrderAudit", () => ({
   recordManualOrderCreator: mocks.recordManualOrderCreator,
 }));
 vi.mock("@/lib/firestoreAdmin", () => ({
-  firestoreAdminSet: mocks.firestoreAdminSet,
   firestoreAdminGet: vi.fn(),
   parseFirestoreDoc: vi.fn(),
 }));
@@ -118,7 +116,6 @@ beforeEach(() => {
   mocks.processCheckoutJob.mockResolvedValue({ state: "sent" });
   mocks.sendManualOrderPurchase.mockResolvedValue({ sent: true, status: 200, eventsReceived: 1 });
   mocks.recordManualOrderCreator.mockResolvedValue({ recorded: true, existing: false, sameStaff: true });
-  mocks.firestoreAdminSet.mockResolvedValue({ ok: true });
 });
 
 describe("POST /api/admin/orders/manual", () => {
@@ -152,6 +149,7 @@ describe("POST /api/admin/orders/manual", () => {
     );
     expect(mocks.persistVerifiedCheckout).toHaveBeenCalledWith(
       expect.objectContaining({ orderId: ORDER_ID, paymentMethod: "cod", quoteToken: "signed-token" }),
+      { isManualTestOrder: false },
     );
   });
 
@@ -291,27 +289,19 @@ describe("POST /api/admin/orders/manual — test order", () => {
     expect(body.delivery).toEqual({ attempted: 3, sent: 3, failed: 0 });
   });
 
-  it("still persists the order through the canonical path, then marks it", async () => {
+  it("passes the trusted test marker to persistence and returns the document id as fallback", async () => {
+    mocks.persistVerifiedCheckout.mockResolvedValueOnce({ orderId: ORDER_ID, status: "confirmed", isTest: true });
     const body = await (await post(TEST_BODY)).json();
-    expect(mocks.persistVerifiedCheckout).toHaveBeenCalledTimes(1);
-    expect(body.testMarked).toBe(true);
-    expect(mocks.firestoreAdminSet).toHaveBeenCalledWith("Orders", ORDER_ID, { isTest: true });
-  });
-
-  it("keeps the order when the test flag cannot be written", async () => {
-    mocks.firestoreAdminSet.mockRejectedValue(new Error("firestore down"));
-    const res = await post(TEST_BODY);
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect(body.test).toBe(true);
-    expect(body.testMarked).toBe(false);
+    expect(mocks.persistVerifiedCheckout).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ orderId: ORDER_ID }), { isManualTestOrder: true },
+    );
+    expect(body).toMatchObject({ orderId: ORDER_ID, orderNumber: null, testMarked: true });
   });
 
   it("treats anything other than a boolean true as a normal order", async () => {
     await post({ ...BODY, isTest: "true" });
     expect(mocks.sendManualOrderPurchase).toHaveBeenCalledTimes(1);
-    expect(mocks.firestoreAdminSet).not.toHaveBeenCalled();
+    expect(mocks.persistVerifiedCheckout).toHaveBeenCalledWith(expect.anything(), { isManualTestOrder: false });
     expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(4);
   });
 });
