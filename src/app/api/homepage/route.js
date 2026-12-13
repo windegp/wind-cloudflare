@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { kvGet, kvSet } from '@/lib/kv-cache';
 import { isProductHiddenFromListings } from '@/lib/inventoryHelpers';
-import { filterExpiredHomepage } from '@/lib/homepageExpiry';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +11,7 @@ export async function GET() {
   const cached = await kvGet(CACHE_KEY);
   if (cached) {
     return NextResponse.json(
-      { success: true, source: 'cache', data: filterExpiredHomepage(cached) },
+      { success: true, source: 'cache', data: cached },
       { headers: { 'X-Cache': 'HIT' } }
     );
   }
@@ -145,7 +144,7 @@ export async function GET() {
     await kvSet(CACHE_KEY, firebaseData);
 
     return NextResponse.json(
-      { success: true, source: 'firebase', data: filterExpiredHomepage(firebaseData) },
+      { success: true, source: 'firebase', data: firebaseData },
       { headers: { 'X-Cache': 'MISS' } }
     );
 

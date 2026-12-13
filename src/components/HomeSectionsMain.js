@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { usePageReady } from "@/context/GlobalLoaderContext";
 import { DESIGN_REGISTRY } from "@/lib/designRegistry";
 import { HERO_MOBILE_MEDIA, pickHeroImage } from "@/lib/heroSlides";
@@ -7,7 +8,10 @@ import { HERO_MOBILE_MEDIA, pickHeroImage } from "@/lib/heroSlides";
 import { useHomepageProductsSections, useHomepageReviews, useSiteSettings } from '@/hooks/useFirestore';
 import useSWR from 'swr';
 
-
+const HomeSectionsMain = dynamic(() => import("@/components/HomeSectionsMain"), { 
+  ssr: false,
+  loading: () => <div className="bg-white min-h-screen" /> 
+});
 
 export default function HomeSectionsMainContent() {
   const { signalPageReady } = usePageReady();
