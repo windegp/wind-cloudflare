@@ -322,7 +322,7 @@ function SuccessContent() {
                       <div className="relative w-16 h-16 shrink-0 rounded-lg border border-[#d9d9d9] bg-white">
                         {item.image ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={item.image} alt="" loading="lazy" className="w-full h-full object-cover rounded-lg" />
+                          <img src={item.image} alt={item.title || "منتج من طلبك"} loading="lazy" decoding="async" className="w-full h-full object-cover rounded-lg" />
                         ) : null}
                         <span className="absolute -top-2 -left-2 min-w-[22px] h-[22px] px-1 rounded-full bg-[#737373] text-white text-xs font-medium flex items-center justify-center">{qty}</span>
                       </div>

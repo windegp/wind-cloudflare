@@ -301,7 +301,7 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
                     <div className="flex flex-wrap gap-2 mt-4">
                       {rev.imageUrls.map((imgUrl, idx) => (
                         <div key={idx} className="w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden border border-[#EAEAEA] shadow-sm">
-                          <img src={imgUrl} alt="Review" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 cursor-zoom-in" onClick={() => window.open(imgUrl, '_blank')} />
+                          <img src={imgUrl} alt="صورة من تقييم عميلة" loading="lazy" decoding="async" className="w-full h-full object-cover hover:scale-110 transition-transform duration-500 cursor-zoom-in" onClick={() => window.open(imgUrl, '_blank')} />
                         </div>
                       ))}
                     </div>
@@ -348,7 +348,7 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
                   <div className="flex flex-wrap gap-2 mt-3">
                     {uploadedImages.map((url, index) => (
                       <div key={index} className="relative w-16 h-16 rounded-lg overflow-hidden border border-[#EAEAEA]">
-                        <img src={url} alt={`Uploaded image ${index + 1}`} className="w-full h-full object-cover" />
+                        <img src={url} alt={`صورة مرفقة مع التقييم ${index + 1}`} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         <button
                           type="button"
                           onClick={() => {

@@ -1,4 +1,5 @@
 "use client";
+import { productImageAlt, colorSwatchAlt } from "@/lib/imageAlt";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, usePathname } from "next/navigation";
 import { useCart } from "../../../context/CartContext";
@@ -629,7 +630,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
           onTouchMove={handleHeroTouchMove}
           onTouchEnd={handleHeroTouchEnd}
         >
-          <img key={activeImage} src={getImageUrl(activeImage)} alt={product.title} className="w-full h-full object-cover transition-all duration-500 ease-out" />
+          <img key={activeImage} src={getImageUrl(activeImage)} alt={productImageAlt(product, { color: selectedColor, index: activeIdx, total: gallery.length })} fetchPriority="high" loading="eager" decoding="async" width={900} height={1200} className="w-full h-full object-cover transition-all duration-500 ease-out" />
           {/* Heart — top right */}
           <button onClick={handleWishlistToggle} className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-sm">
             <Heart size={15} fill={isWishlisted ? "#111" : "none"} color={isWishlisted ? "#111" : "#333"} />
@@ -1054,7 +1055,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                   return (
                     <button key={idx} onClick={() => { setActiveImage(img); setActiveIdx(idx); }}
                       className={`w-full aspect-3-4 overflow-hidden border transition-all duration-200 flex-shrink-0 ${activeIdx===idx ? 'border-black' : 'border-[#E5E5E5] hover:border-[#999]'}`}>
-                      <img src={getImageUrl(img)} alt="" className="w-full h-full object-cover" />
+                      <img src={getImageUrl(img)} alt={productImageAlt(product, { index: idx, total: gallery.length })} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     </button>
                   );
                 })}
@@ -1069,7 +1070,8 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
             {/* Main Image */}
             <div className="flex-1 relative bg-[#F7F7F7] aspect-3-4 cursor-zoom-in overflow-hidden main-img-wrap"
               onClick={() => openGallery(activeIdx)}>
-              <img key={activeImage} src={getImageUrl(activeImage)} alt={product.title}
+              <img key={activeImage} src={getImageUrl(activeImage)} alt={productImageAlt(product, { color: selectedColor, index: activeIdx, total: gallery.length })}
+                fetchPriority="high" loading="eager" decoding="async" width={900} height={1200}
                 className="w-full h-full object-cover transition-transform duration-500 ease-out main-img-hover" />
               <button onClick={(e) => { e.stopPropagation(); openGallery(activeIdx); }}
                 className="absolute top-4 right-4 z-10 bg-white/85 p-2 rounded-full border border-[#E0E0E0] text-[#333] hover:bg-white transition-all duration-200 img-zoom-btn">
@@ -1394,7 +1396,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
             </div>
           </div>
           <div className="flex-1 relative flex items-center justify-center bg-[#F7F7F7]" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onClick={e => e.stopPropagation()}>
-            <img key={galleryIdx} src={getImageUrl(gallery[galleryIdx])} alt="" onClick={() => setIsZoomed(!isZoomed)}
+            <img key={galleryIdx} src={getImageUrl(gallery[galleryIdx])} alt={productImageAlt(product, { color: selectedColor, index: galleryIdx, total: gallery.length })} decoding="async" onClick={() => setIsZoomed(!isZoomed)}
               className={`max-h-[90vh] max-w-[90vw] object-contain gallery-img-enter transition-transform duration-500 ${isZoomed ? "scale-150 cursor-zoom-out" : "cursor-zoom-in"}`} />
             {!isZoomed && (
               <>
@@ -1413,7 +1415,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
       {isImageZoomModalOpen && (
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-[#FAFAFA] p-4 animate-[fadeIn_0.3s_ease-out]" onClick={() => setImageZoomModalOpen(false)}>
           <div className="relative w-full max-w-lg aspect-3-4 overflow-hidden border border-[#E0E0E0]" onClick={e => e.stopPropagation()}>
-            <img src={getImageUrl(currentColorImage())} alt="" className="w-full h-full object-cover" />
+            <img src={getImageUrl(currentColorImage())} alt={colorSwatchAlt(selectedColor, product)} decoding="async" className="w-full h-full object-cover" />
             <button onClick={() => setImageZoomModalOpen(false)} className="absolute top-4 left-4 bg-white/90 p-2.5 rounded-full border border-[#E0E0E0] text-[#333]"><X size={18} /></button>
             <div className="absolute bottom-4 right-4 bg-white/90 px-4 py-2 border border-[#E0E0E0]">
               <span className="text-[#111] text-sm font-medium">{selectedColor}</span>

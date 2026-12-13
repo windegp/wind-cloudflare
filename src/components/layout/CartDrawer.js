@@ -1,4 +1,5 @@
 "use client";
+import { productImageAlt } from "@/lib/imageAlt";
 import { useEffect, useState, useRef } from "react";
 import { useCart } from "../../context/CartContext";
 import Link from "next/link";
@@ -709,7 +710,7 @@ export default function CartDrawer() {
                           ? openCustomerChoiceGiftEditor(row.selection)
                           : openCartItemEditor(item, row.cartIndex, benefit)}
                       >
-                        <img src={getImageUrl(item)} alt={item.title} className="w-full h-full object-cover" />
+                        <img src={getImageUrl(item)} alt={productImageAlt(item)} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"><ZoomIn className="text-white" size={24} /></div>
                       </div>
                       <div className="flex-1 flex flex-col justify-between py-0.5 text-right">
@@ -925,7 +926,7 @@ export default function CartDrawer() {
                       {suggestedProducts.map((product) => (
                         <div key={product.id} onClick={() => openQuickView(product)} className="suggested-item w-[110px] shrink-0 cursor-pointer">
                           <div className="w-full h-[140px] rounded-xl overflow-hidden bg-white border border-gray-100 mb-2 relative">
-                            <img src={getImageUrl(product)} alt={product.title} className="w-full h-full object-cover" />
+                            <img src={getImageUrl(product)} alt={productImageAlt(product)} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                             <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-8 h-8 bg-white/90 rounded-full flex items-center justify-center shadow-sm text-gray-800"><Eye size={14} /></div>
                           </div>
                           <h4 className="text-xs font-bold text-gray-800 line-clamp-1 mb-1">{formatVariable(product.title)}</h4>

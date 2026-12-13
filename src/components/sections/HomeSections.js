@@ -5,6 +5,7 @@ import QuickViewModal from "@/components/QuickViewModal";
 import { Star, ChevronRight, ChevronLeft, Eye, Plus } from '@/components/icons-extra';
 import ProductCard from '../products/ProductCard';
 import { HERO_MOBILE_MEDIA, getHeroMobileImage } from '@/lib/heroSlides';
+import { productImageAlt, collectionImageAlt, bannerImageAlt } from '@/lib/imageAlt';
 
 // الهوكات المجمعة اللي عملناها مع بعض للـ SWR
 // تم إزالة الاستدعاءات الداخلية - البيانات تمرر عبر props الآن
@@ -221,7 +222,7 @@ export const EditorialCenteredHero = ({ data }) => {
               {mobileSrc && <source media={HERO_MOBILE_MEDIA} srcSet={mobileSrc} />}
               <img
                 src={slide.image}
-                alt={slide.title}
+                alt={bannerImageAlt(slide.title, 'تشكيلة WIND الشتوية')}
                 fetchPriority={index === 0 ? "high" : "low"}
                 loading={index === 0 ? "eager" : "lazy"}
                 decoding="async"
@@ -376,7 +377,7 @@ export const FeaturedToday = ({ data }) => {
                       <div className={`relative aspect-3-4 overflow-hidden bg-[#FAF8F3]
                                       border border-[#EEEBE5] transition-all duration-500
                                       ${isExpanded && hasSubCards ? 'rounded-r-2xl rounded-l-none' : 'rounded-2xl'}`}>
-                        <img src={mainCard.image} alt={mainCard.mainTitle}
+                        <img src={mainCard.image} alt={bannerImageAlt(mainCard.mainTitle)} loading="lazy" decoding="async"
                           className="w-full h-full object-cover img-zoom" />
                         <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/65 to-transparent pointer-events-none" />
 
@@ -446,7 +447,7 @@ export const FeaturedToday = ({ data }) => {
                                        border border-[#EEEBE5] border-r-0
                                        shadow-[-8px_0_24px_rgba(0,0,0,0.07)]
                                        ${isLast ? 'rounded-l-2xl' : 'rounded-none'}`}>
-                          <img src={subCard.image} alt={subCard.mainTitle}
+                          <img src={subCard.image} alt={bannerImageAlt(subCard.mainTitle)} loading="lazy" decoding="async"
                             className="w-full h-full object-cover img-zoom" />
                           <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/65 to-transparent pointer-events-none" />
                         </div>
@@ -516,7 +517,7 @@ export const TopTenProducts = ({ data }) => {
               <div className="relative w-[120px] md:w-[150px] shrink-0 bg-[#FAF8F3] overflow-hidden">
                 <img
                   src={card.image}
-                  alt={card.mainTitle}
+                  alt={bannerImageAlt(card.mainTitle)} loading="lazy" decoding="async"
                   className="w-full h-full object-cover aspect-2-3 img-zoom"
                 />
                 <div
@@ -647,7 +648,7 @@ export const MarqueeProducts = ({ data }) => {
                                transition-all duration-400">
                   <img
                     src={product.image}
-                    alt={product.name}
+                    alt={productImageAlt(product)} loading="lazy" decoding="async"
                     className="w-full h-full object-cover img-zoom"
                   />
                   {product.badge && (
@@ -723,7 +724,7 @@ export const BestSellersSection = ({ data }) => {
                                group-hover:border-[#1A1A1A]/30 group-hover:shadow-xl
                                transition-all duration-500">
                   <img
-                    src={heroProduct.image} alt={heroProduct.name}
+                    src={heroProduct.image} alt={productImageAlt(heroProduct)} loading="lazy" decoding="async"
                     className="w-full h-full object-cover img-zoom"
                   />
                   <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
@@ -755,7 +756,7 @@ export const BestSellersSection = ({ data }) => {
                                  border border-[#EEEBE5]
                                  group-hover:border-[#1A1A1A]/30 group-hover:shadow-lg
                                  transition-all duration-500">
-                    <img src={p.image} alt={p.name}
+                    <img src={p.image} alt={productImageAlt(p)} loading="lazy" decoding="async"
                       className="w-full h-full object-cover img-zoom" />
 
                     <div className="absolute inset-x-0 bottom-0 bg-white/97 backdrop-blur-sm
@@ -806,7 +807,7 @@ export const ExclusiveOffers = ({ data }) => {
                         card-lift"
             >
               <img
-                src={p.image} alt={p.name}
+                src={p.image} alt={productImageAlt(p)} loading="lazy" decoding="async"
                 className="w-full h-full object-cover img-zoom"
               />
               <div className="absolute inset-0 bg-gradient-to-t
@@ -883,7 +884,7 @@ export const MasterpieceCollections = ({ data }) => {
 
               <img
                 src={col.image || "/placeholder.jpg"}
-                alt={col.customName || col.name}
+                alt={collectionImageAlt(col.customName || col.name)} loading="lazy" decoding="async"
                 className="w-full h-full object-cover
                            grayscale-[10%] group-hover:grayscale-0
                            group-hover:scale-105
@@ -938,7 +939,7 @@ export const TopRatedWeekly = ({ data, bundle }) => {
                   boxShadow:   isFirst ? '0 4px 20px rgba(26,26,26,0.08)' : '0 2px 8px rgba(0,0,0,0.04)',
                 }}>
                 <Link href={`/products/${p.id}`} className="relative shrink-0 rounded-xl overflow-hidden block group" style={{ width: 110, height: 160 }}>
-                  <img src={p.images?.[0] || p.mainImage} alt={p.title} className="w-full h-full object-cover img-zoom" />
+                  <img src={p.images?.[0] || p.mainImage} alt={productImageAlt(p)} loading="lazy" decoding="async" className="w-full h-full object-cover img-zoom" />
                   <div className="absolute top-0 right-0 w-7 flex items-start justify-center pt-1.5 z-10" style={{ height: 48, clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)', background: 'linear-gradient(180deg,#1A1A1A 0%,#2E2E2E 100%)', boxShadow: '0 3px 8px rgba(0,0,0,0.25)' }}>
                     <Plus size={18} className="text-[#1A1A1A]" />
                   </div>
@@ -982,7 +983,7 @@ export const MostLikedWeekly = ({ data, bundle }) => {
           {products.map((p, idx) => (
             <div key={idx} className="group relative flex flex-col items-center text-center">
               <div className="relative aspect-3-4 w-full arch-frame bg-[#EDEAE3] shadow-sm group-hover:shadow-xl transition-all duration-500 border border-[#E2DDD5] group-hover:border-[#1A1A1A]/30">
-                <Link href={`/products/${p.id}`} className="block w-full h-full"><img src={p.images?.[0] || p.mainImage} alt={p.title} className="w-full h-full object-cover img-zoom" /></Link>
+                <Link href={`/products/${p.id}`} className="block w-full h-full"><img src={p.images?.[0] || p.mainImage} alt={productImageAlt(p)} loading="lazy" decoding="async" className="w-full h-full object-cover img-zoom" /></Link>
                 <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setQuickViewProduct(p); }} aria-label="نظرة سريعة" className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-white/92 backdrop-blur-sm text-[#1A1A1A] p-2.5 rounded-full shadow-md hover:bg-[#1A1A1A] hover:text-white transition-all duration-300 opacity-100 md:opacity-0 md:translate-y-2 md:group-hover:opacity-100 md:group-hover:translate-y-0"><Eye size={15} strokeWidth={2} /></button>
               </div>
               <Link href={`/products/${p.id}`} className="pt-4 flex flex-col items-center w-full px-1">
@@ -1027,7 +1028,7 @@ export const TopRatedAllTime = ({ data, bundle }) => {
             return (
               <div key={idx} className={`flex gap-3 md:gap-4 p-5 rounded-2xl overflow-hidden transition-all duration-300 ${cardBgStyle}`}>
                 <Link href={`/products/${p.id}`} className="relative w-[110px] h-[160px] md:w-[130px] md:h-[180px] shrink-0 bg-gray-800 rounded-lg overflow-hidden block shadow-md group z-0">
-                  <img src={p.images?.[0] || p.mainImage} alt={p.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                  <img src={p.images?.[0] || p.mainImage} alt={productImageAlt(p)} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
                   <div className="absolute top-0 right-0 w-7 h-[50px] flex items-start justify-center pt-2 z-10 transition-transform group-hover:translate-y-px" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)', background: 'linear-gradient(180deg, #1d3557 0%, #457b9d 100%)', boxShadow: '0 6px 10px rgba(0,0,0,0.6)', borderTop: '1px solid rgba(255,255,255,0.1)' }}><Plus size={22} className="text-white drop-shadow-sm" /></div>
                 </Link>
                 <div className="flex flex-col justify-start flex-1 py-0.5 w-full text-right">
@@ -1076,7 +1077,7 @@ export const MostLikedAllTime = ({ data, bundle }) => {
                 {p.likesCount}
               </div>
               <button onClick={(e) => { e.preventDefault(); setQuickViewProduct(p); }} className="absolute bottom-[95px] left-3 z-20 bg-white/90 backdrop-blur-sm text-[#1A1A1A] border border-[#EAEAEA] p-2.5 rounded-full shadow-md opacity-100 md:opacity-0 md:-translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 hover:bg-[#1A1A1A] hover:text-white"><Eye size={18} /></button>
-              <Link href={`/products/${p.id}`} className="block relative w-full aspect-3-4 overflow-hidden bg-[#F0EEE6]"><img src={p.images?.[0] || p.mainImage} alt={p.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" /></Link>
+              <Link href={`/products/${p.id}`} className="block relative w-full aspect-3-4 overflow-hidden bg-[#F0EEE6]"><img src={p.images?.[0] || p.mainImage} alt={productImageAlt(p)} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" /></Link>
               <Link href={`/products/${p.id}`} className="flex flex-col justify-between flex-1 p-4 text-right">
                 <h3 className="text-[#1A1A1A] text-sm md:text-base font-bold line-clamp-2 group-hover:text-gray-500 transition-colors leading-snug" style={{fontFamily:"Cairo,sans-serif"}}>{p.title}</h3>
                 <p className="text-[#1A1A1A] text-base md:text-lg font-black mt-3" style={{fontFamily:"Impact, sans-serif"}}>{p.price} <span className="text-xs font-bold text-gray-500 font-sans">ج.م</span></p>
@@ -1152,7 +1153,7 @@ export const CircularCollections = ({ data }) => {
                 <div className="relative w-[140px] h-[140px] md:w-[240px] md:h-[240px] rounded-full bg-[#F5F5F5] transition-transform duration-[800ms] ease-[cubic-bezier(0.16,1,0.3,1)] flex items-center justify-center overflow-hidden group-hover:scale-[1.03] shadow-sm">
                   <img
                     src={col.image || "/placeholder.jpg"}
-                    alt={col.customName || col.name}
+                    alt={collectionImageAlt(col.customName || col.name)} loading="lazy" decoding="async"
                     className="w-full h-full object-cover transition-transform duration-[1500ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-110"
                   />
                 </div>
@@ -1339,7 +1340,7 @@ export const BannerProductGrid = ({ data }) => {
             <div className="relative w-full aspect-3-4 md:aspect-21-9 bg-[#F5F5F5] overflow-hidden group">
               <img 
                 src={data.bannerImage} 
-                alt={data.bannerTitle || "Section Banner"} 
+                alt={bannerImageAlt(data.bannerTitle)} loading="lazy" decoding="async" 
                 className="w-full h-full object-cover transition-transform duration-[2000ms] group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
@@ -1465,7 +1466,7 @@ export const VisualBreakSection = ({ data }) => {
         >
           <img 
             src={data.promoImage} 
-            alt={data.promoTitle || "Promo Visual"} 
+            alt={bannerImageAlt(data.promoTitle, "عروض WIND")} loading="lazy" decoding="async" 
             className="w-full h-auto object-cover max-h-[85vh] transition-transform duration-[2000ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.03]"
           />
         </div>
@@ -1620,7 +1621,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
                     className={`w-14 h-18 md:w-16 md:h-20 rounded-[1px] border border-[#EEEEEE] overflow-hidden bg-white flex-none transition-opacity ${isOrphanReview ? 'cursor-default opacity-60' : 'cursor-pointer hover:opacity-80'}`}
                   >
                     {productData?.mainImage ? (
-                      <img src={productData.mainImage} alt="Product" className="w-full h-full object-cover" />
+                      <img src={productData.mainImage} alt={productImageAlt(productData)} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full bg-[#FAFAFA] flex items-center justify-center text-[8px] text-gray-300 font-bold uppercase">
                         {isOrphanReview ? "—" : "WIND"}
@@ -1761,13 +1762,13 @@ export const FloatingCollectionsSection = ({ data }) => {
 
       <div className="relative w-full max-w-[1400px] mx-auto min-h-[45vh] md:min-h-[55vh] flex flex-col items-center justify-center mb-6 md:mb-10">
         <div className="absolute top-[10%] md:top-[15%] left-[4%] md:left-[6%] w-24 h-32 md:w-36 md:h-48 anim-float-1 z-0 shadow-lg border-4 border-white/50">
-           <img src={floatImages[0]} alt="Style 1" className="w-full h-full object-cover" />
+           <img src={floatImages[0]} alt={bannerImageAlt(data?.floatingTitle, "إطلالة من تشكيلة WIND")} loading="lazy" decoding="async" className="w-full h-full object-cover" />
         </div>
         <div className="absolute top-[0%] md:top-[4%] right-[4%] md:right-[6%] w-20 h-24 md:w-28 md:h-32 anim-float-2 z-0 shadow-lg border-4 border-white/50 translate-y-8">
-           <img src={floatImages[1]} alt="Style 2" className="w-full h-full object-cover" />
+           <img src={floatImages[1]} alt="إطلالة من تشكيلة WIND – صورة 2" loading="lazy" decoding="async" className="w-full h-full object-cover" />
         </div>
         <div className="absolute bottom-[5%] md:bottom-[12%] right-[4%] md:right-[6%] w-20 h-24 md:w-28 md:h-32 anim-float-3 z-0 shadow-lg border-4 border-white/50">
-           <img src={floatImages[2]} alt="Style 3" className="w-full h-full object-cover" />
+           <img src={floatImages[2]} alt="إطلالة من تشكيلة WIND – صورة 3" loading="lazy" decoding="async" className="w-full h-full object-cover" />
         </div>
 
         <div className="relative z-10 max-w-4xl mx-auto px-6 text-center flex flex-col items-center justify-center mt-10 md:mt-0">
@@ -1821,7 +1822,7 @@ export const FloatingCollectionsSection = ({ data }) => {
             >
               <img 
                 src={imgUrl} 
-                alt={title} 
+                alt={collectionImageAlt(title)} loading="lazy" decoding="async"
                 className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-[2000ms] ease-[cubic-bezier(0.16,1,0.3,1)]" 
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent opacity-80" />

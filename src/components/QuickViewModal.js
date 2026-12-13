@@ -1,4 +1,5 @@
 "use client";
+import { productImageAlt, colorSwatchAlt } from "@/lib/imageAlt";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { X, ChevronRight, ChevronLeft, ShoppingBag, Plus, Star } from '@/components/icons-extra';
@@ -377,7 +378,7 @@ export default function QuickViewModal({
 
           <div className="overflow-y-auto qv-scroll pb-4 flex-1">
             <div className="relative w-full h-[280px] bg-[#FAF9F6] p-2 group cursor-pointer" onClick={openQvGallery} onTouchStart={onTouchStart} onTouchEnd={onQuickViewImageTouchEnd}>
-              <img src={getImageUrl(product, qvActiveImage)} alt={product.title} className="w-full h-full object-contain select-none" draggable={false} />
+              <img src={getImageUrl(product, qvActiveImage)} alt={productImageAlt(product)} decoding="async" className="w-full h-full object-contain select-none" draggable={false} />
               <div className="absolute top-3 left-3 bg-white/90 p-2 rounded-full backdrop-blur-md text-[#1A1A1A] shadow-sm border border-gray-100 opacity-90 group-hover:opacity-100 transition-opacity"><ZoomIn size={16} /></div>
               {qvGalleryImages.length > 1 && (
                 <>
@@ -447,7 +448,7 @@ export default function QuickViewModal({
                         const isSel = qvSelectedColor === name;
                         return (
                           <button key={i} onClick={() => { setQvSelectedColor(name); if (isImg) setQvActiveImage(swatch); }} className={`w-9 h-9 rounded-full overflow-hidden transition-all duration-200 bg-white flex items-center justify-center ${isSel ? "ring-2 ring-[#1A1A1A] ring-offset-2 scale-105 shadow-sm" : "ring-1 ring-gray-200 hover:scale-105"}`} title={formatVariable(name)}>
-                            {isImg ? <img src={getImageUrl(product, swatch)} className="w-full h-full object-cover" alt={name} /> : <div style={{backgroundColor: swatch}} className="w-full h-full rounded-full border border-black/5" />}
+                            {isImg ? <img src={getImageUrl(product, swatch)} className="w-full h-full object-cover" alt={colorSwatchAlt(name, product)} loading="lazy" decoding="async" /> : <div style={{backgroundColor: swatch}} className="w-full h-full rounded-full border border-black/5" />}
                           </button>
                         );
                       })}
@@ -497,7 +498,7 @@ export default function QuickViewModal({
         <div className="fixed inset-0 z-[1000000] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setZoomedImage(null)} dir="ltr">
           <button onClick={() => setZoomedImage(null)} className="absolute top-6 right-6 w-10 h-10 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition-colors backdrop-blur-md shadow-lg z-50"><X size={20} /></button>
           <div className="relative max-w-[95vw] max-h-[90vh] overflow-auto cursor-zoom-out hide-scrollbar rounded-xl" onClick={(e) => e.stopPropagation()}>
-            <img src={zoomedImage} alt="Zoom" className="w-auto h-auto max-w-full max-h-[85vh] object-contain transition-transform duration-300 origin-center rounded-xl" />
+            <img src={zoomedImage} alt={productImageAlt(product)} decoding="async" className="w-auto h-auto max-w-full max-h-[85vh] object-contain transition-transform duration-300 origin-center rounded-xl" />
           </div>
         </div>
       )}
@@ -509,7 +510,7 @@ export default function QuickViewModal({
             <div className="flex items-center gap-3"><span className="text-gray-500 text-xs font-bold" style={{fontFamily:"Cairo,sans-serif"}}>{galleryIdx + 1} / {qvGalleryImages.length}</span><button onClick={() => setGalleryOpen(false)} className="bg-white hover:bg-gray-100 border border-[#EAEAEA] p-2 rounded-full text-[#1A1A1A] transition-colors shadow-sm"><X size={18} /></button></div>
           </div>
           <div className="flex-1 relative flex items-center justify-center overflow-hidden" onClick={() => setGalleryOpen(false)} onTouchStart={onTouchStart} onTouchEnd={onGalleryTouchEnd}>
-            <img key={galleryIdx} src={getImageUrl(product, qvGalleryImages[galleryIdx])} alt="Gallery" className="max-h-full max-w-full object-contain cursor-default select-none" draggable={false} onClick={(e) => e.stopPropagation()} />
+            <img key={galleryIdx} src={getImageUrl(product, qvGalleryImages[galleryIdx])} alt={productImageAlt(product, { index: galleryIdx, total: qvGalleryImages.length })} decoding="async" className="max-h-full max-w-full object-contain cursor-default select-none" draggable={false} onClick={(e) => e.stopPropagation()} />
             {qvGalleryImages.length > 1 && (
               <>
                 <button onClick={(e) => { e.stopPropagation(); setGalleryIdx((i) => (i + 1) % qvGalleryImages.length); }} className="absolute left-4 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white backdrop-blur-sm border border-[#EAEAEA] text-[#1A1A1A] p-3 rounded-full transition-all shadow-md"><ChevronLeft size={22} /></button>

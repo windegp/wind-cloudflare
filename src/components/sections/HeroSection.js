@@ -1,4 +1,5 @@
 "use client";
+import { bannerImageAlt } from "@/lib/imageAlt";
 import React, { useState, useEffect, useRef } from 'react';
 import { HERO_MOBILE_MEDIA, getHeroMobileImage } from '@/lib/heroSlides';
 
@@ -98,7 +99,7 @@ export default function HeroSection({ data }) {
                 {mobileSrc && <source media={HERO_MOBILE_MEDIA} srcSet={mobileSrc} />}
                 <img
                   src={slide.image}
-                  alt={slide.title}
+                  alt={bannerImageAlt(slide.title, 'تشكيلة WIND الشتوية')}
                   fetchPriority={index === 0 ? "high" : "low"}
                   loading={index === 0 ? "eager" : "lazy"}
                   decoding="async"
