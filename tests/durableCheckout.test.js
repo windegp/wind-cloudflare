@@ -73,12 +73,13 @@ describe("durable checkout foundation", () => {
     docs.get(`Orders/${input.orderId}`).isTest = true;
     const options = { store, verify, isManualTestOrder: true };
     store.get.mockClear();
+    store.commit.mockClear();
     await expect(persistVerifiedCheckout({ ...input, formData: { ...input.formData, address: "Changed" } }, options))
       .rejects.toMatchObject({ code: "CHECKOUT_ID_REUSED" });
     docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).isTest = false;
     await expect(persistVerifiedCheckout(input, options)).rejects.toMatchObject({ code: "CHECKOUT_ID_REUSED" });
     expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId], [CHECKOUT_ATTEMPTS, input.orderId]]);
-    expect(store.commit).toHaveBeenCalledOnce();
+    expect(store.commit).not.toHaveBeenCalled();
   });
 
   it("does not trust a test marker in the public checkout payload", async () => {

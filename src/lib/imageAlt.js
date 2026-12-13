@@ -24,7 +24,7 @@ const ARABIC_COLOR_LABELS = new Map([
   ["blue white black", "أزرق وأبيض وأسود"], ["bronze", "برونزي"],
   ["brown", "بني"], ["burgundu", "عنابي"], ["burgundy", "عنابي"],
   ["camel", "جملي"], ["chocolate", "بني شوكولاتي"],
-  ["clear", "كريمي"], ["cream", "كريمي"], ["coral pink", "وردي مرجاني"],
+  ["clear", "أبيض"], ["cream", "كريمي"], ["coral pink", "وردي مرجاني"],
   ["fuchsia", "وردي فاقع"], ["fushia", "وردي فاقع"], ["gold", "ذهبي"],
   ["gray", "رمادي"], ["green", "أخضر"], ["grey", "رمادي"],
   ["jeans blue", "أزرق جينز"], ["light blue", "أزرق فاتح"],
