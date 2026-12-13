@@ -21,18 +21,20 @@ it("lists real and virtual collections and visible products with a stable home l
   mocks.getDocs.mockImplementation(async ({ name }) => ({ docs: name === "products" ? [
     doc("older", { updatedAt: "2026-11-04T00:00:00Z" }),
     doc("newer", { updatedAt: { seconds: 1794960000 } }),
+    doc("season's-coat", { status: "active", variants: [{ inventoryStatus: "SEASONAL" }] }),
     doc("hidden", { status: "hidden" }),
     doc("draft", { status: "DRAFT" }),
     doc("archived", { status: "archived" }),
     doc("unpublished", { status: "unpublished" }),
-  ] : [doc("collection-id", { slug: "/knitwear" }), doc("sale", {})] }));
+  ] : [doc("collection-id", { slug: "/knitwear" }), doc("winter", { slug: "/women's-winter-collection" }), doc("sale", {})] }));
 
   const first = await sitemap();
   const second = await sitemap();
   expect(second).toEqual(first);
   expect(first[0].lastModified).toEqual(new Date(1794960000000));
   expect(first.map(({ url }) => new URL(url).pathname)).toEqual([
-    "/", "/collections/shop-all", "/collections/sale", "/collections/knitwear", "/products/older", "/products/newer",
+    "/", "/collections/shop-all", "/collections/sale", "/collections/knitwear",
+    "/collections/women%27s-winter-collection", "/products/older", "/products/newer", "/products/season%27s-coat",
   ]);
   expect(mocks.kvSet).toHaveBeenCalledExactlyOnceWith("sitemap_v2", expect.objectContaining({ products: expect.any(Array), collections: expect.any(Array) }));
   expect(mocks.getDocs.mock.calls.flat()).toEqual([{ name: "products", limit: 1000 }, { name: "collections", limit: 200 }]);

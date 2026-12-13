@@ -7,6 +7,13 @@ export const revalidate = 86400;
 
 const HIDDEN = new Set(["hidden", "draft", "archived", "unpublished"]);
 
+// encodeURIComponent leaves a few reserved punctuation characters unchanged.
+function encodePathSegment(segment) {
+  return encodeURIComponent(segment).replace(/[!'()*]/g, (char) =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
 function modifiedAt(value) {
   if (value == null) return undefined;
   const date = new Date(typeof value.seconds === "number" ? value.seconds * 1000 : value);
@@ -60,7 +67,7 @@ export default async function sitemap() {
     if (date && (!newestProductDate || date > newestProductDate)) newestProductDate = date;
     if (HIDDEN.has(String(product.status || "active").toLowerCase())) continue;
     productEntries.push({
-      url: `${baseUrl}/products/${product.id || product.handle}`,
+      url: `${baseUrl}/products/${encodePathSegment(product.id || product.handle)}`,
       lastModified: date,
       changeFrequency: "daily",
       priority: 0.7,
@@ -70,7 +77,7 @@ export default async function sitemap() {
   return [
     { url: baseUrl, lastModified: newestProductDate, changeFrequency: "weekly", priority: 1 },
     ...Array.from(collectionDates, ([slug, lastModified]) => ({
-      url: `${baseUrl}/collections/${slug}`,
+      url: `${baseUrl}/collections/${encodePathSegment(slug)}`,
       lastModified,
       changeFrequency: "weekly",
       priority: 0.8,
