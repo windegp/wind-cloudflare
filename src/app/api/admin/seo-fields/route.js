@@ -16,15 +16,14 @@
 // الصلاحيات: products.edit للمنتجات وcollections.edit للأقسام
 // (الاتنين لو الحمولة مختلطة). الكتابة عبر Service Account،
 // وبعدها مسح كاش KV للصفحات المعدلة عشان النص الجديد يظهر فوراً.
-// كولكشن من غير مستند (زي sale الافتراضية) بيتنشئ لها مستند
-// بالاسم المرسل عشان تبقى قابلة للتعديل من الإدارة بعد كده.
+// التحديث يقتصر على المستندات الموجودة، والدفعة كلها تُحفظ معاً.
 
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { PERMISSIONS } from "@/lib/rbac";
 import { getGoogleAccessToken } from "@/lib/googleServiceAccount";
-import { firestoreAdminList } from "@/lib/firestoreAdmin";
+import { firestoreAdminGet, firestoreAdminListAll } from "@/lib/firestoreAdmin";
 import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 import {
@@ -44,28 +43,37 @@ function authError(auth) {
   );
 }
 
-async function patchDoc(accessToken, collectionPath, docId, { fieldPaths, fields }) {
+function notFound(error) {
+  return NextResponse.json({ success: false, error }, { status: 404 });
+}
+
+function prepareWrite(doc, { fieldPaths, fields }) {
+  if (!doc?.name || !doc.updateTime) throw new Error("Missing Firestore document version");
+  return {
+    update: { name: doc.name, fields },
+    updateMask: { fieldPaths },
+    currentDocument: { updateTime: doc.updateTime },
+  };
+}
+
+async function commitWrites(writes) {
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
-  const mask = fieldPaths
-    .map((path) => `updateMask.fieldPaths=${encodeURIComponent(path)}`)
-    .join("&");
-  const url =
-    `https://firestore.googleapis.com/v1/projects/${projectId}` +
-    `/databases/(default)/documents/${collectionPath}/${encodeURIComponent(docId)}?${mask}`;
-  const res = await fetch(url, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
+  const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ writes }),
     },
-    body: JSON.stringify({ fields }),
-  });
+  );
   if (!res.ok) {
-    const errBody = await res.text().catch(() => "");
-    throw new Error(`Firestore SEO write failed (${res.status}): ${errBody}`);
+    const failure = await res.json().catch(() => null);
+    if (["FAILED_PRECONDITION", "NOT_FOUND", "ABORTED"].includes(failure?.error?.status)) return false;
+    throw new Error(`Firestore SEO commit failed (${res.status})`);
   }
-  return res.json();
+  return true;
 }
 
 export async function POST(request) {
@@ -91,61 +99,60 @@ export async function POST(request) {
   }
 
   try {
-    const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
-    const written = { products: [], collections: [], createdCollections: [] };
+    const writes = [];
+    const written = { products: [], collections: [] };
     const cacheKeys = new Set([SITEMAP_KV_KEY, "homepage_data_v1"]);
+    const paths = [];
 
     for (const product of products) {
-      await patchDoc(accessToken, "products", product.id, productSeoFirestorePatch(product));
+      const doc = await firestoreAdminGet("products", product.id);
+      if (!doc) return notFound(`product_not_found:${product.id}`);
+      writes.push(prepareWrite(doc, productSeoFirestorePatch(product)));
       written.products.push(product.id);
       cacheKeys.add(`product_${product.id}`);
-      revalidatePath(`/products/${product.id}`);
+      paths.push(`/products/${product.id}`);
     }
 
     if (collections.length > 0) {
-      // slug -> docId من المستندات الحالية؛ اللي مالوش مستند بيتنشئ.
-      const docs = await firestoreAdminList("collections");
+      const { documents, truncated } = await firestoreAdminListAll("collections");
+      if (truncated) throw new Error("Could not verify all collection targets");
       const bySlug = new Map();
-      for (const doc of docs) {
+      for (const doc of documents) {
         const slug = doc.fields?.slug?.stringValue?.replace(/^\//, "");
-        if (slug) bySlug.set(slug, doc.name.split("/").pop());
+        if (!slug) continue;
+        bySlug.set(slug, bySlug.has(slug) ? null : doc);
       }
-      for (const collectionItem of collections) {
-        let docId = bySlug.get(collectionItem.slug);
-        if (!docId) {
-          if (!collectionItem.name) {
-            return NextResponse.json(
-              { success: false, error: `collection_not_found:${collectionItem.slug}`, written },
-              { status: 404 },
-            );
-          }
-          docId = collectionItem.slug;
-          await patchDoc(accessToken, "collections", docId, {
-            fieldPaths: ["name", "slug", "seoTitle", "seoDescription"],
-            fields: {
-              name: { stringValue: collectionItem.name },
-              slug: { stringValue: collectionItem.slug },
-              seoTitle: { stringValue: collectionItem.title },
-              seoDescription: { stringValue: collectionItem.description },
-            },
-          });
-          written.createdCollections.push(collectionItem.slug);
-        } else {
-          await patchDoc(
-            accessToken,
-            "collections",
-            docId,
-            collectionSeoFirestorePatch(collectionItem),
-          );
-        }
-        written.collections.push(collectionItem.slug);
-        cacheKeys.add(`collection_${collectionItem.slug}`);
-        revalidatePath(`/collections/${collectionItem.slug}`);
+      for (const item of collections) {
+        if (!bySlug.has(item.slug)) return notFound(`collection_not_found:${item.slug}`);
+        const doc = bySlug.get(item.slug);
+        if (!doc) return NextResponse.json({ success: false, error: `ambiguous_collection:${item.slug}` }, { status: 409 });
+        writes.push(prepareWrite(doc, collectionSeoFirestorePatch(item)));
+        written.collections.push(item.slug);
+        cacheKeys.add(`collection_${item.slug}`);
+        paths.push(`/collections/${item.slug}`);
       }
     }
 
-    const cache = await kvDeleteManyReport([...cacheKeys]);
-    return NextResponse.json({ success: true, written, cacheCleared: cache.ok });
+    if (!(await commitWrites(writes))) {
+      return NextResponse.json({ success: false, error: "seo_target_changed" }, { status: 409 });
+    }
+
+    let cacheCleared = false;
+    try {
+      const cache = await kvDeleteManyReport([...cacheKeys]);
+      cacheCleared = cache.ok;
+    } catch (err) {
+      console.error("SEO cache deletion failed:", err);
+    }
+    for (const path of paths) {
+      try {
+        revalidatePath(path);
+      } catch (err) {
+        console.error("SEO path revalidation failed:", err);
+        cacheCleared = false;
+      }
+    }
+    return NextResponse.json({ success: true, written, cacheCleared });
   } catch (err) {
     console.error("SEO fields write failed:", err);
     return NextResponse.json(

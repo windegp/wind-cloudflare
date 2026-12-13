@@ -20,6 +20,11 @@ describe("buildSeoTitle — البراند مرة واحدة", () => {
     expect(buildSeoTitle("كل المنتجات", "كل المنتجات")).toBe("كل المنتجات | WIND");
   });
 
+  it("does not treat Windbreaker as the WIND brand", () => {
+    expect(buildSeoTitle("Windbreaker", "")).toBe("Windbreaker | WIND");
+    expect(buildSeoTitle("Jacket (wind)", "")).toBe("Jacket (wind)");
+  });
+
   it("خانة فاضية ترجع لاسم المنتج أو القسم مع البراند", () => {
     expect(buildSeoTitle("", "كارديجان")).toBe("كارديجان | WIND");
     expect(buildSeoTitle(null, "")).toBe("WIND");

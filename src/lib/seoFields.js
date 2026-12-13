@@ -16,7 +16,7 @@ const SAFE_ID = /^[^\s/\\?#]{1,200}$/;
 export function buildSeoTitle(storedTitle, fallbackName) {
   const title = String(storedTitle || "").trim() || String(fallbackName || "").trim();
   if (!title) return "WIND";
-  return /wind/i.test(title) ? title : `${title} | WIND`;
+  return /(?<![\p{L}\p{N}\p{M}_])wind(?![\p{L}\p{N}\p{M}_])/iu.test(title) ? title : `${title} | WIND`;
 }
 
 function cleanItem(item, { idKey, descriptionMax }) {
@@ -48,6 +48,10 @@ export function validateSeoFieldsPayload(body) {
   );
   if (products.some((item) => !item) || collections.some((item) => !item)) {
     return { error: "invalid_item" };
+  }
+  if (new Set(products.map((item) => item.id)).size !== products.length ||
+      new Set(collections.map((item) => item.slug)).size !== collections.length) {
+    return { error: "duplicate_target" };
   }
   return { products, collections };
 }
