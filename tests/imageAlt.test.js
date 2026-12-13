@@ -91,3 +91,19 @@ describe("displayedProductImageAlt", () => {
     expect(displayedProductImageAlt(product, { selectedColor: "أحمر", image: "/images/front.webp" })).toBe("كارديجان");
   });
 });
+
+
+describe("catalog color names in Arabic alt text", () => {
+  const product = { title: "بوليرو كلاسيك طويل", colorSwatches: { purple: "/purple.jpg", hS: "/unknown.jpg" } };
+  it("localizes an exact matching raw catalog swatch without affecting the match", () => {
+    expect(displayedProductImageAlt(product, { image: "/purple.jpg", selectedColor: "purple" })).toBe("بوليرو كلاسيك طويل – لون بنفسجي");
+    expect(displayedProductImageAlt(product, { image: "/unknown.jpg", selectedColor: "hS", index: 1, total: 3 })).toBe("بوليرو كلاسيك طويل – صورة 2");
+  });
+  it.each([["Gray", "رمادي"], ["grey", "رمادي"], ["clear", "أبيض"], ["baby-blue", "أزرق فاتح"], ["White/Navy", "أبيض وأزرق بحري"], ["نبيتي", "عنابي"], ["أخضر فستقي", "أخضر فستقي"]])("renders %s as %s", (input, expected) => {
+    expect(colorSwatchAlt(input, product)).toBe(`بوليرو كلاسيك طويل – لون ${expected}`);
+  });
+  it.each(["clear-1", "hS", "patterned", "أزرق blue"])("drops unknown or non-color labels: %s", (color) => {
+    expect(colorSwatchAlt(color, product)).toBe(product.title);
+    expect(productImageAlt(product, { color })).toBe(product.title);
+  });
+});
