@@ -63,6 +63,12 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        // /collections/all رابط قديم كان بيرجع 404؛ كل المنتجات عايشة في shop-all.
+        source: '/collections/all',
+        destination: '/collections/shop-all',
+        permanent: true,
+      },
+      {
         source: '/product/:path*',
         destination: '/products/:path*',
         permanent: true, // مهم جداً للـ SEO

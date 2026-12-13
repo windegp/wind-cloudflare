@@ -11,7 +11,7 @@ export const STORE_ID = `${SITE_URL}/#store`;
 export const WEBSITE_ID = `${SITE_URL}/#website`;
 // نفس نص وصف الموقع في layout.js — مصدر واحد عشان ما يحصلش اختلاف بين meta وschema.
 export const STORE_DESCRIPTION =
-  "اكتشف تشكيلة مختارة بعناية تجمع بين التصميم العصري والراحة والجودة، وصمّم إطلالتك بأسلوب يعكس شخصيتك مع WIND Shopping.";
+  "تسوق تشكيلة WIND من الملابس بتصاميم عصرية وخامات مريحة، مع توصيل لجميع المحافظات خلال ٢ إلى ٥ أيام عمل والدفع عند الاستلام.";
 
 export function buildMerchantReturnPolicyJsonLd(settings) {
   return {
