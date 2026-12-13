@@ -9,11 +9,12 @@ import { GENERIC_COLLECTIONS } from "@/lib/constants";
 import { htmlToPlainText } from "@/lib/htmlToPlainText";
 import { getGoogleProductCategory } from "@/lib/productTaxonomy";
 import { optionIndexesFromProductOptions, resolveVariantOption } from "@/lib/variantOptions";
+import { buildFeedDescription, buildFeedTitle, deriveGenderAge } from "@/lib/googleFeedText";
 
 const SITE_URL = "https://windeg.com";
 const BRAND = "WIND Shopping";
 const CURRENCY = "EGP";
-const KV_KEY = "google_catalog_xml_v2";
+const KV_KEY = "google_catalog_xml_v3";
 
 export const dynamic = "force-dynamic";
 
@@ -252,26 +253,37 @@ export async function GET() {
         const fields = row.document.fields;
         const handle = row.document.name.split("/").pop() ?? "";
         const title = readFirestoreString(fields, "title");
-        const description = cleanText(
-          readFirestoreString(fields, "description") ||
-          fields.seo?.mapValue?.fields?.description?.stringValue ||
-          ""
-        ) || title; // الوصف إجباري عند جوجل؛ العنوان بديل صادق لو الوصف فاضي
+        const seoTitle = cleanText(fields.seo?.mapValue?.fields?.title?.stringValue || "");
+        const seoDescription = cleanText(
+          fields.seo?.mapValue?.fields?.description?.stringValue || ""
+        );
+        const rawDescription = cleanText(readFirestoreString(fields, "description"));
+        const metafields = readFirestoreMap(fields, "metafields");
         const basePrice = readCatalogPrice(fields.price);
         const compareAtPrice = readFirestoreString(fields, "compareAtPrice");
         const images = readFirestoreArray(fields, "images");
         const colorSwatches = readFirestoreMap(fields, "colorSwatches");
         const variants = readFirestoreArrayMaps(fields, "variants");
         const productOptions = readFirestoreArrayMaps(fields, "options");
-        const gender = readFirestoreString(fields, "gender");
-        const ageGroup = readFirestoreString(fields, "ageGroup");
         const material = readFirestoreString(fields, "material");
         const pattern = readFirestoreString(fields, "pattern");
+        const fit = metafields.fit || "";
+        const fabric = metafields.fabric || "";
         const { productType, googleCategory } = productTypeAndLabels(fields);
+        const { gender, ageGroup } = deriveGenderAge({
+          gender: readFirestoreString(fields, "gender"),
+          ageGroup: readFirestoreString(fields, "ageGroup"),
+          categories: [
+            ...readFirestoreArray(fields, "categories"),
+            ...readFirestoreArray(fields, "selectedCollections"),
+          ],
+          productType: readFirestoreString(fields, "productType"),
+        });
 
         const productUrl = `${SITE_URL}/products/${handle}`;
         const itemGroupId = handle;
-        const itemGroupTitle = title;
+        const itemGroupTitle =
+          buildFeedTitle({ seoTitle, title, material, fit }) || title;
         const mainImage = images[0] || "";
         if (!mainImage || !title) continue;
 
@@ -281,6 +293,24 @@ export async function GET() {
         const hasColors = variants.some((variant) => variantColor(variant, colorOptionIndex));
         const hasSizes = variants.some((variant) => variantSize(variant, sizeOptionIndex));
         const isVariantProduct = hasColors || hasSizes;
+        const allColors = Array.from(
+          new Set(variants.map((variant) => variantColor(variant, colorOptionIndex)).filter(Boolean))
+        );
+        const allSizes = Array.from(
+          new Set(variants.map((variant) => variantSize(variant, sizeOptionIndex)).filter(Boolean))
+        );
+        const feedDescription = (color = "", size = "") =>
+          buildFeedDescription({
+            seoDescription,
+            description: rawDescription,
+            material,
+            fit,
+            fabric,
+            color,
+            size,
+            colors: allColors,
+            sizes: allSizes,
+          }) || itemGroupTitle; // الوصف إجباري عند جوجل؛ العنوان بديل صادق لو فاضي
 
         if (!isVariantProduct) {
           const pricedVariant = variants.find((variant) => catalogVariantPrice(variant, null) !== null);
@@ -288,8 +318,8 @@ export async function GET() {
           if (price === null) continue;
           items.push(makeItem({
             id: handle,
-            title,
-            description,
+            title: itemGroupTitle,
+            description: feedDescription(),
             link: productUrl,
             image: mainImage,
             additionalImages: images.slice(1, 11),
@@ -337,8 +367,10 @@ export async function GET() {
             id: variantId(handle, color, size),
             itemGroupId,
             itemGroupTitle,
-            title: [title, colorLabel, size].filter(Boolean).join(" - "),
-            description,
+            title:
+              buildFeedTitle({ seoTitle, title, material, fit, color: colorLabel, size }) ||
+              itemGroupTitle,
+            description: feedDescription(colorLabel, size),
             // WIND currently supports color query parameters. Size is therefore
             // represented in the feed/variant_option but is not invented into the URL.
             link: color
