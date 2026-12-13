@@ -52,4 +52,49 @@ describe("parseCollectionContent", () => {
     expect(isSafeContentHref("//evil.com")).toBe(false);
     expect(isSafeContentHref("https://windeg.com.evil.com/x")).toBe(false);
   });
+
+  it("keeps legitimate internal and windeg.com links working", () => {
+    expect(isSafeContentHref("/collections/bolero")).toBe(true);
+    expect(isSafeContentHref("/collections/women-sale?sort=new")).toBe(true);
+    expect(isSafeContentHref("https://windeg.com/collections/bolero")).toBe(true);
+    expect(isSafeContentHref("https://www.windeg.com/collections/bolero")).toBe(true);
+    expect(isSafeContentHref("https://windeg.com")).toBe(true);
+    const segments = parseInlineLinks("شوفي [البوليرو](/collections/bolero)");
+    expect(segments.filter((s) => s.type === "link")).toEqual([
+      { type: "link", text: "البوليرو", href: "/collections/bolero" },
+    ]);
+  });
+
+  it("rejects backslash, protocol-relative and smuggled hrefs", () => {
+    const rejected = [
+      "/collections\\bolero",
+      "\\\\evil.com",
+      "/\\evil.com",
+      "\\/evil.com",
+      "https:\\\\windeg.com/collections/bolero",
+      "https://windeg.com\\@evil.com/",
+      "javascript:alert(1)",
+      "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+      "//evil.com",
+      "https://evil.com",
+      "https://windeg.com@evil.com/",
+      "https://user@windeg.com/collections/bolero",
+      "http://windeg.com/collections/bolero",
+      "/%2fevil.com",
+      "/%5cevil.com",
+      "/collections/%2e%2e%2fadmin",
+      " /collections/bolero",
+      "/collections/bolero ",
+      "/collections/bolero\t",
+      "java\tscript:alert(1)",
+      "collections/bolero",
+    ];
+    for (const href of rejected) {
+      expect(isSafeContentHref(href), href).toBe(false);
+    }
+    const segments = parseInlineLinks(
+      "[أ](/\\evil.com) و[ب](\\\\evil.com) و[ج](https://windeg.com@evil.com/)",
+    );
+    expect(segments.every((s) => s.type === "text")).toBe(true);
+  });
 });

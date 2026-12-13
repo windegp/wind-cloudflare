@@ -15,11 +15,44 @@
 
 const LINK_PATTERN = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 
+const CONTENT_BASE_URL = "https://windeg.com";
+// Encoded slash/backslash or encoded whitespace/control characters can be
+// decoded downstream into path separators or smuggled separators, so any
+// href carrying them is rejected outright.
+const ENCODED_SEPARATOR_OR_CONTROL = /%(?:2f|5c|00|09|0a|0d)/i;
+// Raw whitespace or control characters anywhere in the href (including
+// leading/trailing padding the URL parser would silently strip).
+const RAW_WHITESPACE_OR_CONTROL = /[\s\u0000-\u001f\u007f]/;
+
 export function isSafeContentHref(href) {
-  if (typeof href !== "string") return false;
-  const value = href.trim();
-  if (value.startsWith("/") && !value.startsWith("//")) return true;
-  return /^https:\/\/(www\.)?windeg\.com(\/|$)/.test(value);
+  if (typeof href !== "string" || !href) return false;
+  // Browsers treat "\" as "/" in URLs, so a backslash anywhere can turn an
+  // apparent internal path (/\evil.com, \\evil.com) into an external one.
+  if (href.includes("\\")) return false;
+  if (RAW_WHITESPACE_OR_CONTROL.test(href)) return false;
+  if (ENCODED_SEPARATOR_OR_CONTROL.test(href)) return false;
+
+  // Only two shapes are legitimate here: an internal absolute path or an
+  // absolute https URL. Everything else (relative paths, protocol-relative
+  // //host, javascript:/data: and other schemes, https:host tricks) is
+  // rejected before parsing.
+  const isInternalPath = href.startsWith("/") && !href.startsWith("//");
+  const isAbsoluteHttps = /^https:\/\//i.test(href);
+  if (!isInternalPath && !isAbsoluteHttps) return false;
+
+  let url;
+  try {
+    url = new URL(href, CONTENT_BASE_URL);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  if (url.hostname !== "windeg.com" && url.hostname !== "www.windeg.com") return false;
+  // No embedded credentials (https://windeg.com@evil.com already fails the
+  // hostname check; https://user@windeg.com is rejected here) and no
+  // non-standard port (the parser normalizes :443 away).
+  if (url.username || url.password || url.port) return false;
+  return true;
 }
 
 // Split one line of text into text/link segments.
