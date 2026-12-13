@@ -92,7 +92,7 @@ export async function generateMetadata({ params }) {
 
   // عنوان ووصف SEO من خانات الإدارة (seoTitle/seoDescription) — قرار إسلام:
   // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.
-  const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${category?.name || fallbackTitle} في WIND. دفع عند الاستلام ومعاينة عند الاستلام واسترجاع 14 يوم.`;
+  const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${category?.seoTitle || category?.name || fallbackTitle} في WIND. جودة وتصاميم عصرية.`;
   // العنوان المخزن ممكن يكون شامل اسم البراند، فما نضيفش | WIND تاني
   const fullTitle = buildSeoTitle(category?.seoTitle, category?.name || fallbackTitle);
 
