@@ -83,8 +83,14 @@ export function buildWebSiteJsonLd() {
  * لـ US/AU/JP حسب توثيق Google الرسمي) — لذلك نستخدم shippingRate.maxValue (بدل value)
  * لتمثيل أعلى تكلفة شحن فعلية موجودة، وهو الاستخدام الموثّق رسمياً من Google لهذه الحالة
  * بالتحديد (تكلفة متغيرة وليست رقماً ثابتاً واحداً)، مع addressCountry: "EG" فقط.
- * transitTime (٢-٥ أيام عمل) مطابق حرفياً للنص المعروض فعلياً في checkout/thank-you —
- * لا يوجد handlingTime لأنه غير موجود في أي مكان بالموقع فلا يُضاف.
+ * transitTime (٢-٥ أيام عمل) مطابق حرفياً للنص المعروض فعلياً في checkout/thank-you.
+ * handlingTime: المتجر أكد إن الشحن بياخد يوم عمل واحد (dispatch = 1 يوم).
+ * الوعد المنشور للعميل هو ٢-٥ أيام عمل من تأكيد الطلب، وجوجل بتحسب وقت
+ * التوصيل = handlingTime + transitTime، فالـ transitTime هنا ١-٤ أيام عشان
+ * المجموع يفضل ٢-٥ بالحرف. ده طرح حسابي من رقمين منشورين (٢-٥ إجمالي،
+ * ويوم dispatch) مش تقسيم تقديري من عندنا للكورير. لو الوعد كان اتحسب
+ * handlingTime على ٢-٥ كما هي كان المجموع بقى ٣-٦ أيام، وده يتعارض مع
+ * سياسة الشحن وصفحة المنتج.
  */
 export function buildShippingDetailsJsonLd(settings) {
   const generalCost = settings?.promotions?.shippingCost ?? 70;
@@ -110,10 +116,16 @@ export function buildShippingDetailsJsonLd(settings) {
     },
     "deliveryTime": {
       "@type": "ShippingDeliveryTime",
+      "handlingTime": {
+        "@type": "QuantitativeValue",
+        "minValue": 1,
+        "maxValue": 1,
+        "unitCode": "DAY"
+      },
       "transitTime": {
         "@type": "QuantitativeValue",
-        "minValue": 2,
-        "maxValue": 5,
+        "minValue": 1,
+        "maxValue": 4,
         "unitCode": "DAY"
       }
     }
@@ -186,9 +198,13 @@ function getVariantAvailability(product, variant) {
  *   يشترط price > 0؛ سعر صفر/فاضي بيبوّظ الـ rich result كله).
  * - الصور الفاضية والوصف الفاضي بيتحذفوا بدل ما يتبعتوا كقيم فاضية.
  * - aggregateRating بس من تقييمات حقيقية (stats) وبعدد أكبر من صفر.
- * - سياسة الاسترجاع على مستوى المتجر فقط (قرار PR #151) — لا تُكرر داخل Offer.
+ * - سياسة الاسترجاع تُنشر على مستوى المتجر (OnlineStore) وتُكرر بنفس القيم
+ *   داخل كل Offer. ده يعكس قرار PR #151 بعد ما تقرير Merchant listings في
+ *   Search Console فضل يعرض hasMerchantReturnPolicy ناقصاً في offers على كل
+ *   العناصر، رغم إن جوجل بتقرأ السياسة صح على مستوى المتجر. نفس الكائن بالحرف،
+ *   بدون أي قيمة جديدة (المصدر الوحيد: buildMerchantReturnPolicyJsonLd).
  */
-export function buildProductJsonLd(product, id, { availability, shippingDetails, stats, category } = {}) {
+export function buildProductJsonLd(product, id, { availability, shippingDetails, returnPolicy, stats, category } = {}) {
   const images = (Array.isArray(product.images) ? product.images : [product.mainImage])
     .filter((src) => typeof src === "string" && src.trim());
   const cleanDesc = product.description
@@ -259,6 +275,7 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
       seller: { "@id": STORE_ID },
     };
     if (shippingDetails) jsonLd.offers.shippingDetails = shippingDetails;
+    if (returnPolicy) jsonLd.offers.hasMerchantReturnPolicy = returnPolicy;
   }
 
   // hasVariant: Product لكل تركيبة موجودة فعلاً في الـ variants، بلونها ومقاسها
@@ -292,6 +309,7 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
         seller: { "@id": STORE_ID },
       };
       if (shippingDetails) variantJsonLd.offers.shippingDetails = shippingDetails;
+      if (returnPolicy) variantJsonLd.offers.hasMerchantReturnPolicy = returnPolicy;
       return variantJsonLd;
     });
   }
