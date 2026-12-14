@@ -117,6 +117,59 @@ export function extractProductColorsSizes(product) {
   return { colors: unique(colors), sizes: unique(sizes) };
 }
 
+/** قيمة نصية رقمية من حقل عادي أو من حقل Firestore REST. */
+function numericText(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+  return plainString(value).trim();
+}
+
+/**
+ * كل التركيبات الحقيقية الموجودة فعلاً في product.variants: اللون والمقاس
+ * وسعر الـ variant نفسه وحالة مخزونه ورقمه.
+ *
+ * قاعدة الصدق: التركيبات بتتاخد من سجلات الـ variants نفسها فقط، وأي تركيبة
+ * مش موجودة في البيانات ما بتتخترعش من ضرب خيارات اللون في خيارات المقاس.
+ * التكرار (نفس اللون والمقاس) بيتحذف مع الحفاظ على أول سجل.
+ * variant بدون لون أو مقاس حقيقي (زي "Default Title") مش تركيبة، فبيتجاهل.
+ */
+export function extractProductVariants(product) {
+  const variants = Array.isArray(product?.variants) ? product.variants : [];
+  if (!variants.length) return [];
+
+  const { colorOptionIndex, sizeOptionIndex } = optionIndexesFromProductOptions(product.options);
+  const seen = new Set();
+  const result = [];
+
+  for (const variant of variants) {
+    if (!variant || typeof variant !== "object") continue;
+    // لو الـ variant نفسه حامل اسم الخيار (Color/Size/اللون/المقاس)، الاعتماد
+    // يكون على الاسم بس. الرجوع لترتيب options بيبقى فقط للـ variant اللي
+    // مفيهوش أسماء خيارات أصلاً — وإلا variant اسمه "Title" كان بيتقري لون.
+    const hasOptionNames = Boolean(
+      plainString(variant.option1Name).trim() || plainString(variant.option2Name).trim()
+    );
+    const color = resolveVariantOption(variant, "color", hasOptionNames ? -1 : colorOptionIndex);
+    const size = resolveVariantOption(variant, "size", hasOptionNames ? -1 : sizeOptionIndex);
+    if (!color && !size) continue;
+
+    const key = `${color.toLowerCase()}|${size.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    result.push({
+      color,
+      size,
+      price: numericText(variant.price),
+      inventoryStatus: plainString(variant.inventoryStatus).trim(),
+      quantity: variant.quantity,
+      sku: plainString(variant.sku).trim(),
+      variantId: plainString(variant.variantId).trim(),
+    });
+  }
+
+  return result;
+}
+
 /** منتج ظاهر للعملاء؟ غياب status = منتج قديم ظاهر. أي قيمة غير Active = مخفي. */
 export function isProductVisible(product) {
   const status = product?.status;

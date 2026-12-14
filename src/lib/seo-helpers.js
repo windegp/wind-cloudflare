@@ -4,7 +4,8 @@
 // الهدف فقط: تفادي تكرار نفس الـ schema في أكثر من مكان.
 
 import { CONTACT_INFO } from "./contactInfo";
-import { extractProductColorsSizes, isProductVisible } from "./variantOptions";
+import { extractProductColorsSizes, extractProductVariants, isProductVisible } from "./variantOptions";
+import { getVariantBehavior, INVENTORY_STATUS } from "./inventoryHelpers";
 
 const SITE_URL = "https://windeg.com";
 export const STORE_ID = `${SITE_URL}/#store`;
@@ -160,6 +161,24 @@ export function buildProductBreadcrumbJsonLd(product, id, category) {
   return buildBreadcrumbJsonLd(items);
 }
 
+const SCHEMA_IN_STOCK = "https://schema.org/InStock";
+const SCHEMA_OUT_OF_STOCK = "https://schema.org/OutOfStock";
+
+/**
+ * توفّر الـ variant الواحد — نفس منطق ProductView بالحرف:
+ * inventoryStatus الحقيقي (أي قيمة غير NEEDS_REVIEW) هو اللي بيحكم،
+ * والـ variant اللي لسه بدون حالة حقيقية بيرجع لسلوك المنتج القديم
+ * (quantity / sellOutOfStock) بدل ما يظهر غير متاح غلط.
+ */
+function getVariantAvailability(product, variant) {
+  const status = variant.inventoryStatus;
+  if (status && status !== INVENTORY_STATUS.NEEDS_REVIEW) {
+    return getVariantBehavior(status).canPurchase ? SCHEMA_IN_STOCK : SCHEMA_OUT_OF_STOCK;
+  }
+  const legacyAvailable = Number(product?.quantity) > 0 || product?.sellOutOfStock === "Yes";
+  return legacyAvailable ? SCHEMA_IN_STOCK : SCHEMA_OUT_OF_STOCK;
+}
+
 /**
  * Product JSON-LD لصفحة المنتج.
  * قواعد صدق البيانات:
@@ -191,16 +210,45 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
   // اللون والمقاس والخامة موجودين فعلاً في بيانات المنتج:
   // اللون/المقاس من options أو variants (variantOptions.js)، والخامة من
   // خانة material في لوحة التحكم. يُرسل كل واحد فقط لو متعبي فعلاً.
+  //
+  // المنتج اللي بيتغيّر فيه اللون أو المقاس فعلاً (أكثر من قيمة واحدة) بيتحوّل
+  // لـ ProductGroup فيه Product لكل تركيبة حقيقية من product.variants — لأن
+  // "أحمر/أزرق" أو "M/L" مش قيمة واحدة صحيحة، دي بدائل مختلفة لكل واحدة سعرها
+  // ومخزونها. المنتج اللي عنده لون واحد ومقاس واحد بس بيفضل Product عادي
+  // بقيمة نصية واحدة زي ما هو، والبُعد اللي ما بيتغيّرش في المنتج المتغيّر
+  // بيفضل كمان قيمة نصية واحدة على الأب.
+  const price = Number(product.price);
+  const hasProductPrice = Number.isFinite(price) && price > 0;
+
   const { colors, sizes } = extractProductColorsSizes(product);
+  const variesBy = [];
+  if (colors.length > 1) variesBy.push("https://schema.org/color");
+  if (sizes.length > 1) variesBy.push("https://schema.org/size");
+  // Google بتشترط Offer على كل Product، فتركيبة مش قادرة تحمل سعر (لا سعرها
+  // ولا سعر المنتج رقم أكبر من صفر) ما ينفعش تتبعت كـ Product من غير offers:
+  // بتتشال من hasVariant. ولو مفيش ولا تركيبة قادرة تحمل Offer، الصفحة تفضل
+  // Product عادي زي اليوم بدل ProductGroup من غير variants.
+  const variants = extractProductVariants(product).filter((variant) => {
+    const own = Number(variant.price);
+    return (Number.isFinite(own) && own > 0) || hasProductPrice;
+  });
+  const isProductGroup = variesBy.length > 0 && variants.length > 0;
+
+  if (isProductGroup) {
+    jsonLd["@type"] = "ProductGroup";
+    jsonLd.productGroupID = String(product.handle || id || "").trim();
+    jsonLd.variesBy = variesBy;
+  }
   if (colors.length === 1) jsonLd.color = colors[0];
-  else if (colors.length > 1) jsonLd.color = colors;
   if (sizes.length === 1) jsonLd.size = sizes[0];
-  else if (sizes.length > 1) jsonLd.size = sizes;
   const material = typeof product.material === "string" ? product.material.trim() : "";
   if (material) jsonLd.material = material;
 
-  const price = Number(product.price);
-  if (Number.isFinite(price) && price > 0) {
+  // offers على الأب للـ Product العادي فقط. Google بتعرّف خصائص ProductGroup من
+  // غير offers (المطلوب فيها name، والمستحسن brand/description/productGroupID/
+  // variesBy/hasVariant/url/aggregateRating)، وأمثلتها الرسمية بتحط الـ Offer
+  // جوه كل Product variant، وoffers مطلوبة على كل Product في merchant listing.
+  if (!isProductGroup && hasProductPrice) {
     jsonLd.offers = {
       "@type": "Offer",
       url: `${SITE_URL}/products/${encodeURIComponent(id)}`,
@@ -211,6 +259,41 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
       seller: { "@id": STORE_ID },
     };
     if (shippingDetails) jsonLd.offers.shippingDetails = shippingDetails;
+  }
+
+  // hasVariant: Product لكل تركيبة موجودة فعلاً في الـ variants، بلونها ومقاسها
+  // وسعرها ومخزونها. كل variant بياخد رقمه الحقيقي (sku، ولو فاضي variantId)
+  // عشان لكل واحدة ID فريد زي ما Google بتشترط. صورة الـ variant هي الصورة
+  // الأساسية للمنتج (نفس أول صورة في images) — مفيش صور منفصلة لكل variant في
+  // البيانات، وتكرار ٢٩ صورة × ١٨ variant في نفس الصفحة مش مقبول.
+  if (isProductGroup) {
+    const pageUrl = `${SITE_URL}/products/${encodeURIComponent(id)}`;
+    const primaryImage = images[0];
+    jsonLd.hasVariant = variants.map((variant) => {
+      const variantJsonLd = { "@type": "Product" };
+      const variantSku = variant.sku || variant.variantId;
+      if (variantSku) variantJsonLd.sku = variantSku;
+      variantJsonLd.name = [product.title, [variant.color, variant.size].filter(Boolean).join(" / ")]
+        .filter(Boolean)
+        .join(" - ");
+      if (primaryImage) variantJsonLd.image = primaryImage;
+      if (variant.color) variantJsonLd.color = variant.color;
+      if (variant.size) variantJsonLd.size = variant.size;
+
+      const ownPrice = Number(variant.price);
+      const variantPrice = Number.isFinite(ownPrice) && ownPrice > 0 ? ownPrice : price;
+      variantJsonLd.offers = {
+        "@type": "Offer",
+        url: pageUrl,
+        priceCurrency: "EGP",
+        price: variantPrice,
+        availability: getVariantAvailability(product, variant),
+        itemCondition: "https://schema.org/NewCondition",
+        seller: { "@id": STORE_ID },
+      };
+      if (shippingDetails) variantJsonLd.offers.shippingDetails = shippingDetails;
+      return variantJsonLd;
+    });
   }
 
   if (stats && stats.count > 0 && stats.rating > 0) {

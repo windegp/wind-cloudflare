@@ -27,8 +27,13 @@ it("reads color/size/material from real product data shapes", () => {
   const jsonLd = buildProductJsonLd(product, "long-knit-cardigan", {
     availability: "https://schema.org/InStock",
   });
-  expect(jsonLd.color).toEqual(["بني", "نبيتي", "أسود"]);
+  // ٣ ألوان معناها ProductGroup: اللون بيتغيّر فما ينفعش قيمة واحدة على الأب،
+  // والمقاس ثابت فيفضل نص واحد. الـ variant الوحيد الموجود فعلاً هو اللي بيتبعت.
+  expect(jsonLd["@type"]).toBe("ProductGroup");
+  expect(jsonLd.variesBy).toEqual(["https://schema.org/color"]);
+  expect(jsonLd).not.toHaveProperty("color");
   expect(jsonLd.size).toBe("One Size");
+  expect(jsonLd.hasVariant.map((variant) => variant.color)).toEqual(["بني"]);
   expect(jsonLd.material).toBe("تريكو صوف");
 });
 
