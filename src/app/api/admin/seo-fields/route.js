@@ -33,7 +33,8 @@ import {
   collectionContentFirestorePatch,
   collectionUpsertFirestorePatch,
   newCollectionFirestoreFields,
-  mergeProductCategories,
+  mergeProductCategorySlugs,
+  mergeDocumentWrites,
 } from "@/lib/seoFields";
 
 export const dynamic = "force-dynamic";
@@ -102,15 +103,28 @@ export async function POST(request) {
   }
 
   try {
-    const writes = [];
+    // كل كتابة بتتجمّع هنا قبل الإرسال، بمفتاح مستند واحد: نفس المنتج ممكن
+    // ييجي في قايمة SEO وفي أكتر من قسم في نفس الطلب، وFirestore بيرفض الدفعة
+    // كلها لو فيها أكتر من كتابة على نفس المستند. الدمج بيتم في mergeDocumentWrites.
+    const pendingWrites = [];
+    const createdWrites = [];
+    const assignedSlugs = new Map(); // productId -> [slug] لكل الأقسام اللي جت في الطلب
+    const productDocs = new Map(); // productId -> مستند واحد مقروء مرة واحدة
     const written = { products: [], collections: [], createdCollections: [], assignedProducts: [] };
     const cacheKeys = new Set([SITEMAP_KV_KEY, "homepage_data_v1"]);
     const paths = [];
 
+    const getProductDoc = async (productId) => {
+      if (!productDocs.has(productId)) {
+        productDocs.set(productId, await firestoreAdminGet("products", productId));
+      }
+      return productDocs.get(productId);
+    };
+
     for (const product of products) {
-      const doc = await firestoreAdminGet("products", product.id);
+      const doc = await getProductDoc(product.id);
       if (!doc) return notFound(`product_not_found:${product.id}`);
-      writes.push(prepareWrite(doc, productSeoFirestorePatch(product)));
+      pendingWrites.push({ doc, patch: productSeoFirestorePatch(product) });
       written.products.push(product.id);
       cacheKeys.add(`product_${product.id}`);
       paths.push(`/products/${product.id}`);
@@ -130,7 +144,7 @@ export async function POST(request) {
         if (!bySlug.has(item.slug)) return notFound(`collection_not_found:${item.slug}`);
         const doc = bySlug.get(item.slug);
         if (!doc) return NextResponse.json({ success: false, error: `ambiguous_collection:${item.slug}` }, { status: 409 });
-        writes.push(prepareWrite(doc, collectionContentFirestorePatch(item)));
+        pendingWrites.push({ doc, patch: collectionContentFirestorePatch(item) });
         written.collections.push(item.slug);
         cacheKeys.add(`collection_${item.slug}`);
         paths.push(`/collections/${item.slug}`);
@@ -146,12 +160,12 @@ export async function POST(request) {
         return NextResponse.json({ success: false, error: `ambiguous_collection:${upsert.slug}` }, { status: 409 });
       }
       if (existing) {
-        writes.push(prepareWrite(existing, collectionUpsertFirestorePatch(upsert, nowIso)));
+        pendingWrites.push({ doc: existing, patch: collectionUpsertFirestorePatch(upsert, nowIso) });
         written.collections.push(upsert.slug);
       } else {
         if (!upsert.name) return notFound(`collection_not_found:${upsert.slug}`);
         const projectId = process.env.FIREBASE_PROJECT_ID;
-        writes.push({
+        createdWrites.push({
           update: {
             name: `projects/${projectId}/databases/(default)/documents/collections/${upsert.slug}`,
             fields: newCollectionFirestoreFields(upsert, nowIso),
@@ -164,25 +178,48 @@ export async function POST(request) {
       paths.push(`/collections/${upsert.slug}`);
 
       for (const productId of upsert.productIds) {
-        const doc = await firestoreAdminGet("products", productId);
+        const doc = await getProductDoc(productId);
         if (!doc) return notFound(`product_not_found:${productId}`);
-        const current = (doc.fields?.categories?.arrayValue?.values || [])
-          .map((v) => v.stringValue)
-          .filter(Boolean);
-        const merged = mergeProductCategories(current, upsert.slug);
-        if (merged) {
-          writes.push(prepareWrite(doc, {
-            fieldPaths: ["categories"],
-            fields: {
-              categories: { arrayValue: { values: merged.map((v) => ({ stringValue: v })) } },
-            },
-          }));
-          written.assignedProducts.push(productId);
-        }
+        const slugs = assignedSlugs.get(productId) || [];
+        if (!slugs.includes(upsert.slug)) slugs.push(upsert.slug);
+        assignedSlugs.set(productId, slugs);
         cacheKeys.add(`product_${productId}`);
         paths.push(`/products/${productId}`);
       }
     }
+
+    // تصنيفات كل منتج بتتكتب مرة واحدة، بكل الأقسام اللي جت في الطلب مع بعض.
+    for (const [productId, slugs] of assignedSlugs) {
+      const doc = productDocs.get(productId);
+      const current = (doc.fields?.categories?.arrayValue?.values || [])
+        .map((value) => value.stringValue)
+        .filter(Boolean);
+      const merged = mergeProductCategorySlugs(current, slugs);
+      if (merged) {
+        pendingWrites.push({
+          doc,
+          patch: {
+            fieldPaths: ["categories"],
+            fields: {
+              categories: { arrayValue: { values: merged.map((value) => ({ stringValue: value })) } },
+            },
+          },
+        });
+        written.assignedProducts.push(productId);
+      }
+    }
+
+    const mergedWrites = mergeDocumentWrites(pendingWrites);
+    if (mergedWrites.error) {
+      return NextResponse.json(
+        { success: false, error: mergedWrites.error },
+        { status: mergedWrites.error === "stale_document" ? 409 : 400 },
+      );
+    }
+    const writes = [
+      ...mergedWrites.writes.map((entry) => prepareWrite(entry.doc, entry)),
+      ...createdWrites,
+    ];
 
     if (!(await commitWrites(writes))) {
       return NextResponse.json({ success: false, error: "seo_target_changed" }, { status: 409 });

@@ -71,3 +71,76 @@ describe("atomic SEO edits", () => {
     expect(mocks.kv).not.toHaveBeenCalled();
   });
 });
+
+// #172 regression: one product could land in the same commit twice — once per
+// collection it is assigned to, or once from the SEO list plus once from a
+// collection. Firestore rejects the whole batch when a document appears more
+// than once, so the route must merge the writes per document.
+describe("one write per document", () => {
+  const commitWrites = () => JSON.parse(fetchMock.mock.calls[0][1].body).writes;
+
+  it("writes a product once when the same product is assigned to two collections", async () => {
+    mocks.list.mockResolvedValue({
+      documents: [
+        doc("collections/sale", { slug: { stringValue: "sale" } }),
+        doc("collections/women-sale", { slug: { stringValue: "women-sale" } }),
+      ],
+      truncated: false,
+    });
+    mocks.get.mockResolvedValue(doc("products/shared", { categories: { arrayValue: { values: [] } } }));
+
+    const res = await post({
+      collectionUpserts: [
+        { slug: "sale", bottomDescription: "## عروض", productIds: ["shared"] },
+        { slug: "women-sale", bottomDescription: "## تخفيضات", productIds: ["shared"] },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    const writes = commitWrites();
+    const names = writes.map((write) => write.update.name);
+    expect(new Set(names).size).toBe(names.length);
+
+    const productWrites = writes.filter((write) => write.update.name === doc("products/shared").name);
+    expect(productWrites).toHaveLength(1);
+    expect(productWrites[0].updateMask.fieldPaths).toEqual(["categories"]);
+    expect(productWrites[0].update.fields.categories.arrayValue.values.map((value) => value.stringValue))
+      .toEqual(["sale", "/sale", "women-sale", "/women-sale"]);
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+    expect(await res.json()).toMatchObject({ success: true, written: { assignedProducts: ["shared"] } });
+  });
+
+  it("writes a product once when it is in the SEO list and also assigned to a collection", async () => {
+    mocks.list.mockResolvedValue({
+      documents: [doc("collections/sale", { slug: { stringValue: "sale" } })],
+      truncated: false,
+    });
+    mocks.get.mockResolvedValue(
+      doc("products/shared", { categories: { arrayValue: { values: [{ stringValue: "/sale" }] } } }),
+    );
+
+    const res = await post({
+      products: [{ id: "shared", title: "بلوفر تريكو | WIND", description: "وصف المنتج" }],
+      collectionUpserts: [{ slug: "sale", productIds: ["shared"] }],
+    });
+
+    expect(res.status).toBe(200);
+    const writes = commitWrites();
+    const productWrites = writes.filter((write) => write.update.name === doc("products/shared").name);
+    expect(productWrites).toHaveLength(1);
+    expect(productWrites[0].updateMask.fieldPaths).toEqual(["seo.title", "seo.description", "categories"]);
+    expect(productWrites[0].update.fields.seo.mapValue.fields.title.stringValue).toBe("بلوفر تريكو | WIND");
+    expect(productWrites[0].update.fields.categories.arrayValue.values.map((value) => value.stringValue))
+      .toEqual(["/sale", "sale"]);
+    expect(await res.json()).toMatchObject({ success: true, written: { products: ["shared"], assignedProducts: ["shared"] } });
+  });
+
+  it("still writes a product once when it is only in the SEO list", async () => {
+    mocks.get.mockResolvedValue(doc("products/jacket"));
+    const res = await post({ products: [product] });
+
+    expect(res.status).toBe(200);
+    expect(commitWrites()).toHaveLength(1);
+    expect(commitWrites()[0].updateMask.fieldPaths).toEqual(["seo.title", "seo.description"]);
+  });
+});
