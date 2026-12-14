@@ -28,8 +28,12 @@ import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 import {
   validateSeoFieldsPayload,
+  requiredSeoPermissions,
   productSeoFirestorePatch,
-  collectionSeoFirestorePatch,
+  collectionContentFirestorePatch,
+  collectionUpsertFirestorePatch,
+  newCollectionFirestoreFields,
+  mergeProductCategories,
 } from "@/lib/seoFields";
 
 export const dynamic = "force-dynamic";
@@ -84,23 +88,22 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: "invalid_json" }, { status: 400 });
   }
 
-  const { products, collections, error } = validateSeoFieldsPayload(body);
+  const { products, collections, collectionUpserts, error } = validateSeoFieldsPayload(body);
   if (error) {
     return NextResponse.json({ success: false, error }, { status: 400 });
   }
 
-  if (products.length > 0) {
-    const auth = await verifyAdminPermission(request, PERMISSIONS.PRODUCTS_EDIT);
-    if (!auth.ok) return authError(auth);
-  }
-  if (collections.length > 0) {
-    const auth = await verifyAdminPermission(request, PERMISSIONS.COLLECTIONS_EDIT);
+  for (const permission of requiredSeoPermissions({ products, collections, collectionUpserts })) {
+    const auth = await verifyAdminPermission(
+      request,
+      permission === "products.edit" ? PERMISSIONS.PRODUCTS_EDIT : PERMISSIONS.COLLECTIONS_EDIT,
+    );
     if (!auth.ok) return authError(auth);
   }
 
   try {
     const writes = [];
-    const written = { products: [], collections: [] };
+    const written = { products: [], collections: [], createdCollections: [], assignedProducts: [] };
     const cacheKeys = new Set([SITEMAP_KV_KEY, "homepage_data_v1"]);
     const paths = [];
 
@@ -113,10 +116,11 @@ export async function POST(request) {
       paths.push(`/products/${product.id}`);
     }
 
-    if (collections.length > 0) {
+    let bySlug = null;
+    if (collections.length > 0 || collectionUpserts.length > 0) {
       const { documents, truncated } = await firestoreAdminListAll("collections");
       if (truncated) throw new Error("Could not verify all collection targets");
-      const bySlug = new Map();
+      bySlug = new Map();
       for (const doc of documents) {
         const slug = doc.fields?.slug?.stringValue?.replace(/^\//, "");
         if (!slug) continue;
@@ -126,10 +130,57 @@ export async function POST(request) {
         if (!bySlug.has(item.slug)) return notFound(`collection_not_found:${item.slug}`);
         const doc = bySlug.get(item.slug);
         if (!doc) return NextResponse.json({ success: false, error: `ambiguous_collection:${item.slug}` }, { status: 409 });
-        writes.push(prepareWrite(doc, collectionSeoFirestorePatch(item)));
+        writes.push(prepareWrite(doc, collectionContentFirestorePatch(item)));
         written.collections.push(item.slug);
         cacheKeys.add(`collection_${item.slug}`);
         paths.push(`/collections/${item.slug}`);
+      }
+    }
+
+    // إنشاء/تحديث أقسام + تعيين منتجات: التحقق من كل الأهداف أولاً،
+    // ثم كتابة واحدة ذرية مع شرط نسخة المستند.
+    for (const upsert of collectionUpserts) {
+      const nowIso = new Date().toISOString();
+      const existing = bySlug?.get(upsert.slug);
+      if (bySlug?.has(upsert.slug) && !existing) {
+        return NextResponse.json({ success: false, error: `ambiguous_collection:${upsert.slug}` }, { status: 409 });
+      }
+      if (existing) {
+        writes.push(prepareWrite(existing, collectionUpsertFirestorePatch(upsert, nowIso)));
+        written.collections.push(upsert.slug);
+      } else {
+        if (!upsert.name) return notFound(`collection_not_found:${upsert.slug}`);
+        const projectId = process.env.FIREBASE_PROJECT_ID;
+        writes.push({
+          update: {
+            name: `projects/${projectId}/databases/(default)/documents/collections/${upsert.slug}`,
+            fields: newCollectionFirestoreFields(upsert, nowIso),
+          },
+          currentDocument: { exists: false },
+        });
+        written.createdCollections.push(upsert.slug);
+      }
+      cacheKeys.add(`collection_${upsert.slug}`);
+      paths.push(`/collections/${upsert.slug}`);
+
+      for (const productId of upsert.productIds) {
+        const doc = await firestoreAdminGet("products", productId);
+        if (!doc) return notFound(`product_not_found:${productId}`);
+        const current = (doc.fields?.categories?.arrayValue?.values || [])
+          .map((v) => v.stringValue)
+          .filter(Boolean);
+        const merged = mergeProductCategories(current, upsert.slug);
+        if (merged) {
+          writes.push(prepareWrite(doc, {
+            fieldPaths: ["categories"],
+            fields: {
+              categories: { arrayValue: { values: merged.map((v) => ({ stringValue: v })) } },
+            },
+          }));
+          written.assignedProducts.push(productId);
+        }
+        cacheKeys.add(`product_${productId}`);
+        paths.push(`/products/${productId}`);
       }
     }
 
