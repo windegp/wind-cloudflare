@@ -4,6 +4,11 @@ import {
   validateSeoFieldsPayload,
   productSeoFirestorePatch,
   collectionSeoFirestorePatch,
+  collectionContentFirestorePatch,
+  collectionUpsertFirestorePatch,
+  newCollectionFirestoreFields,
+  mergeProductCategories,
+  requiredSeoPermissions,
 } from "@/lib/seoFields";
 
 describe("buildSeoTitle — البراند مرة واحدة", () => {
@@ -70,5 +75,70 @@ describe("Firestore patches — خانات SEO بس", () => {
     const patch = collectionSeoFirestorePatch({ title: "عنوان", description: "وصف" });
     expect(patch.fieldPaths).toEqual(["seoTitle", "seoDescription"]);
     expect(patch.fields.seoDescription.stringValue).toBe("وصف");
+  });
+});
+
+
+describe("توسيع الكتابة من السيرفر — محتوى وإنشاء قسم وتعيين منتجات", () => {
+  it("محتوى القسم السفلي يعدي في الحمولة ويتكتب في bottomDescription", () => {
+    const result = validateSeoFieldsPayload({
+      collections: [{ slug: "sale", title: "العروض | WIND", description: "وصف", bottomDescription: "## عروض" }],
+    });
+    expect(result.error).toBeUndefined();
+    const patch = collectionContentFirestorePatch(result.collections[0]);
+    expect(patch.fieldPaths).toContain("bottomDescription");
+    expect(patch.fields.bottomDescription.stringValue).toBe("## عروض");
+  });
+
+  it("محتوى أطول من الحد يرفض الحمولة كلها", () => {
+    expect(
+      validateSeoFieldsPayload({
+        collections: [{ slug: "sale", title: "t", description: "d", bottomDescription: "x".repeat(10001) }],
+      }).error,
+    ).toBe("invalid_item");
+  });
+
+  it("إنشاء قسم sale بمنتجات: حمولة سليمة وحقول بنفس شكل الإدارة", () => {
+    const result = validateSeoFieldsPayload({
+      collectionUpserts: [{ slug: "sale", name: "العروض", title: "العروض | WIND", productIds: ["a", "b"] }],
+    });
+    expect(result.error).toBeUndefined();
+    const fields = newCollectionFirestoreFields(result.collectionUpserts[0], "2026-12-14T00:00:00.000Z");
+    expect(fields.slug.stringValue).toBe("sale");
+    expect(fields.name.stringValue).toBe("العروض");
+    expect(fields.productCount.integerValue).toBe("2");
+  });
+
+  it("slug غير صالح أو منتج مكرر يترفض", () => {
+    expect(validateSeoFieldsPayload({ collectionUpserts: [{ slug: "Sale Now", name: "x" }] }).error).toBe("invalid_item");
+    expect(
+      validateSeoFieldsPayload({ collectionUpserts: [{ slug: "sale", name: "x", productIds: ["a", "a"] }] }).error,
+    ).toBe("invalid_item");
+  });
+
+  it("تحديث قسم موجود لا يكتب slug ولا يمس حقول غائبة", () => {
+    const patch = collectionUpsertFirestorePatch(
+      { slug: "sale", bottomDescription: "محتوى", productIds: [] },
+      "2026-12-14T00:00:00.000Z",
+    );
+    expect(patch.fieldPaths).toEqual(["bottomDescription", "updatedAt"]);
+    expect(patch.fields.slug).toBeUndefined();
+    expect(patch.fields.name).toBeUndefined();
+  });
+
+  it("تعيين منتج لقسم يضيف slug من غير حذف تصنيفات تانية، ومكرر = لا كتابة", () => {
+    expect(mergeProductCategories(["women-sale", "/women-sale"], "sale")).toEqual([
+      "women-sale", "/women-sale", "sale", "/sale",
+    ]);
+    expect(mergeProductCategories(["sale", "/sale", "x"], "sale")).toBeNull();
+    expect(mergeProductCategories(undefined, "sale")).toEqual(["sale", "/sale"]);
+  });
+
+  it("الصلاحيات: تعيين منتجات يحتاج products.edit وإنشاء قسم يحتاج collections.edit", () => {
+    expect(requiredSeoPermissions({ collectionUpserts: [{ slug: "sale", productIds: ["a"] }] })).toEqual([
+      "products.edit", "collections.edit",
+    ]);
+    expect(requiredSeoPermissions({ collections: [{ slug: "sale" }] })).toEqual(["collections.edit"]);
+    expect(requiredSeoPermissions({ products: [{ id: "a" }] })).toEqual(["products.edit"]);
   });
 });
