@@ -161,13 +161,57 @@ export function requiredSeoPermissions({ products = [], collections = [], collec
   return required;
 }
 
-// دمج slug القسم في categories المنتج من غير حذف أي تصنيف تاني.
-// بيرجع المصفوفة الجديدة، أو null لو المنتج مربوط أصلاً (idempotent).
-export function mergeProductCategories(existingValues, slug) {
+// دمج أكتر من slug قسم في categories المنتج من غير حذف أي تصنيف تاني،
+// وكل slug مرة واحدة حتى لو جاي من أكتر من قسم في نفس الطلب.
+// بيرجع المصفوفة الجديدة، أو null لو المنتج مربوط بكل الأقسام أصلاً (idempotent).
+export function mergeProductCategorySlugs(existingValues, slugs = []) {
   const existing = Array.isArray(existingValues) ? existingValues.filter((v) => typeof v === "string") : [];
-  const wanted = [slug, `/${slug}`];
-  const missing = wanted.filter((v) => !existing.includes(v));
+  const wanted = [];
+  for (const slug of slugs) {
+    for (const value of [slug, `/${slug}`]) {
+      if (!wanted.includes(value)) wanted.push(value);
+    }
+  }
+  const missing = wanted.filter((value) => !existing.includes(value));
   return missing.length === 0 ? null : [...existing, ...missing];
+}
+
+export function mergeProductCategories(existingValues, slug) {
+  return mergeProductCategorySlugs(existingValues, [slug]);
+}
+
+// دمج كتابات الطلب الواحد على نفس المستند في كتابة واحدة.
+// Firestore بيرفض الدفعة كلها لو فيها أكتر من كتابة على نفس المستند، وده بيحصل
+// لما نفس المنتج يتعلّم في أكتر من قسم في نفس الطلب، أو لما ييجي في قايمة SEO
+// ومتعلّم في قسم كمان. الدمج بيجمع مسارات الحقول والقيم في كتابة واحدة؛ ولو نفس
+// المسار جاي بقيمتين مختلفتين ده تعارض حقيقي في الطلب نفسه، مش كتابة تتكرر.
+export function mergeDocumentWrites(entries = []) {
+  const byDocument = new Map();
+  for (const entry of entries) {
+    const name = entry?.doc?.name;
+    if (!name) return { error: "missing_document" };
+    const patch = entry.patch || { fieldPaths: [], fields: {} };
+    const current = byDocument.get(name);
+    if (!current) {
+      byDocument.set(name, {
+        doc: entry.doc,
+        fieldPaths: [...patch.fieldPaths],
+        fields: { ...patch.fields },
+      });
+      continue;
+    }
+    if (current.doc.updateTime !== entry.doc.updateTime) return { error: "stale_document" };
+    for (const fieldPath of patch.fieldPaths) {
+      if (!current.fieldPaths.includes(fieldPath)) current.fieldPaths.push(fieldPath);
+    }
+    for (const [field, value] of Object.entries(patch.fields)) {
+      if (field in current.fields && JSON.stringify(current.fields[field]) !== JSON.stringify(value)) {
+        return { error: "conflicting_write" };
+      }
+      current.fields[field] = value;
+    }
+  }
+  return { writes: [...byDocument.values()] };
 }
 
 export function collectionContentFirestorePatch(item) {

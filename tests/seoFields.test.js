@@ -8,6 +8,8 @@ import {
   collectionUpsertFirestorePatch,
   newCollectionFirestoreFields,
   mergeProductCategories,
+  mergeProductCategorySlugs,
+  mergeDocumentWrites,
   requiredSeoPermissions,
 } from "@/lib/seoFields";
 
@@ -140,5 +142,75 @@ describe("توسيع الكتابة من السيرفر — محتوى وإنش�
     ]);
     expect(requiredSeoPermissions({ collections: [{ slug: "sale" }] })).toEqual(["collections.edit"]);
     expect(requiredSeoPermissions({ products: [{ id: "a" }] })).toEqual(["products.edit"]);
+  });
+});
+
+describe("mergeDocumentWrites — كتابة واحدة لكل مستند في نفس الطلب", () => {
+  const doc = { name: "projects/p/databases/(default)/documents/products/p1", updateTime: "t1" };
+  const otherDoc = { name: "projects/p/databases/(default)/documents/products/p2", updateTime: "t1" };
+  const seoPatch = {
+    fieldPaths: ["seo.title", "seo.description"],
+    fields: {
+      seo: {
+        mapValue: {
+          fields: { title: { stringValue: "أ" }, description: { stringValue: "ب" } },
+        },
+      },
+    },
+  };
+  const categoriesPatch = (slug) => ({
+    fieldPaths: ["categories"],
+    fields: { categories: { arrayValue: { values: [{ stringValue: slug }] } } },
+  });
+
+  it("كتابتين على نفس المستند بيبقوا كتابة واحدة بمسارات الحقول المتجمعة", () => {
+    const { writes } = mergeDocumentWrites([
+      { doc, patch: seoPatch },
+      { doc, patch: categoriesPatch("sale") },
+    ]);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].fieldPaths).toEqual(["seo.title", "seo.description", "categories"]);
+    expect(Object.keys(writes[0].fields)).toEqual(["seo", "categories"]);
+  });
+
+  it("مستندين مختلفين بيفضلوا كتابتين", () => {
+    const { writes } = mergeDocumentWrites([
+      { doc, patch: seoPatch },
+      { doc: otherDoc, patch: categoriesPatch("sale") },
+    ]);
+    expect(writes).toHaveLength(2);
+  });
+
+  it("نفس المسار بقيمتين مختلفتين بيتحسب تعارض مش كتابة مكررة", () => {
+    const { error } = mergeDocumentWrites([
+      { doc, patch: categoriesPatch("sale") },
+      { doc, patch: categoriesPatch("women-sale") },
+    ]);
+    expect(error).toBe("conflicting_write");
+  });
+
+  it("نفس المسار بنفس القيمة بيتحسب مرة واحدة", () => {
+    const { writes } = mergeDocumentWrites([
+      { doc, patch: categoriesPatch("sale") },
+      { doc, patch: categoriesPatch("sale") },
+    ]);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].fieldPaths).toEqual(["categories"]);
+  });
+});
+
+describe("mergeProductCategorySlugs — أكتر من قسم في طلب واحد", () => {
+  it("بيضيف كل الأقسام مرة واحدة من غير مسح التصنيفات الموجودة", () => {
+    expect(mergeProductCategorySlugs(["women-sale"], ["sale", "women-sale"])).toEqual([
+      "women-sale", "sale", "/sale", "/women-sale",
+    ]);
+    expect(mergeProductCategorySlugs([], ["sale", "women-sale"])).toEqual([
+      "sale", "/sale", "women-sale", "/women-sale",
+    ]);
+  });
+
+  it("منتج مربوط بكل الأقسام أصلاً = لا كتابة", () => {
+    expect(mergeProductCategorySlugs(["sale", "/sale", "women-sale", "/women-sale"], ["sale", "women-sale"])).toBeNull();
+    expect(mergeProductCategorySlugs(undefined, [])).toBeNull();
   });
 });
