@@ -9,7 +9,7 @@ vi.mock("@/lib/getProductStatsServer", () => ({ getProductStatsServer: async () 
 vi.mock("@/app/products/[id]/ProductView", () => ({ default: () => null }));
 
 import ProductPage from "@/app/products/[id]/page";
-import { buildProductJsonLd, buildShippingDetailsJsonLd } from "@/lib/seo-helpers";
+import { buildMerchantReturnPolicyJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd } from "@/lib/seo-helpers";
 import { extractProductVariants } from "@/lib/variantOptions";
 
 const IN_STOCK = "https://schema.org/InStock";
@@ -259,4 +259,38 @@ it("renders the ProductGroup JSON-LD on the product page for a variant product",
   expect(product.productGroupID).toBe(bolero.id);
   expect(product.hasVariant).toHaveLength(3);
   expect(product.hasVariant[0].color).toBe("purple");
+  // سياسة الاسترجاع بتوصل لكل Offer على الصفحة الحقيقية، بنفس قيم المتجر.
+  expect(product.hasVariant[0].offers.hasMerchantReturnPolicy).toEqual(
+    buildMerchantReturnPolicyJsonLd(null),
+  );
+});
+
+it("repeats the store return policy inside every Offer, on variants and on a plain Product", () => {
+  const returnPolicy = buildMerchantReturnPolicyJsonLd({ returnPolicy: { merchantReturnDays: 14 } });
+
+  const grouped = buildProductJsonLd(bolero, bolero.id, { availability: IN_STOCK, returnPolicy });
+  expect(grouped).not.toHaveProperty("offers");
+  expect(grouped.hasVariant).toHaveLength(3);
+  for (const variant of grouped.hasVariant) {
+    expect(variant.offers.hasMerchantReturnPolicy).toEqual(returnPolicy);
+  }
+
+  const plain = buildProductJsonLd(
+    { title: "بلوفر", price: 480, images: ["https://example.com/1.jpg"] },
+    "pullover",
+    { availability: IN_STOCK, returnPolicy },
+  );
+  expect(plain.offers.hasMerchantReturnPolicy).toEqual({
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "EG",
+    returnPolicyCountry: "EG",
+    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+    merchantReturnDays: 14,
+    itemDefectReturnFees: "https://schema.org/FreeReturn",
+    customerRemorseReturnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
+  });
+
+  // من غير تمرير السياسة، الـ offers تفضل زي ما كانت — مفيش حقل فاضي أو ناقص.
+  const bare = buildProductJsonLd({ title: "بلوفر", price: 480 }, "pullover", { availability: IN_STOCK });
+  expect(bare.offers).not.toHaveProperty("hasMerchantReturnPolicy");
 });

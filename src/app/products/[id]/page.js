@@ -7,7 +7,7 @@ import { cache } from 'react';
 import { redirect, notFound } from 'next/navigation';
 import { kvGet, kvSet } from "@/lib/kv-cache"; // 🔥 KV Cache
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
-import { buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
+import { buildMerchantReturnPolicyJsonLd, buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
 import { isProductVisible } from "@/lib/variantOptions";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
@@ -146,6 +146,9 @@ export default async function Page({ params, searchParams }) {
   // مكررة في نفس الـ request)، مش من product_${id} cache.
   const siteSettings = await getSiteSettingsServer();
   const shippingDetails = buildShippingDetailsJsonLd(siteSettings);
+  // 🔥 SEO: نفس كائن سياسة الاسترجاع المنشور على مستوى المتجر، يُمرر كمان جوه كل Offer
+  // (تقرير Merchant listings طلب hasMerchantReturnPolicy على مستوى offers).
+  const returnPolicy = buildMerchantReturnPolicyJsonLd(siteSettings);
 
   // 🔥 SEO: aggregateRating — يُضاف فقط لو فيه بيانات تقييمات حقيقية فعلاً (KV أولاً، Firestore عند MISS فقط)
   const productStats = await getProductStatsServer(product.handle || id);
@@ -157,6 +160,7 @@ export default async function Page({ params, searchParams }) {
   const jsonLd = buildProductJsonLd(product, id, {
     availability,
     shippingDetails,
+    returnPolicy,
     stats: productStats,
     category: breadcrumbCategory,
   });

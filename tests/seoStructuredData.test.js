@@ -31,13 +31,14 @@ it("puts the store-wide return policy and public contact details on OnlineStore"
   expect(buildMerchantReturnPolicyJsonLd({ returnPolicy: { merchantReturnDays: 30 } }).merchantReturnDays).toBe(30);
 });
 
-it("renders a Product with a SKU, no Offer policy override, and a three-item breadcrumb", async () => {
+it("renders a Product with a SKU, the store return policy inside the Offer, and a three-item breadcrumb", async () => {
   mocks.kvGet.mockResolvedValueOnce({ id: "bolero", title: "Bolero", sku: "SKU-27", price: 845, collections: ["knitwear"] });
   const page = await ProductPage({ params: Promise.resolve({ id: "bolero" }), searchParams: Promise.resolve({}) });
   const [product, breadcrumb] = page.props.children.slice(0, 2).map((node) => JSON.parse(node.props.dangerouslySetInnerHTML.__html));
   expect(product.sku).toBe("SKU-27");
   expect(product.offers).toHaveProperty("shippingDetails");
-  expect(product.offers).not.toHaveProperty("hasMerchantReturnPolicy");
+  // سياسة الاسترجاع بتتكرر جوه الـ Offer بنفس قيم المتجر (تقرير Merchant listings).
+  expect(product.offers.hasMerchantReturnPolicy).toEqual(buildMerchantReturnPolicyJsonLd(null));
   expect(breadcrumb.itemListElement.map(({ name, item }) => [name, item])).toEqual([
     ["WIND Shopping", "https://windeg.com"],
     ["Knitwear", "https://windeg.com/collections/knitwear"],
@@ -113,11 +114,17 @@ it("builds a named ItemList for collections and drops empty fields", () => {
 });
 
 
-it("uses a 2 to 5 day transit window without a separate handling time", () => {
+it("splits the 2 to 5 day promise into one handling day and 1 to 4 transit days", () => {
   const shipping = buildShippingDetailsJsonLd({ promotions: { shippingCost: 70 } });
   expect(shipping.deliveryTime).toEqual({
     "@type": "ShippingDeliveryTime",
-    transitTime: { "@type": "QuantitativeValue", minValue: 2, maxValue: 5, unitCode: "DAY" },
+    handlingTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 1, unitCode: "DAY" },
+    transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 4, unitCode: "DAY" },
   });
+  // الوعد المنشور ٢-٥ أيام عمل من تأكيد الطلب: جوجل بتحسب handling + transit،
+  // فلازم المجموع يفضل ٢-٥ وميتعداهاش.
+  const { handlingTime, transitTime } = shipping.deliveryTime;
+  expect(handlingTime.minValue + transitTime.minValue).toBe(2);
+  expect(handlingTime.maxValue + transitTime.maxValue).toBe(5);
   expect(shipping.shippingRate).toMatchObject({ maxValue: 70, currency: "EGP" });
 });
