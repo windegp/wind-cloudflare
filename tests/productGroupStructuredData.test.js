@@ -128,40 +128,86 @@ it("keeps a plain Product with single scalars when the product has one colour an
   expect(jsonLd).not.toHaveProperty("hasVariant");
 });
 
-it("leaves every other structured-data field exactly as it was", () => {
+it("leaves every other structured-data field exactly as it was, and keeps offers off the group", () => {
   const shippingDetails = buildShippingDetailsJsonLd({ promotions: { shippingCost: 70 } });
-  const jsonLd = buildProductJsonLd(
+  const grouped = buildProductJsonLd(
     { ...bolero, sku: "SKU-27", description: "<p>بوليرو تريكو</p>", seo: { description: "" } },
     bolero.id,
     { availability: IN_STOCK, shippingDetails, stats: { rating: 4.8, count: 12 }, category: { cleanName: "Knitwear" } },
   );
 
-  expect(jsonLd["@context"]).toBe("https://schema.org");
-  expect(jsonLd.name).toBe("بوليرو كلاسيك طويل");
-  expect(jsonLd.sku).toBe("SKU-27");
-  expect(jsonLd.brand).toEqual({ "@type": "Brand", name: "WIND" });
-  expect(jsonLd.description).toBe("بوليرو تريكو");
-  expect(jsonLd.category).toBe("Knitwear");
-  expect(jsonLd.material).toBe("تريكو");
-  expect(jsonLd.image).toEqual(bolero.images);
-  expect(jsonLd.offers).toEqual({
-    "@type": "Offer",
-    url: "https://windeg.com/products/classic-long-bolero",
-    priceCurrency: "EGP",
-    price: 595,
-    availability: IN_STOCK,
-    itemCondition: "https://schema.org/NewCondition",
-    seller: { "@id": "https://windeg.com/#store" },
-    shippingDetails,
-  });
-  expect(jsonLd.aggregateRating).toEqual({
+  expect(grouped["@context"]).toBe("https://schema.org");
+  expect(grouped.name).toBe("بوليرو كلاسيك طويل");
+  expect(grouped.sku).toBe("SKU-27");
+  expect(grouped.brand).toEqual({ "@type": "Brand", name: "WIND" });
+  expect(grouped.description).toBe("بوليرو تريكو");
+  expect(grouped.category).toBe("Knitwear");
+  expect(grouped.material).toBe("تريكو");
+  expect(grouped.image).toEqual(bolero.images);
+  expect(grouped.aggregateRating).toEqual({
     "@type": "AggregateRating",
     ratingValue: 4.8,
     reviewCount: 12,
     bestRating: 5,
     worstRating: 1,
   });
-  expect(jsonLd.offers).not.toHaveProperty("hasMerchantReturnPolicy");
+  // Google بتعرّف خصائص ProductGroup من غير offers؛ الـ Offer مكانه كل variant.
+  expect(grouped).not.toHaveProperty("offers");
+  expect(grouped.hasVariant.every((variant) => variant.offers.price > 0)).toBe(true);
+  expect(grouped.hasVariant[0].offers.shippingDetails).toEqual(shippingDetails);
+
+  // المنتج العادي (بلا تعدد) بيفضل بنفس الـ offers بالحرف.
+  const plain = buildProductJsonLd(
+    { title: "بلوفر", price: 480, sku: "SKU-9", images: ["https://example.com/1.jpg"], description: "وصف" },
+    "pullover",
+    { availability: IN_STOCK, shippingDetails, stats: { rating: 4.8, count: 12 }, category: { cleanName: "Knitwear" } },
+  );
+  expect(plain["@type"]).toBe("Product");
+  expect(plain.offers).toEqual({
+    "@type": "Offer",
+    url: "https://windeg.com/products/pullover",
+    priceCurrency: "EGP",
+    price: 480,
+    availability: IN_STOCK,
+    itemCondition: "https://schema.org/NewCondition",
+    seller: { "@id": "https://windeg.com/#store" },
+    shippingDetails,
+  });
+  expect(plain.offers).not.toHaveProperty("hasMerchantReturnPolicy");
+});
+
+it("never publishes a variant without an offer", () => {
+  const product = {
+    title: "طقم",
+    price: 0,
+    options: [{ name: "Color", values: "red, blue" }],
+    variants: [
+      { option1Name: "Color", option1Value: "red", variantId: "v1", price: "", inventoryStatus: "IN_STOCK" },
+      { option1Name: "Color", option1Value: "blue", variantId: "v2", price: "", inventoryStatus: "IN_STOCK" },
+    ],
+  };
+  // لا سعر للمنتج ولا للتركيبات: تفضل Product عادي من غير hasVariant ومن غير offers.
+  const noPrice = buildProductJsonLd(product, "set", { availability: IN_STOCK });
+  expect(noPrice["@type"]).toBe("Product");
+  expect(noPrice).not.toHaveProperty("hasVariant");
+  expect(noPrice).not.toHaveProperty("offers");
+  expect(noPrice).not.toHaveProperty("color");
+
+  // سعر المنتج موجود والتركيبة سعرها فاضي: التركيبة بتاخد سعر المنتج.
+  const priced = buildProductJsonLd({ ...product, price: 700 }, "set", { availability: IN_STOCK });
+  expect(priced.hasVariant.map((variant) => variant.offers.price)).toEqual([700, 700]);
+
+  // تركيبة بسعرها وتركيبة بلا سعر ولا سعر للمنتج: اللي بلا سعر بتتشال.
+  const mixed = buildProductJsonLd({
+    ...product,
+    variants: [
+      { option1Name: "Color", option1Value: "red", variantId: "v1", price: "650", inventoryStatus: "IN_STOCK" },
+      { option1Name: "Color", option1Value: "blue", variantId: "v2", price: "", inventoryStatus: "IN_STOCK" },
+    ],
+  }, "set", { availability: IN_STOCK });
+  expect(mixed.hasVariant).toHaveLength(1);
+  expect(mixed.hasVariant[0].color).toBe("red");
+  expect(mixed.hasVariant[0].offers.price).toBe(650);
 });
 
 it("drops duplicate combinations and variants with no real colour or size", () => {

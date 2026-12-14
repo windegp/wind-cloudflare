@@ -217,11 +217,21 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
   // ومخزونها. المنتج اللي عنده لون واحد ومقاس واحد بس بيفضل Product عادي
   // بقيمة نصية واحدة زي ما هو، والبُعد اللي ما بيتغيّرش في المنتج المتغيّر
   // بيفضل كمان قيمة نصية واحدة على الأب.
+  const price = Number(product.price);
+  const hasProductPrice = Number.isFinite(price) && price > 0;
+
   const { colors, sizes } = extractProductColorsSizes(product);
-  const variants = extractProductVariants(product);
   const variesBy = [];
   if (colors.length > 1) variesBy.push("https://schema.org/color");
   if (sizes.length > 1) variesBy.push("https://schema.org/size");
+  // Google بتشترط Offer على كل Product، فتركيبة مش قادرة تحمل سعر (لا سعرها
+  // ولا سعر المنتج رقم أكبر من صفر) ما ينفعش تتبعت كـ Product من غير offers:
+  // بتتشال من hasVariant. ولو مفيش ولا تركيبة قادرة تحمل Offer، الصفحة تفضل
+  // Product عادي زي اليوم بدل ProductGroup من غير variants.
+  const variants = extractProductVariants(product).filter((variant) => {
+    const own = Number(variant.price);
+    return (Number.isFinite(own) && own > 0) || hasProductPrice;
+  });
   const isProductGroup = variesBy.length > 0 && variants.length > 0;
 
   if (isProductGroup) {
@@ -234,8 +244,11 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
   const material = typeof product.material === "string" ? product.material.trim() : "";
   if (material) jsonLd.material = material;
 
-  const price = Number(product.price);
-  if (Number.isFinite(price) && price > 0) {
+  // offers على الأب للـ Product العادي فقط. Google بتعرّف خصائص ProductGroup من
+  // غير offers (المطلوب فيها name، والمستحسن brand/description/productGroupID/
+  // variesBy/hasVariant/url/aggregateRating)، وأمثلتها الرسمية بتحط الـ Offer
+  // جوه كل Product variant، وoffers مطلوبة على كل Product في merchant listing.
+  if (!isProductGroup && hasProductPrice) {
     jsonLd.offers = {
       "@type": "Offer",
       url: `${SITE_URL}/products/${encodeURIComponent(id)}`,
@@ -268,21 +281,17 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
       if (variant.size) variantJsonLd.size = variant.size;
 
       const ownPrice = Number(variant.price);
-      const variantPrice = Number.isFinite(ownPrice) && ownPrice > 0
-        ? ownPrice
-        : (Number.isFinite(price) && price > 0 ? price : null);
-      if (variantPrice) {
-        variantJsonLd.offers = {
-          "@type": "Offer",
-          url: pageUrl,
-          priceCurrency: "EGP",
-          price: variantPrice,
-          availability: getVariantAvailability(product, variant),
-          itemCondition: "https://schema.org/NewCondition",
-          seller: { "@id": STORE_ID },
-        };
-        if (shippingDetails) variantJsonLd.offers.shippingDetails = shippingDetails;
-      }
+      const variantPrice = Number.isFinite(ownPrice) && ownPrice > 0 ? ownPrice : price;
+      variantJsonLd.offers = {
+        "@type": "Offer",
+        url: pageUrl,
+        priceCurrency: "EGP",
+        price: variantPrice,
+        availability: getVariantAvailability(product, variant),
+        itemCondition: "https://schema.org/NewCondition",
+        seller: { "@id": STORE_ID },
+      };
+      if (shippingDetails) variantJsonLd.offers.shippingDetails = shippingDetails;
       return variantJsonLd;
     });
   }
