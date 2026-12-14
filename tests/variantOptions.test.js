@@ -27,7 +27,8 @@ it("reads color/size/material from real product data shapes", () => {
   const jsonLd = buildProductJsonLd(product, "long-knit-cardigan", {
     availability: "https://schema.org/InStock",
   });
-  expect(jsonLd.color).toEqual(["بني", "نبيتي", "أسود"]);
+  // قيمة واحدة نصية: مصفوفة ألوان بتظهر في Search Console كحقل color متكرر.
+  expect(jsonLd.color).toBe("بني/نبيتي/أسود");
   expect(jsonLd.size).toBe("One Size");
   expect(jsonLd.material).toBe("تريكو صوف");
 });
@@ -78,6 +79,30 @@ it("omits color/size/material when the data does not have them", () => {
   expect(jsonLd).not.toHaveProperty("material");
   expect(extractProductColorsSizes({})).toEqual({ colors: [], sizes: [] });
   expect(extractProductColorsSizes(null)).toEqual({ colors: [], sizes: [] });
+});
+
+it("emits color/size once as single values and drops duplicate values", () => {
+  const product = {
+    title: "بلوفر",
+    price: 500,
+    options: [
+      { name: "Color", values: "Black, black , Brown, Brown" },
+      { name: "Size", values: "M, m, L" },
+    ],
+  };
+  expect(extractProductColorsSizes(product)).toEqual({
+    colors: ["Black", "Brown"],
+    sizes: ["M", "L"],
+  });
+  const jsonLd = buildProductJsonLd(product, "pullover", {
+    availability: "https://schema.org/InStock",
+  });
+  expect(jsonLd.color).toBe("Black/Brown");
+  expect(jsonLd.size).toBe("M/L");
+  // الحقل موجود مرة واحدة فقط في النص المُرسل لجوجل.
+  const serialized = JSON.stringify(jsonLd);
+  expect(serialized.match(/"color":/g)).toHaveLength(1);
+  expect(serialized.match(/"size":/g)).toHaveLength(1);
 });
 
 it("treats only Active (or legacy missing) status as visible", () => {

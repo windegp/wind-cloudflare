@@ -77,7 +77,15 @@ function splitValues(values) {
 }
 
 function unique(values) {
-  return [...new Set(values)];
+  // إزالة التكرار بدون حساسية لحالة الأحرف أو المسافات الزائدة،
+  // مع الحفاظ على أول صيغة مكتوبة للقيمة (مثل "Black" و"black ").
+  const seen = new Set();
+  return values.filter((value) => {
+    const key = value.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**

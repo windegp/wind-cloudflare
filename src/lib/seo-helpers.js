@@ -191,11 +191,13 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
   // اللون والمقاس والخامة موجودين فعلاً في بيانات المنتج:
   // اللون/المقاس من options أو variants (variantOptions.js)، والخامة من
   // خانة material في لوحة التحكم. يُرسل كل واحد فقط لو متعبي فعلاً.
+  // Google Merchant listings تقبل قيمة واحدة فقط لحقل color/size:
+  // إرسال مصفوفة بقيم متعددة بيظهر في Search Console كـ "الحقل color متكرر"
+  // (إيميل 2026-12-14). لذلك تُدمج القيم الحقيقية كلها في نص واحد مفصول بـ "/"
+  // (نفس اتفاقية Google للألوان المتعددة)، من غير حذف أي لون أو مقاس فعلي.
   const { colors, sizes } = extractProductColorsSizes(product);
-  if (colors.length === 1) jsonLd.color = colors[0];
-  else if (colors.length > 1) jsonLd.color = colors;
-  if (sizes.length === 1) jsonLd.size = sizes[0];
-  else if (sizes.length > 1) jsonLd.size = sizes;
+  if (colors.length) jsonLd.color = colors.join("/");
+  if (sizes.length) jsonLd.size = sizes.join("/");
   const material = typeof product.material === "string" ? product.material.trim() : "";
   if (material) jsonLd.material = material;
 
