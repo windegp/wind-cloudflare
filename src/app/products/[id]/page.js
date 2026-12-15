@@ -117,12 +117,24 @@ export default async function Page({ params, searchParams }) {
   const { id } = await params; // 🔥 Next.js 15 Fix
   const sParams = await searchParams; // 🔥 Next.js 15 Fix
   const sourceCat = sParams?.cat;
+  // ?color= بيختار لون الـ variant مسبقاً (رابط إعلان/كتالوج للون بعينه).
+  // التحقق إنه لون حقيقي من ألوان المنتج بيحصل في ProductView، وهنا بنمرر
+  // القيمة الخام بس. الصفحة أصلاً بتقرأ searchParams عشان cat، فمفيش تكلفة
+  // ديناميكية جديدة.
+  const colorParam = Array.isArray(sParams?.color) ? sParams.color[0] : sParams?.color;
+  const requestedColor = typeof colorParam === "string" ? colorParam : "";
   const product = await getProductData(id);
 
   // 🔥 المنتج تم نقله لرابط جديد (handle تغيّر من الإدارة) — تحويل 301 فوري
-  // يحافظ على فهرسة محركات البحث وفعالية الإعلانات القديمة بدل عرض صفحة فاضية
+  // يحافظ على فهرسة محركات البحث وفعالية الإعلانات القديمة بدل عرض صفحة فاضية.
+  // بنحافظ على ?color= و?cat= عشان اختيار اللون والـ breadcrumb ما يضيعوش
+  // مع التحويل.
   if (product?.__redirectTo) {
-    redirect(`/products/${product.__redirectTo}`);
+    const preserved = new URLSearchParams();
+    if (typeof sourceCat === "string" && sourceCat) preserved.set("cat", sourceCat);
+    if (requestedColor) preserved.set("color", requestedColor);
+    const query = preserved.toString();
+    redirect(`/products/${product.__redirectTo}${query ? `?${query}` : ""}`);
   }
 
   if (!product) notFound();
@@ -185,7 +197,7 @@ export default async function Page({ params, searchParams }) {
           dangerouslySetInnerHTML={{ __html: jsonLdHtml(breadcrumbJsonLd) }}
         />
       )}
-      <ProductView initialProduct={sanitizedProduct} breadcrumbCategory={breadcrumbCategory} />
+      <ProductView initialProduct={sanitizedProduct} breadcrumbCategory={breadcrumbCategory} requestedColor={requestedColor} />
     </>
   );
 }

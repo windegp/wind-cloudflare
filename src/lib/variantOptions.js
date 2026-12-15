@@ -170,6 +170,29 @@ export function extractProductVariants(product) {
   return result;
 }
 
+/**
+ * اللون المطلوب من رابط المنتج (?color=) لو هو فعلاً من ألوان المنتج.
+ * المطابقة بتتجاهل حالة الأحرف والمسافات الزائدة، وبتقبل صيغة الـ slug
+ * (baby-blue) زي ما بتظهر في معرّفات الكتالوج، لكنها بترجع دائماً الاسم
+ * المخزّن نفسه عشان selectedColor يطابق الـ swatch والـ variant بالحرف.
+ * أي قيمة مش موجودة في ألوان المنتج بترجع "" فيفضل الاختيار الابتدائي
+ * الحالي (أول لون) من غير أي تغيير.
+ */
+export function resolveRequestedColor(product, requested) {
+  const raw = Array.isArray(requested) ? requested[0] : requested;
+  if (typeof raw !== "string") return "";
+
+  const normalize = (value) =>
+    String(value).trim().toLowerCase().replace(/[\s_-]+/g, "-");
+  const wanted = normalize(raw);
+  if (!wanted) return "";
+
+  let { colors } = extractProductColorsSizes(product);
+  if (!colors.length) colors = splitValues(product?.colors);
+
+  return colors.find((color) => normalize(color) === wanted) || "";
+}
+
 /** منتج ظاهر للعملاء؟ غياب status = منتج قديم ظاهر. أي قيمة غير Active = مخفي. */
 export function isProductVisible(product) {
   const status = product?.status;

@@ -19,9 +19,10 @@ import { getCatalogId } from "@/lib/catalogId";
 import { gaViewItem, gaAddToCart } from "@/lib/gaTrack";
 import { getInventoryPresentation, INVENTORY_STATUS } from "@/lib/inventoryHelpers";
 import { getProductDisplayOffers } from "@/lib/productOfferDisplay";
+import { resolveRequestedColor } from "@/lib/variantOptions";
 import ProductBreadcrumb from "./ProductBreadcrumb";
 
-export default function ProductView({ initialProduct, breadcrumbCategory }) {
+export default function ProductView({ initialProduct, breadcrumbCategory, requestedColor }) {
   const { id } = useParams();
   const pathname = usePathname();
 
@@ -245,7 +246,22 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
           ? firstColor?.name || ''
           : firstColor || '';
 
+      // ?color= من الرابط: لو اللون المطلوب من ألوان المنتج فعلاً بيبقى هو
+      // الاختيار الابتدائي بدل أول لون، وبنعرض صورة الـ swatch بتاعته زي ما
+      // بيحصل بالظبط لما العميلة تضغط على اللون بنفسها. قيمة مش موجودة في
+      // ألوان المنتج بتتجاهل ويفضل السلوك الحالي زي ما هو.
+      const preselectedColor = resolveRequestedColor(activeProduct, requestedColor);
+      const preselectedSwatch = preselectedColor
+        ? activeProduct.colorSwatches?.[preselectedColor]
+        : null;
+      const preselectedImage =
+        typeof preselectedSwatch === 'string' &&
+        (preselectedSwatch.startsWith('http') || preselectedSwatch.includes('/'))
+          ? preselectedSwatch
+          : '';
+
       setActiveImage(
+        preselectedImage ||
         activeProduct.images?.[0] ||
         activeProduct.mainImage ||
         activeProduct.image ||
@@ -254,12 +270,12 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
 
       setActiveIdx(0);
       setSelectedSize(initialSize || sizeFallback || '');
-      setSelectedColor(initialColor || colorFallback || '');
+      setSelectedColor(preselectedColor || initialColor || colorFallback || '');
       setQuantity(1);
     }
 
     setLoading(false);
-  }, [activeProduct, id]);
+  }, [activeProduct, id, requestedColor]);
 
   useEffect(() => { if (swrRelated) setRelatedProducts(swrRelated); }, [swrRelated]);
   useEffect(() => {
