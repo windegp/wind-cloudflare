@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { guideImageObjectPosition } from "@/lib/guideImagePosition";
 
 // كارت موضوع واحد في «دليل الشراء» — يُستخدم في الرئيسية (مع الـpager)
 // وفي صفحة /guides (كل المواضيع في الـHTML). مفيش أي hooks هنا عشان
@@ -22,6 +23,7 @@ export default function GuideCard({ guide }) {
             src={mobile}
             alt={guide.title}
             loading="lazy"
+            style={{ objectPosition: guideImageObjectPosition(guide) }}
             className="w-full h-[250px] md:h-[300px] object-cover opacity-90 transition-opacity duration-300 group-hover:opacity-100"
           />
         </picture>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGuidesData } from "@/lib/guidesServer";
 import GuideBody from "@/components/guides/GuideBody";
+import { guideImageObjectPosition } from "@/lib/guideImagePosition";
 
 export const revalidate = 3600;
 
@@ -76,6 +77,7 @@ export default async function GuidePage({ params }) {
           <img
             src={guide.imageMobile || guide.imageDesktop || guide.image}
             alt={guide.title}
+            style={{ objectPosition: guideImageObjectPosition(guide) }}
             className="w-full h-[340px] md:h-[440px] object-cover opacity-90"
           />
         </picture>
@@ -128,6 +130,7 @@ export default async function GuidePage({ params }) {
                       src={other.imageMobile || other.imageDesktop || other.image}
                       alt={other.title}
                       loading="lazy"
+                      style={{ objectPosition: guideImageObjectPosition(other) }}
                       className="w-full h-[210px] object-cover opacity-90 transition-opacity duration-300 group-hover:opacity-100"
                     />
                   </picture>

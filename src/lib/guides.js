@@ -8,6 +8,11 @@
 // server-only: الملف ده فيه نصوص الأدلة كاملة، وممنوع يتستورد في أي مكوّن client
 // (server-only بيرمي خطأ وقت البناء لو حصل ده). العميل بياخد slug/title/excerpt بس.
 import "server-only";
+import {
+  DEFAULT_GUIDE_IMAGE_POSITION_Y,
+  isValidGuideImagePositionY,
+  normalizeGuideImagePositionY,
+} from "./guideImagePosition";
 
 export const DEFAULT_GUIDES = [
   {
@@ -21,7 +26,8 @@ export const DEFAULT_GUIDES = [
     "image": "https://media.windeg.com/products/womens-turtleneck-pullover-img-20_hOcrQRBya.jpg",
     "imageMobile": "https://media.windeg.com/products/womens-turtleneck-pullover-img-20_hOcrQRBya.jpg",
     "imageDesktop": "https://media.windeg.com/products/womens-turtleneck-pullover-img-20_hOcrQRBya.jpg",
-    "published": true
+    "published": true,
+    "imagePositionY": 20
   },
   {
     "slug": "melton-vs-knit-vs-jokh",
@@ -34,7 +40,8 @@ export const DEFAULT_GUIDES = [
     "image": "https://media.windeg.com/products/eac9315b-eeec-4d62-9f3e-851d9e719166.webp",
     "imageMobile": "https://media.windeg.com/products/eac9315b-eeec-4d62-9f3e-851d9e719166.webp",
     "imageDesktop": "https://media.windeg.com/products/eac9315b-eeec-4d62-9f3e-851d9e719166.webp",
-    "published": true
+    "published": true,
+    "imagePositionY": 20
   },
   {
     "slug": "choosing-a-long-bolero",
@@ -47,7 +54,8 @@ export const DEFAULT_GUIDES = [
     "image": "https://media.windeg.com/products/classic-long-bolero-img-0_J2kgO74KP.jpg",
     "imageMobile": "https://media.windeg.com/products/classic-long-bolero-img-0_J2kgO74KP.jpg",
     "imageDesktop": "https://media.windeg.com/products/classic-long-bolero-img-0_J2kgO74KP.jpg",
-    "published": true
+    "published": true,
+    "imagePositionY": 20
   }
 ];
 
@@ -74,7 +82,12 @@ function cleanImageUrl(value) {
 
 // دمج مستند Firestore (إن وُجد) فوق الافتراضي؛ الحقول الفارغة لا تمسح النص.
 export function mergeGuide(defaultGuide, stored) {
-  if (!stored || typeof stored !== "object") return { ...defaultGuide };
+  if (!stored || typeof stored !== "object") {
+    return {
+      ...defaultGuide,
+      imagePositionY: normalizeGuideImagePositionY(defaultGuide?.imagePositionY),
+    };
+  }
   const merged = { ...defaultGuide };
   for (const field of TEXT_FIELDS) {
     if (typeof stored[field] === "string" && stored[field].trim()) {
@@ -89,6 +102,9 @@ export function mergeGuide(defaultGuide, stored) {
   merged.imageMobile = merged.imageMobile || merged.imageDesktop || merged.image || "";
   merged.imageDesktop = merged.imageDesktop || merged.imageMobile;
   merged.image = merged.imageDesktop || merged.imageMobile || merged.image || "";
+  merged.imagePositionY = isValidGuideImagePositionY(stored.imagePositionY)
+    ? normalizeGuideImagePositionY(stored.imagePositionY)
+    : normalizeGuideImagePositionY(merged.imagePositionY);
   if (typeof stored.published === "boolean") merged.published = stored.published;
   if (typeof stored.publishedAt === "string" && stored.publishedAt) merged.publishedAt = stored.publishedAt;
   if (typeof stored.updatedAt === "string") merged.updatedAt = stored.updatedAt;
@@ -178,6 +194,13 @@ export function validateGuidePayload(body) {
   if (typeof body.publishedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.publishedAt)) {
     guide.publishedAt = body.publishedAt;
   }
+  if (body.imagePositionY !== undefined && !isValidGuideImagePositionY(body.imagePositionY)) {
+    return { error: "invalid_image_position" };
+  }
+  guide.imagePositionY =
+    body.imagePositionY === undefined
+      ? DEFAULT_GUIDE_IMAGE_POSITION_Y
+      : normalizeGuideImagePositionY(body.imagePositionY);
   guide.published = body.published !== false;
   return { guide };
 }
