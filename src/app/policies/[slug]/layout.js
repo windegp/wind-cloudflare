@@ -4,6 +4,7 @@
 import { getDb } from "@/lib/firebase";
 import { getEdgeDb } from "@/lib/firebase-edge";
 import { doc, getDoc } from "firebase/firestore/lite";
+import { policyHtmlFor } from "@/lib/policies";
 
 const FALLBACK_TITLES = {
   "shipping-policy": "سياسة الشحن والتوصيل",
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }) {
     if (snap.exists()) {
       const data = snap.data();
       if (typeof data.title === "string" && data.title.trim()) title = data.title.trim();
-      const text = String(data.htmlContent || data.content || data.description || "")
+      const text = String(policyHtmlFor(slug, data.htmlContent, data.updatedAt) || data.content || data.description || "")
         .replace(/<[^>]+>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
