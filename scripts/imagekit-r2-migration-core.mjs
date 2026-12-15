@@ -240,8 +240,35 @@ export function recordVerifiedDestination(state, sourcePath, copied, layoutVersi
   return state.copied[sourcePath].destinations[layoutVersion];
 }
 
-/** Walk every reachable Firestore collection recursively, reading each document once. */
-export async function scanFirestoreRecursively(db, { collectPaths, countLinks }) {
+/**
+ * Top-level collections that can hold ImageKit image URLs, verified against the app code:
+ * products (product photos), collections/categories (collection artwork), Reviews/reviews
+ * (review imageUrls), homepage (hero slides/layout), settings (siteSettings logo/banners),
+ * Policies/policies (policy page content). Everything else (Orders, Customers, analytics,
+ * whatsapp, admins, promoCodes, offers, ProductStats, System...) holds no image URLs, and
+ * scanning it burned ~34k Firestore reads on 2026-12-15 without finishing.
+ */
+export const FIRESTORE_IMAGE_COLLECTIONS = Object.freeze([
+  "products",
+  "collections",
+  "categories",
+  "Reviews",
+  "reviews",
+  "homepage",
+  "settings",
+  "Policies",
+  "policies",
+]);
+
+/** Subcollections under image-bearing documents that never hold image URLs. */
+export const FIRESTORE_EXCLUDED_SUBCOLLECTIONS = Object.freeze(["inventoryHistory"]);
+
+/**
+ * Walk only the image-bearing Firestore collections (recursing into their subcollections,
+ * minus known non-image ones), reading each document once. Never listCollections()s the
+ * whole database: orders/customers/analytics are huge and hold no ImageKit URLs.
+ */
+export async function scanFirestoreRecursively(db, { collectPaths, countLinks, collections = FIRESTORE_IMAGE_COLLECTIONS }) {
   const referencesByPath = new Map();
   const countsByCollection = new Map();
   const seenCollectionPaths = new Set();
@@ -275,7 +302,10 @@ export async function scanFirestoreRecursively(db, { collectPaths, countLinks })
       }
 
       const subcollections = await doc.ref.listCollections();
-      for (const subcollection of subcollections) await visitCollection(subcollection);
+      for (const subcollection of subcollections) {
+        if (FIRESTORE_EXCLUDED_SUBCOLLECTIONS.includes(subcollection.path.split("/").at(-1))) continue;
+        await visitCollection(subcollection);
+      }
     }
 
     countsByCollection.set(collectionRef.path, {
@@ -286,12 +316,13 @@ export async function scanFirestoreRecursively(db, { collectPaths, countLinks })
     });
   }
 
-  for (const collectionRef of await db.listCollections()) await visitCollection(collectionRef);
+  for (const name of collections) await visitCollection(db.collection(name));
 
   return {
     referencesByPath,
     counts: [...countsByCollection.values()],
     documentsScanned: seenDocumentPaths.size,
+    scannedCollections: [...collections],
   };
 }
 
@@ -305,9 +336,13 @@ export function serializeFirestoreManifest(firestore) {
   }
 
   return {
-    version: 1,
+    // v2: scoped scan of image-bearing collections only. v1 manifests came from a
+    // full-database scan and may reference Orders/Customers docs; they are rejected
+    // so the operator rebuilds with --refresh-manifest (now a few hundred reads).
+    version: 2,
     createdAt: new Date().toISOString(),
     documentsScanned: firestore.documentsScanned,
+    scannedCollections: firestore.scannedCollections || [...FIRESTORE_IMAGE_COLLECTIONS],
     counts: firestore.counts,
     referencesByPath: [...firestore.referencesByPath.entries()].map(
       ([sourcePath, references]) => ({
@@ -323,9 +358,14 @@ export function serializeFirestoreManifest(firestore) {
  * Invalid manifests fail closed instead of silently triggering another scan.
  */
 export function deserializeFirestoreManifest(manifest) {
+  if (manifest?.version === 1) {
+    throw new Error(
+      "Firestore manifest is v1 (full-database scan). Rebuild it with --refresh-manifest; the scoped scan reads only image-bearing collections.",
+    );
+  }
   if (
     !manifest ||
-    manifest.version !== 1 ||
+    manifest.version !== 2 ||
     !Array.isArray(manifest.referencesByPath) ||
     !Array.isArray(manifest.counts) ||
     !Number.isInteger(manifest.documentsScanned)
@@ -366,6 +406,7 @@ export function deserializeFirestoreManifest(manifest) {
     referencesByPath,
     counts: manifest.counts,
     documentsScanned: manifest.documentsScanned,
+    scannedCollections: manifest.scannedCollections || [],
   };
 }
 

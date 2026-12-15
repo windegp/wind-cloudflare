@@ -61,8 +61,17 @@ function fakeCollection(path, docs) {
   };
 }
 
+function fakeDb(collectionsByName) {
+  return {
+    collection: vi.fn((name) => collectionsByName[name] || fakeCollection(name, [])),
+    listCollections: vi.fn(async () => {
+      throw new Error("scan must not list every collection in the database");
+    }),
+  };
+}
+
 describe("ImageKit R2 migration checkpoints", () => {
-  it("recursively scans nested collections and reads each document once", async () => {
+  it("scans only image-bearing collections, recursing into subcollections except inventoryHistory", async () => {
     const review = fakeDocument("products/p1/reviews/r1", { photo: imageUrl });
     const history = fakeDocument("products/p1/inventoryHistory/h1", { photo: imageUrl });
     const reviews = fakeCollection("products/p1/reviews", [review]);
@@ -71,19 +80,24 @@ describe("ImageKit R2 migration checkpoints", () => {
     const products = fakeCollection("products", [product]);
     const order = fakeDocument("Orders/o1", { image: imageUrl });
     const orders = fakeCollection("Orders", [order]);
-    const db = { listCollections: vi.fn(async () => [products, products, orders]) };
+    const db = fakeDb({ products, Orders: orders });
 
     const scanned = await scanFirestoreRecursively(db, {
       collectPaths: (value) => value.photo || value.image ? new Set([imagePath]) : new Set(),
       countLinks: (value) => value.photo || value.image ? 1 : 0,
     });
 
-    expect(scanned.documentsScanned).toBe(4);
-    expect(scanned.referencesByPath.get(imagePath).size).toBe(3);
+    // product + its reviews subcollection only: Orders and inventoryHistory are never read.
+    expect(scanned.documentsScanned).toBe(2);
+    expect(scanned.referencesByPath.get(imagePath).size).toBe(1);
     expect(scanned.referencesByPath.get(imagePath).has("products/p1/reviews/r1")).toBe(true);
-    expect(scanned.referencesByPath.get(imagePath).has("products/p1/inventoryHistory/h1")).toBe(true);
-    expect([products, orders, reviews, inventoryHistory].every((collection) => collection.get.mock.calls.length === 1)).toBe(true);
-    expect([product, review, history, order].every((doc) => doc.data.mock.calls.length === 1)).toBe(true);
+    expect(orders.get).not.toHaveBeenCalled();
+    expect(inventoryHistory.get).not.toHaveBeenCalled();
+    expect(order.data).not.toHaveBeenCalled();
+    expect(history.data).not.toHaveBeenCalled();
+    expect(db.listCollections).not.toHaveBeenCalled();
+    expect(scanned.scannedCollections).toContain("products");
+    expect(scanned.scannedCollections).not.toContain("Orders");
   });
 
   it("serializes and restores a Firestore manifest without losing document references", async () => {
@@ -92,7 +106,7 @@ describe("ImageKit R2 migration checkpoints", () => {
       fakeCollection("products/p1/reviews", [review]),
     ]);
     const products = fakeCollection("products", [product]);
-    const db = { listCollections: vi.fn(async () => [products]) };
+    const db = fakeDb({ products });
 
     const scanned = await scanFirestoreRecursively(db, {
       collectPaths: (value) => value.photo ? new Set([imagePath]) : new Set(),
@@ -121,6 +135,17 @@ describe("ImageKit R2 migration checkpoints", () => {
     expect(() => deserializeFirestoreManifest({ version: 99 })).toThrow(
       "Invalid or unsupported Firestore manifest",
     );
+  });
+
+  it("rejects a v1 full-database manifest and tells the operator to rebuild scoped", () => {
+    expect(() =>
+      deserializeFirestoreManifest({
+        version: 1,
+        documentsScanned: 34000,
+        counts: [],
+        referencesByPath: [],
+      }),
+    ).toThrow(/--refresh-manifest/);
   });
 
   it("preserves completed documents when resuming the same scan", () => {
@@ -206,7 +231,7 @@ describe("ImageKit R2 migration checkpoints", () => {
     const data = { title: "Product" };
     const product = fakeDocument("products/p1", data);
     const products = fakeCollection("products", [product]);
-    const db = { listCollections: vi.fn(async () => [products]) };
+    const db = fakeDb({ products });
     const scanOptions = {
       collectPaths: (value) => value.image ? new Set([imagePath]) : new Set(),
       countLinks: (value) => value.image ? 1 : 0,

@@ -781,7 +781,7 @@ async function loadOrCreateFirestoreManifest({
   }
 
   const scanId = randomUUID();
-  console.log("Creating a new Firestore inventory. This performs a full Firestore scan...");
+  console.log("Creating a new Firestore inventory. Scanning image-bearing collections only (products, collections, Reviews, homepage, settings, Policies)...");
 
   const firestore = await scanFirestoreAdmin(getAdminDb());
   const serialized = serializeFirestoreManifest(firestore);
@@ -807,7 +807,7 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
     console.log("Usage: node scripts/migrate-imagekit-to-r2.mjs [--apply] [--refresh-manifest] [--limit N] [--state-dir PATH] [--rewrite-source]");
-console.log("Default creates or reuses a local Firestore manifest without changing Firestore. --apply copies/verifies R2 files and updates matching Firestore URLs. --refresh-manifest performs a new full Firestore scan. ImageKit objects are never deleted.");
+console.log("Default creates or reuses a local Firestore manifest without changing Firestore. --apply copies/verifies R2 files and updates matching Firestore URLs. --refresh-manifest rescans only image-bearing collections (a few hundred reads, never Orders/Customers). ImageKit objects are never deleted.");
     return;
   }
 
