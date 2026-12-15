@@ -36,9 +36,10 @@ export default function DynamicPolicyPage() {
     }
   }, [data]);
 
-  // Signal readiness when policy data loads (FIX: add pathname to ensure re-trigger on navigation)
+  // Signal readiness once loading settles, even when no policy document
+  // exists, so the global loader never hangs on an empty policy page.
   useEffect(() => {
-    if (!loading && (data || policyHtmlFor(slug, null))) {
+    if (!loading) {
       signalPageReady();
     }
   }, [loading, data, pathname, signalPageReady, slug]);
@@ -47,16 +48,20 @@ export default function DynamicPolicyPage() {
 
   // المحتوى المحفوظ من الأدمن يعلو على الافتراضي المعتمد (سياسة الشحن).
   const htmlContent = policyHtmlFor(slug, data?.htmlContent);
-  const usingDefault = !(typeof data?.htmlContent === "string" && data.htmlContent.trim());
+  const hasAdminContent = typeof data?.htmlContent === "string" && data.htmlContent.trim();
+  const isEmpty = !htmlContent;
+  // الخلفية البيضاء للمحتوى الافتراضي الفعلي أو لحالة الفراغ فقط؛
+  // محتوى الأدمن مصمم على خلفية داكنة كما هو.
+  const lightBackground = isEmpty || !hasAdminContent;
 
   return (
     <div className="policy-wrapper" dir="rtl">
       <style jsx>{`
         /* شلنا الفراغات اللي كانت بتخنق التصميم من برة */
         .policy-wrapper {
-          background: ${usingDefault ? "#fff" : "#000"};
+          background: ${lightBackground ? "#fff" : "#000"};
           min-height: 100vh;
-          color: #fff;
+          color: ${lightBackground ? "#1A1A1A" : "#fff"};
           padding: 0; /* تم إزالة الـ padding الكبير */
           font-family: 'Cairo', sans-serif;
           overflow-x: hidden;
@@ -64,13 +69,26 @@ export default function DynamicPolicyPage() {
         .html-content {
           width: 100%;
         }
+        .policy-empty {
+          color: #1A1A1A;
+          background: #fff;
+          text-align: center;
+          padding: 64px 20px;
+          font-size: 16px;
+        }
       `}</style>
 
-      {/* المحتوى الجاي من الأدمن هيتعرض هنا مباشرة بملء الشاشة */}
-      <main 
-        className="html-content"
-        dangerouslySetInnerHTML={{ __html: htmlContent || "<p className='text-center mt-10'>لا يوجد محتوى متاح حالياً.</p>" }} 
-      />
+      {isEmpty ? (
+        <main className="html-content">
+          <p className="policy-empty">لا يوجد محتوى متاح حالياً.</p>
+        </main>
+      ) : (
+        /* المحتوى الجاي من الأدمن هيتعرض هنا مباشرة بملء الشاشة */
+        <main
+          className="html-content"
+          dangerouslySetInnerHTML={{ __html: htmlContent }}
+        />
+      )}
     </div>
   );
 }
