@@ -9,7 +9,7 @@ import { kvGet, kvSet } from "@/lib/kv-cache"; // 🔥 KV Cache
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
 import { buildMerchantReturnPolicyJsonLd, buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
-import { isProductVisible } from "@/lib/variantOptions";
+import { isProductVisible, resolveRequestedColorSelection } from "@/lib/variantOptions";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
 import { buildSeoTitle } from "@/lib/seoFields";
 
@@ -117,12 +117,24 @@ export default async function Page({ params, searchParams }) {
   const { id } = await params; // 🔥 Next.js 15 Fix
   const sParams = await searchParams; // 🔥 Next.js 15 Fix
   const sourceCat = sParams?.cat;
+  // ?color= بيختار لون الـ variant مسبقاً (رابط إعلان/كتالوج للون بعينه).
+  // التحقق إنه لون حقيقي من ألوان المنتج بيحصل في ProductView، وهنا بنمرر
+  // القيمة الخام بس. الصفحة أصلاً بتقرأ searchParams عشان cat، فمفيش تكلفة
+  // ديناميكية جديدة.
+  const colorParam = Array.isArray(sParams?.color) ? sParams.color[0] : sParams?.color;
+  const requestedColor = typeof colorParam === "string" ? colorParam : "";
   const product = await getProductData(id);
 
   // 🔥 المنتج تم نقله لرابط جديد (handle تغيّر من الإدارة) — تحويل 301 فوري
-  // يحافظ على فهرسة محركات البحث وفعالية الإعلانات القديمة بدل عرض صفحة فاضية
+  // يحافظ على فهرسة محركات البحث وفعالية الإعلانات القديمة بدل عرض صفحة فاضية.
+  // بنحافظ على ?color= و?cat= عشان اختيار اللون والـ breadcrumb ما يضيعوش
+  // مع التحويل.
   if (product?.__redirectTo) {
-    redirect(`/products/${product.__redirectTo}`);
+    const preserved = new URLSearchParams();
+    if (typeof sourceCat === "string" && sourceCat) preserved.set("cat", sourceCat);
+    if (requestedColor) preserved.set("color", requestedColor);
+    const query = preserved.toString();
+    redirect(`/products/${product.__redirectTo}${query ? `?${query}` : ""}`);
   }
 
   if (!product) notFound();
@@ -152,6 +164,10 @@ export default async function Page({ params, searchParams }) {
 
   // 🔥 SEO: aggregateRating — يُضاف فقط لو فيه بيانات تقييمات حقيقية فعلاً (KV أولاً، Firestore عند MISS فقط)
   const productStats = await getProductStatsServer(product.handle || id);
+
+  // اختيار اللون من ?color= بيتحل على السيرفر، فالصورة اللي في HTML أول رسم
+  // بتبقى صورة اللون المطلوب نفسه بدل ما تتبدّل بعد الـ hydration.
+  const requestedSelection = resolveRequestedColorSelection(product, requestedColor);
 
   // 🔥 SEO: BreadcrumbList منفصل تماماً عن Product schema — ونفس الكاتيجوري بتتستخدم في category
   const breadcrumbCategory = getProductBreadcrumbCategory(product, sourceCat);
@@ -185,7 +201,13 @@ export default async function Page({ params, searchParams }) {
           dangerouslySetInnerHTML={{ __html: jsonLdHtml(breadcrumbJsonLd) }}
         />
       )}
-      <ProductView initialProduct={sanitizedProduct} breadcrumbCategory={breadcrumbCategory} />
+      <ProductView
+        initialProduct={sanitizedProduct}
+        breadcrumbCategory={breadcrumbCategory}
+        requestedColor={requestedColor}
+        initialColorName={requestedSelection.color}
+        initialColorImage={requestedSelection.image}
+      />
     </>
   );
 }

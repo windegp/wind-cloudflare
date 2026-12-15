@@ -170,6 +170,56 @@ export function extractProductVariants(product) {
   return result;
 }
 
+/**
+ * اللون المطلوب من رابط المنتج (?color=) لو هو فعلاً من ألوان المنتج.
+ * المطابقة بتتجاهل حالة الأحرف والمسافات الزائدة، وبتقبل صيغة الـ slug
+ * (baby-blue) زي ما بتظهر في معرّفات الكتالوج، لكنها بترجع دائماً الاسم
+ * المخزّن نفسه عشان selectedColor يطابق الـ swatch والـ variant بالحرف.
+ * أي قيمة مش موجودة في ألوان المنتج بترجع "" فيفضل الاختيار الابتدائي
+ * الحالي (أول لون) من غير أي تغيير.
+ */
+export function resolveRequestedColor(product, requested) {
+  const raw = Array.isArray(requested) ? requested[0] : requested;
+  if (typeof raw !== "string") return "";
+
+  const normalize = (value) =>
+    String(value).trim().toLowerCase().replace(/[\s_-]+/g, "-");
+  const wanted = normalize(raw);
+  if (!wanted) return "";
+
+  let { colors } = extractProductColorsSizes(product);
+  if (!colors.length) colors = splitValues(product?.colors);
+
+  return colors.find((color) => normalize(color) === wanted) || "";
+}
+
+/** هل قيمة الـ swatch رابط صورة فعلاً، مش اسم لون أو كود hex؟ */
+export function isSwatchImageValue(value) {
+  return typeof value === "string" && (value.startsWith("http") || value.includes("/"));
+}
+
+/**
+ * اللون المطلوب من ?color= مع صورة الـ swatch بتاعته لو القيمة صورة فعلاً.
+ * بيرجع { color, image }، والاتنين فاضيين لو اللون مش من ألوان المنتج —
+ * يعني نفس سلوك resolveRequestedColor من غير أي تخمين.
+ */
+export function resolveRequestedColorSelection(product, requested) {
+  const color = resolveRequestedColor(product, requested);
+  if (!color) return { color: "", image: "" };
+  const swatch = product?.colorSwatches?.[color];
+  return { color, image: isSwatchImageValue(swatch) ? swatch : "" };
+}
+
+/**
+ * رقم صورة اللون جوه معرض صور المنتج، أو 0 لو الصورة مش من صور المعرض.
+ * عشان الـ thumbnail المعلَّم يطابق الصورة المعروضة بدل ما يقعد على 0.
+ */
+export function galleryIndexOfImage(images, image) {
+  if (!image || !Array.isArray(images)) return 0;
+  const index = images.indexOf(image);
+  return index >= 0 ? index : 0;
+}
+
 /** منتج ظاهر للعملاء؟ غياب status = منتج قديم ظاهر. أي قيمة غير Active = مخفي. */
 export function isProductVisible(product) {
   const status = product?.status;
