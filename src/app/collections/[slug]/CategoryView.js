@@ -1,6 +1,7 @@
 "use client";
 import { collectionImageAlt } from "@/lib/imageAlt";
 import { parseCollectionContent } from "@/lib/collectionContent";
+import { COLLECTION_GUIDE_LINKS } from "@/lib/guidesLinks";
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { getDb } from "../../../lib/firebase";
@@ -437,6 +438,23 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
                 return <p key={index} className="my-3">{renderSegments(block.segments)}</p>;
               })}
             </div>
+          </section>
+        )}
+
+        {/* ── RELATED BUYING GUIDE (internal link) ── */}
+        {COLLECTION_GUIDE_LINKS[currentSlug] && (
+          <section className="mt-12 max-w-4xl mx-auto px-4 md:px-8" aria-label="دليل شراء مرتبط">
+            <Link
+              href={`/guides/${COLLECTION_GUIDE_LINKS[currentSlug].slug}`}
+              className="block border border-[#EAEAEA] rounded-2xl p-6 hover:border-[#1A1A1A]/40 hover:shadow-md transition-all duration-300 bg-white text-center"
+            >
+              <span className="block text-[#1A1A1A] font-bold font-cairo text-lg">
+                {COLLECTION_GUIDE_LINKS[currentSlug].label}
+              </span>
+              <span className="inline-block mt-2 text-sm font-bold text-[#1A1A1A] underline underline-offset-4 decoration-[#1A1A1A]/30">
+                قراءة الدليل
+              </span>
+            </Link>
           </section>
         )}
 

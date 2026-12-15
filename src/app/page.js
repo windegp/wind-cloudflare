@@ -1,16 +1,19 @@
-"use client";
-import React from 'react';
-import dynamic from 'next/dynamic';
+import HomeSectionsClient from "@/components/HomeSectionsClient";
+import GuidesSection from "@/components/guides/GuidesSection";
+import { getPublishedGuides } from "@/lib/guidesServer";
 
-// استدعاء المكون الأساسي بشكل ديناميكي لضمان استقرار الموقع على كلاود فلير
-// الـ ssr: false هنا مهمة عشان نضمن إن الداتا تيجي من الـ Client side بدون تعارض
-const HomeSectionsMain = dynamic(() => import("@/components/HomeSectionsMain"), { 
-  ssr: false,
-  loading: () => <div className="bg-[#121212] min-h-screen" /> // شاشة سوداء بسيطة جداً خلف اللودر
-});
+// الصفحة الرئيسية بقت server component عشان قسم أدلة الشراء يتّرسم في الـHTML.
+// الأقسام التفاعلية زي ما هي جوه HomeSectionsClient (client + ssr:false).
+export const revalidate = 3600;
 
-export default function Home() {
-  // شيلنا كل الـ hooks اللي مش مستخدمة هنا لأننا نقلناها لـ HomeSectionsMain
-  // كدة الصفحة الرئيسية بقت خفيفة جداً ومهمتها بس تشغيل المحرك الأساسي
-  return <HomeSectionsMain />;
+export default async function Home() {
+  const guides = await getPublishedGuides();
+  const cards = guides.map(({ slug, title, excerpt }) => ({ slug, title, excerpt }));
+
+  return (
+    <>
+      <HomeSectionsClient />
+      <GuidesSection guides={cards} />
+    </>
+  );
 }

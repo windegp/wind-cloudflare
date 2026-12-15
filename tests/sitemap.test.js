@@ -35,7 +35,9 @@ it("lists real and virtual collections and visible products with a stable home l
   expect(second).toEqual(first);
   expect(first[0].lastModified).toEqual(new Date(1794960000000));
   expect(first.map(({ url }) => new URL(url).pathname)).toEqual([
-    "/", "/collections/shop-all", "/collections/sale", "/collections/knitwear",
+    "/", "/guides", "/guides/choosing-size-by-weight", "/guides/melton-vs-knit-vs-jokh",
+    "/guides/choosing-a-long-bolero",
+    "/collections/shop-all", "/collections/sale", "/collections/knitwear",
     "/collections/women%27s-winter-collection", "/products/older", "/products/newer", "/products/season%27s-coat",
   ]);
   expect(mocks.kvSet).toHaveBeenCalledExactlyOnceWith("sitemap_v2", expect.objectContaining({ products: expect.any(Array), collections: expect.any(Array) }));
