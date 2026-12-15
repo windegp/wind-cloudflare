@@ -47,8 +47,8 @@ export default function DynamicPolicyPage() {
   if (loading) return null; // Silent loading - GlobalLoader handles visual feedback
 
   // المحتوى المحفوظ من الأدمن يعلو على الافتراضي المعتمد (سياسة الشحن).
-  const htmlContent = policyHtmlFor(slug, data?.htmlContent);
-  const hasAdminContent = typeof data?.htmlContent === "string" && data.htmlContent.trim();
+  const htmlContent = policyHtmlFor(slug, data?.htmlContent, data?.updatedAt);
+  const hasAdminContent = htmlContent && htmlContent === data?.htmlContent;
   const isEmpty = !htmlContent;
   // الخلفية البيضاء للمحتوى الافتراضي الفعلي أو لحالة الفراغ فقط؛
   // محتوى الأدمن مصمم على خلفية داكنة كما هو.

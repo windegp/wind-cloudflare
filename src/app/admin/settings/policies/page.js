@@ -38,7 +38,7 @@ export default function SettingsPolicies() {
         const docRef = doc(db, "Policies", activeTab);
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
-          setHtmlContent(policyHtmlFor(activeTab, docSnap.data().htmlContent));
+          setHtmlContent(policyHtmlFor(activeTab, docSnap.data().htmlContent, docSnap.data().updatedAt));
         } else {
           setHtmlContent(policyHtmlFor(activeTab, ""));
         }

@@ -8,7 +8,8 @@ import {
 describe("shipping policy default content", () => {
   it("contains the approved facts", () => {
     for (const text of [
-      "70 جنيهًا",
+      "تظهر مصاريف الشحن في صفحة الدفع",
+      "للاستفسار عن الطلب",
       "من يومي عمل إلى خمسة أيام عمل",
       "الدفع عند الاستلام",
       "المحافظ الإلكترونية",
@@ -29,9 +30,16 @@ describe("shipping policy default content", () => {
     expect(SHIPPING_POLICY_HTML).toContain("واتساب</a>");
   });
 
-  it("stored admin content overrides the default", () => {
-    expect(policyHtmlFor("shipping-policy", "<p>مخصص</p>")).toBe("<p>مخصص</p>");
+  it("has no shipping amount in pounds", () => {
+    expect(SHIPPING_POLICY_HTML).not.toMatch(/[0-9٠-٩]+\s*جنيه/);
+  });
+
+  it("approved default overrides stale stored content, fresh admin save wins", () => {
+    expect(policyHtmlFor("shipping-policy", "<p>قديم</p>")).toBe(SHIPPING_POLICY_HTML);
+    expect(policyHtmlFor("shipping-policy", "<p>قديم</p>", "2026-12-01T00:00:00.000Z")).toBe(SHIPPING_POLICY_HTML);
+    expect(policyHtmlFor("shipping-policy", "<p>جديد</p>", "2026-12-16T00:00:00.000Z")).toBe("<p>جديد</p>");
     expect(policyHtmlFor("shipping-policy", "")).toBe(SHIPPING_POLICY_HTML);
+    expect(policyHtmlFor("privacy-policy", "<p>خصوصية</p>")).toBe("<p>خصوصية</p>");
     expect(policyHtmlFor("privacy-policy", "")).toBe("");
   });
 
