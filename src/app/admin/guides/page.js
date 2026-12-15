@@ -2,35 +2,57 @@
 import React, { useEffect, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 
-// تعديل أدلة الشراء: النصوص تُحفظ عبر /api/admin/guides (سيرفر) لأن
-// كتابات المتصفح لغير المالك تفشل بصمت بسبب قواعد Firestore.
+// إدارة «دليل الشراء»: عنوان القسم والعنوان الفرعي، ومواضيع الدليل
+// (إضافة/تعديل/حذف/إخفاء، وصورة للهاتف وصورة للديسكتوب لكل موضوع).
+// الحفظ عبر /api/admin/guides (سيرفر) لأن كتابات المتصفح لغير المالك
+// تفشل بصمت بسبب قواعد Firestore.
 const FIELDS = [
-  { key: "title", label: "عنوان الدليل", rows: 1 },
+  { key: "title", label: "عنوان الموضوع", rows: 1 },
   { key: "seoTitle", label: "عنوان SEO", rows: 1 },
   { key: "seoDescription", label: "الوصف التعريفي (SEO)", rows: 2 },
-  { key: "excerpt", label: "المقتطف الظاهر في القوائم", rows: 3 },
-  { key: "body", label: "نص الدليل", rows: 24, hint: "عناوين بـ ## و###، وقوائم تبدأ بـ - ، وروابط داخلية بصيغة [النص](/collections/bolero)" },
+  { key: "excerpt", label: "الوصف المختصر الظاهر على الكارت", rows: 3 },
+  { key: "imageMobile", label: "صورة الكارت للهاتف (رابط)", rows: 1, hint: "اتركها فارغة لاستخدام صورة الديسكتوب في الاثنين." },
+  { key: "imageDesktop", label: "صورة الكارت للديسكتوب (رابط)", rows: 1, hint: "اتركها فارغة لاستخدام صورة الهاتف في الاثنين." },
+  { key: "body", label: "نص الموضوع", rows: 24, hint: "عناوين بـ ## و###، وقوائم تبدأ بـ - ، وروابط داخلية بصيغة [النص](/collections/bolero)" },
 ];
+
+const EMPTY_GUIDE = {
+  slug: "",
+  title: "",
+  seoTitle: "",
+  seoDescription: "",
+  excerpt: "",
+  imageMobile: "",
+  imageDesktop: "",
+  body: "",
+  published: true,
+  isNew: true,
+};
 
 export default function AdminGuidesPage() {
   const [guides, setGuides] = useState(null);
+  const [section, setSection] = useState({ title: "", subtitle: "" });
   const [activeSlug, setActiveSlug] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const load = async () => {
+    const res = await adminFetch("/api/admin/guides");
+    const result = await res.json();
+    if (!result?.success) throw new Error(result?.error || res.status);
+    setGuides(result.data.guides);
+    setSection(result.data.section);
+    setActiveSlug((prev) =>
+      result.data.guides.some((g) => g.slug === prev)
+        ? prev
+        : result.data.guides[0]?.slug || null,
+    );
+  };
+
   useEffect(() => {
-    adminFetch("/api/admin/guides")
-      .then((res) => res.json())
-      .then((result) => {
-        if (result?.success) {
-          setGuides(result.data);
-          setActiveSlug(result.data[0]?.slug || null);
-        } else {
-          setError("تعذر تحميل الأدلة. تأكد من تسجيل الدخول والصلاحية.");
-        }
-      })
-      .catch(() => setError("تعذر تحميل الأدلة."));
+    load().catch(() => setError("تعذر تحميل الدليل. تأكد من تسجيل الدخول والصلاحية."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const active = guides?.find((g) => g.slug === activeSlug) || null;
@@ -42,68 +64,155 @@ export default function AdminGuidesPage() {
     setMessage("");
   };
 
-  const save = async () => {
-    if (!active) return;
-    setSaving(true);
+  const post = async (payload) => {
+    const res = await adminFetch("/api/admin/guides", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const result = await res.json().catch(() => null);
+    if (!result?.success) throw new Error(result?.error || res.status);
+    return result;
+  };
+
+  const run = async (fn, successMessage) => {
+    setBusy(true);
     setMessage("");
     setError("");
     try {
-      const res = await adminFetch("/api/admin/guides", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(active),
-      });
-      const result = await res.json().catch(() => null);
-      if (result?.success) {
-        setMessage("تم الحفظ، والنص الجديد ظاهر الآن في الموقع.");
-      } else {
-        setError(`لم يتم الحفظ (${result?.error || res.status}). راجع الحقول وحاول مرة أخرى.`);
-      }
-    } catch {
-      setError("لم يتم الحفظ بسبب خطأ في الاتصال.");
+      await fn();
+      setMessage(successMessage);
+    } catch (err) {
+      setError(`لم يتم التنفيذ (${err.message}). راجع الحقول وحاول مرة أخرى.`);
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
 
+  const saveSection = () =>
+    run(async () => {
+      await post({ action: "save-section", section });
+    }, "تم حفظ عنوان القسم. صفحة الدليل محدثة الآن، وكروت الصفحة الرئيسية قد تستغرق حتى ساعة لتظهر بالتعديل.");
+
+  const saveGuide = () => {
+    if (!active) return;
+    run(async () => {
+      const { isNew, ...guide } = active;
+      await post({ action: "save-guide", guide });
+      await load();
+      setActiveSlug(guide.slug.trim().toLowerCase());
+    }, "تم الحفظ. صفحة الموضوع محدثة الآن، وكروت الصفحة الرئيسية قد تستغرق حتى ساعة لتظهر بالتعديل.");
+  };
+
+  const addGuide = () => {
+    const slug = `guide-${Date.now().toString(36)}`;
+    setGuides((prev) => [...prev, { ...EMPTY_GUIDE, slug }]);
+    setActiveSlug(slug);
+    setMessage("");
+    setError("");
+  };
+
+  const deleteGuide = () => {
+    if (!active) return;
+    if (!window.confirm(`حذف موضوع «${active.title || active.slug}» نهائيًا من الموقع؟`)) return;
+    run(async () => {
+      if (!active.isNew) await post({ action: "delete-guide", slug: active.slug });
+      setGuides((prev) => prev.filter((g) => g.slug !== active.slug));
+      setActiveSlug(null);
+      await load().catch(() => {});
+    }, "تم حذف الموضوع من الموقع.");
+  };
+
   if (error && !guides) return <div className="p-6 text-red-600 font-bold">{error}</div>;
-  if (!guides) return <div className="p-6">جارٍ تحميل الأدلة…</div>;
+  if (!guides) return <div className="p-6">جارٍ تحميل الدليل…</div>;
 
   return (
     <div className="p-4 md:p-6 max-w-4xl mx-auto" dir="rtl">
-      <h1 className="text-2xl font-bold mb-2">أدلة الشراء</h1>
+      <h1 className="text-2xl font-bold mb-2">دليل الشراء</h1>
       <p className="text-gray-600 mb-6">
-        عدّل نص أي دليل ثم اضغط حفظ؛ يظهر التعديل في الموقع مباشرة. اللغة رسمية مهنية،
-        دون أسعار أو عروض.
+        القسم يظهر دائمًا في آخر الصفحة الرئيسية قبل الفوتر، ويعرض 3 مواضيع في
+        الصفحة. اللغة رسمية مهنية، دون أسعار أو عروض.
       </p>
+
+      <div className="border border-gray-200 rounded-lg p-4 mb-8 space-y-4 bg-white">
+        <h2 className="font-bold">عنوان القسم في الصفحة الرئيسية</h2>
+        <label className="block">
+          <span className="font-bold text-sm">العنوان</span>
+          <input
+            value={section.title}
+            onChange={(e) => setSection({ ...section, title: e.target.value })}
+            className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white"
+          />
+        </label>
+        <label className="block">
+          <span className="font-bold text-sm">العنوان الفرعي (آخر السطر)</span>
+          <input
+            value={section.subtitle}
+            onChange={(e) => setSection({ ...section, subtitle: e.target.value })}
+            className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white"
+          />
+        </label>
+        <button
+          onClick={saveSection}
+          disabled={busy}
+          className="bg-[#1A1A1A] text-white px-6 py-2.5 font-bold disabled:opacity-50"
+        >
+          حفظ عنوان القسم
+        </button>
+      </div>
 
       <div className="flex flex-wrap gap-2 mb-6">
         {guides.map((guide) => (
           <button
             key={guide.slug}
             onClick={() => setActiveSlug(guide.slug)}
-            className={`px-4 py-2 rounded-full font-bold text-sm border ${
+            className={`px-4 py-2 font-bold text-sm border ${
               guide.slug === activeSlug
                 ? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
                 : "bg-white text-gray-700 border-gray-300"
             }`}
           >
-            {guide.title}
+            {guide.title || "موضوع جديد"}
+            {guide.published === false ? " (مخفي)" : ""}
           </button>
         ))}
+        <button
+          onClick={addGuide}
+          className="px-4 py-2 font-bold text-sm border border-dashed border-gray-400 bg-white text-gray-700"
+        >
+          + إضافة موضوع
+        </button>
       </div>
 
       {active && (
         <div className="space-y-5">
-          <p className="text-sm text-gray-500">
-            الرابط: <span dir="ltr">/guides/{active.slug}</span>
-          </p>
+          <label className="block">
+            <span className="font-bold text-sm">رابط الموضوع (slug بالإنجليزية)</span>
+            <span className="block text-xs text-gray-500 mt-1">
+              يظهر في الرابط: /guides/{active.slug} — لا تغيّره بعد النشر حتى لا ينكسر الرابط.
+            </span>
+            <input
+              dir="ltr"
+              value={active.slug}
+              disabled={!active.isNew}
+              onChange={(e) => {
+                const slug = e.target.value;
+                setGuides((prev) =>
+                  prev.map((g) => (g.slug === activeSlug ? { ...g, slug } : g)),
+                );
+                setActiveSlug(slug);
+              }}
+              className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white disabled:bg-gray-100"
+            />
+          </label>
+
           {FIELDS.map((field) => (
             <label key={field.key} className="block">
               <span className="font-bold text-sm">{field.label}</span>
               {field.hint && <span className="block text-xs text-gray-500 mt-1">{field.hint}</span>}
               {field.rows === 1 ? (
                 <input
+                  dir={field.key.startsWith("image") ? "ltr" : undefined}
                   value={active[field.key] || ""}
                   onChange={(e) => updateField(field.key, e.target.value)}
                   className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white"
@@ -116,6 +225,14 @@ export default function AdminGuidesPage() {
                   className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white leading-relaxed"
                 />
               )}
+              {field.key.startsWith("image") && active[field.key] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={active[field.key]}
+                  alt=""
+                  className="mt-2 h-28 w-44 object-cover border border-gray-200"
+                />
+              )}
             </label>
           ))}
 
@@ -125,21 +242,31 @@ export default function AdminGuidesPage() {
               checked={active.published !== false}
               onChange={(e) => updateField("published", e.target.checked)}
             />
-            منشور في الموقع
+            منشور في الموقع (إلغاء التحديد يخفيه دون حذف)
           </label>
 
           {message && <p className="text-green-700 font-bold">{message}</p>}
           {error && <p className="text-red-600 font-bold">{error}</p>}
 
-          <button
-            onClick={save}
-            disabled={saving}
-            className="bg-[#1A1A1A] text-white px-8 py-3 rounded-full font-bold disabled:opacity-50"
-          >
-            {saving ? "جارٍ الحفظ…" : "حفظ الدليل"}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={saveGuide}
+              disabled={busy}
+              className="bg-[#1A1A1A] text-white px-8 py-3 font-bold disabled:opacity-50"
+            >
+              {busy ? "جارٍ التنفيذ…" : "حفظ الموضوع"}
+            </button>
+            <button
+              onClick={deleteGuide}
+              disabled={busy}
+              className="bg-white text-red-700 border border-red-300 px-8 py-3 font-bold disabled:opacity-50"
+            >
+              حذف الموضوع
+            </button>
+          </div>
         </div>
       )}
+      {!active && message && <p className="text-green-700 font-bold">{message}</p>}
     </div>
   );
 }

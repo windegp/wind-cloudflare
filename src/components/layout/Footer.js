@@ -19,7 +19,7 @@ const quickLinks = [
   { label: "المنتجات",   href: "/collections/shop-all" },
   { label: "العروض",     href: "/collections/sale" },
   { label: "تتبع طلبك", href: "/track-order" },
-  { label: "أدلة الشراء", href: "/guides" },
+  { label: "دليل الشراء", href: "/guides" },
 ];
 
 const policies = [
