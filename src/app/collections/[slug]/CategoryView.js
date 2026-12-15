@@ -1,7 +1,7 @@
 "use client";
 import { collectionImageAlt } from "@/lib/imageAlt";
 import { parseCollectionContent } from "@/lib/collectionContent";
-import { COLLECTION_GUIDE_LINKS } from "@/lib/guides";
+import { COLLECTION_GUIDE_LINKS } from "@/lib/guidesLinks";
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { getDb } from "../../../lib/firebase";

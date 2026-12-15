@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GUIDES,
   GUIDE_SLUGS,
-  COLLECTION_GUIDE_LINKS,
   mergeGuide,
   mergeGuides,
   validateGuidePayload,
 } from "../src/lib/guides.js";
+import { COLLECTION_GUIDE_LINKS } from "../src/lib/guidesLinks.js";
 import { parseCollectionContent } from "../src/lib/collectionContent.js";
 
 describe("buying guides defaults", () => {
@@ -53,6 +53,27 @@ describe("buying guides defaults", () => {
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) expect(link.href.startsWith("/")).toBe(true);
     }
+  });
+
+  it("carries a real publication date and a real image for Article JSON-LD", () => {
+    for (const guide of DEFAULT_GUIDES) {
+      expect(guide.publishedAt).toBe("2026-12-15");
+      expect(guide.image.startsWith("https://media.windeg.com/products/")).toBe(true);
+    }
+  });
+
+  it("keeps the guide bodies out of every client component", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const walk = (dir) =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
+      );
+    const offenders = walk("src")
+      .filter((file) => /\.js$/.test(file))
+      .filter((file) => /^["']use client["']/.test(readFileSync(file, "utf8")))
+      .filter((file) => /from ["'][^"']*lib\/guides["']/.test(readFileSync(file, "utf8")));
+    expect(offenders).toEqual([]);
   });
 
   it("links bolero and knitwear collections to their guides", () => {

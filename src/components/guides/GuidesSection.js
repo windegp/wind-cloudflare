@@ -1,30 +1,10 @@
-"use client";
-import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_GUIDES } from "@/lib/guides";
 
-// قسم أدلة الشراء في الصفحة الرئيسية. يبدأ بالمحتوى الافتراضي المعتمد
-// ثم يحدّث العناوين من /api/guides لو عدّلها إسلام من الأدمن.
-export default function GuidesSection() {
-  const [guides, setGuides] = useState(() =>
-    DEFAULT_GUIDES.filter((g) => g.published),
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/guides")
-      .then((res) => res.json())
-      .then((result) => {
-        if (!cancelled && result?.success && Array.isArray(result.data) && result.data.length) {
-          setGuides(result.data);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+// قسم أدلة الشراء في الصفحة الرئيسية.
+// يُرسم على السيرفر من getPublishedGuides ويستقبل البطاقات كـprops
+// (slug/title/excerpt فقط)، فالعناوين موجودة في الـHTML من أول طلب،
+// ومفيش أي نصوص أدلة ولا fetch من المتصفح.
+export default function GuidesSection({ guides = [] }) {
   if (!guides.length) return null;
 
   return (

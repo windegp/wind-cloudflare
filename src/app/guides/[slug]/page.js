@@ -39,9 +39,11 @@ export default async function GuidePage({ params }) {
     description: guide.seoDescription,
     inLanguage: "ar",
     mainEntityOfPage: url,
+    ...(guide.image ? { image: [guide.image] } : {}),
     author: { "@type": "Organization", name: "WIND Shopping" },
     publisher: { "@type": "Organization", name: "WIND Shopping" },
-    ...(guide.updatedAt ? { dateModified: guide.updatedAt } : {}),
+    ...(guide.publishedAt ? { datePublished: guide.publishedAt } : {}),
+    dateModified: guide.updatedAt || guide.publishedAt,
   };
   const breadcrumbLd = {
     "@context": "https://schema.org",

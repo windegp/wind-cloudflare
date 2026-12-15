@@ -31,6 +31,7 @@
     "react-nestable": "^3.0.2",
     "react-quill": "^2.0.0",
     "resend": "^6.9.2",
+    "server-only": "^0.0.1",
     "swr": "^2.4.1",
     "tailwind-merge": "^2.5.5",
     "uuid": "^13.0.0"

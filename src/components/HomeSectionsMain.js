@@ -7,7 +7,6 @@ import { HERO_MOBILE_MEDIA, pickHeroImage } from "@/lib/heroSlides";
 // استيراد الهوكات الأسطورية اللي جهزناها
 import { useHomepageProductsSections, useHomepageReviews, useSiteSettings } from '@/hooks/useFirestore';
 import useSWR from 'swr';
-import GuidesSection from "@/components/guides/GuidesSection";
 
 const HomeSectionsMain = dynamic(() => import("@/components/HomeSectionsMain"), { 
   ssr: false,
@@ -96,7 +95,6 @@ export default function HomeSectionsMainContent() {
   return (
     <main className="bg-white min-h-screen">
       {renderedSections}
-      <GuidesSection />
     </main>
   );
 }
