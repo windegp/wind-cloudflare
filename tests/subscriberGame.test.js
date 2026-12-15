@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  GAME_DISMISS_COOLDOWN_MS,
+  isExistingSubscriber,
   normalizeEgyptPhone,
   normalizeGameSettings,
   percentForScore,
@@ -59,12 +59,17 @@ describe("percentForScore", () => {
 });
 
 describe("shouldShowGame", () => {
-  const now = 1_000_000_000_000;
-  it("shows first time, hides for subscribers and during cooldown", () => {
-    expect(shouldShowGame(null, now)).toBe(true);
-    expect(shouldShowGame({ subscribed: true }, now)).toBe(false);
-    expect(shouldShowGame({ dismissedAt: now - 1000 }, now)).toBe(false);
-    expect(shouldShowGame({ dismissedAt: now - GAME_DISMISS_COOLDOWN_MS - 1 }, now)).toBe(true);
+  it("shows first time and next visit if not registered, never for subscribers", () => {
+    expect(shouldShowGame(null)).toBe(true);
+    expect(shouldShowGame({ subscribed: true })).toBe(false);
+    // أغلقها دون تسجيل: تظهر في الزيارة التالية على طول، لا تهدئة 14 يوماً.
+    expect(shouldShowGame({ dismissedAt: Date.now() })).toBe(true);
+  });
+  it("existing subscriber gets no second discount", () => {
+    expect(isExistingSubscriber({ email: "a@b.com", source: "game", gameScore: 2 })).toBe(true);
+    expect(isExistingSubscriber({ email: "a@b.com", source: "footer" })).toBe(true);
+    expect(isExistingSubscriber(null)).toBe(false);
+    expect(isExistingSubscriber({})).toBe(false);
   });
 });
 

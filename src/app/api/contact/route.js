@@ -7,6 +7,7 @@ import {
   parseFirestoreDocDeep,
   validateGameSession,
 } from "@/lib/subscriberGameSession";
+import { isExistingSubscriber } from "@/lib/subscriberGame";
 import {
   buildContactEmail,
   buildSubscriptionEmail,
@@ -43,6 +44,32 @@ export async function POST(request) {
   const result = isSubscription ? validateSubscription(body) : validateContactForm(body);
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error }, { status: 400, headers: HEADERS });
+  }
+
+  // مسجل سابقاً بنفس الإيميل أو رقم التليفون: لا خصم ثانٍ ولا نتيجة
+  // جديدة ولا إيميل ولا ليد جديد — ترجع نتيجته الأولى فقط.
+  if (isSubscription && result.data.source === "game") {
+    const byEmail = parseFirestoreDocDeep(
+      await firestoreAdminGet("Subscribers", result.data.email).catch(() => null)
+    );
+    let existing = isExistingSubscriber(byEmail) ? byEmail : null;
+    if (!existing && result.data.phone) {
+      const phoneDoc = parseFirestoreDocDeep(
+        await firestoreAdminGet("SubscriberGamePhones", result.data.phone).catch(() => null)
+      );
+      if (phoneDoc?.email) {
+        const byPhone = parseFirestoreDocDeep(
+          await firestoreAdminGet("Subscribers", phoneDoc.email).catch(() => null)
+        );
+        if (isExistingSubscriber(byPhone)) existing = byPhone;
+      }
+    }
+    if (existing) {
+      return NextResponse.json(
+        { ok: true, alreadyRegistered: true, gameScore: existing.gameScore ?? null },
+        { headers: HEADERS }
+      );
+    }
   }
 
   // التحقق من جلسة اللعبة قبل أي حفظ أو إيميل: نتيجة بلا جلسة سيرفر تُرفض.
@@ -107,6 +134,12 @@ export async function POST(request) {
         status: "active",
         subscribedAt: existing?.subscribedAt || new Date().toISOString(),
       });
+      if (isGame && result.data.phone) {
+        await firestoreAdminSet("SubscriberGamePhones", result.data.phone, {
+          email: result.data.email,
+          phone: result.data.phone,
+        });
+      }
       return true;
     } catch (error) {
       console.error("[contact] Subscribers save failed:", error?.message);
