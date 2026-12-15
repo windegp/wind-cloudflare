@@ -342,7 +342,7 @@ export default function SubscriberGamePopup() {
       if (body.alreadyRegistered) {
         // مسجل سابقاً بنفس الإيميل أو التليفون: لا خصم ثانٍ،
         // وتظهر نتيجته الأولى فقط، وتُحفظ علامة الجهاز فلا تظهر اللعبة مجدداً.
-        if (Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
+        if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
         persist({ subscribed: true, subscribedAt: Date.now() });
         ownSubscribeRef.current = true;
         setDone(true);

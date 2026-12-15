@@ -68,6 +68,7 @@ describe("shouldShowGame", () => {
   it("existing subscriber gets no second discount", () => {
     expect(isExistingSubscriber({ email: "a@b.com", source: "game", gameScore: 2 })).toBe(true);
     expect(isExistingSubscriber({ email: "a@b.com", source: "footer" })).toBe(true);
+    expect(isExistingSubscriber({ email: "a@b.com", status: "unsubscribed" })).toBe(false);
     expect(isExistingSubscriber(null)).toBe(false);
     expect(isExistingSubscriber({})).toBe(false);
   });

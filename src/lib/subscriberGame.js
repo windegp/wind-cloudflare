@@ -50,7 +50,7 @@ export function shouldShowGame(state) {
 
 /** مشترك سابق (لعبة أو فوتر): لا خصم ثانٍ ولا نتيجة جديدة. */
 export function isExistingSubscriber(existing) {
-  return Boolean(existing && (existing.email || existing.source || existing.gameScore !== undefined));
+  return Boolean(existing && existing.status !== "unsubscribed" && (existing.email || existing.source || existing.gameScore !== undefined));
 }
 
 /** رقم موبايل مصري: 11 رقماً يبدأ بـ 01 (يقبل الأرقام العربية و+20). */
