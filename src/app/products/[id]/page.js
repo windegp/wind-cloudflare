@@ -9,7 +9,7 @@ import { kvGet, kvSet } from "@/lib/kv-cache"; // 🔥 KV Cache
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
 import { buildMerchantReturnPolicyJsonLd, buildProductBreadcrumbJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 import { getProductStatsServer } from "@/lib/getProductStatsServer";
-import { isProductVisible } from "@/lib/variantOptions";
+import { isProductVisible, resolveRequestedColorSelection } from "@/lib/variantOptions";
 import { getSiteSettingsServer } from "@/lib/getSiteSettingsServer";
 import { buildSeoTitle } from "@/lib/seoFields";
 
@@ -165,6 +165,10 @@ export default async function Page({ params, searchParams }) {
   // 🔥 SEO: aggregateRating — يُضاف فقط لو فيه بيانات تقييمات حقيقية فعلاً (KV أولاً، Firestore عند MISS فقط)
   const productStats = await getProductStatsServer(product.handle || id);
 
+  // اختيار اللون من ?color= بيتحل على السيرفر، فالصورة اللي في HTML أول رسم
+  // بتبقى صورة اللون المطلوب نفسه بدل ما تتبدّل بعد الـ hydration.
+  const requestedSelection = resolveRequestedColorSelection(product, requestedColor);
+
   // 🔥 SEO: BreadcrumbList منفصل تماماً عن Product schema — ونفس الكاتيجوري بتتستخدم في category
   const breadcrumbCategory = getProductBreadcrumbCategory(product, sourceCat);
   const breadcrumbJsonLd = buildProductBreadcrumbJsonLd(product, id, breadcrumbCategory);
@@ -197,7 +201,13 @@ export default async function Page({ params, searchParams }) {
           dangerouslySetInnerHTML={{ __html: jsonLdHtml(breadcrumbJsonLd) }}
         />
       )}
-      <ProductView initialProduct={sanitizedProduct} breadcrumbCategory={breadcrumbCategory} requestedColor={requestedColor} />
+      <ProductView
+        initialProduct={sanitizedProduct}
+        breadcrumbCategory={breadcrumbCategory}
+        requestedColor={requestedColor}
+        initialColorName={requestedSelection.color}
+        initialColorImage={requestedSelection.image}
+      />
     </>
   );
 }

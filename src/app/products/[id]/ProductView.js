@@ -19,10 +19,10 @@ import { getCatalogId } from "@/lib/catalogId";
 import { gaViewItem, gaAddToCart } from "@/lib/gaTrack";
 import { getInventoryPresentation, INVENTORY_STATUS } from "@/lib/inventoryHelpers";
 import { getProductDisplayOffers } from "@/lib/productOfferDisplay";
-import { resolveRequestedColor } from "@/lib/variantOptions";
+import { galleryIndexOfImage, isSwatchImageValue, resolveRequestedColorSelection } from "@/lib/variantOptions";
 import ProductBreadcrumb from "./ProductBreadcrumb";
 
-export default function ProductView({ initialProduct, breadcrumbCategory, requestedColor }) {
+export default function ProductView({ initialProduct, breadcrumbCategory, requestedColor, initialColorName = "", initialColorImage = "" }) {
   const { id } = useParams();
   const pathname = usePathname();
 
@@ -41,10 +41,12 @@ export default function ProductView({ initialProduct, breadcrumbCategory, reques
     const lastViewContentHandleRef = useRef(null);
   const lastInitializedProductKeyRef = useRef(null);
   const { addToCart, offers }                       = useCart();
-  const [activeImage, setActiveImage]       = useState(initialProduct?.images?.[0] || initialProduct?.mainImage || "");
-  const [activeIdx, setActiveIdx]           = useState(0);
+  // أول رسم بيبدأ من اللون اللي السيرفر حلّه (?color=)، فالصورة والـ thumbnail
+  // بيتولّدوا في HTML السيرفر نفسه ومفيش تبديل بعد الـ hydration.
+  const [activeImage, setActiveImage]       = useState(initialColorImage || initialProduct?.images?.[0] || initialProduct?.mainImage || "");
+  const [activeIdx, setActiveIdx]           = useState(() => galleryIndexOfImage(initialProduct?.images, initialColorImage));
   const [selectedSize, setSelectedSize]     = useState("");
-  const [selectedColor, setSelectedColor]   = useState("");
+  const [selectedColor, setSelectedColor]   = useState(initialColorName || "");
   const [quantity, setQuantity]             = useState(1);
   const [isSizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [isWishlisted, setIsWishlisted]     = useState(false);
@@ -246,31 +248,23 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
           ? firstColor?.name || ''
           : firstColor || '';
 
-      // ?color= من الرابط: لو اللون المطلوب من ألوان المنتج فعلاً بيبقى هو
-      // الاختيار الابتدائي بدل أول لون، وبنعرض صورة الـ swatch بتاعته زي ما
-      // بيحصل بالظبط لما العميلة تضغط على اللون بنفسها. قيمة مش موجودة في
-      // ألوان المنتج بتتجاهل ويفضل السلوك الحالي زي ما هو.
-      const preselectedColor = resolveRequestedColor(activeProduct, requestedColor);
-      const preselectedSwatch = preselectedColor
-        ? activeProduct.colorSwatches?.[preselectedColor]
-        : null;
-      const preselectedImage =
-        typeof preselectedSwatch === 'string' &&
-        (preselectedSwatch.startsWith('http') || preselectedSwatch.includes('/'))
-          ? preselectedSwatch
-          : '';
+      // ?color= من الرابط: نفس الحل اللي السيرفر عمله، وبيتشغّل هنا كمان عشان
+      // التنقّل داخل الموقع (SPA) لمنتج تاني بنفس الرابط يفضل صح، وعشان الـ
+      // hydration يطابق HTML السيرفر بالحرف. قيمة مش موجودة في ألوان المنتج
+      // بتتجاهل ويفضل الاختيار الابتدائي زي ما هو.
+      const selection = resolveRequestedColorSelection(activeProduct, requestedColor);
 
       setActiveImage(
-        preselectedImage ||
+        selection.image ||
         activeProduct.images?.[0] ||
         activeProduct.mainImage ||
         activeProduct.image ||
         ''
       );
 
-      setActiveIdx(0);
+      setActiveIdx(galleryIndexOfImage(activeProduct.images, selection.image));
       setSelectedSize(initialSize || sizeFallback || '');
-      setSelectedColor(preselectedColor || initialColor || colorFallback || '');
+      setSelectedColor(selection.color || initialColor || colorFallback || '');
       setQuantity(1);
     }
 
@@ -776,10 +770,10 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                 {safeColors.map((ci, i) => {
                   const name  = typeof ci === "string" ? ci : ci.name;
                   const hi    = product.colorSwatches?.[name] || (typeof ci === "object" ? ci.swatch : "#DDDDDD");
-                  const isImg = hi.startsWith("http") || hi.includes("/");
+                  const isImg = isSwatchImageValue(hi);
                   const isSel = selectedColor === name;
                   return (
-                    <button key={i} onClick={() => { setSelectedColor(name); if (isImg) { setActiveImage(hi); setActiveIdx(0); } }} title={name}>
+                    <button key={i} onClick={() => { setSelectedColor(name); if (isImg) { setActiveImage(hi); setActiveIdx(galleryIndexOfImage(gallery, hi)); } }} title={name}>
                       <div className={`w-11 h-11 rounded-full overflow-hidden transition-all duration-200 ${isSel ? "ring-1 ring-black ring-offset-2" : "ring-1 ring-transparent hover:ring-[#bbb] ring-offset-1"}`}>
                         {isImg ? <img src={getImageUrl(hi)} alt={name} className="w-full h-full object-cover rounded-full" /> : <div style={{backgroundColor:hi}} className="w-full h-full rounded-full" />}
                       </div>
@@ -916,9 +910,9 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                         if (combo.color) {
                           setSelectedColor(combo.color);
                           const swatchImg = product.colorSwatches?.[combo.color];
-                          if (swatchImg && (swatchImg.startsWith("http") || swatchImg.includes("/"))) {
+                          if (isSwatchImageValue(swatchImg)) {
                             setActiveImage(swatchImg);
-                            setActiveIdx(0);
+                            setActiveIdx(galleryIndexOfImage(gallery, swatchImg));
                           }
                         }
                         if (combo.size) setSelectedSize(combo.size);
@@ -1191,10 +1185,10 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                   {safeColors.map((ci, i) => {
                     const name  = typeof ci === "string" ? ci : ci.name;
                     const hi    = product.colorSwatches?.[name] || (typeof ci === "object" ? ci.swatch : "#DDDDDD");
-                    const isImg = hi.startsWith("http") || hi.includes("/");
+                    const isImg = isSwatchImageValue(hi);
                     const isSel = selectedColor === name;
                     return (
-                      <button key={i} onClick={() => { setSelectedColor(name); if (isImg) { setActiveImage(hi); setActiveIdx(0); } }} title={name}>
+                      <button key={i} onClick={() => { setSelectedColor(name); if (isImg) { setActiveImage(hi); setActiveIdx(galleryIndexOfImage(gallery, hi)); } }} title={name}>
                         <div className={`w-12 h-12 border transition-all duration-200 ${isSel ? "border-black ring-1 ring-black ring-offset-1" : "border-[#E0E0E0] hover:border-[#999]"}`}>
                           {isImg ? <img src={getImageUrl(hi)} alt={name} className="w-full h-full object-cover" /> : <div style={{backgroundColor:hi}} className="w-full h-full" />}
                         </div>

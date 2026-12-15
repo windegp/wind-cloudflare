@@ -9,7 +9,11 @@ vi.mock("@/lib/getProductStatsServer", () => ({ getProductStatsServer: async () 
 vi.mock("@/app/products/[id]/ProductView", () => ({ default: () => null }));
 
 import ProductPage from "@/app/products/[id]/page";
-import { resolveRequestedColor } from "@/lib/variantOptions";
+import {
+  galleryIndexOfImage,
+  resolveRequestedColor,
+  resolveRequestedColorSelection,
+} from "@/lib/variantOptions";
 
 const product = {
   id: "half-zip",
@@ -17,7 +21,7 @@ const product = {
   price: 620,
   collections: ["new-arrivals"],
   options: [
-    { name: "Color", values: "Burgundy, Baby Blue, Pink" },
+    { name: "Color", values: "Burgundy, Baby Blue, Pink, Olive" },
     { name: "Size", values: "One Size" },
   ],
 };
@@ -63,7 +67,71 @@ describe("resolveRequestedColor (?color= preselection)", () => {
   });
 });
 
+const productWithSwatches = {
+  ...product,
+  images: ["https://media.example/1.jpg", "https://media.example/2.jpg", "https://media.example/3.jpg"],
+  colorSwatches: {
+    Burgundy: "https://media.example/1.jpg",
+    "Baby Blue": "https://media.example/2.jpg",
+    Pink: "#F0B7C8",
+    Olive: "https://media.example/not-in-gallery.jpg",
+  },
+};
+
+describe("resolveRequestedColorSelection (?color= resolved on the server)", () => {
+  it("returns the stored colour and its swatch image", () => {
+    expect(resolveRequestedColorSelection(productWithSwatches, "baby-blue")).toEqual({
+      color: "Baby Blue",
+      image: "https://media.example/2.jpg",
+    });
+  });
+
+  it("keeps the colour but no image when the swatch value is not an image", () => {
+    expect(resolveRequestedColorSelection(productWithSwatches, "pink")).toEqual({
+      color: "Pink",
+      image: "",
+    });
+  });
+
+  it("still returns the swatch image when it is not one of the gallery images", () => {
+    expect(resolveRequestedColorSelection(productWithSwatches, "olive")).toEqual({
+      color: "Olive",
+      image: "https://media.example/not-in-gallery.jpg",
+    });
+    // الصورة مش من صور المعرض، فالـ thumbnail بيرجع لأول صورة زي السلوك القديم.
+    expect(galleryIndexOfImage(productWithSwatches.images, "https://media.example/not-in-gallery.jpg")).toBe(0);
+  });
+
+  it("returns nothing for a colour the product does not have", () => {
+    expect(resolveRequestedColorSelection(productWithSwatches, "green")).toEqual({ color: "", image: "" });
+    expect(resolveRequestedColorSelection(productWithSwatches, "")).toEqual({ color: "", image: "" });
+  });
+});
+
+describe("galleryIndexOfImage (active thumbnail)", () => {
+  const images = ["a.jpg", "b.jpg", "c.jpg"];
+
+  it("returns the position of the image in the gallery", () => {
+    expect(galleryIndexOfImage(images, "b.jpg")).toBe(1);
+    expect(galleryIndexOfImage(images, "c.jpg")).toBe(2);
+  });
+
+  it("falls back to the first thumbnail for an image outside the gallery", () => {
+    expect(galleryIndexOfImage(images, "z.jpg")).toBe(0);
+    expect(galleryIndexOfImage(images, "")).toBe(0);
+    expect(galleryIndexOfImage(undefined, "b.jpg")).toBe(0);
+  });
+});
+
 describe("product page ?color= handling", () => {
+  const renderPage = async (searchParams) => {
+    mocks.kvGet.mockResolvedValueOnce(productWithSwatches);
+    return ProductPage({
+      params: Promise.resolve({ id: "half-zip" }),
+      searchParams: Promise.resolve(searchParams),
+    });
+  };
+
   it("passes ?color= to ProductView alongside the existing ?cat= breadcrumb", async () => {
     mocks.kvGet.mockResolvedValueOnce(product);
     const page = await ProductPage({
@@ -85,6 +153,27 @@ describe("product page ?color= handling", () => {
       searchParams: Promise.resolve({}),
     });
     expect(page.props.children[2].props.requestedColor).toBe("");
+  });
+
+  it("sends the resolved colour and swatch image so the first paint is the requested colour", async () => {
+    const page = await renderPage({ color: "baby-blue" });
+    const view = page.props.children[2];
+    expect(view.props.requestedColor).toBe("baby-blue");
+    expect(view.props.initialColorName).toBe("Baby Blue");
+    expect(view.props.initialColorImage).toBe("https://media.example/2.jpg");
+  });
+
+  it("sends no initial colour for an unknown value, so the default colour stays", async () => {
+    const page = await renderPage({ color: "green" });
+    const view = page.props.children[2];
+    expect(view.props.initialColorName).toBe("");
+    expect(view.props.initialColorImage).toBe("");
+  });
+
+  it("keeps the product JSON-LD image list independent of ?color=", async () => {
+    const page = await renderPage({ color: "baby-blue" });
+    const productLd = JSON.parse(page.props.children[0].props.dangerouslySetInnerHTML.__html);
+    expect(productLd.image).toEqual(productWithSwatches.images);
   });
 
   it("keeps ?color= (and ?cat=) when redirecting a migrated handle", async () => {
