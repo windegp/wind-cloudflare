@@ -12,6 +12,7 @@ import { Cairo, Tajawal } from 'next/font/google';
 
 import StoreLayout from "../components/layout/StoreLayout";
 import LiveTracker from "../components/LiveTracker";
+import SubscriberGamePopup from "../components/SubscriberGamePopup";
 import { getSiteSettingsServer } from "../lib/getSiteSettingsServer";
 import { buildOrganizationJsonLd, buildWebSiteJsonLd, STORE_DESCRIPTION } from "../lib/seo-helpers";
 
@@ -198,6 +199,7 @@ ttq.page() عند استقبال PageView، بينما باقي الأحداث �
               <SettingsProvider>
                 <CartProvider>
                   <LiveTracker />
+                  <SubscriberGamePopup />
                   
                   <StoreLayout>
                     {children}

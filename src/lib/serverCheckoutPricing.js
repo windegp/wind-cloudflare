@@ -19,6 +19,7 @@ import { FREE_SHIPPING_THRESHOLD, SHIPPING_COST } from "@/lib/constants";
 import { firestoreAdminGet } from "@/lib/firestoreAdmin";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { computeSubscriberDiscountAmount, normalizeSubscriberSettings } from "@/lib/subscriberDiscount";
+import { normalizeGameSettings, percentForScore } from "@/lib/subscriberGame";
 import { isFreeShippingThresholdMet } from "@/lib/shippingCalculations";
 import { getCartRecovery } from "@/lib/cartRecoveryStore";
 import { cartMatchesRecoveryItems, giftSelectionsMatch, isRecoveryActive } from "@/lib/cartRecovery";
@@ -497,7 +498,24 @@ export async function getSubscriberDiscountOffer({ promotions, email, phone, isF
   const cfg = normalizeSubscriberSettings(promotions?.subscriberDiscount);
   if (!cfg.enabled) return null;
   if (cfg.firstOrderOnly && !isFirstOrder) return null;
-  if (!(await isSubscriberEmail(email))) return null;
+  const normalized = String(email || "").trim().toLowerCase();
+  if (!SUBSCRIBER_EMAIL_RE.test(normalized)) return null;
+  let found;
+  try {
+    found = await firestoreAdminGet("Subscribers", normalized);
+  } catch (error) {
+    console.error("[checkout-quote] Subscribers lookup failed:", error?.message);
+    return null;
+  }
+  if (!found || found.fields?.status?.stringValue === "unsubscribed") return null;
+  // مشترك لعبة الاشتراك: نسبته حسب نتيجته (وحالة عدم الإحراز هي النسبة
+  // المخصصة من الأدمن)، وباقي المشتركين بالنسبة الحالية كما هي.
+  const game = normalizeGameSettings(promotions);
+  const rawScore = found.fields?.gameScore;
+  const score = rawScore ? Number(rawScore.integerValue ?? rawScore.doubleValue) : NaN;
+  if (game.enabled && Number.isFinite(score)) {
+    return { name: cfg.name, type: "percent", value: percentForScore(score, game), firstOrderOnly: cfg.firstOrderOnly };
+  }
   return { name: cfg.name, type: cfg.type, value: cfg.value, firstOrderOnly: cfg.firstOrderOnly };
 }
 

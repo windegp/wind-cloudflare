@@ -69,7 +69,9 @@ export async function POST(request) {
     try {
       await firestoreAdminSet("Subscribers", result.data.email, {
         email: result.data.email,
-        source: "footer",
+        ...(result.data.phone ? { phone: result.data.phone } : {}),
+        ...(result.data.source === "game" ? { gameScore: result.data.gameScore, gamePlayedAt: new Date().toISOString() } : {}),
+        source: result.data.source || "footer",
         status: "active",
         subscribedAt: new Date().toISOString(),
       });
