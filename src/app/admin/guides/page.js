@@ -2,6 +2,10 @@
 import React, { useEffect, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import { guideErrorMessage } from "@/lib/guidesErrors";
+import {
+  DEFAULT_GUIDE_IMAGE_POSITION_Y,
+  normalizeGuideImagePositionY,
+} from "@/lib/guideImagePosition";
 
 // إدارة «دليل الشراء»: عنوان القسم والعنوان الفرعي، ومواضيع الدليل
 // (إضافة/تعديل/حذف/إخفاء، وصورة للهاتف وصورة للديسكتوب لكل موضوع).
@@ -25,6 +29,7 @@ const EMPTY_GUIDE = {
   excerpt: "",
   imageMobile: "",
   imageDesktop: "",
+  imagePositionY: DEFAULT_GUIDE_IMAGE_POSITION_Y,
   body: "",
   published: true,
   isNew: true,
@@ -269,6 +274,67 @@ export default function AdminGuidesPage() {
               )}
             </label>
           ))}
+
+
+          <div className="border border-gray-200 rounded-lg p-4 bg-white space-y-4">
+            <div>
+              <span className="font-bold text-sm">تمركز الصورة رأسيًا</span>
+              <span className="block text-xs text-gray-500 mt-1">
+                منزلق واحد للهاتف والديسكتوب معًا، بيحرّك الصورة فوق وتحت أثناء
+                العرض من غير قص أو تعديل الصورة الأصلية. حرّكه وشوف المعاينة،
+                وبعدين احفظ الموضوع.
+              </span>
+            </div>
+            <div className="flex items-center gap-3" dir="rtl">
+              <span className="text-xs text-gray-600 whitespace-nowrap">إظهار أعلى الصورة</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value={normalizeGuideImagePositionY(active.imagePositionY)}
+                onChange={(e) =>
+                  updateField("imagePositionY", Number(e.target.value))
+                }
+                className="w-full accent-[#1A1A1A]"
+                aria-label="تمركز الصورة رأسيًا"
+              />
+              <span className="text-xs text-gray-600 whitespace-nowrap">إظهار أسفل الصورة</span>
+              <span className="text-sm font-bold w-12 text-center" dir="ltr">
+                {normalizeGuideImagePositionY(active.imagePositionY)}%
+              </span>
+            </div>
+            {(active.imageMobile || active.imageDesktop) && (
+              <div className="relative overflow-hidden bg-[#111111] max-w-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={active.imageMobile || active.imageDesktop}
+                  alt=""
+                  style={{
+                    objectPosition: `center ${normalizeGuideImagePositionY(active.imagePositionY)}%`,
+                  }}
+                  className="w-full h-[250px] object-cover opacity-90"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white px-4 pb-4 pt-14">
+                  <div className="text-[17px] font-bold leading-snug">
+                    {active.title || "عنوان الموضوع"}
+                  </div>
+                  {active.excerpt && (
+                    <p className="text-[#E5E5E5] text-[12.5px] leading-[1.7] mt-1.5 line-clamp-2">
+                      {active.excerpt}
+                    </p>
+                  )}
+                  <span className="inline-block mt-3 bg-white text-[#1A1A1A] text-xs font-bold px-[18px] py-2">
+                    قراءة الدليل
+                  </span>
+                </div>
+              </div>
+            )}
+            <p className="text-xs text-gray-500">
+              المعاينة بشكل كارت الصفحة الرئيسية. نفس التمركز بيُطبق على كروت
+              الرئيسية وصفحة الدليل وهيدر صفحة المقال.
+            </p>
+          </div>
 
           <label className="flex items-center gap-2 font-bold text-sm">
             <input

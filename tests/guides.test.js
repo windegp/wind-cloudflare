@@ -209,3 +209,48 @@ describe("guide merge and validation", () => {
     expect(back.title).toBe("عنوان معدّل");
   });
 });
+
+describe("guide image position", () => {
+  const basePayload = () => ({
+    slug: "new-guide",
+    title: "موضوع جديد",
+    seoTitle: "موضوع جديد | WIND",
+    seoDescription: "وصف تعريفي للموضوع الجديد في دليل الشراء من WIND Shopping.",
+    excerpt: "وصف مختصر للموضوع الجديد.",
+    body: "نص الموضوع الجديد.",
+    imageMobile: "https://media.windeg.com/products/example.jpg",
+  });
+
+  it("defaults current guides to 20% (shifted down a little)", () => {
+    for (const guide of DEFAULT_GUIDES) {
+      expect(guide.imagePositionY).toBe(20);
+      expect(mergeGuide(guide, null).imagePositionY).toBe(20);
+      expect(mergeGuide(guide, {}).imagePositionY).toBe(20);
+    }
+  });
+
+  it("stored value wins over the default, invalid stored value falls back", () => {
+    const guide = DEFAULT_GUIDES[0];
+    expect(mergeGuide(guide, { imagePositionY: 65 }).imagePositionY).toBe(65);
+    expect(mergeGuide(guide, { imagePositionY: 0 }).imagePositionY).toBe(0);
+    expect(mergeGuide(guide, { imagePositionY: 150 }).imagePositionY).toBe(20);
+    expect(mergeGuide(guide, { imagePositionY: "abc" }).imagePositionY).toBe(20);
+  });
+
+  it("validates the payload range 0-100 and defaults when omitted", () => {
+    expect(validateGuidePayload(basePayload()).guide.imagePositionY).toBe(20);
+    expect(
+      validateGuidePayload({ ...basePayload(), imagePositionY: 80 }).guide
+        .imagePositionY,
+    ).toBe(80);
+    expect(
+      validateGuidePayload({ ...basePayload(), imagePositionY: -1 }).error,
+    ).toBe("invalid_image_position");
+    expect(
+      validateGuidePayload({ ...basePayload(), imagePositionY: 101 }).error,
+    ).toBe("invalid_image_position");
+    expect(
+      validateGuidePayload({ ...basePayload(), imagePositionY: "50" }).error,
+    ).toBe("invalid_image_position");
+  });
+});

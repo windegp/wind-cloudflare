@@ -12,13 +12,14 @@ export default async function Home() {
   const { guides, section } = await getGuidesData();
   const cards = guides
     .filter((guide) => guide.published)
-    .map(({ slug, title, excerpt, image, imageMobile, imageDesktop }) => ({
+    .map(({ slug, title, excerpt, image, imageMobile, imageDesktop, imagePositionY }) => ({
       slug,
       title,
       excerpt,
       image,
       imageMobile,
       imageDesktop,
+      imagePositionY,
     }));
 
   return (
