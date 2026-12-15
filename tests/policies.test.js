@@ -10,13 +10,13 @@ describe("shipping policy default content", () => {
     for (const text of [
       "تظهر مصاريف الشحن في صفحة الدفع",
       "للاستفسار عن الطلب",
-      "من يومي عمل إلى خمسة أيام عمل",
+      "من 2 إلى 5 أيام عمل",
       "الدفع عند الاستلام",
       "المحافظ الإلكترونية",
       "خطط تقسيط",
       "معاينة المنتج عند التسليم",
-      "أربعة عشر يومًا",
-      "ثلاثين يومًا",
+      "14 يومًا",
+      "30 يومًا",
       "الإرجاع مجاني",
     ]) {
       expect(SHIPPING_POLICY_HTML).toContain(text);
@@ -25,9 +25,15 @@ describe("shipping policy default content", () => {
 
   it("has clickable track-order and WhatsApp links", () => {
     expect(SHIPPING_POLICY_HTML).toContain('href="/track-order"');
-    expect(SHIPPING_POLICY_HTML).toContain("صفحة تتبع الطلب</a>");
+    expect(SHIPPING_POLICY_HTML).toContain("صفحة تتبع الطلب</strong></a>");
     expect(SHIPPING_POLICY_HTML).toContain('href="https://wa.me/201055737110"');
-    expect(SHIPPING_POLICY_HTML).toContain("واتساب</a>");
+    expect(SHIPPING_POLICY_HTML).toContain("واتساب</strong></a>");
+  });
+
+  it("keeps the old page design (wp shell) with the new text inside", () => {
+    for (const marker of ['class="wp"','wp-shell','wp-crumbs','wp-toc','wp-sec','wp-help','wp-foot','wp-more']) {
+      expect(SHIPPING_POLICY_HTML).toContain(marker);
+    }
   });
 
   it("has no shipping amount in pounds", () => {
