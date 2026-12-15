@@ -15,6 +15,7 @@ import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 import {
   GUIDES_SECTION_DOC_ID,
+  guideSlugOwner,
   validateGuidePayload,
   validateGuidesSectionPayload,
 } from "@/lib/guides";
@@ -88,9 +89,26 @@ export async function POST(request) {
       return NextResponse.json({ success: true, data: { slug, restored: true, updatedAt } });
     }
 
+    const originalSlug =
+      typeof body.originalSlug === "string" ? body.originalSlug.trim().toLowerCase() : "";
     const { guide, error } = validateGuidePayload(body.guide || body);
     if (error) return NextResponse.json({ success: false, error }, { status: 400 });
     const { slug, ...fields } = guide;
+
+    // حارس الـslug: موضوع جديد ممنوع ياخد رابط موضوع موجود (أساسي أو مضاف)
+    // أو موضوع محذوف — الحفظ كان بيكتب فوق نص الموضوع القديم ويضيّعه.
+    const { storedDocs } = await getGuidesData();
+    const owner = guideSlugOwner(storedDocs, slug);
+    if (owner === "deleted") {
+      return NextResponse.json({ success: false, error: "slug_taken:deleted" }, { status: 409 });
+    }
+    if (originalSlug && originalSlug !== slug) {
+      return NextResponse.json({ success: false, error: "slug_rename_not_allowed" }, { status: 400 });
+    }
+    if (!originalSlug && owner) {
+      return NextResponse.json({ success: false, error: `slug_taken:${owner}` }, { status: 409 });
+    }
+
     if (!fields.publishedAt) fields.publishedAt = updatedAt.slice(0, 10);
     await firestoreAdminSet("guides", slug, { slug, ...fields, deleted: false, updatedAt });
     await refreshSite(slug);

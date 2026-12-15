@@ -35,6 +35,8 @@ export const getGuidesData = cache(async () => {
     guides: mergeGuides(stored),
     section: mergeGuidesSection(stored[GUIDES_SECTION_DOC_ID]),
     deletedGuides: deletedGuides(stored),
+    // المستندات الخام (سيرفر فقط) — حارس الحفظ بيسأل منها عن صاحب الـslug.
+    storedDocs: stored,
   };
 });
 

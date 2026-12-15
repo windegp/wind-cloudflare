@@ -6,6 +6,7 @@ import {
   mergeGuide,
   mergeGuides,
   mergeGuidesSection,
+  guideSlugOwner,
   deletedGuides,
   validateGuidePayload,
   validateGuidesSectionPayload,
@@ -252,5 +253,23 @@ describe("guide image position", () => {
     expect(
       validateGuidePayload({ ...basePayload(), imagePositionY: "50" }).error,
     ).toBe("invalid_image_position");
+  });
+});
+
+describe("guideSlugOwner", () => {
+  it("names who owns a slug so save-guide can refuse to overwrite", () => {
+    const builtin = GUIDE_SLUGS[0];
+    const stored = {
+      [builtin]: { title: "عنوان معدّل" },
+      "added-topic": { title: "موضوع مضاف" },
+      "deleted-topic": { title: "محذوف", deleted: true },
+    };
+    expect(guideSlugOwner(stored, builtin)).toBe("builtin");
+    expect(guideSlugOwner(stored, "added-topic")).toBe("topic");
+    expect(guideSlugOwner(stored, "deleted-topic")).toBe("deleted");
+    expect(guideSlugOwner(stored, "brand-new-topic")).toBe(null);
+    // موضوع أساسي لسه من غير أي تعديل محفوظ: البذرة نفسها بتملك الرابط
+    expect(guideSlugOwner({}, builtin)).toBe("builtin");
+    expect(guideSlugOwner({}, "")).toBe(null);
   });
 });

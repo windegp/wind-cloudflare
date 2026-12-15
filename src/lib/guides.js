@@ -130,6 +130,17 @@ export function mergeGuides(storedBySlug = {}) {
   return guides;
 }
 
+// مين بيملك الـslug ده دلوقتي؟ بيستخدمه حارس الحفظ عشان موضوع جديد ما
+// يدوسش على موضوع موجود (أساسي أو مضاف) ولا يرجّع موضوع محذوف بالغلط.
+// "deleted" بتتفحص الأول لأن المستند المحذوف لسه موجود في Firestore.
+export function guideSlugOwner(storedBySlug = {}, slug) {
+  if (!slug) return null;
+  const stored = storedBySlug[slug];
+  if (stored?.deleted === true) return "deleted";
+  if (stored) return GUIDE_SLUGS.includes(slug) ? "builtin" : "topic";
+  return GUIDE_SLUGS.includes(slug) ? "builtin" : null;
+}
+
 // المواضيع المحذوفة (علامة deleted في Firestore). الأدمن بيعرضها مع زر
 // استرجاع عشان حذف موضوع — خصوصًا موضوع أساسي من البذرة — ما يبقاش بابًا
 // في اتجاه واحد. builtin بيفرّق بين مواضيع البذرة والمواضيع المضافة.
