@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   bannerImageAlt,
@@ -105,5 +106,36 @@ describe("catalog color names in Arabic alt text", () => {
   it.each(["clear-1", "hS", "patterned", "أزرق blue"])("drops unknown or non-color labels: %s", (color) => {
     expect(colorSwatchAlt(color, product)).toBe(product.title);
     expect(productImageAlt(product, { color })).toBe(product.title);
+  });
+});
+
+describe("Arabic label matching without unicode property escapes", () => {
+  const product = { title: "بوليرو كلاسيك طويل" };
+
+  // package.json declares chrome >= 60 / firefox >= 60, where \p{...} is a
+  // SyntaxError, and imageAlt ships to the client. Keep it out of this module.
+  it("uses no \\p{...} escapes in the client-shipped imageAlt module", () => {
+    const source = readFileSync(new URL("../src/lib/imageAlt.js", import.meta.url), "utf8");
+    expect(source).not.toContain("\\p{");
+  });
+
+  it.each([
+    ["أخضر فستقي", "أخضر فستقي"],
+    ["أَزْرَق", "أَزْرَق"], // Arabic diacritics stay part of the label
+    ["أزرق ٢", "أزرق ٢"], // Arabic-Indic digits
+  ])("keeps the wholly Arabic label %s", (input, expected) => {
+    expect(colorSwatchAlt(input, product)).toBe(`بوليرو كلاسيك طويل – لون ${expected}`);
+  });
+
+  it.each([
+    "أزرق blue", // mixed Latin
+    "أزرق-blue", // hyphenated mixed label
+    "ـأزرق", // tatweel, excluded by the old regex too
+    "أزرق، فاتح", // Arabic comma, excluded by the old regex too
+    "ًٌ", // diacritics alone are not a label
+    "123", // Western digits alone
+  ])("drops the non-Arabic-only label %s", (input) => {
+    expect(colorSwatchAlt(input, product)).toBe(product.title);
+    expect(productImageAlt(product, { color: input })).toBe(product.title);
   });
 });

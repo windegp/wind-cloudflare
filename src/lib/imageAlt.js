@@ -38,13 +38,32 @@ const ARABIC_COLOR_LABELS = new Map([
   ["نبيتي", "عنابي"], ["مسطردة", "أصفر خردلي"],
 ]);
 
+// Explicit Arabic Unicode ranges instead of unicode property escapes:
+// unicode property escapes need Chrome 64+/Firefox 78+, but package.json
+// declares chrome >= 60 / firefox >= 60 and this module ships to the client
+// (ProductCard, ProductView, ...), where the old regex is unsupported.
+// The ranges cover the
+// Arabic, Arabic Supplement, Arabic Extended-A/B and Presentation Forms
+// blocks; tatweel (U+0640) and Arabic punctuation stay excluded, matching
+// the old regex, and a label of diacritics alone still does not pass.
+const ARABIC_CORE =
+  "\\u0620-\\u063F\\u0641-\\u064A\\u0660-\\u066D\\u066E-\\u066F\\u0671-\\u06D5" +
+  "\\u06E5-\\u06E6\\u06EE-\\u06FF\\u0750-\\u077F\\u0870-\\u089F\\u08A0-\\u08FF" +
+  "\\uFB50-\\uFDFF\\uFE70-\\uFEFC";
+const ARABIC_MARKS =
+  "\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06DC\\u06DF-\\u06E4" +
+  "\\u06E7-\\u06E8\\u06EA-\\u06ED";
+const ARABIC_LABEL_RE = new RegExp(
+  `^[${ARABIC_CORE}${ARABIC_MARKS}\\s]*[${ARABIC_CORE}][${ARABIC_CORE}${ARABIC_MARKS}\\s]*$`
+);
+
 function arabicColorLabel(value) {
   const raw = clean(value);
   const key = clean(raw.toLowerCase().replace(/[-_/]+/g, " "));
   const mapped = ARABIC_COLOR_LABELS.get(key);
   if (mapped) return mapped;
   // Keep a catalog label written wholly in Arabic. Never echo unknown Latin or mixed labels.
-  return /^(?=.*\p{Script=Arabic})[\p{Script=Arabic}\p{M}\s]+$/u.test(raw) ? raw : "";
+  return ARABIC_LABEL_RE.test(raw) ? raw : "";
 }
 
 function cap(text) {
