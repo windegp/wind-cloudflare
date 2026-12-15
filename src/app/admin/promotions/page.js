@@ -68,8 +68,10 @@ export default function PromotionsPage() {
   const [subType,                 setSubType]                 = useState("percent");
   const [subValue,                setSubValue]                = useState(10);
   const [subFirstOnly,            setSubFirstOnly]            = useState(true);
-  const [gameEnabled,             setGameEnabled]             = useState(true);
+  const [gameEnabled,             setGameEnabled]             = useState(false);
+  const [gamePercent,             setGamePercent]             = useState(15);
   const [gameMissPercent,         setGameMissPercent]         = useState(5);
+  const [gameFirstOnly,           setGameFirstOnly]           = useState(true);
   const [nlTitle,                 setNlTitle]                 = useState(DEFAULT_NEWSLETTER_TITLE);
   const [nlSubtitle,              setNlSubtitle]              = useState(DEFAULT_NEWSLETTER_SUBTITLE);
   const [origSettings,            setOrigSettings]            = useState(null);
@@ -104,8 +106,10 @@ export default function PromotionsPage() {
       setSubType(sd.type === "fixed" ? "fixed" : "percent");
       setSubValue(sd.value ?? 10);
       setSubFirstOnly(sd.firstOrderOnly !== false);
-      setGameEnabled(promo.subscriberGame?.enabled !== false);
+      setGameEnabled(promo.subscriberGame?.enabled === true);
+      setGamePercent(promo.subscriberGame?.percent ?? 15);
       setGameMissPercent(promo.subscriberGame?.missPercent ?? 5);
+      setGameFirstOnly(promo.subscriberGame?.firstOrderOnly !== false);
       setNlTitle(promo.newsletterTitle || DEFAULT_NEWSLETTER_TITLE);
       setNlSubtitle(promo.newsletterSubtitle ?? DEFAULT_NEWSLETTER_SUBTITLE);
       setOrigSettings(promo);
@@ -161,6 +165,11 @@ export default function PromotionsPage() {
       if (firstOrderEnabled && (Number(firstOrderDiscount) <= 0 || Number(firstOrderDiscount) > 100)) {
         return showToast("نسبة خصم الطلب الأول يجب أن تكون بين 1% و100%", false);
       }
+      if (gameEnabled) {
+        const gp = Number(gamePercent), gm = Number(gameMissPercent);
+        if (!(gp > 0) || gp > 100) return showToast("نسبة خصم اللعبة يجب أن تكون بين 1% و100%", false);
+        if (!(gm >= 0) || gm > gp) return showToast("نسبة عدم الإحراز يجب ألا تتجاوز نسبة خصم اللعبة", false);
+      }
       if (subEnabled) {
         const v = Number(subValue);
         if (!(v > 0) || (subType === "percent" && v > 100)) {
@@ -177,7 +186,7 @@ export default function PromotionsPage() {
       };
       await updateDoc(doc(db, "settings", "siteSettings"), {
         "promotions.subscriberDiscount":    subscriberDiscount,
-        "promotions.subscriberGame":        { enabled: Boolean(gameEnabled), missPercent: Math.max(0, Math.min(100, Number(gameMissPercent) || 0)) },
+        "promotions.subscriberGame":        { enabled: Boolean(gameEnabled), percent: Math.max(0, Math.min(100, Number(gamePercent) || 0)), missPercent: Math.max(0, Math.min(100, Number(gameMissPercent) || 0)), firstOrderOnly: Boolean(gameFirstOnly) },
         "promotions.newsletterTitle":       String(nlTitle).trim().slice(0, 80),
         "promotions.newsletterSubtitle":    String(nlSubtitle).trim().slice(0, 80),
         "promotions.shippingCost":          Number(shippingCost),
@@ -187,7 +196,7 @@ export default function PromotionsPage() {
       });
       setOrigSettings({
         subscriberDiscount,
-        subscriberGame: { enabled: Boolean(gameEnabled), missPercent: Number(gameMissPercent) || 0 },
+        subscriberGame: { enabled: Boolean(gameEnabled), percent: Number(gamePercent) || 0, missPercent: Number(gameMissPercent) || 0, firstOrderOnly: Boolean(gameFirstOnly) },
         newsletterTitle: String(nlTitle).trim(),
         newsletterSubtitle: String(nlSubtitle).trim(),
         shippingCost: Number(shippingCost),
@@ -331,15 +340,17 @@ export default function PromotionsPage() {
      Number(freeShippingThreshold)  !== Number(origSettings.freeShippingThreshold)  ||
      Boolean(firstOrderEnabled)     !== Boolean(origSettings.firstOrderEnabled)     ||
      Number(firstOrderDiscount)     !== Number(origSettings.firstOrderDiscount) ||
-     JSON.stringify({ e: subEnabled, n: subName, t: subType, v: Number(subValue), f: subFirstOnly, ge: gameEnabled, gm: Number(gameMissPercent) }) !==
+     JSON.stringify({ e: subEnabled, n: subName, t: subType, v: Number(subValue), f: subFirstOnly, ge: gameEnabled, gp: Number(gamePercent), gm: Number(gameMissPercent), gf: gameFirstOnly }) !==
        JSON.stringify({
          e: origSettings.subscriberDiscount?.enabled === true,
          n: origSettings.subscriberDiscount?.name || "خصم المشتركين",
          t: origSettings.subscriberDiscount?.type === "fixed" ? "fixed" : "percent",
          v: Number(origSettings.subscriberDiscount?.value ?? 10),
          f: origSettings.subscriberDiscount?.firstOrderOnly !== false,
-         ge: origSettings.subscriberGame?.enabled !== false,
+         ge: origSettings.subscriberGame?.enabled === true,
+         gp: Number(origSettings.subscriberGame?.percent ?? 15),
          gm: Number(origSettings.subscriberGame?.missPercent ?? 5),
+         gf: origSettings.subscriberGame?.firstOrderOnly !== false,
        }) ||
      String(nlTitle).trim()    !== String(origSettings.newsletterTitle || DEFAULT_NEWSLETTER_TITLE).trim() ||
      String(nlSubtitle).trim() !== String(origSettings.newsletterSubtitle ?? DEFAULT_NEWSLETTER_SUBTITLE).trim());
@@ -673,28 +684,50 @@ export default function PromotionsPage() {
                         <input type="number" min="1" value={subValue} onChange={e => setSubValue(e.target.value)}
                           className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
                       </div>
-                      <div className="sm:col-span-3 flex items-center justify-between border-t border-gray-100 pt-3">
-                        <div>
-                          <p className="text-xs font-bold text-gray-700">لعبة نافذة الاشتراك (كرة سلة)</p>
-                          <p className="text-[10px] text-gray-400 mt-0.5">3 محاولات: النسبة الكاملة عند إحراز 3 سلات، وتقل مع النتيجة. الاشتراك بالإيميل ورقم الموبايل، والخصم يُطبَّق تلقائياً عند الدفع.</p>
-                        </div>
-                        <div onClick={() => setGameEnabled(p => !p)}
-                          className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center shrink-0 ${gameEnabled ? "bg-emerald-500" : "bg-gray-200"}`}>
-                          <div className={`w-4 h-4 bg-white rounded-full shadow mx-1 transition-transform ${gameEnabled ? "translate-x-[-4px] mr-auto ml-1" : ""}`}/>
-                        </div>
-                      </div>
-                      {gameEnabled && (
-                        <div>
-                          <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة حالة عدم إحراز أي سلة % (حالة مخصصة)</label>
-                          <input type="number" min="0" max="100" value={gameMissPercent} onChange={e => setGameMissPercent(e.target.value)}
-                            className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
-                        </div>
-                      )}
                       <div className="sm:col-span-3 flex items-center justify-between">
                         <p className="text-xs font-bold text-gray-700">لأول طلب فقط</p>
                         <div onClick={() => setSubFirstOnly(p => !p)}
                           className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center ${subFirstOnly ? "bg-emerald-500" : "bg-gray-200"}`}>
                           <div className={`w-4 h-4 bg-white rounded-full shadow mx-1 transition-transform ${subFirstOnly ? "translate-x-[-4px] mr-auto ml-1" : ""}`}/>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* ── لعبة نافذة الاشتراك: تفعيل مستقل عن اشتراك الفوتر ── */}
+                <div className="sm:col-span-2 border-t border-gray-100 pt-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <p className="text-xs font-bold text-gray-700">لعبة نافذة الاشتراك (كرة سلة)
+                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-black ${gameEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+                          {gameEnabled ? "مفعّلة" : "متوقفة"}
+                        </span>
+                      </p>
+                      <p className="text-[10px] text-gray-400 mt-0.5">تفعيلها مستقل تماماً عن خصم اشتراك الفوتر أعلاه: يمكن تشغيل اللعبة وإيقاف اشتراك الفوتر أو العكس، ولا يجتمع الخصمان لعميل واحد. 3 محاولات: إحراز أي سلة يعطي نسبة اللعبة الثابتة، وعدم إحراز أي سلة يعطي نسبة الإخفاق. الاشتراك بالإيميل ورقم الموبايل، والخصم يُطبَّق تلقائياً عند الدفع.</p>
+                    </div>
+                    <div onClick={() => setGameEnabled(p => !p)}
+                      className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center shrink-0 ${gameEnabled ? "bg-emerald-500" : "bg-gray-200"}`}>
+                      <div className={`w-4 h-4 bg-white rounded-full shadow mx-1 transition-transform ${gameEnabled ? "translate-x-[-4px] mr-auto ml-1" : ""}`}/>
+                    </div>
+                  </div>
+                  {gameEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة الخصم عند إحراز أي سلة %</label>
+                        <input type="number" min="1" max="100" value={gamePercent} onChange={e => setGamePercent(e.target.value)}
+                          className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة حالة عدم إحراز أي سلة %</label>
+                        <input type="number" min="0" max="100" value={gameMissPercent} onChange={e => setGameMissPercent(e.target.value)}
+                          className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-gray-700">لأول طلب فقط</p>
+                        <div onClick={() => setGameFirstOnly(p => !p)}
+                          className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center ${gameFirstOnly ? "bg-emerald-500" : "bg-gray-200"}`}>
+                          <div className={`w-4 h-4 bg-white rounded-full shadow mx-1 transition-transform ${gameFirstOnly ? "translate-x-[-4px] mr-auto ml-1" : ""}`}/>
                         </div>
                       </div>
                     </div>

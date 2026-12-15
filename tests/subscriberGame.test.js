@@ -22,30 +22,39 @@ const promos = (game) => ({
 });
 
 describe("subscriber game settings", () => {
-  it("defaults on with 5% miss case when subscriber discount is on", () => {
-    expect(normalizeGameSettings(promos())).toMatchObject({ enabled: true, basePercent: 15, missPercent: 5 });
+  it("independent of footer subscription: on only when explicitly enabled in admin", () => {
+    expect(normalizeGameSettings(promos()).enabled).toBe(false);
+    expect(normalizeGameSettings(promos({ enabled: true, percent: 10 })))
+      .toMatchObject({ enabled: true, percent: 10, basePercent: 10, missPercent: 5 });
+    // اللعبة تعمل واشتراك الفوتر متوقف، والعكس لا يشغّلها.
+    expect(normalizeGameSettings({
+      subscriberDiscount: { enabled: false, type: "percent", value: 15 },
+      subscriberGame: { enabled: true, percent: 10, missPercent: 5 },
+    }).enabled).toBe(true);
+    expect(normalizeGameSettings(promos({ enabled: false, percent: 10 })).enabled).toBe(false);
   });
-  it("admin can disable and set the custom miss percent", () => {
-    expect(normalizeGameSettings(promos({ enabled: false })).enabled).toBe(false);
-    expect(normalizeGameSettings(promos({ missPercent: 7 })).missPercent).toBe(7);
+  it("admin sets the single win percent and the miss percent", () => {
+    expect(normalizeGameSettings(promos({ enabled: true, percent: 10, missPercent: 7 })))
+      .toMatchObject({ percent: 10, missPercent: 7 });
+    expect(normalizeGameSettings(promos({ enabled: true, percent: 10, missPercent: 20 })).missPercent).toBe(10);
   });
-  it("off when subscriber discount is off or fixed", () => {
+  it("no win percent of its own = off, whatever other discounts say", () => {
+    expect(normalizeGameSettings(promos({ enabled: true })).enabled).toBe(false);
     expect(normalizeGameSettings({}).enabled).toBe(false);
-    expect(normalizeGameSettings({ subscriberDiscount: { enabled: true, type: "fixed", value: 50 } }).enabled).toBe(false);
   });
 });
 
 describe("percentForScore", () => {
-  const cfg = { basePercent: 15, missPercent: 5 };
-  it("3 baskets = full existing percent, 0 = custom miss percent", () => {
+  const cfg = { percent: 15, missPercent: 5 };
+  it("any basket = the single fixed percent; no baskets = miss percent", () => {
+    expect(percentForScore(1, cfg)).toBe(15);
+    expect(percentForScore(2, cfg)).toBe(15);
     expect(percentForScore(3, cfg)).toBe(15);
     expect(percentForScore(0, cfg)).toBe(5);
-    expect(percentForScore(2, cfg)).toBe(12);
-    expect(percentForScore(1, cfg)).toBe(8);
   });
-  it("never below miss or above base", () => {
-    expect(percentForScore(1, { basePercent: 10, missPercent: 9 })).toBe(9);
+  it("never above the fixed percent", () => {
     expect(percentForScore(9, cfg)).toBe(15);
+    expect(percentForScore(0, { percent: 10, missPercent: 9 })).toBe(9);
   });
 });
 
