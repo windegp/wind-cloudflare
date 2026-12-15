@@ -195,6 +195,23 @@ function createSourceDigest(sourcePath) {
   return createHash("sha256").update(sourcePath).digest("hex");
 }
 
+export function retiredObjectKey(sourcePath, category, filePath = sourcePath) {
+  const prefix = FINAL_PREFIX_BY_CATEGORY[category];
+  if (!prefix) throw new Error("Unresolved image usage category");
+  const { extension } = finalFileName(sourcePath, filePath);
+  return `${prefix}/migrated/${createSourceDigest(sourcePath)}.${extension}`;
+}
+
+/** Every R2 key an earlier layout may already hold for this source, final first. */
+export function bucketCandidateKeys(file) {
+  const sourcePath = sourcePathForFile(file);
+  const candidates = [{ kind: "final", key: file.targetKey }, { kind: "legacy", key: legacyObjectKey(sourcePath) }];
+  if (file.migrationCategory) {
+    try { candidates.push({ kind: "retired", key: retiredObjectKey(sourcePath, file.migrationCategory, file.filePath) }); } catch { /* final key already validated */ }
+  }
+  return candidates;
+}
+
 export function legacyObjectKey(sourcePath) {
   const segments = sourcePath.split("/").filter(Boolean);
   if (!segments.length || segments.some((segment) => segment === "." || segment === "..")) throw new Error(`Unsafe ImageKit file path: ${sourcePath}`);
@@ -583,16 +600,24 @@ export function legacySourceDecision(state, sourcePath, { expectedSize } = {}) {
  * the recorded size and SHA-256; any mismatch or read failure falls back to ImageKit. Legacy copies are never
  * modified or deleted here.
  */
-export async function loadSourceBytes({ sourcePath, state, expectedSize, readLegacyObject, downloadImageKit }) {
+export async function loadSourceBytes({ sourcePath, state, expectedSize, readLegacyObject, downloadImageKit, bucketSource = null }) {
   const decision = legacySourceDecision(state, sourcePath, { expectedSize });
   let fallbackReason = decision.reason;
-  if (decision.usable) {
+  // A bucket-discovered legacy/retired object is usable even without a local state record
+  // (state may be lost or from another machine): size must match ImageKit, bytes are re-hashed,
+  // and a recorded metadata SHA-256, when present, must match.
+  const candidate = decision.usable
+    ? { key: decision.record.key, size: decision.record.size, sha256: decision.record.sha256 }
+    : bucketSource && (!Number(expectedSize) || bucketSource.size === Number(expectedSize))
+      ? bucketSource
+      : null;
+  if (candidate) {
     try {
-      const legacy = await readLegacyObject(decision.record.key);
-      if (legacy.bytes.byteLength !== decision.record.size) throw new Error("size mismatch");
+      const legacy = await readLegacyObject(candidate.key);
+      if (legacy.bytes.byteLength !== candidate.size) throw new Error("size mismatch");
       const sha256 = sha256ForBytes(legacy.bytes);
-      if (sha256 !== decision.record.sha256) throw new Error("SHA-256 mismatch");
-      return { bytes: legacy.bytes, sha256, contentType: legacy.contentType || null, origin: "legacy", legacyKey: decision.record.key, fallbackReason: null };
+      if (candidate.sha256 && sha256 !== candidate.sha256) throw new Error("SHA-256 mismatch");
+      return { bytes: legacy.bytes, sha256, contentType: legacy.contentType || null, origin: "legacy", legacyKey: candidate.key, fallbackReason: null };
     } catch (error) {
       fallbackReason = `legacy_copy_unverified: ${error?.message || error}`;
     }
@@ -710,6 +735,7 @@ export function buildMigrationPlan({
     toCopy: 0,
     toCopyFromLegacy: 0,
     toCopyFromImageKit: 0,
+    toAdoptFromBucket: 0,
     legacyFallbacks: {},
     alreadyInBucketReusable: bucketObjects ? 0 : null,
     destinationConflicts: [],
@@ -727,16 +753,23 @@ export function buildMigrationPlan({
     if (verified) plan.alreadyVerifiedAtFinalDestination += 1;
     else {
       plan.toCopy += 1;
+      const existing = bucketObjects?.get(file.targetKey);
+      const bucketSource = bucketCandidateKeys(file)
+        .filter(({ kind }) => kind !== "final")
+        .map(({ key }) => bucketObjects?.get(key))
+        .find((object) => object?.reusable);
       const decision = legacySourceDecision(state, sourcePath, { expectedSize: file.size });
-      if (decision.usable) plan.toCopyFromLegacy += 1;
+      if (existing?.reusable) {
+        // Already at the final key: adopt after metadata/public verification, no source pull.
+        plan.alreadyInBucketReusable += 1;
+        plan.toAdoptFromBucket += 1;
+      } else if (decision.usable || bucketSource) plan.toCopyFromLegacy += 1;
       else {
         plan.toCopyFromImageKit += 1;
         if (decision.record) plan.legacyFallbacks[decision.reason] = (plan.legacyFallbacks[decision.reason] || 0) + 1;
       }
-      const existing = bucketObjects?.get(file.targetKey);
-      if (existing) {
-        if (existing.reusable) plan.alreadyInBucketReusable += 1;
-        else plan.destinationConflicts.push({ sourcePath, key: file.targetKey, reason: "existing_object_does_not_match_source" });
+      if (existing && !existing.reusable) {
+        plan.destinationConflicts.push({ sourcePath, key: file.targetKey, reason: "existing_object_does_not_match_source" });
       }
     }
 
