@@ -66,11 +66,19 @@ export function validateSubscription(body) {
 }
 
 export function buildSubscriptionEmail(data) {
+  const isGame = data.source === "game";
+  const phoneRow = data.phone
+    ? `<p style="font-size:18px;font-weight:bold" dir="ltr">${escapeHtml(data.phone)}</p>`
+    : "";
+  const sourceText = isGame
+    ? `المصدر: لعبة كرة السلة (أحرز ${Number(data.gameScore) || 0} من 3).`
+    : "النوع: اشتراك خصم (مش استفسار).";
   const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:600px;margin:auto">
 <h2 style="margin:0 0 12px">اشتراك جديد في الخصم</h2>
-<p>عميل جديد اشترك من صفحة تواصل معانا:</p>
+<p>عميل جديد اشترك${isGame ? " من لعبة الخصم" : " من صفحة تواصل معانا"}:</p>
 <p style="font-size:18px;font-weight:bold" dir="ltr">${escapeHtml(data.email)}</p>
-<p style="color:#888;font-size:12px">النوع: اشتراك خصم (مش استفسار).</p></div>`;
+${phoneRow}
+<p style="color:#888;font-size:12px">${sourceText}</p></div>`;
   return { subject: `[اشتراك خصم] ${data.email}`.slice(0, 150), html };
 }
 
