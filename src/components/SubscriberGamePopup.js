@@ -219,14 +219,17 @@ export default function SubscriberGamePopup() {
 
     const pos = (e) => {
       const r = cv.getBoundingClientRect();
-      return { x: (e.clientX - r.left) * 272 / r.width, y: (e.clientY - r.top) * 386 / r.height };
+      const t = e.touches?.[0] || e.changedTouches?.[0] || e;
+      return { x: (t.clientX - r.left) * 272 / r.width, y: (t.clientY - r.top) * 386 / r.height };
     };
     const onDown = (e) => {
       if (s.flying || s.shots >= GAME_ATTEMPTS) return;
       const p = pos(e);
       if (Math.hypot(p.x - s.ball.x, p.y - s.ball.y) <= s.ball.r + 24) {
         s.drag = { dx: s.ball.x - p.x, dy: s.ball.y - p.y };
-        cv.setPointerCapture(e.pointerId);
+        if (e.pointerId !== undefined && cv.setPointerCapture) {
+          try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+        }
         cv.style.cursor = "grabbing";
         draw();
       }
@@ -292,16 +295,28 @@ export default function SubscriberGamePopup() {
       s.timers.push(iv);
     };
 
+    // أحداث اللمس بديل لـ iOS Safari القديم الذي لا يدعم Pointer Events.
+    const onTouchDown = (e) => { e.preventDefault(); onDown(e); };
+    const onTouchMove = (e) => { e.preventDefault(); onMove(e); };
+    const onTouchEnd = (e) => { e.preventDefault(); release(); };
     cv.addEventListener("pointerdown", onDown);
     cv.addEventListener("pointermove", onMove);
     cv.addEventListener("pointerup", release);
     cv.addEventListener("pointercancel", release);
+    cv.addEventListener("touchstart", onTouchDown, { passive: false });
+    cv.addEventListener("touchmove", onTouchMove, { passive: false });
+    cv.addEventListener("touchend", onTouchEnd, { passive: false });
+    cv.addEventListener("touchcancel", onTouchEnd, { passive: false });
     draw();
     return () => {
       cv.removeEventListener("pointerdown", onDown);
       cv.removeEventListener("pointermove", onMove);
       cv.removeEventListener("pointerup", release);
       cv.removeEventListener("pointercancel", release);
+      cv.removeEventListener("touchstart", onTouchDown);
+      cv.removeEventListener("touchmove", onTouchMove);
+      cv.removeEventListener("touchend", onTouchEnd);
+      cv.removeEventListener("touchcancel", onTouchEnd);
       s.timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
       s.timers = [];
     };
