@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
 import { guideErrorMessage } from "@/lib/guidesErrors";
+import { entryKey, findEntry, nextDraftSlug, slugTakenLocally } from "@/lib/guidesDrafts";
 import {
   DEFAULT_GUIDE_IMAGE_POSITION_Y,
   normalizeGuideImagePositionY,
@@ -39,7 +40,7 @@ export default function AdminGuidesPage() {
   const [guides, setGuides] = useState(null);
   const [deleted, setDeleted] = useState([]);
   const [section, setSection] = useState({ title: "", subtitle: "" });
-  const [activeSlug, setActiveSlug] = useState(null);
+  const [activeKey, setActiveKey] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -51,10 +52,10 @@ export default function AdminGuidesPage() {
     setGuides(result.data.guides);
     setDeleted(result.data.deletedGuides || []);
     setSection(result.data.section);
-    setActiveSlug((prev) =>
-      result.data.guides.some((g) => g.slug === prev)
+    setActiveKey((prev) =>
+      result.data.guides.some((g) => entryKey(g) === prev)
         ? prev
-        : result.data.guides[0]?.slug || null,
+        : entryKey(result.data.guides[0]) || null,
     );
   };
 
@@ -63,11 +64,11 @@ export default function AdminGuidesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const active = guides?.find((g) => g.slug === activeSlug) || null;
+  const active = findEntry(guides, activeKey);
 
   const updateField = (key, value) => {
     setGuides((prev) =>
-      prev.map((g) => (g.slug === activeSlug ? { ...g, [key]: value } : g)),
+      prev.map((g) => (entryKey(g) === activeKey ? { ...g, [key]: value } : g)),
     );
     setMessage("");
   };
@@ -104,18 +105,32 @@ export default function AdminGuidesPage() {
 
   const saveGuide = () => {
     if (!active) return;
+    const slug = active.slug.trim().toLowerCase();
+    // موضوع جديد بس هو اللي بيتأكد من إن الرابط مش مستخدم؛ تعديل موضوع موجود
+    // مابيغيّرش رابطه أصلاً.
+    if (active.isNew && slugTakenLocally(guides, slug, entryKey(active))) {
+      setError("الرابط ده مستخدم لموضوع تاني في القائمة. غيّر الرابط أو افتح الموضوع الموجود.");
+      return;
+    }
     run(async () => {
-      const { isNew, ...guide } = active;
-      await post({ action: "save-guide", guide });
+      const { isNew, draftId, ...guide } = active;
+      // الهوية (isNew/draftId) هي اللي بتحدد إن ده موضوع جديد ولا تعديل،
+      // والسيرفر بيرفض موضوع جديد برابط موجود.
+      await post({
+        action: "save-guide",
+        originalSlug: isNew ? "" : slug,
+        guide: { ...guide, slug },
+      });
       await load();
-      setActiveSlug(guide.slug.trim().toLowerCase());
+      setActiveKey(slug);
     }, "تم الحفظ. صفحة الموضوع وكروت الصفحة الرئيسية محدثة الآن.");
   };
 
   const addGuide = () => {
-    const slug = `guide-${Date.now().toString(36)}`;
-    setGuides((prev) => [...prev, { ...EMPTY_GUIDE, slug }]);
-    setActiveSlug(slug);
+    const slug = nextDraftSlug((guides || []).map((g) => g.slug));
+    const draftId = `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    setGuides((prev) => [...prev, { ...EMPTY_GUIDE, slug, draftId }]);
+    setActiveKey(draftId);
     setMessage("");
     setError("");
   };
@@ -125,8 +140,8 @@ export default function AdminGuidesPage() {
     if (!window.confirm(`حذف موضوع «${active.title || active.slug}» من الموقع؟ تقدر ترجّعه من قائمة المحذوفة.`)) return;
     run(async () => {
       if (!active.isNew) await post({ action: "delete-guide", slug: active.slug });
-      setGuides((prev) => prev.filter((g) => g.slug !== active.slug));
-      setActiveSlug(null);
+      setGuides((prev) => prev.filter((g) => entryKey(g) !== entryKey(active)));
+      setActiveKey(null);
       await load().catch(() => {});
     }, "تم حذف الموضوع من الموقع. موجود في قائمة المحذوفة لو حبيت ترجّعه.");
   };
@@ -135,7 +150,7 @@ export default function AdminGuidesPage() {
     run(async () => {
       await post({ action: "restore-guide", slug });
       await load();
-      setActiveSlug(slug);
+      setActiveKey(slug);
     }, "تم استرجاع الموضوع وظهوره في الموقع من جديد.");
 
   if (error && !guides) return <div className="p-6 text-red-600 font-bold">{error}</div>;
@@ -180,10 +195,10 @@ export default function AdminGuidesPage() {
       <div className="flex flex-wrap gap-2 mb-6">
         {guides.map((guide) => (
           <button
-            key={guide.slug}
-            onClick={() => setActiveSlug(guide.slug)}
+            key={entryKey(guide)}
+            onClick={() => setActiveKey(entryKey(guide))}
             className={`px-4 py-2 font-bold text-sm border ${
-              guide.slug === activeSlug
+              entryKey(guide) === activeKey
                 ? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
                 : "bg-white text-gray-700 border-gray-300"
             }`}
@@ -237,9 +252,8 @@ export default function AdminGuidesPage() {
               onChange={(e) => {
                 const slug = e.target.value;
                 setGuides((prev) =>
-                  prev.map((g) => (g.slug === activeSlug ? { ...g, slug } : g)),
+                  prev.map((g) => (entryKey(g) === activeKey ? { ...g, slug } : g)),
                 );
-                setActiveSlug(slug);
               }}
               className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 bg-white disabled:bg-gray-100"
             />
