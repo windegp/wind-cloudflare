@@ -6,7 +6,7 @@
 
 export const GAME_ATTEMPTS = 3;
 export const DEFAULT_MISS_PERCENT = 5;
-export const GAME_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+export const GAME_DISMISS_COOLDOWN_MS = 0; // لا تهدئة: من لم يسجل تظهر له في الزيارة التالية
 export const GAME_STORAGE_KEY = "wind-subscriber-game";
 
 /** إعدادات اللعبة من إعدادات العروض — مستقلة عن تفعيل اشتراك الفوتر. */
@@ -42,13 +42,15 @@ export function percentForScore(score, { basePercent, percent, missPercent }) {
   return s > 0 ? win : miss;
 }
 
-/** هل تظهر النافذة؟ لا لمن اشترك، ولا قبل انتهاء فترة التهدئة بعد الإغلاق. */
-export function shouldShowGame(state, now = Date.now()) {
+/** هل تظهر النافذة؟ لا لمن اشترك أبداً، ومن لم يسجل تظهر له في الزيارة التالية. */
+export function shouldShowGame(state) {
   if (!state || typeof state !== "object") return true;
-  if (state.subscribed) return false;
-  const dismissedAt = Number(state.dismissedAt) || 0;
-  if (dismissedAt && now - dismissedAt < GAME_DISMISS_COOLDOWN_MS) return false;
-  return true;
+  return !state.subscribed;
+}
+
+/** مشترك سابق (لعبة أو فوتر): لا خصم ثانٍ ولا نتيجة جديدة. */
+export function isExistingSubscriber(existing) {
+  return Boolean(existing && existing.status !== "unsubscribed" && (existing.email || existing.source || existing.gameScore !== undefined));
 }
 
 /** رقم موبايل مصري: 11 رقماً يبدأ بـ 01 (يقبل الأرقام العربية و+20). */

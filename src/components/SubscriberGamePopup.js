@@ -37,6 +37,7 @@ export default function SubscriberGamePopup() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  const [revealScore, setRevealScore] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [subscribedElsewhere, setSubscribedElsewhere] = useState(false);
   const ownSubscribeRef = useRef(false);
@@ -55,10 +56,25 @@ export default function SubscriberGamePopup() {
       const prev = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "{}");
       localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify({ ...prev, ...patch }));
     } catch {}
+    // علامة كوكي أيضاً: localStorage وحده يضيع في متصفحات التطبيقات
+    // أو عند اختلاف النطاق، فتظهر اللعبة لمن سجل فعلاً.
+    if (patch.subscribed) {
+      try {
+        document.cookie = `${GAME_STORAGE_KEY}=subscribed; max-age=${365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+      } catch {}
+    }
+  };
+  const hasSubscribedMarker = () => {
+    try {
+      if (JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null")?.subscribed) return true;
+    } catch {}
+    try {
+      return document.cookie.split(";").some((c) => c.trim() === `${GAME_STORAGE_KEY}=subscribed`);
+    } catch { return false; }
   };
 
   const finished = attempts >= GAME_ATTEMPTS;
-  const percent = percentForScore(score, game);
+  const percent = percentForScore(revealScore ?? score, game);
 
   useEffect(() => {
     const onSubscribed = () => {
@@ -75,6 +91,10 @@ export default function SubscriberGamePopup() {
   useEffect(() => {
     if (!game.enabled || subscribedElsewhere) return;
     if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) return;
+    if (hasSubscribedMarker()) return;
+    // أغلقها في هذه الزيارة دون تسجيل: لا تظهر مجدداً في نفس الزيارة،
+    // وتظهر في الزيارة التالية على طول (لا فترة تهدئة بالأيام).
+    try { if (sessionStorage.getItem(`${GAME_STORAGE_KEY}-dismissed`)) return; } catch {}
     let state = null;
     try { state = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null"); } catch {}
     if (!shouldShowGame(state)) return;
@@ -301,7 +321,9 @@ export default function SubscriberGamePopup() {
   if (!visible) return null;
 
   const close = () => {
-    if (!done) persist({ dismissedAt: Date.now() });
+    if (!done) {
+      try { sessionStorage.setItem(`${GAME_STORAGE_KEY}-dismissed`, "1"); } catch {}
+    }
     setVisible(false);
   };
 
@@ -317,6 +339,15 @@ export default function SubscriberGamePopup() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || "تعذر الاشتراك الآن. حاول مرة أخرى.");
+      if (body.alreadyRegistered) {
+        // مسجل سابقاً بنفس الإيميل أو التليفون: لا خصم ثانٍ،
+        // وتظهر نتيجته الأولى فقط، وتُحفظ علامة الجهاز فلا تظهر اللعبة مجدداً.
+        if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
+        persist({ subscribed: true, subscribedAt: Date.now() });
+        ownSubscribeRef.current = true;
+        setDone(true);
+        return;
+      }
       // نفس تتبّع ليدز الاشتراك الحالي (Meta Lead + TikTok SubmitForm)،
       // مع رقم الموبايل إضافة إلى البريد.
       try {
