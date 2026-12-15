@@ -34,17 +34,41 @@ export default function SubscriberGamePopup() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  const [sessionId, setSessionId] = useState(null);
+  const [subscribedElsewhere, setSubscribedElsewhere] = useState(false);
+  const ownSubscribeRef = useRef(false);
   const rafRef = useRef(null);
   const dirRef = useRef(1);
   const markerRef = useRef(0);
+
+  const persist = (patch) => {
+    try {
+      const prev = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "{}");
+      localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify({ ...prev, ...patch }));
+    } catch {}
+  };
 
   const finished = attempts >= GAME_ATTEMPTS;
   const percent = percentForScore(score, game);
 
   // الظهور: مرة واحدة بعد ثوانٍ، ولا يظهر في الأدمن أو عند الدفع،
   // ولا لمن اشترك، وبفترة تهدئة 14 يوماً بعد الإغلاق.
+  // اشتراك من الفوتر (أو أي مكان آخر) يخفي النافذة ويضع علامة الاشتراك،
+  // حتى لو حدث أثناء ثواني التأخير قبل الظهور.
   useEffect(() => {
-    if (!game.enabled) return;
+    const onSubscribed = () => {
+      if (ownSubscribeRef.current) return; // اشتراك اللعبة نفسه يعرض شاشة النجاح
+      persist({ subscribed: true, subscribedAt: Date.now() });
+      setSubscribedElsewhere(true);
+      setVisible(false);
+    };
+    window.addEventListener("wind:subscribed", onSubscribed);
+    return () => window.removeEventListener("wind:subscribed", onSubscribed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!game.enabled || subscribedElsewhere) return;
     if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) return;
     let state = null;
     try { state = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null"); } catch {}
@@ -52,7 +76,18 @@ export default function SubscriberGamePopup() {
     const t = setTimeout(() => setVisible(true), 6000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.enabled, pathname]);
+  }, [game.enabled, pathname, subscribedElsewhere]);
+
+  // جلسة لعب من السيرفر قبل اللعب، يتحقق منها عند الاشتراك.
+  useEffect(() => {
+    if (!visible || sessionId) return;
+    let cancelled = false;
+    fetch("/api/subscriber-game/start", { method: "POST" })
+      .then((r) => r.json())
+      .then((b) => { if (!cancelled && b?.ok && b.sessionId) setSessionId(b.sessionId); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [visible, sessionId]);
 
   // مؤشر التصويب يتحرك يميناً ويساراً، والضغط في المنطقة الخضراء إصابة.
   useEffect(() => {
@@ -72,13 +107,6 @@ export default function SubscriberGamePopup() {
   }, [visible, finished, shot, attempts]);
 
   if (!visible) return null;
-
-  const persist = (patch) => {
-    try {
-      const prev = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "{}");
-      localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify({ ...prev, ...patch }));
-    } catch {}
-  };
 
   const close = () => {
     if (!done) persist({ dismissedAt: Date.now() });
@@ -104,11 +132,12 @@ export default function SubscriberGamePopup() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "subscribe", source: "game", email, phone, gameScore: score, website: "" }),
+        body: JSON.stringify({ type: "subscribe", source: "game", email, phone, gameScore: score, gameSessionId: sessionId, website: "" }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || "تعذر الاشتراك الآن. حاول مرة أخرى.");
       persist({ subscribed: true, subscribedAt: Date.now() });
+      ownSubscribeRef.current = true;
       window.dispatchEvent(new Event("wind:subscribed"));
       setDone(true);
     } catch (err) {
