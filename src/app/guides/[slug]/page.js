@@ -111,9 +111,9 @@ export default async function GuidePage({ params }) {
 
         {others.length > 0 && (
           <section className="mt-14" aria-label="مواضيع أخرى">
-            <div className="flex items-center justify-between gap-3 border-b-2 border-[#1A1A1A] pb-3 mb-4">
+            <div className="flex items-center justify-between gap-3 bg-[#E9E9E9] px-4 md:px-[18px] py-4 mb-4">
               <h2 className="text-[#1A1A1A] text-xl font-bold font-cairo">دليل الشراء</h2>
-              <span className="text-[#888888] text-[11px] font-tajawal">مواضيع قد تساعدك</span>
+              <span className="text-[#777777] text-[11px] font-tajawal">مواضيع قد تساعدك</span>
             </div>
             <div className="grid gap-3.5 md:grid-cols-2">
               {others.slice(0, 4).map((other) => (
