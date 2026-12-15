@@ -1,10 +1,11 @@
 "use client";
 import React, { useState } from "react";
-import Link from "next/link";
+import GuideCard from "./GuideCard";
 
 // كروت «دليل الشراء» في الرئيسية: 3 مواضيع في الصفحة، وأسهم تنقل صغيرة
 // تحت الكروت (شيفرون من غير صناديق) مع مؤشر صفحات، لو المواضيع زادت عن 3.
 // البيانات الواصلة هنا عناوين ومقتطفات وصور فقط — نصوص الأدلة على السيرفر.
+// صفحة /guides ما بتستخدمش الـpager: بترسم كل المواضيع في الـHTML.
 const PAGE_SIZE = 3;
 
 function Chevron({ direction }) {
@@ -33,32 +34,7 @@ export default function GuidesPager({ guides = [] }) {
     <>
       <div className="grid gap-3.5 md:grid-cols-3">
         {visible.map((guide) => (
-          <Link
-            key={guide.slug}
-            href={`/guides/${guide.slug}`}
-            className="relative block overflow-hidden bg-[#111111] group"
-          >
-            <picture>
-              {guide.imageDesktop && (
-                <source media="(min-width: 768px)" srcSet={guide.imageDesktop} />
-              )}
-              <img
-                src={guide.imageMobile || guide.imageDesktop || guide.image}
-                alt={guide.title}
-                loading="lazy"
-                className="w-full h-[250px] md:h-[300px] object-cover opacity-90 transition-opacity duration-300 group-hover:opacity-100"
-              />
-            </picture>
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white px-4 pb-4 pt-14">
-              <h3 className="text-[17px] font-bold font-cairo leading-snug">{guide.title}</h3>
-              <p className="text-[#E5E5E5] text-[12.5px] leading-[1.7] font-tajawal mt-1.5 line-clamp-2">
-                {guide.excerpt}
-              </p>
-              <span className="inline-block mt-3 bg-white text-[#1A1A1A] text-xs font-bold px-[18px] py-2">
-                قراءة الدليل
-              </span>
-            </div>
-          </Link>
+          <GuideCard key={guide.slug} guide={guide} />
         ))}
       </div>
 

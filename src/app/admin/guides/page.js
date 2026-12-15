@@ -31,6 +31,7 @@ const EMPTY_GUIDE = {
 
 export default function AdminGuidesPage() {
   const [guides, setGuides] = useState(null);
+  const [deleted, setDeleted] = useState([]);
   const [section, setSection] = useState({ title: "", subtitle: "" });
   const [activeSlug, setActiveSlug] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,7 @@ export default function AdminGuidesPage() {
     const result = await res.json();
     if (!result?.success) throw new Error(result?.error || res.status);
     setGuides(result.data.guides);
+    setDeleted(result.data.deletedGuides || []);
     setSection(result.data.section);
     setActiveSlug((prev) =>
       result.data.guides.some((g) => g.slug === prev)
@@ -92,7 +94,7 @@ export default function AdminGuidesPage() {
   const saveSection = () =>
     run(async () => {
       await post({ action: "save-section", section });
-    }, "تم حفظ عنوان القسم. صفحة الدليل محدثة الآن، وكروت الصفحة الرئيسية قد تستغرق حتى ساعة لتظهر بالتعديل.");
+    }, "تم حفظ عنوان القسم. صفحة الدليل وكروت الصفحة الرئيسية محدثة الآن.");
 
   const saveGuide = () => {
     if (!active) return;
@@ -101,7 +103,7 @@ export default function AdminGuidesPage() {
       await post({ action: "save-guide", guide });
       await load();
       setActiveSlug(guide.slug.trim().toLowerCase());
-    }, "تم الحفظ. صفحة الموضوع محدثة الآن، وكروت الصفحة الرئيسية قد تستغرق حتى ساعة لتظهر بالتعديل.");
+    }, "تم الحفظ. صفحة الموضوع وكروت الصفحة الرئيسية محدثة الآن.");
   };
 
   const addGuide = () => {
@@ -114,14 +116,21 @@ export default function AdminGuidesPage() {
 
   const deleteGuide = () => {
     if (!active) return;
-    if (!window.confirm(`حذف موضوع «${active.title || active.slug}» نهائيًا من الموقع؟`)) return;
+    if (!window.confirm(`حذف موضوع «${active.title || active.slug}» من الموقع؟ تقدر ترجّعه من قائمة المحذوفة.`)) return;
     run(async () => {
       if (!active.isNew) await post({ action: "delete-guide", slug: active.slug });
       setGuides((prev) => prev.filter((g) => g.slug !== active.slug));
       setActiveSlug(null);
       await load().catch(() => {});
-    }, "تم حذف الموضوع من الموقع.");
+    }, "تم حذف الموضوع من الموقع. موجود في قائمة المحذوفة لو حبيت ترجّعه.");
   };
+
+  const restoreGuide = (slug) =>
+    run(async () => {
+      await post({ action: "restore-guide", slug });
+      await load();
+      setActiveSlug(slug);
+    }, "تم استرجاع الموضوع وظهوره في الموقع من جديد.");
 
   if (error && !guides) return <div className="p-6 text-red-600 font-bold">{error}</div>;
   if (!guides) return <div className="p-6">جارٍ تحميل الدليل…</div>;
@@ -131,7 +140,8 @@ export default function AdminGuidesPage() {
       <h1 className="text-2xl font-bold mb-2">دليل الشراء</h1>
       <p className="text-gray-600 mb-6">
         القسم يظهر دائمًا في آخر الصفحة الرئيسية قبل الفوتر، ويعرض 3 مواضيع في
-        الصفحة. اللغة رسمية مهنية، دون أسعار أو عروض.
+        الصفحة مع أسهم تنقل لو زادوا عن 3. صفحة /guides بتعرض كل المواضيع المنشورة.
+        اللغة رسمية مهنية، دون أسعار أو عروض.
       </p>
 
       <div className="border border-gray-200 rounded-lg p-4 mb-8 space-y-4 bg-white">
@@ -183,6 +193,29 @@ export default function AdminGuidesPage() {
           + إضافة موضوع
         </button>
       </div>
+
+      {deleted.length > 0 && (
+        <div className="border border-dashed border-gray-400 rounded-lg p-4 mb-6 bg-gray-50">
+          <h2 className="font-bold mb-1">مواضيع محذوفة</h2>
+          <p className="text-xs text-gray-600 mb-3">
+            محذوفة من الموقع وممكن استرجاعها في أي وقت. المواضيع الأساسية معلّمة بـ«أساسي».
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {deleted.map((item) => (
+              <button
+                key={item.slug}
+                onClick={() => restoreGuide(item.slug)}
+                disabled={busy}
+                title={item.slug}
+                className="px-3 py-2 text-sm font-bold border border-gray-400 bg-white text-gray-800 disabled:opacity-50"
+              >
+                استرجاع: {item.title}
+                {item.builtin ? " (أساسي)" : ""}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {active && (
         <div className="space-y-5">

@@ -1,27 +1,25 @@
 import HomeSectionsClient from "@/components/HomeSectionsClient";
 import GuidesSection from "@/components/guides/GuidesSection";
-import { getGuidesSection, getPublishedGuides } from "@/lib/guidesServer";
+import { getGuidesData } from "@/lib/guidesServer";
 
 // الصفحة الرئيسية server component عشان قسم «دليل الشراء» يتّرسم في الـHTML.
 // الأقسام التفاعلية زي ما هي جوه HomeSectionsClient (client + ssr:false)،
 // وقسم الدليل آخر حاجة في الصفحة، قبل الفوتر مباشرة.
+// قراءة واحدة لكولكشن guides لكل رندر (getGuidesData) — الأدلة والقسم معًا.
 export const revalidate = 3600;
 
 export default async function Home() {
-  const [guides, section] = await Promise.all([
-    getPublishedGuides(),
-    getGuidesSection(),
-  ]);
-  const cards = guides.map(
-    ({ slug, title, excerpt, image, imageMobile, imageDesktop }) => ({
+  const { guides, section } = await getGuidesData();
+  const cards = guides
+    .filter((guide) => guide.published)
+    .map(({ slug, title, excerpt, image, imageMobile, imageDesktop }) => ({
       slug,
       title,
       excerpt,
       image,
       imageMobile,
       imageDesktop,
-    }),
-  );
+    }));
 
   return (
     <>
