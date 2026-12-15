@@ -1,9 +1,10 @@
 "use client";
 
-// نافذة لعبة الاشتراك: 3 تصويبات كرة سلة، والنتيجة تحدد نسبة الخصم من
-// نظام خصم المشتركين الحالي (حتى عدم الإحراز له نسبة مخصصة من الأدمن).
-// اللعب أولاً ثم الاشتراك بالإيميل ورقم الموبايل، فيصل العميل للنموذج
-// وهو كسبان فعلاً، ويُطبَّق الخصم تلقائياً عند الدفع بنفس الإيميل.
+// نافذة لعبة الاشتراك: 3 تصويبات كرة سلة بالتصميم المعتمد من إسلام،
+// والنتيجة تحدد نسبة الخصم من نظام خصم المشتركين الحالي (حتى عدم
+// الإحراز له نسبة مخصصة من الأدمن). اللعب أولاً ثم الاشتراك بالإيميل
+// ورقم الموبايل، ويُطبَّق الخصم تلقائياً عند الدفع بنفس الإيميل.
+// منطق السحب والإفلات والدقة مطابق للموك أب المعتمد حرفياً — لا يُغيَّر.
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -16,8 +17,9 @@ import {
   shouldShowGame,
 } from "@/lib/subscriberGame";
 
-const HOOP_CENTER = 50;
-const HOOP_HALF_WIDTH = 11;
+const HOME = { x: 136, y: 330, r: 18 };
+const HOOP = { x: 136, y: 118, r: 46 };
+const SCORE_TEXTS = ["سلة!", "رائع!", "مذهل!"];
 
 export default function SubscriberGamePopup() {
   const pathname = usePathname();
@@ -27,8 +29,6 @@ export default function SubscriberGamePopup() {
   const [visible, setVisible] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [score, setScore] = useState(0);
-  const [marker, setMarker] = useState(0);
-  const [shot, setShot] = useState(null); // "hit" | "miss" | null
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
@@ -37,9 +37,15 @@ export default function SubscriberGamePopup() {
   const [sessionId, setSessionId] = useState(null);
   const [subscribedElsewhere, setSubscribedElsewhere] = useState(false);
   const ownSubscribeRef = useRef(false);
-  const rafRef = useRef(null);
-  const dirRef = useRef(1);
-  const markerRef = useRef(0);
+  const canvasRef = useRef(null);
+  const stateRef = useRef(null);
+  if (!stateRef.current) {
+    stateRef.current = {
+      ball: { ...HOME }, drag: null, flying: null, shots: 0, score: 0,
+      msg: "", msgColor: "#c96a3b", netSway: 0, particles: [], spin: 0,
+      timers: [],
+    };
+  }
 
   const persist = (patch) => {
     try {
@@ -51,13 +57,9 @@ export default function SubscriberGamePopup() {
   const finished = attempts >= GAME_ATTEMPTS;
   const percent = percentForScore(score, game);
 
-  // الظهور: مرة واحدة بعد ثوانٍ، ولا يظهر في الأدمن أو عند الدفع،
-  // ولا لمن اشترك، وبفترة تهدئة 14 يوماً بعد الإغلاق.
-  // اشتراك من الفوتر (أو أي مكان آخر) يخفي النافذة ويضع علامة الاشتراك،
-  // حتى لو حدث أثناء ثواني التأخير قبل الظهور.
   useEffect(() => {
     const onSubscribed = () => {
-      if (ownSubscribeRef.current) return; // اشتراك اللعبة نفسه يعرض شاشة النجاح
+      if (ownSubscribeRef.current) return;
       persist({ subscribed: true, subscribedAt: Date.now() });
       setSubscribedElsewhere(true);
       setVisible(false);
@@ -89,39 +91,208 @@ export default function SubscriberGamePopup() {
     return () => { cancelled = true; };
   }, [visible, sessionId]);
 
-  // مؤشر التصويب يتحرك يميناً ويساراً، والضغط في المنطقة الخضراء إصابة.
+  // رسم اللعبة ومنطقها — مطابق للموك أب المعتمد.
   useEffect(() => {
-    if (!visible || finished || shot) return;
-    let last = performance.now();
-    const tick = (now) => {
-      const dt = Math.min(50, now - last);
-      last = now;
-      markerRef.current += dirRef.current * dt * 0.09;
-      if (markerRef.current >= 100) { markerRef.current = 100; dirRef.current = -1; }
-      if (markerRef.current <= 0) { markerRef.current = 0; dirRef.current = 1; }
-      setMarker(markerRef.current);
-      rafRef.current = requestAnimationFrame(tick);
+    if (!visible || finished || done) return;
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const x = cv.getContext("2d");
+    x.setTransform(3, 0, 0, 3, 0, 0); // رسم بدقة 3 أضعاف لحدة النصوص
+    const s = stateRef.current;
+
+    const launchVel = () => {
+      const dx = s.ball.x - HOME.x, dy = HOME.y - s.ball.y;
+      return { vx: dx * 0.055, vy: -(6 + dy * 0.075) };
     };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [visible, finished, shot, attempts]);
+    const ballR = () => {
+      const t = Math.max(0, Math.min(1, (HOME.y - s.ball.y) / (HOME.y - HOOP.y)));
+      return HOME.r * (1 - 0.35 * t);
+    };
+
+    const drawHoop = () => {
+      const sway = Math.sin(s.netSway) * 5 * Math.max(0, 1 - s.netSway / 18);
+      x.fillStyle = "#fff"; x.shadowColor = "rgba(0,0,0,.10)"; x.shadowBlur = 16; x.shadowOffsetY = 5;
+      x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.fill(); x.shadowBlur = 0; x.shadowOffsetY = 0;
+      x.strokeStyle = "#dfe5ec"; x.lineWidth = 1.5;
+      x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.stroke();
+      x.fillStyle = "#111"; x.font = "700 12px system-ui"; x.textAlign = "center";
+      x.fillText("العب واكسب", 136, 40);
+      x.strokeStyle = "#d94f1e"; x.lineWidth = 2.4;
+      x.beginPath(); x.roundRect(113, 58, 46, 42, 3); x.stroke();
+      x.fillStyle = "#d94f1e"; x.fillRect(128, 100, 16, 14);
+      const top = HOOP.y, bot = HOOP.y + 64, topHalf = HOOP.r - 4, botHalf = 22, rows = 4, cols = 7;
+      const pts = [];
+      for (let rI = 0; rI <= rows; rI++) {
+        const t = rI / rows, y = top + (bot - top) * t;
+        const half = topHalf + (botHalf - topHalf) * Math.pow(t, 0.75);
+        const row = [];
+        for (let cI = 0; cI < cols; cI++) {
+          const u = cI / (cols - 1);
+          row.push({ x: HOOP.x - half + u * half * 2 + sway * t, y: y + Math.sin(u * Math.PI) * 3 * t });
+        }
+        pts.push(row);
+      }
+      x.strokeStyle = "#9aa5b1"; x.lineWidth = 1.3; x.lineCap = "round";
+      for (let rI = 0; rI < rows; rI++) for (let cI = 0; cI < cols; cI++) {
+        const a = pts[rI][cI];
+        const b = pts[rI + 1][Math.min(cols - 1, cI + 1)];
+        const c = pts[rI + 1][Math.max(0, cI - 1)];
+        x.beginPath(); x.moveTo(a.x, a.y);
+        x.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 2, b.x, b.y); x.stroke();
+        x.beginPath(); x.moveTo(a.x, a.y);
+        x.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 + 2, c.x, c.y); x.stroke();
+      }
+      pts[rows].forEach((p) => { x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x, p.y + 5); x.stroke(); });
+      x.strokeStyle = "#d94f1e"; x.lineWidth = 4;
+      x.beginPath(); x.ellipse(HOOP.x, HOOP.y, HOOP.r, 11, 0, 0, 7); x.stroke();
+      x.strokeStyle = "rgba(255,255,255,.35)"; x.lineWidth = 1.2;
+      x.beginPath(); x.ellipse(HOOP.x, HOOP.y - 1.5, HOOP.r - 2, 9.5, 0, Math.PI * 1.05, Math.PI * 1.95); x.stroke();
+    };
+
+    const draw = () => {
+      x.clearRect(0, 0, 272, 386);
+      drawHoop();
+      if (s.drag) {
+        const v = launchVel();
+        x.fillStyle = "#7c8694";
+        let px = s.ball.x, py = s.ball.y, vx = v.vx, vy = v.vy, shown = 0;
+        for (let i = 0; i < 90 && shown < 11; i++) {
+          vy += 0.42; px += vx; py += vy;
+          if (i % 3 === 1 && py < s.ball.y - 8) { x.beginPath(); x.arc(px, py, 2.0, 0, 7); x.fill(); shown++; }
+        }
+      }
+      s.particles.forEach((p) => {
+        x.globalAlpha = Math.max(0, p.life / 40); x.fillStyle = p.c;
+        x.beginPath(); x.arc(p.x, p.y, 3, 0, 7); x.fill();
+      });
+      x.globalAlpha = 1;
+      const r = ballR();
+      if (!s.flying) {
+        x.strokeStyle = "#b9c1ca"; x.lineWidth = 1.3;
+        x.beginPath(); x.arc(s.ball.x, s.ball.y - r * 0.55, r * 1.15, Math.PI * 0.95, Math.PI * 2.05); x.stroke();
+      }
+      const g = x.createRadialGradient(s.ball.x - r * 0.4, s.ball.y - r * 0.45, r * 0.15, s.ball.x, s.ball.y, r * 1.05);
+      g.addColorStop(0, "#ffb26b"); g.addColorStop(0.55, "#ef8438"); g.addColorStop(1, "#c65a1e");
+      x.beginPath(); x.arc(s.ball.x, s.ball.y, r, 0, 7); x.fillStyle = g; x.fill();
+      x.save(); x.beginPath(); x.arc(s.ball.x, s.ball.y, r, 0, 7); x.clip();
+      x.translate(s.ball.x, s.ball.y); x.rotate(s.spin);
+      x.strokeStyle = "rgba(70,35,10,.8)"; x.lineWidth = 1.4;
+      x.beginPath(); x.moveTo(-r, 0); x.lineTo(r, 0); x.stroke();
+      x.beginPath(); x.moveTo(0, -r); x.lineTo(0, r); x.stroke();
+      x.beginPath(); x.ellipse(-r * 0.95, 0, r * 0.55, r, 0, 0, 7); x.stroke();
+      x.beginPath(); x.ellipse(r * 0.95, 0, r * 0.55, r, 0, 0, 7); x.stroke();
+      x.restore();
+      x.beginPath(); x.arc(s.ball.x, s.ball.y, r, 0, 7);
+      x.strokeStyle = "rgba(70,35,10,.85)"; x.lineWidth = 1.2; x.stroke();
+      if (s.msg) {
+        x.fillStyle = s.msgColor; x.font = "italic 800 22px system-ui";
+        x.textAlign = "center"; x.fillText(s.msg, 136, 256);
+      }
+    };
+    s.draw = draw;
+
+    const animateFx = () => {
+      const iv = setInterval(() => {
+        s.netSway += 0.7;
+        s.particles.forEach((p) => { p.x += p.vx; p.y += p.vy; p.vy += 0.18; p.life--; });
+        s.particles = s.particles.filter((p) => p.life > 0);
+        draw();
+        if (s.netSway > 20 && !s.particles.length) clearInterval(iv);
+      }, 16);
+      s.timers.push(iv);
+    };
+
+    const pos = (e) => {
+      const r = cv.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * 272 / r.width, y: (e.clientY - r.top) * 386 / r.height };
+    };
+    const onDown = (e) => {
+      if (s.flying || s.shots >= GAME_ATTEMPTS) return;
+      const p = pos(e);
+      if (Math.hypot(p.x - s.ball.x, p.y - s.ball.y) <= s.ball.r + 24) {
+        s.drag = { dx: s.ball.x - p.x, dy: s.ball.y - p.y };
+        cv.setPointerCapture(e.pointerId);
+        cv.style.cursor = "grabbing";
+        draw();
+      }
+    };
+    const onMove = (e) => {
+      if (!s.drag) return;
+      const p = pos(e);
+      s.ball.x = Math.max(24, Math.min(248, p.x + s.drag.dx));
+      s.ball.y = Math.max(150, Math.min(376, p.y + s.drag.dy));
+      draw();
+    };
+    const release = () => {
+      if (!s.drag) return;
+      s.drag = null;
+      cv.style.cursor = "grab";
+      const dy = HOME.y - s.ball.y;
+      if (dy < 14) { s.ball = { ...HOME }; draw(); return; }
+      const v = launchVel();
+      s.flying = { vx: v.vx, vy: v.vy, counted: false };
+      s.shots++; s.msg = ""; s.spin = 0;
+      const iv = setInterval(() => {
+        s.flying.vy += 0.42; s.spin += 0.2;
+        const py = s.ball.y;
+        s.ball.x += s.flying.vx; s.ball.y += s.flying.vy;
+        if (py < HOOP.y && s.ball.y >= HOOP.y && s.flying.vy > 0 &&
+            Math.abs(s.ball.x - HOOP.x) < HOOP.r - 6 && !s.flying.counted) {
+          s.msg = SCORE_TEXTS[Math.min(s.score, 2)];
+          s.score++; s.flying.counted = true; s.msgColor = "#2e9e5b"; s.netSway = 0;
+          s.ball.x = HOOP.x; s.flying.vx *= 0.2;
+          for (let i = 0; i < 26; i++) {
+            s.particles.push({
+              x: HOOP.x, y: HOOP.y + 14,
+              vx: (Math.random() - 0.5) * 5, vy: -Math.random() * 4, life: 40,
+              c: ["#2e9e5b", "#e07b39", "#111", "#f2c14e"][i % 4],
+            });
+          }
+          animateFx();
+        }
+        draw();
+        if (s.ball.y > 424 || s.ball.x < -45 || s.ball.x > 317) {
+          clearInterval(iv);
+          if (!s.flying.counted) { s.msg = "لم تدخل هذه المرة"; s.msgColor = "#d33"; }
+          s.flying = null;
+          setScore(s.score);
+          draw();
+          if (s.shots < GAME_ATTEMPTS) {
+            const t = setTimeout(() => {
+              s.ball = { ...HOME }; s.msg = ""; s.spin = 0;
+              setAttempts(s.shots);
+              draw();
+            }, 1100);
+            s.timers.push(t);
+          } else {
+            const t = setTimeout(() => setAttempts(s.shots), 1100);
+            s.timers.push(t);
+          }
+        }
+      }, 16);
+      s.timers.push(iv);
+    };
+
+    cv.addEventListener("pointerdown", onDown);
+    cv.addEventListener("pointermove", onMove);
+    cv.addEventListener("pointerup", release);
+    cv.addEventListener("pointercancel", release);
+    draw();
+    return () => {
+      cv.removeEventListener("pointerdown", onDown);
+      cv.removeEventListener("pointermove", onMove);
+      cv.removeEventListener("pointerup", release);
+      cv.removeEventListener("pointercancel", release);
+      s.timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
+      s.timers = [];
+    };
+  }, [visible, finished, done]);
 
   if (!visible) return null;
 
   const close = () => {
     if (!done) persist({ dismissedAt: Date.now() });
     setVisible(false);
-  };
-
-  const shoot = () => {
-    if (shot || finished) return;
-    const hit = Math.abs(markerRef.current - HOOP_CENTER) <= HOOP_HALF_WIDTH;
-    setShot(hit ? "hit" : "miss");
-    if (hit) setScore((s) => s + 1);
-    setTimeout(() => {
-      setAttempts((a) => a + 1);
-      setShot(null);
-    }, 900);
   };
 
   const submit = async (e) => {
@@ -147,33 +318,42 @@ export default function SubscriberGamePopup() {
     }
   };
 
+  const shotLabel = finished
+    ? `انتهت المحاولات · أحرزت ${score} من ${GAME_ATTEMPTS}`
+    : `المحاولة ${attempts + 1} من ${GAME_ATTEMPTS}`;
+  const pillText = score > 0
+    ? `أحرزت ${score} من ${GAME_ATTEMPTS} · الخصم يزيد مع كل سلة`
+    : `حتى مع الإخفاق، خصم ${game.missPercent}% بانتظارك`;
+
   return (
     <div className="sg-overlay" role="dialog" aria-modal="true" aria-label="لعبة خصم الاشتراك">
       <style jsx>{`
         .sg-overlay { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.55);
-          display: flex; align-items: center; justify-content: center; padding: 16px; }
-        .sg-card { background: #fff; color: #1A1A1A; width: 100%; max-width: 400px;
-          padding: 28px 24px 24px; position: relative; text-align: center;
-          font-family: 'Cairo', sans-serif; }
-        .sg-close { position: absolute; top: 8px; inset-inline-end: 12px; background: none;
-          border: 0; font-size: 22px; cursor: pointer; color: #666; line-height: 1; }
-        .sg-title { font-size: 22px; font-weight: 800; margin: 0 0 6px; }
-        .sg-sub { font-size: 14px; color: #555; margin: 0 0 18px; line-height: 1.8; }
-        .sg-court { background: #1A1A1A; padding: 22px 16px 16px; margin-bottom: 16px; }
-        .sg-hoop { font-size: 44px; line-height: 1; transition: transform .3s; }
-        .sg-hoop.hit { transform: scale(1.25); }
-        .sg-balls { font-size: 18px; letter-spacing: 6px; margin: 10px 0 14px; color: #fff; }
-        .sg-bar { position: relative; height: 14px; background: #333; overflow: hidden; }
-        .sg-zone { position: absolute; top: 0; bottom: 0; background: #2e7d32;
-          left: ${HOOP_CENTER - HOOP_HALF_WIDTH}%; width: ${HOOP_HALF_WIDTH * 2}%; }
-        .sg-marker { position: absolute; top: -2px; width: 4px; height: 18px; background: #fff; }
-        .sg-btn { background: #1A1A1A; color: #fff; border: 0; width: 100%; padding: 13px;
-          font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }
+          display: flex; align-items: center; justify-content: center; padding: 16px;
+          overflow-y: auto; }
+        .sg-card { background: #e9edf2; color: #111; width: 100%; max-width: 342px;
+          border-radius: 28px; padding: 22px 16px 16px; position: relative;
+          box-shadow: 0 8px 24px rgba(0,0,0,.12); font-family: 'Cairo', sans-serif; }
+        .sg-close { position: absolute; top: 10px; inset-inline-end: 14px; background: none;
+          border: 0; font-size: 22px; cursor: pointer; color: #666; line-height: 1; z-index: 1; }
+        .sg-title { text-align: center; font-size: 20px; font-weight: 700; margin: 0; }
+        .sg-sub { text-align: center; color: #555; font-size: 13px; margin: 6px 0 0; line-height: 1.5; }
+        .sg-shots { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0 4px; }
+        .sg-dash { width: 26px; height: 3px; background: #c4cbd4; display: inline-block; }
+        .sg-dash.on { background: #111; }
+        .sg-shot-label { color: #666; font-size: 11px; letter-spacing: 3px; margin-inline-start: 8px; }
+        .sg-canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
+        .sg-pill { background: #111; color: #fff; border-radius: 999px; text-align: center;
+          padding: 9px; font-size: 13px; font-weight: 700; }
+        .sg-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
+          border-radius: 999px; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }
         .sg-btn:disabled { opacity: .55; cursor: default; }
         .sg-input { width: 100%; box-sizing: border-box; padding: 12px; margin-bottom: 10px;
-          border: 1px solid #ccc; font-size: 15px; font-family: inherit; text-align: right; }
-        .sg-error { color: #b3261e; font-size: 13px; margin: 0 0 10px; }
-        .sg-win { font-size: 34px; font-weight: 900; margin: 4px 0; }
+          border: 1px solid #ccc; border-radius: 12px; font-size: 15px; font-family: inherit;
+          text-align: right; background: #fff; }
+        .sg-error { color: #b3261e; font-size: 13px; margin: 0 0 10px; text-align: center; }
+        .sg-win { font-size: 34px; font-weight: 900; margin: 4px 0; text-align: center; }
+        .sg-form { margin-top: 16px; }
       `}</style>
       <div className="sg-card">
         <button className="sg-close" onClick={close} aria-label="إغلاق">×</button>
@@ -182,35 +362,29 @@ export default function SubscriberGamePopup() {
             <p className="sg-title">تم الاشتراك بنجاح</p>
             <p className="sg-win">خصم {percent}%</p>
             <p className="sg-sub">سيُطبَّق الخصم تلقائياً عند الدفع عند استخدام نفس البريد الإلكتروني، دون الحاجة إلى إدخال أي كود.</p>
-            <button className="sg-btn" onClick={close}>متابعة التسوق</button>
+            <div className="sg-form">
+              <button className="sg-btn" onClick={close}>متابعة التسوق</button>
+            </div>
           </>
         ) : !finished ? (
           <>
-            <p className="sg-title">صوّب واكسب خصمك</p>
-            <p className="sg-sub">
-              لديك {GAME_ATTEMPTS} محاولات، وخصم يصل إلى {game.basePercent}%.
-              وحتى إن لم تُحرز أي سلة، ستحصل على خصم {game.missPercent}%.
-            </p>
-            <div className="sg-court">
-              <div className={`sg-hoop ${shot === "hit" ? "hit" : ""}`}>🏀</div>
-              <div className="sg-balls">
-                {Array.from({ length: GAME_ATTEMPTS }, (_, i) => (i < score ? "●" : i < attempts ? "○" : "◐")).join("")}
-              </div>
-              <div className="sg-bar">
-                <div className="sg-zone" />
-                <div className="sg-marker" style={{ left: `calc(${marker}% - 2px)` }} />
-              </div>
+            <p className="sg-title">صوّب {GAME_ATTEMPTS} مرات. اكسب حتى {game.basePercent}% خصماً</p>
+            <p className="sg-sub">اسحب الكرة، تابع الخط المنقط،<br />ثم اتركها</p>
+            <div className="sg-shots">
+              {Array.from({ length: GAME_ATTEMPTS }, (_, i) => (
+                <span key={i} className={`sg-dash ${i <= attempts ? "on" : ""}`} />
+              ))}
+              <span className="sg-shot-label">{shotLabel}</span>
             </div>
-            <button className="sg-btn" onClick={shoot} disabled={Boolean(shot)}>
-              {shot === "hit" ? "أحرزت سلة" : shot === "miss" ? "لم تُحرز" : `تصويب (${attempts + 1} من ${GAME_ATTEMPTS})`}
-            </button>
+            <canvas ref={canvasRef} className="sg-canvas" width={816} height={1158} />
+            <div className="sg-pill">{pillText}</div>
           </>
         ) : (
           <>
             <p className="sg-title">{score > 0 ? "أحسنت" : "حظ أوفر في المرة القادمة"}</p>
             <p className="sg-win">خصم {percent}%</p>
             <p className="sg-sub">اشترك بالبريد الإلكتروني ورقم الموبايل لتفعيل الخصم، وسيُطبَّق تلقائياً عند الدفع.</p>
-            <form onSubmit={submit}>
+            <form className="sg-form" onSubmit={submit}>
               <input className="sg-input" type="email" required placeholder="البريد الإلكتروني"
                 value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
               <input className="sg-input" type="tel" required placeholder="رقم الموبايل (11 رقماً)"
