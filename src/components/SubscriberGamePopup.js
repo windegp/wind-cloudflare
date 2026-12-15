@@ -368,12 +368,14 @@ export default function SubscriberGamePopup() {
   return (
     <div className="sg-overlay" role="dialog" aria-modal="true" aria-label="لعبة خصم الاشتراك">
       <style jsx>{`
+        @keyframes sg-fade-in { from { opacity: 0; } to { opacity: 1; } }
         .sg-overlay { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.55);
           display: flex; align-items: center; justify-content: center; padding: 16px;
-          overflow-y: auto; }
+          overflow-y: auto; animation: sg-fade-in 300ms ease; }
         .sg-card { background: #e9edf2; color: #111; width: 100%; max-width: 342px;
           border-radius: 28px; padding: 22px 16px 16px; position: relative;
-          box-shadow: 0 8px 24px rgba(0,0,0,.12); font-family: 'Cairo', sans-serif; }
+          box-shadow: 0 8px 24px rgba(0,0,0,.12); font-family: 'Cairo', sans-serif;
+          animation: sg-fade-in 300ms ease; }
         .sg-close { position: absolute; top: 10px; inset-inline-end: 14px; background: none;
           border: 0; font-size: 22px; cursor: pointer; color: #666; line-height: 1; z-index: 1; }
         .sg-title { text-align: center; font-size: 20px; font-weight: 700; margin: 0; }
