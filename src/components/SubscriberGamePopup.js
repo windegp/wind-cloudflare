@@ -9,6 +9,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSettings } from "@/context/SettingsContext";
+import { fbTrack } from "@/lib/fbTrack";
+import { ttTrack } from "@/lib/ttTrack";
 import {
   GAME_ATTEMPTS,
   GAME_STORAGE_KEY,
@@ -157,7 +159,10 @@ export default function SubscriberGamePopup() {
         x.fillStyle = "#7c8694";
         let px = s.ball.x, py = s.ball.y, vx = v.vx, vy = v.vy, shown = 0;
         for (let i = 0; i < 90 && shown < 11; i++) {
-          vy += 0.42; px += vx; py += vy;
+          vy += 0.42;
+          if (vy > 0 && py > HOOP.y - 44 && py < HOOP.y && Math.abs(px - HOOP.x) < 56)
+            vx += (HOOP.x - px) * 0.02;
+          px += vx; py += vy;
           if (i % 3 === 1 && py < s.ball.y - 8) { x.beginPath(); x.arc(px, py, 2.0, 0, 7); x.fill(); shown++; }
         }
       }
@@ -235,9 +240,13 @@ export default function SubscriberGamePopup() {
       const iv = setInterval(() => {
         s.flying.vy += 0.42; s.spin += 0.2;
         const py = s.ball.y;
+        // مساعدة لطيفة قرب الحلقة: تصويب قريب من السلة يُحتسب سلة.
+        if (s.flying.vy > 0 && s.ball.y > HOOP.y - 44 && s.ball.y < HOOP.y &&
+            Math.abs(s.ball.x - HOOP.x) < 56)
+          s.flying.vx += (HOOP.x - s.ball.x) * 0.02;
         s.ball.x += s.flying.vx; s.ball.y += s.flying.vy;
         if (py < HOOP.y && s.ball.y >= HOOP.y && s.flying.vy > 0 &&
-            Math.abs(s.ball.x - HOOP.x) < HOOP.r - 6 && !s.flying.counted) {
+            Math.abs(s.ball.x - HOOP.x) < HOOP.r + 6 && !s.flying.counted) {
           s.msg = SCORE_TEXTS[Math.min(s.score, 2)];
           s.score++; s.flying.counted = true; s.msgColor = "#2e9e5b"; s.netSway = 0;
           s.ball.x = HOOP.x; s.flying.vx *= 0.2;
@@ -307,6 +316,12 @@ export default function SubscriberGamePopup() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || "تعذر الاشتراك الآن. حاول مرة أخرى.");
+      // نفس تتبّع ليدز الاشتراك الحالي (Meta Lead + TikTok SubmitForm)،
+      // مع رقم الموبايل إضافة إلى البريد.
+      try {
+        fbTrack("Lead", { email, phone, content_name: "subscriber_game" });
+        ttTrack("SubmitForm", { email, phone, content_name: "subscriber_game" });
+      } catch (_) {}
       persist({ subscribed: true, subscribedAt: Date.now() });
       ownSubscribeRef.current = true;
       window.dispatchEvent(new Event("wind:subscribed"));
@@ -322,7 +337,7 @@ export default function SubscriberGamePopup() {
     ? `انتهت المحاولات · أحرزت ${score} من ${GAME_ATTEMPTS}`
     : `المحاولة ${attempts + 1} من ${GAME_ATTEMPTS}`;
   const pillText = score > 0
-    ? `أحرزت ${score} من ${GAME_ATTEMPTS} · الخصم يزيد مع كل سلة`
+    ? `أحرزت ${score} من ${GAME_ATTEMPTS}`
     : `حتى مع الإخفاق، خصم ${game.missPercent}% بانتظارك`;
 
   return (
@@ -368,7 +383,7 @@ export default function SubscriberGamePopup() {
           </>
         ) : !finished ? (
           <>
-            <p className="sg-title">صوّب {GAME_ATTEMPTS} مرات. اكسب حتى {game.basePercent}% خصماً</p>
+            <p className="sg-title">صوّب {GAME_ATTEMPTS} مرات. اكسب خصم {game.percent}%</p>
             <p className="sg-sub">اسحب الكرة، تابع الخط المنقط،<br />ثم اتركها</p>
             <div className="sg-shots">
               {Array.from({ length: GAME_ATTEMPTS }, (_, i) => (

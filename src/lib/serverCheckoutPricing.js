@@ -496,8 +496,8 @@ export async function isSubscriberEmail(email) {
  */
 export async function getSubscriberDiscountOffer({ promotions, email, phone, isFirstOrder }) {
   const cfg = normalizeSubscriberSettings(promotions?.subscriberDiscount);
-  if (!cfg.enabled) return null;
-  if (cfg.firstOrderOnly && !isFirstOrder) return null;
+  const game = normalizeGameSettings(promotions);
+  if (!cfg.enabled && !game.enabled) return null;
   const normalized = String(email || "").trim().toLowerCase();
   if (!SUBSCRIBER_EMAIL_RE.test(normalized)) return null;
   let found;
@@ -508,14 +508,19 @@ export async function getSubscriberDiscountOffer({ promotions, email, phone, isF
     return null;
   }
   if (!found || found.fields?.status?.stringValue === "unsubscribed") return null;
-  // مشترك لعبة الاشتراك: نسبته حسب نتيجته (وحالة عدم الإحراز هي النسبة
-  // المخصصة من الأدمن)، وباقي المشتركين بالنسبة الحالية كما هي.
-  const game = normalizeGameSettings(promotions);
+  // مصدر الاشتراك يحدد الخصم وحده، فلا يجتمع خصم اللعبة وخصم الفوتر:
+  // مشترك اللعبة بنسبتها الثابتة (أو نسبة الإخفاق) ما دامت اللعبة مفعلة،
+  // ومشترك الفوتر بخصم الفوتر ما دام مفعّلاً. تفعيل كلٍّ مستقل عن الآخر.
   const rawScore = found.fields?.gameScore;
   const score = rawScore ? Number(rawScore.integerValue ?? rawScore.doubleValue) : NaN;
-  if (game.enabled && Number.isFinite(score)) {
-    return { name: cfg.name, type: "percent", value: percentForScore(score, game), firstOrderOnly: cfg.firstOrderOnly };
+  const source = found.fields?.source?.stringValue;
+  if (source === "game" || Number.isFinite(score)) {
+    if (!game.enabled) return null;
+    if (game.firstOrderOnly && !isFirstOrder) return null;
+    return { name: cfg.name, type: "percent", value: percentForScore(score, game), firstOrderOnly: game.firstOrderOnly };
   }
+  if (!cfg.enabled) return null;
+  if (cfg.firstOrderOnly && !isFirstOrder) return null;
   return { name: cfg.name, type: cfg.type, value: cfg.value, firstOrderOnly: cfg.firstOrderOnly };
 }
 
@@ -601,10 +606,12 @@ export async function createServerCheckoutQuote(input = {}) {
     String(offer.couponCode || "").trim().toUpperCase() === normalizedInputCode
   );
   const subscriberSettings = normalizeSubscriberSettings(promotions.subscriberDiscount);
+  const gameSettings = normalizeGameSettings(promotions);
   const needsFirstOrderCheck =
     promotions.firstOrderEnabled === true ||
     (Boolean(input.promoCode) && !isCouponCode) ||
-    (subscriberSettings.enabled && subscriberSettings.firstOrderOnly);
+    (subscriberSettings.enabled && subscriberSettings.firstOrderOnly) ||
+    (gameSettings.enabled && gameSettings.firstOrderOnly);
   const isFirstOrder =
     needsFirstOrderCheck
       ? await checkFirstOrder(customer.email, customer.phone)
