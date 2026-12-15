@@ -68,6 +68,8 @@ export default function PromotionsPage() {
   const [subType,                 setSubType]                 = useState("percent");
   const [subValue,                setSubValue]                = useState(10);
   const [subFirstOnly,            setSubFirstOnly]            = useState(true);
+  const [gameEnabled,             setGameEnabled]             = useState(true);
+  const [gameMissPercent,         setGameMissPercent]         = useState(5);
   const [nlTitle,                 setNlTitle]                 = useState(DEFAULT_NEWSLETTER_TITLE);
   const [nlSubtitle,              setNlSubtitle]              = useState(DEFAULT_NEWSLETTER_SUBTITLE);
   const [origSettings,            setOrigSettings]            = useState(null);

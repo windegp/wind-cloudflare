@@ -2,7 +2,11 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/apiGuards", async (orig) => ({ ...(await orig()), enforceRateLimit: vi.fn(async () => null) }));
 const setMock = vi.fn(async () => ({}));
-vi.mock("@/lib/firestoreAdmin", () => ({ firestoreAdminSet: (...a) => setMock(...a) }));
+const getMock = vi.fn(async () => null);
+vi.mock("@/lib/firestoreAdmin", () => ({
+  firestoreAdminSet: (...a) => setMock(...a),
+  firestoreAdminGet: (...a) => getMock(...a),
+}));
 import { POST } from "@/app/api/contact/route";
 import { validateContactForm, buildContactEmail } from "@/lib/contactForm";
 
@@ -14,6 +18,8 @@ let fetchMock;
 beforeEach(() => {
   setMock.mockReset();
   setMock.mockResolvedValue({});
+  getMock.mockReset();
+  getMock.mockResolvedValue(null);
   process.env.RESEND_API_KEY = "test-key";
   fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: "x" }) }));
   vi.stubGlobal("fetch", fetchMock);
@@ -103,5 +109,15 @@ describe("contact form", () => {
     expect((await call({ type: "subscribe", email: "a@b.com" })).status).toBe(502);
     setMock.mockResolvedValue({});
     expect((await call({ type: "subscribe", email: "a@b.com" })).status).toBe(200);
+  });
+
+  it("game result without a server session is rejected and saves nothing", async () => {
+    const res = await call({
+      type: "subscribe", source: "game", email: "a@b.com",
+      phone: "01012345678", gameScore: 3,
+      gameSessionId: "123e4567-e89b-12d3-a456-426614174000",
+    });
+    expect(res.status).toBe(400);
+    expect(setMock).not.toHaveBeenCalled();
   });
 });

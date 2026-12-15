@@ -54,8 +54,13 @@ export function validateSubscription(body) {
     if (!Number.isFinite(score) || score < 0 || score > 3) {
       return { ok: false, error: "نتيجة اللعبة غير صحيحة." };
     }
+    const sessionId = oneLine(body?.gameSessionId);
+    if (!/^[0-9a-f-]{36}$/i.test(sessionId)) {
+      return { ok: false, error: "جلسة اللعبة غير صحيحة. أعد تحميل الصفحة وحاول مرة أخرى." };
+    }
     data.source = "game";
     data.gameScore = score;
+    data.gameSessionId = sessionId;
   }
   return { ok: true, data };
 }

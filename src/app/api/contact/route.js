@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { EMAIL_FROM } from "@/lib/constants";
-import { firestoreAdminSet } from "@/lib/firestoreAdmin";
+import { firestoreAdminGet, firestoreAdminSet } from "@/lib/firestoreAdmin";
+import {
+  GAME_SESSION_COLLECTION,
+  parseFirestoreDocDeep,
+  validateGameSession,
+} from "@/lib/subscriberGameSession";
 import {
   buildContactEmail,
   buildSubscriptionEmail,
@@ -40,6 +45,17 @@ export async function POST(request) {
     return NextResponse.json({ ok: false, error: result.error }, { status: 400, headers: HEADERS });
   }
 
+  // التحقق من جلسة اللعبة قبل أي حفظ أو إيميل: نتيجة بلا جلسة سيرفر تُرفض.
+  if (isSubscription && result.data.source === "game") {
+    const sessionDoc = await firestoreAdminGet(GAME_SESSION_COLLECTION, result.data.gameSessionId).catch(() => null);
+    if (!validateGameSession(parseFirestoreDocDeep(sessionDoc)).ok) {
+      return NextResponse.json(
+        { ok: false, error: "انتهت جلسة اللعبة. أعد تحميل الصفحة والعب مرة أخرى." },
+        { status: 400, headers: HEADERS }
+      );
+    }
+  }
+
   const { subject, html } = isSubscription ? buildSubscriptionEmail(result.data) : buildContactEmail(result.data);
 
   const sendEmail = async () => {
@@ -67,13 +83,29 @@ export async function POST(request) {
   const saveSubscriber = async () => {
     if (!isSubscription) return false;
     try {
+      const isGame = result.data.source === "game";
+      if (isGame) {
+        // استهلاك الجلسة مرة واحدة بعد التحقق منها أعلاه.
+        await firestoreAdminSet(GAME_SESSION_COLLECTION, result.data.gameSessionId, {
+          usedAt: Date.now(),
+          email: result.data.email,
+        });
+      }
+      // مشترك سابق يحتفظ بمصدره ونتيجته الأولى: لا إعادة لعب ترفع النسبة
+      // ولا اشتراك لعبة يخفض مشترك فوتر عنده النسبة الكاملة أصلاً.
+      const existing = parseFirestoreDocDeep(
+        await firestoreAdminGet("Subscribers", result.data.email).catch(() => null)
+      );
+      const keepExisting = Boolean(existing && (existing.source !== "game" || existing.gameScore !== undefined));
       await firestoreAdminSet("Subscribers", result.data.email, {
         email: result.data.email,
         ...(result.data.phone ? { phone: result.data.phone } : {}),
-        ...(result.data.source === "game" ? { gameScore: result.data.gameScore, gamePlayedAt: new Date().toISOString() } : {}),
-        source: result.data.source || "footer",
+        ...(isGame && !keepExisting
+          ? { gameScore: result.data.gameScore, gamePlayedAt: new Date().toISOString() }
+          : {}),
+        source: keepExisting ? existing.source || "footer" : result.data.source || "footer",
         status: "active",
-        subscribedAt: new Date().toISOString(),
+        subscribedAt: existing?.subscribedAt || new Date().toISOString(),
       });
       return true;
     } catch (error) {

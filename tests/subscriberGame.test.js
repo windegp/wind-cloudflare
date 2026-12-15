@@ -7,6 +7,14 @@ import {
   shouldShowGame,
 } from "@/lib/subscriberGame";
 import { validateSubscription } from "@/lib/contactForm";
+import {
+  GAME_SESSION_MAX_AGE_MS,
+  GAME_SESSION_MIN_AGE_MS,
+  parseFirestoreDocDeep,
+  validateGameSession,
+} from "@/lib/subscriberGameSession";
+
+const SESSION_ID = "123e4567-e89b-12d3-a456-426614174000";
 
 const promos = (game) => ({
   subscriberDiscount: { enabled: true, type: "percent", value: 15 },
@@ -53,11 +61,13 @@ describe("shouldShowGame", () => {
 
 describe("game subscription validation", () => {
   it("requires email, Egyptian phone and a valid score", () => {
-    expect(validateSubscription({ email: "a@b.com", source: "game", phone: "01012345678", gameScore: 2 }))
+    expect(validateSubscription({ email: "a@b.com", source: "game", phone: "01012345678", gameScore: 2, gameSessionId: SESSION_ID }))
       .toMatchObject({ ok: true, data: { email: "a@b.com", phone: "01012345678", gameScore: 2 } });
     expect(validateSubscription({ email: "a@b.com", source: "game", gameScore: 2 }).ok).toBe(false);
     expect(validateSubscription({ email: "a@b.com", source: "game", phone: "123", gameScore: 2 }).ok).toBe(false);
-    expect(validateSubscription({ email: "a@b.com", source: "game", phone: "01012345678", gameScore: 9 }).ok).toBe(false);
+    expect(validateSubscription({ email: "a@b.com", source: "game", phone: "01012345678", gameScore: 9, gameSessionId: SESSION_ID }).ok).toBe(false);
+    // نتيجة بلا جلسة سيرفر مرفوضة
+    expect(validateSubscription({ email: "a@b.com", source: "game", phone: "01012345678", gameScore: 3 }).ok).toBe(false);
   });
   it("footer subscription stays email-only", () => {
     expect(validateSubscription({ email: "a@b.com" })).toMatchObject({ ok: true, data: { email: "a@b.com" } });
@@ -66,5 +76,28 @@ describe("game subscription validation", () => {
     expect(normalizeEgyptPhone("+201012345678")).toBe("01012345678");
     expect(normalizeEgyptPhone("٠١٠١٢٣٤٥٦٧٨")).toBe("01012345678");
     expect(normalizeEgyptPhone("010123")).toBeNull();
+  });
+});
+
+describe("game session verification", () => {
+  const now = 1_000_000_000_000;
+  it("accepts an unused session after a plausible play duration", () => {
+    expect(validateGameSession({ issuedAt: now - GAME_SESSION_MIN_AGE_MS }, now).ok).toBe(true);
+  });
+  it("rejects missing, used, too-fast and expired sessions", () => {
+    expect(validateGameSession(null, now).ok).toBe(false);
+    expect(validateGameSession({ issuedAt: now - 10000, usedAt: now - 1000 }, now).ok).toBe(false);
+    expect(validateGameSession({ issuedAt: now - 100 }, now).ok).toBe(false);
+    expect(validateGameSession({ issuedAt: now - GAME_SESSION_MAX_AGE_MS - 1 }, now).ok).toBe(false);
+  });
+  it("parses nested promotions settings from Firestore REST", () => {
+    const doc = { fields: { promotions: { mapValue: { fields: {
+      subscriberDiscount: { mapValue: { fields: {
+        enabled: { booleanValue: true }, type: { stringValue: "percent" }, value: { integerValue: "15" },
+      } } },
+      subscriberGame: { mapValue: { fields: { missPercent: { integerValue: "5" } } } },
+    } } } } };
+    expect(parseFirestoreDocDeep(doc).promotions.subscriberDiscount.value).toBe(15);
+    expect(parseFirestoreDocDeep(doc).promotions.subscriberGame.missPercent).toBe(5);
   });
 });
