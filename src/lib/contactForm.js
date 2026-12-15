@@ -1,5 +1,6 @@
 // Validation and email rendering for the public contact form.
 import { escapeHtml } from "@/lib/apiGuards";
+import { normalizeEgyptPhone } from "@/lib/subscriberGame";
 
 export const CONTACT_TOPICS = {
   order: "استفسار عن طلب",
@@ -37,11 +38,26 @@ export function validateContactForm(body) {
   return { ok: true, data: { name, phone: phoneRaw, email, topic, message } };
 }
 
-/** Newsletter / discount subscription: email only. */
+/** Newsletter / discount subscription: email, plus phone + game score from the game popup. */
 export function validateSubscription(body) {
   const email = oneLine(body?.email).toLowerCase();
   if (email.length > 120 || !EMAIL_RE.test(email)) return { ok: false, error: "البريد الإلكتروني غير صحيح." };
-  return { ok: true, data: { email } };
+  const data = { email };
+  const isGame = body?.source === "game";
+  if (isGame || body?.phone) {
+    const phone = normalizeEgyptPhone(body?.phone);
+    if (!phone) return { ok: false, error: "رقم الموبايل غير صحيح. اكتبه من 11 رقماً يبدأ بـ 01." };
+    data.phone = phone;
+  }
+  if (isGame) {
+    const score = Math.floor(Number(body?.gameScore));
+    if (!Number.isFinite(score) || score < 0 || score > 3) {
+      return { ok: false, error: "نتيجة اللعبة غير صحيحة." };
+    }
+    data.source = "game";
+    data.gameScore = score;
+  }
+  return { ok: true, data };
 }
 
 export function buildSubscriptionEmail(data) {
