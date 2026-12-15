@@ -44,6 +44,7 @@ import {
   loadSourceBytes,
   retiredLayoutDigest,
   retiredLayoutPseudoPath,
+  bucketCandidateKeys,
 } from "./imagekit-r2-migration-core.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -287,7 +288,7 @@ async function verifyPublicObject(key, expectedBytes) {
   verifyCopiedBytes(expectedBytes, bytes, `Public R2 object ${key}`);
 }
 
-async function copyAndVerify(file, { s3, bucket, state }) {
+async function copyAndVerify(file, { s3, bucket, state, bucketObjects = null }) {
   const sourcePath = file.filePath.startsWith("/") ? file.filePath : `/${file.filePath}`;
   const key = file.targetKey;
   if (!isFinalMediaKey(key)) {
@@ -298,11 +299,41 @@ async function copyAndVerify(file, { s3, bucket, state }) {
     "/windeg/",
     "/windeg/tr:orig-true/"
   );
-  // Prefer the verified legacy R2 copy; fall back to ImageKit when it is missing or fails verification.
+
+  // An object already at the final key (earlier run, possibly another machine/state) is adopted
+  // after metadata + public-byte verification. No ImageKit pull happens for it.
+  let existing = null;
+  try {
+    existing = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  } catch (error) {
+    if (error?.$metadata?.httpStatusCode !== 404 && error?.name !== "NotFound" && error?.name !== "NoSuchKey") throw error;
+  }
+  if (existing) {
+    const metadataSha = existing.Metadata?.sourcebytesha256;
+    if (existing.Metadata?.sourcepathhash !== pathHash || (Number(file.size) && existing.ContentLength !== Number(file.size)) || !metadataSha) {
+      throw new Error(`Refusing to overwrite a non-matching existing R2 key: ${key}`);
+    }
+    const publicBytes = await responseBytes(await fetch(publicUrlForKey(key), { cache: "no-store" }), "R2 public URL verification");
+    if (publicBytes.byteLength !== existing.ContentLength || sha256ForBytes(publicBytes) !== metadataSha) {
+      throw new Error(`Existing R2 object ${key} failed public verification`);
+    }
+    return {
+      sourcePath, sourceFileId: file.fileId, key, url: publicUrlForKey(key),
+      size: existing.ContentLength, sha256: metadataSha, sourceOrigin: "bucket-final",
+      verifiedAt: new Date().toISOString(),
+    };
+  }
+
+  // Prefer a verified legacy/retired R2 copy (state record or bucket-discovered); ImageKit last.
+  const bucketSource = bucketCandidateKeys(file)
+    .filter(({ kind }) => kind !== "final")
+    .map(({ key: candidateKey }) => bucketObjects?.get(candidateKey))
+    .find((object) => object?.reusable) || null;
   const source = await loadSourceBytes({
     sourcePath: sourcePathForFile(file),
     state,
     expectedSize: file.size,
+    bucketSource: bucketSource ? { key: bucketSource.key, size: bucketSource.size, sha256: bucketSource.sha256 || null } : null,
     readLegacyObject: async (legacyKey) => {
       const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: legacyKey }));
       return { bytes: new Uint8Array(await object.Body.transformToByteArray()), contentType: object.ContentType };
@@ -319,31 +350,15 @@ async function copyAndVerify(file, { s3, bucket, state }) {
   const sourceBytes = source.bytes;
   const sourceHash = source.sha256;
 
-  let existing = null;
-  try {
-    existing = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-  } catch (error) {
-    if (error?.$metadata?.httpStatusCode !== 404 && error?.name !== "NotFound" && error?.name !== "NoSuchKey") throw error;
-  }
-
-  if (existing) {
-    if (existing.Metadata?.sourcepathhash !== pathHash || existing.ContentLength !== sourceBytes.byteLength) {
-      throw new Error(`Refusing to overwrite a non-matching existing R2 key: ${key}`);
-    }
-    const existingObject = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-    const storedBytes = new Uint8Array(await existingObject.Body.transformToByteArray());
-    verifyCopiedBytes(sourceBytes, storedBytes, `Existing R2 object ${key}`);
-  } else {
-    await s3.send(new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: sourceBytes,
-      ContentLength: sourceBytes.byteLength,
-      ContentType: file.mime || source.contentType || "application/octet-stream",
-      CacheControl: "public, max-age=31536000, immutable",
-      Metadata: { sourcepathhash: pathHash, sourcefileid: file.fileId, sourcebytesha256: sourceHash, sourceorigin: source.origin },
-    }));
-  }
+  await s3.send(new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    Body: sourceBytes,
+    ContentLength: sourceBytes.byteLength,
+    ContentType: file.mime || source.contentType || "application/octet-stream",
+    CacheControl: "public, max-age=31536000, immutable",
+    Metadata: { sourcepathhash: pathHash, sourcefileid: file.fileId, sourcebytesha256: sourceHash, sourceorigin: source.origin },
+  }));
 
   const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
   if (head.ContentLength !== sourceBytes.byteLength || head.Metadata?.sourcepathhash !== pathHash) {
@@ -351,7 +366,7 @@ async function copyAndVerify(file, { s3, bucket, state }) {
   }
   await verifyPublicObject(key, sourceBytes);
 
-  const result = {
+  return {
     sourcePath,
     sourceFileId: file.fileId,
     key,
@@ -363,7 +378,6 @@ async function copyAndVerify(file, { s3, bucket, state }) {
     ...(source.fallbackReason ? { legacyFallbackReason: source.fallbackReason } : {}),
     verifiedAt: new Date().toISOString(),
   };
-  return result;
 }
 
 const URL_PATTERN = /https?:\/\/[^\s"'<>]+/g;
@@ -688,21 +702,29 @@ async function readBucketObjects(eligibleFiles) {
   const s3 = createR2Client();
   const bucket = process.env.R2_BUCKET_NAME || "wind-shopping-media";
   try {
-    const wanted = new Map(eligibleFiles.map((file) => [file.targetKey, file]));
+    const wanted = new Map();
+    for (const file of eligibleFiles) {
+      for (const { kind, key } of bucketCandidateKeys(file)) wanted.set(key, { file, kind });
+    }
     const found = new Map();
-    for (const prefix of ["products/", "uploads/reviews/", "collections/", "site-media/"]) {
+    for (const prefix of ["products/", "uploads/reviews/", "collections/", "site-media/", "legacy/imagekit/"]) {
       let token;
       do {
         const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
-        for (const object of page.Contents || []) if (wanted.has(object.Key)) found.set(object.Key, { size: object.Size });
+        for (const object of page.Contents || []) if (wanted.has(object.Key)) found.set(object.Key, { key: object.Key, size: object.Size });
         token = page.IsTruncated ? page.NextContinuationToken : undefined;
       } while (token);
     }
     for (const [key, info] of found) {
-      const file = wanted.get(key);
+      const { file, kind } = wanted.get(key);
       const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
       const pathHash = hashBytes(new TextEncoder().encode(file.filePath.startsWith("/") ? file.filePath : `/${file.filePath}`));
-      info.reusable = head.Metadata?.sourcepathhash === pathHash && (!Number(file.size) || info.size === Number(file.size));
+      const sizeMatches = !Number(file.size) || info.size === Number(file.size);
+      info.kind = kind;
+      info.sha256 = head.Metadata?.sourcebytesha256 || null;
+      info.reusable = kind === "final"
+        ? head.Metadata?.sourcepathhash === pathHash && sizeMatches && Boolean(info.sha256)
+        : sizeMatches && (!head.Metadata?.sourcepathhash || head.Metadata.sourcepathhash === pathHash);
     }
     return found;
   } finally { s3.destroy(); }
@@ -983,7 +1005,7 @@ console.log("Default creates or reuses a local Firestore manifest without changi
         file,
         state,
         references,
-        copyAndVerify: (candidate) => copyAndVerify(candidate, { s3, bucket, state }),
+        copyAndVerify: (candidate) => copyAndVerify(candidate, { s3, bucket, state, bucketObjects }),
         updateReferences: ({ sourcePath: pathToUpdate, copied: verifiedCopy, references: currentReferences, progress, saveState: persist }) =>
           updateReferencesForPath(adminDb, pathToUpdate, verifiedCopy, currentReferences, progress, persist, state.copied[pathToUpdate]?.legacy?.key || (state.copied[pathToUpdate]?.key?.startsWith("legacy/imagekit/") ? state.copied[pathToUpdate].key : stableObjectKey(pathToUpdate))),
         layoutVersion: MIGRATION_LAYOUT_VERSION,

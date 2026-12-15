@@ -586,6 +586,15 @@ describe("ImageKit R2 migration checkpoints", () => {
         expect(result.sha256).toBe(sha256ForBytes(imageKitBytes));
       }
       const noRecord = await loadSourceBytes({ sourcePath, state: { copied: {} }, readLegacyObject: vi.fn(), downloadImageKit });
+      const bucketBytes = Uint8Array.from([9, 8, 7, 6, 5]);
+      const fromBucket = await loadSourceBytes({
+        sourcePath, state: { copied: {} }, expectedSize: 5,
+        bucketSource: { key: legacyObjectKey(sourcePath), size: 5, sha256: sha256ForBytes(bucketBytes) },
+        readLegacyObject: async () => ({ bytes: bucketBytes, contentType: "image/jpeg" }),
+        downloadImageKit: vi.fn(async () => { throw new Error("must not pull ImageKit"); }),
+      });
+      expect(fromBucket.origin).toBe("legacy");
+      expect(fromBucket.bytes).toEqual(bucketBytes);
       expect(noRecord).toMatchObject({ origin: "imagekit", fallbackReason: "no_legacy_record" });
     });
   });
@@ -709,7 +718,8 @@ describe("ImageKit R2 migration checkpoints", () => {
         alreadyVerifiedAtFinalDestination: 1,
         toCopy: 4,
         toCopyFromLegacy: 1,
-        toCopyFromImageKit: 3,
+        toCopyFromImageKit: 2,
+        toAdoptFromBucket: 1,
         legacyFallbacks: { legacy_record_missing_sha256: 1 },
         alreadyInBucketReusable: 1,
         firestore: { referencePairsToUpdate: 3, distinctDocumentsToUpdate: 2, pathsAffected: 2 },
@@ -717,6 +727,14 @@ describe("ImageKit R2 migration checkpoints", () => {
       });
       expect(plan.destinationConflicts).toEqual([{ sourcePath: "/WIND_Shopping/fresh.jpg", key: "products/fresh.jpg", reason: "existing_object_does_not_match_source" }]);
       expect(plan.unresolved).toEqual([{ sourcePath: "/WIND_Shopping/missing.jpg", reason: "not_found_in_imagekit_library" }]);
+    });
+
+    it("counts bucket-discovered legacy copies as R2 sources even without a state record", () => {
+      const files = [mk("orphan.jpg")];
+      const bucketObjects = new Map([[legacyObjectKey("/WIND_Shopping/orphan.jpg"), { key: legacyObjectKey("/WIND_Shopping/orphan.jpg"), size: 4, reusable: true }]]);
+      const plan = buildMigrationPlan({ eligibleFiles: files, state: { copied: {} }, referencesByPath: new Map(), bucketObjects });
+      expect(plan.toCopyFromLegacy).toBe(1);
+      expect(plan.toCopyFromImageKit).toBe(0);
     });
 
     it("reports bucket-dependent figures as unknown rather than guessing when R2 was not read", () => {
