@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { getDb } from "@/lib/firebase";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore/lite";
 import { Settings, ShieldCheck, Truck, RefreshCw, Scale, Save, Loader2, Code2, Eye } from '@/components/icons-extra';
+import { policyHtmlFor } from "@/lib/policies";
 
 export const dynamic = 'force-dynamic';
 
@@ -37,9 +38,9 @@ export default function SettingsPolicies() {
         const docRef = doc(db, "Policies", activeTab);
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
-          setHtmlContent(docSnap.data().htmlContent || "");
+          setHtmlContent(policyHtmlFor(activeTab, docSnap.data().htmlContent));
         } else {
-          setHtmlContent("");
+          setHtmlContent(policyHtmlFor(activeTab, ""));
         }
       } catch (err) { console.error(err); }
       finally { setLoading(false); }
@@ -95,11 +96,17 @@ export default function SettingsPolicies() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const db = getDb();
-      await setDoc(doc(db, "Policies", activeTab), {
-        htmlContent: htmlContent,
-        updatedAt: new Date().toISOString()
+      // الحفظ عبر السيرفر: كتابات المتصفح لغير المالك تفشل بصمت
+      // بسبب قواعد Firestore.
+      const saveRes = await adminFetch('/api/admin/policies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: activeTab, htmlContent }),
       });
+      const saveData = await saveRes.json().catch(() => null);
+      if (!saveRes.ok || !saveData?.success) {
+        throw new Error(saveData?.error || 'save_failed');
+      }
 
       // 🔥 مسح الكاش لتحديث السياسات في الفوتر وباقي الموقع فوراً
       try {
