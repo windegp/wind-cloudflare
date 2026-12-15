@@ -1,20 +1,25 @@
 // ============================================
-// 📚 ADMIN GUIDES API — تعديل أدلة الشراء من لوحة التحكم
+// 📚 ADMIN GUIDES API — إدارة «دليل الشراء» من لوحة التحكم
 // ============================================
 // كتابات الأدمن من المتصفح لغير المالك تفشل بصمت بسبب قواعد Firestore،
 // فالحفظ هنا عبر السيرفر (Service Account) مثل /api/admin/seo-fields.
-//   GET  /api/admin/guides  -> الأدلة الثلاثة مدمجة (افتراضي + تعديلات)
-//   POST /api/admin/guides  -> حفظ دليل واحد في guides/{slug}
+//   GET  /api/admin/guides -> { guides, section }
+//   POST /api/admin/guides -> { action: "save-guide" | "delete-guide" | "save-section", ... }
 // الصلاحية: content.edit (نفس صلاحية إدارة الواجهة والصفحات).
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { PERMISSIONS } from "@/lib/rbac";
-import { firestoreAdminSet } from "@/lib/firestoreAdmin";
+import { firestoreAdminDelete, firestoreAdminSet } from "@/lib/firestoreAdmin";
 import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
-import { validateGuidePayload } from "@/lib/guides";
-import { getGuides } from "@/lib/guidesServer";
+import {
+  GUIDE_SLUGS,
+  GUIDES_SECTION_DOC_ID,
+  validateGuidePayload,
+  validateGuidesSectionPayload,
+} from "@/lib/guides";
+import { getGuides, getGuidesSection } from "@/lib/guidesServer";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +30,18 @@ function authError(auth) {
   );
 }
 
+async function refreshSite(slug) {
+  revalidatePath("/guides");
+  if (slug) revalidatePath(`/guides/${slug}`);
+  revalidatePath("/");
+  await kvDeleteManyReport([SITEMAP_KV_KEY]).catch(() => {});
+}
+
 export async function GET(request) {
   const auth = await verifyAdminPermission(request, PERMISSIONS.CONTENT_EDIT);
   if (!auth.ok) return authError(auth);
-  return NextResponse.json({ success: true, data: await getGuides() });
+  const [guides, section] = await Promise.all([getGuides(), getGuidesSection()]);
+  return NextResponse.json({ success: true, data: { guides, section } });
 }
 
 export async function POST(request) {
@@ -42,25 +55,42 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: "invalid_json" }, { status: 400 });
   }
 
-  const { guide, error } = validateGuidePayload(body);
-  if (error) {
-    return NextResponse.json({ success: false, error }, { status: 400 });
-  }
-
-  const { slug, ...fields } = guide;
+  const action = body?.action || "save-guide";
   const updatedAt = new Date().toISOString();
+
   try {
-    await firestoreAdminSet("guides", slug, { slug, ...fields, updatedAt });
+    if (action === "save-section") {
+      const { section, error } = validateGuidesSectionPayload(body.section || body);
+      if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+      await firestoreAdminSet("guides", GUIDES_SECTION_DOC_ID, { ...section, updatedAt });
+      await refreshSite();
+      return NextResponse.json({ success: true, data: { section, updatedAt } });
+    }
+
+    if (action === "delete-guide") {
+      const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+      if (!slug || slug === GUIDES_SECTION_DOC_ID) {
+        return NextResponse.json({ success: false, error: "invalid_slug" }, { status: 400 });
+      }
+      if (GUIDE_SLUGS.includes(slug)) {
+        // موضوع من البذرة الافتراضية: علامة حذف تخفيه نهائيًا من الموقع.
+        await firestoreAdminSet("guides", slug, { slug, deleted: true, updatedAt });
+      } else {
+        await firestoreAdminDelete("guides", slug);
+      }
+      await refreshSite(slug);
+      return NextResponse.json({ success: true, data: { slug, deleted: true, updatedAt } });
+    }
+
+    const { guide, error } = validateGuidePayload(body.guide || body);
+    if (error) return NextResponse.json({ success: false, error }, { status: 400 });
+    const { slug, ...fields } = guide;
+    if (!fields.publishedAt) fields.publishedAt = updatedAt.slice(0, 10);
+    await firestoreAdminSet("guides", slug, { slug, ...fields, deleted: false, updatedAt });
+    await refreshSite(slug);
+    return NextResponse.json({ success: true, data: { slug, updatedAt } });
   } catch (writeError) {
     console.error("Guide save failed:", writeError?.message || writeError);
     return NextResponse.json({ success: false, error: "save_failed" }, { status: 500 });
   }
-
-  // النص الجديد يظهر فورًا: إعادة توليد الصفحات ومسح كاش الـsitemap.
-  revalidatePath("/guides");
-  revalidatePath(`/guides/${slug}`);
-  revalidatePath("/");
-  await kvDeleteManyReport([SITEMAP_KV_KEY]).catch(() => {});
-
-  return NextResponse.json({ success: true, data: { slug, updatedAt } });
 }

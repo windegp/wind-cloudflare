@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GUIDES,
+  DEFAULT_GUIDES_SECTION,
   GUIDE_SLUGS,
   mergeGuide,
   mergeGuides,
+  mergeGuidesSection,
   validateGuidePayload,
+  validateGuidesSectionPayload,
 } from "../src/lib/guides.js";
 import { COLLECTION_GUIDE_LINKS } from "../src/lib/guidesLinks.js";
 import { parseCollectionContent } from "../src/lib/collectionContent.js";
@@ -100,11 +103,56 @@ describe("guide merge and validation", () => {
   });
 
   it("rejects unknown slugs and missing fields, accepts a full payload", () => {
-    expect(validateGuidePayload({ slug: "nope" }).error).toBe("unknown_guide_slug");
+    expect(validateGuidePayload({ slug: "Bad Slug!" }).error).toBe("invalid_slug");
     expect(validateGuidePayload({ slug: GUIDE_SLUGS[0], title: "x" }).error).toMatch(/^missing_field:/);
     const { guide, error } = validateGuidePayload({ ...DEFAULT_GUIDES[0] });
     expect(error).toBeUndefined();
     expect(guide.slug).toBe(GUIDE_SLUGS[0]);
     expect(guide.published).toBe(true);
+  });
+
+  it("section title/subtitle default to the approved wording and merge edits", () => {
+    expect(DEFAULT_GUIDES_SECTION).toEqual({
+      title: "دليل الشراء",
+      subtitle: "مواضيع قد تساعدك",
+    });
+    expect(mergeGuidesSection({ title: "عنوان جديد" }).subtitle).toBe("مواضيع قد تساعدك");
+    expect(validateGuidesSectionPayload({ title: "دليل الشراء", subtitle: "" }).section.subtitle).toBe("");
+    expect(validateGuidesSectionPayload({ subtitle: "x" }).error).toBe("missing_field:title");
+  });
+
+  it("admin can add a topic and delete a seeded one", () => {
+    const merged = mergeGuides({
+      "choosing-size-by-weight": { deleted: true },
+      "new-topic": { title: "موضوع جديد", body: "نص", published: true },
+      _section: { title: "دليل الشراء" },
+    });
+    expect(merged.map((g) => g.slug)).not.toContain("choosing-size-by-weight");
+    expect(merged.map((g) => g.slug)).toContain("new-topic");
+    expect(merged).toHaveLength(3);
+  });
+
+  it("one card image serves phone and desktop; separate images win", () => {
+    const one = validateGuidePayload({
+      ...DEFAULT_GUIDES[0],
+      imageMobile: "https://media.windeg.com/products/a.jpg",
+      imageDesktop: "",
+    }).guide;
+    expect(one.imageDesktop).toBe("https://media.windeg.com/products/a.jpg");
+    const merged = mergeGuide(DEFAULT_GUIDES[0], {
+      imageMobile: "https://media.windeg.com/products/m.jpg",
+      imageDesktop: "https://media.windeg.com/products/d.jpg",
+    });
+    expect(merged.imageMobile).toContain("/m.jpg");
+    expect(merged.imageDesktop).toContain("/d.jpg");
+    expect(
+      validateGuidePayload({ ...DEFAULT_GUIDES[0], imageMobile: "javascript:alert(1)" }).error,
+    ).toBe("invalid_image:imageMobile");
+  });
+
+  it("approved card images are the product photos Islam picked", () => {
+    expect(DEFAULT_GUIDES[0].imageMobile).toContain("womens-turtleneck-pullover-img-20");
+    expect(DEFAULT_GUIDES[1].imageMobile).toContain("eac9315b-eeec-4d62-9f3e-851d9e719166");
+    expect(DEFAULT_GUIDES[2].imageMobile).toContain("classic-long-bolero-img-0");
   });
 });

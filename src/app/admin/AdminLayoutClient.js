@@ -68,7 +68,7 @@ export default function AdminLayout({ children }) {
     { name: 'إدارة الواجهة', path: '/admin/home-manager', icon: <Palette size={20}/>, permission: PERMISSIONS.CONTENT_EDIT },
     { name: 'المنيو', path: '/admin/menu', icon: <Menu size={20}/>, permission: PERMISSIONS.CONTENT_EDIT },
     { name: 'الصفحات', path: '/admin/pages', icon: <FileText size={20}/>, permission: PERMISSIONS.CONTENT_EDIT },
-    { name: 'أدلة الشراء', path: '/admin/guides', icon: <FileText size={20}/>, permission: PERMISSIONS.CONTENT_EDIT },
+    { name: 'دليل الشراء', path: '/admin/guides', icon: <FileText size={20}/>, permission: PERMISSIONS.CONTENT_EDIT },
     { name: 'الإعدادات', path: '/admin/settings', icon: <Settings size={20}/>, permission: PERMISSIONS.CONTENT_EDIT },
     { name: 'أكواد الخصم والشحن', path: '/admin/promotions', icon: <Tag size={20}/>, permission: PERMISSIONS.PROMOTIONS_EDIT },
     { name: 'العروض والقسائم', path: '/admin/offers', icon: <Tag size={20}/>, permission: PERMISSIONS.OFFERS_EDIT },
