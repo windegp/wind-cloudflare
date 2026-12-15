@@ -193,6 +193,7 @@ export const ROUTE_PERMISSIONS = [
   ["/admin/home-manager", PERMISSIONS.CONTENT_EDIT],
   ["/admin/menu", PERMISSIONS.CONTENT_EDIT],
   ["/admin/pages", PERMISSIONS.CONTENT_EDIT],
+  ["/admin/guides", PERMISSIONS.CONTENT_EDIT],
   ["/admin/promotions", PERMISSIONS.PROMOTIONS_EDIT],
   ["/admin/offers", PERMISSIONS.OFFERS_EDIT],
   ["/admin/live", PERMISSIONS.ORDERS_VIEW],

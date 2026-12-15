@@ -3,6 +3,7 @@ import { collection, getDocs, query, limit } from "firebase/firestore/lite";
 import { kvGet, kvSet } from "@/lib/kv-cache";
 import { isProductVisible } from "@/lib/variantOptions";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
+import { getPublishedGuides } from "@/lib/guidesServer";
 
 export const revalidate = 86400;
 
@@ -74,8 +75,26 @@ export default async function sitemap() {
     });
   }
 
+  // أدلة الشراء: المنشور منها فقط (افتراضي معتمد + تعديلات الأدمن).
+  let guideEntries = [];
+  try {
+    const guides = await getPublishedGuides();
+    guideEntries = [
+      { url: `${baseUrl}/guides`, changeFrequency: "monthly", priority: 0.6 },
+      ...guides.map((guide) => ({
+        url: `${baseUrl}/guides/${guide.slug}`,
+        lastModified: modifiedAt(guide.updatedAt),
+        changeFrequency: "monthly",
+        priority: 0.6,
+      })),
+    ];
+  } catch (error) {
+    console.error("Error fetching guides for sitemap:", error);
+  }
+
   return [
     { url: baseUrl, lastModified: newestProductDate, changeFrequency: "weekly", priority: 1 },
+    ...guideEntries,
     ...Array.from(collectionDates, ([slug, lastModified]) => ({
       url: `${baseUrl}/collections/${encodePathSegment(slug)}`,
       lastModified,
