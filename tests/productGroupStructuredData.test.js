@@ -10,7 +10,7 @@ vi.mock("@/app/products/[id]/ProductView", () => ({ default: () => null }));
 
 import ProductPage from "@/app/products/[id]/page";
 import { buildMerchantReturnPolicyJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd } from "@/lib/seo-helpers";
-import { extractProductVariants } from "@/lib/variantOptions";
+import { extractProductVariants, resolveRequestedColor } from "@/lib/variantOptions";
 
 const IN_STOCK = "https://schema.org/InStock";
 const OUT_OF_STOCK = "https://schema.org/OutOfStock";
@@ -72,7 +72,7 @@ it("gives each variant its own price and availability, falling back to the produ
   ]);
   expect(jsonLd.hasVariant[0].offers).toMatchObject({
     "@type": "Offer",
-    url: "https://windeg.com/products/classic-long-bolero",
+    url: "https://windeg.com/products/classic-long-bolero?color=purple",
     priceCurrency: "EGP",
     itemCondition: "https://schema.org/NewCondition",
     seller: { "@id": "https://windeg.com/#store" },
@@ -126,6 +126,101 @@ it("keeps a plain Product with single scalars when the product has one colour an
   expect(jsonLd).not.toHaveProperty("productGroupID");
   expect(jsonLd).not.toHaveProperty("variesBy");
   expect(jsonLd).not.toHaveProperty("hasVariant");
+});
+
+it("gives every colour variant its own preselectable ?color= URL", () => {
+  const jsonLd = buildProductJsonLd(bolero, bolero.id, { availability: IN_STOCK });
+
+  expect(jsonLd.hasVariant.map((variant) => variant.offers.url)).toEqual([
+    "https://windeg.com/products/classic-long-bolero?color=purple",
+    "https://windeg.com/products/classic-long-bolero?color=olive",
+    "https://windeg.com/products/classic-long-bolero?color=burgundy",
+  ]);
+  // كل رابط لازم يرجع لنفس لون الـ variant اللي هو بيتكلم عنه، بنفس دالة
+  // الصفحة اللي بتحلّ الباراميتر — مش بتخمين من اسم اللون.
+  for (const variant of jsonLd.hasVariant) {
+    const requested = new URL(variant.offers.url).searchParams.get("color");
+    expect(resolveRequestedColor(bolero, requested)).toBe(variant.color);
+  }
+});
+
+it("encodes the colour in the URL and never puts the size there", () => {
+  const product = {
+    id: "cardigan",
+    title: "كارديجان",
+    price: 795,
+    options: [
+      { name: "Color", values: "أزرق جينز, beige" },
+      { name: "Size", values: "M, L" },
+    ],
+    variants: [
+      { option1Name: "Color", option1Value: "أزرق جينز", option2Name: "Size", option2Value: "M", variantId: "v1", price: "795", inventoryStatus: "IN_STOCK" },
+      { option1Name: "Color", option1Value: "beige", option2Name: "Size", option2Value: "L", variantId: "v2", price: "795", inventoryStatus: "IN_STOCK" },
+    ],
+  };
+
+  const jsonLd = buildProductJsonLd(product, "cardigan", { availability: IN_STOCK });
+
+  expect(jsonLd.variesBy).toEqual(["https://schema.org/color", "https://schema.org/size"]);
+  expect(jsonLd.hasVariant.map((variant) => variant.offers.url)).toEqual([
+    "https://windeg.com/products/cardigan?color=%D8%A3%D8%B2%D8%B1%D9%82%20%D8%AC%D9%8A%D9%86%D8%B2",
+    "https://windeg.com/products/cardigan?color=beige",
+  ]);
+  // اللون العربي بيرجع زي ما هو بعد فك الترميز، والمقاس مش موجود في أي رابط.
+  for (const variant of jsonLd.hasVariant) {
+    const requested = new URL(variant.offers.url).searchParams.get("color");
+    expect(resolveRequestedColor(product, requested)).toBe(variant.color);
+    expect(variant.offers.url).not.toMatch(/[?&]size=/);
+  }
+});
+
+it("keeps the bare product URL when the product varies by size only", () => {
+  const product = {
+    id: "shorts",
+    title: "شورت",
+    price: 450,
+    options: [{ name: "Size", values: "M, L, XL" }],
+    variants: [
+      { option1Name: "Size", option1Value: "M", variantId: "s1", price: "450", inventoryStatus: "IN_STOCK" },
+      { option1Name: "Size", option1Value: "L", variantId: "s2", price: "450", inventoryStatus: "IN_STOCK" },
+      { option1Name: "Size", option1Value: "XL", variantId: "s3", price: "450", inventoryStatus: "IN_STOCK" },
+    ],
+  };
+
+  const jsonLd = buildProductJsonLd(product, "shorts", { availability: IN_STOCK });
+
+  expect(jsonLd["@type"]).toBe("ProductGroup");
+  expect(jsonLd.variesBy).toEqual(["https://schema.org/size"]);
+  expect(jsonLd.hasVariant.map((variant) => variant.offers.url)).toEqual([
+    "https://windeg.com/products/shorts",
+    "https://windeg.com/products/shorts",
+    "https://windeg.com/products/shorts",
+  ]);
+});
+
+it("keeps the bare URL for a variant with no colour, or a colour the page cannot preselect", () => {
+  const product = {
+    id: "mixed",
+    title: "منتج",
+    price: 500,
+    options: [{ name: "Color", values: "red, blue" }],
+    variants: [
+      { option1Name: "Color", option1Value: "red", variantId: "v1", price: "500", inventoryStatus: "IN_STOCK" },
+      // لون مش من ألوان المنتج: الصفحة بترجع لأول لون، فالرابط يفضل زي ما هو.
+      { option1Name: "Color", option1Value: "green", variantId: "v2", price: "500", inventoryStatus: "IN_STOCK" },
+      // variant بلا لون خالص: مفيش حاجة تتحط في ?color=.
+      { option1Name: "Size", option1Value: "M", variantId: "v3", price: "500", inventoryStatus: "IN_STOCK" },
+    ],
+  };
+
+  const jsonLd = buildProductJsonLd(product, "mixed", { availability: IN_STOCK });
+
+  expect(jsonLd.hasVariant.map((variant) => variant.color)).toEqual(["red", "green", undefined]);
+  expect(jsonLd.hasVariant.map((variant) => variant.offers.url)).toEqual([
+    "https://windeg.com/products/mixed?color=red",
+    "https://windeg.com/products/mixed",
+    "https://windeg.com/products/mixed",
+  ]);
 });
 
 it("leaves every other structured-data field exactly as it was, and keeps offers off the group", () => {

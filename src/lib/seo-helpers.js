@@ -4,7 +4,7 @@
 // الهدف فقط: تفادي تكرار نفس الـ schema في أكثر من مكان.
 
 import { CONTACT_INFO } from "./contactInfo";
-import { extractProductColorsSizes, extractProductVariants, isProductVisible } from "./variantOptions";
+import { extractProductColorsSizes, extractProductVariants, isProductVisible, resolveRequestedColor } from "./variantOptions";
 import { getVariantBehavior, INVENTORY_STATUS } from "./inventoryHelpers";
 
 const SITE_URL = "https://windeg.com";
@@ -286,6 +286,14 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
   if (isProductGroup) {
     const pageUrl = `${SITE_URL}/products/${encodeURIComponent(id)}`;
     const primaryImage = images[0];
+    // رابط كل variant: لما المنتج بيتغيّر باللون والـ variant له لون حقيقي، الرابط
+    // بياخد ?color= باللون ده عشان الصفحة تحلّه على السيرفر وتعرض اللون نفسه
+    // (نفس اللي ProductView بيعمله). المقاس ما يدخلش في الرابط لأن الصفحة ما
+    // بتختاروش مسبقاً، والمنتج اللي بيتغيّر بالمقاس بس بيفضل على رابط المنتج.
+    // resolveRequestedColor هي نفس الدالة اللي الصفحة بتحلّ بيها الباراميتر،
+    // فبنستخدمها هنا كضمان: مفيش ?color= يتنشر إلا لو الصفحة فعلاً هتختار اللون
+    // ده (لون الـ variant لازم يكون من ألوان المنتج).
+    const variesByColor = colors.length > 1;
     jsonLd.hasVariant = variants.map((variant) => {
       const variantJsonLd = { "@type": "Product" };
       const variantSku = variant.sku || variant.variantId;
@@ -297,11 +305,16 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
       if (variant.color) variantJsonLd.color = variant.color;
       if (variant.size) variantJsonLd.size = variant.size;
 
+      const variantColor = variesByColor ? resolveRequestedColor(product, variant.color) : "";
+      const variantUrl = variantColor
+        ? `${pageUrl}?color=${encodeURIComponent(variantColor)}`
+        : pageUrl;
+
       const ownPrice = Number(variant.price);
       const variantPrice = Number.isFinite(ownPrice) && ownPrice > 0 ? ownPrice : price;
       variantJsonLd.offers = {
         "@type": "Offer",
-        url: pageUrl,
+        url: variantUrl,
         priceCurrency: "EGP",
         price: variantPrice,
         availability: getVariantAvailability(product, variant),
