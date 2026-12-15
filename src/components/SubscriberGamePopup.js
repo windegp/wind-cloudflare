@@ -14,6 +14,7 @@ import { ttTrack } from "@/lib/ttTrack";
 import {
   GAME_ATTEMPTS,
   GAME_STORAGE_KEY,
+  normalizeEgyptPhone,
   normalizeGameSettings,
   percentForScore,
   shouldShowGame,
@@ -333,6 +334,10 @@ export default function SubscriberGamePopup() {
     }
   };
 
+  // زر «إظهار الخصم» مطفي حتى يكتمل رقم الهاتف 11 رقماً وبريد صحيح،
+  // فينور ويصبح قابلاً للضغط.
+  const canReveal = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && Boolean(normalizeEgyptPhone(phone));
+
   const shotLabel = finished
     ? `انتهت المحاولات · أحرزت ${score} من ${GAME_ATTEMPTS}`
     : `المحاولة ${attempts + 1} من ${GAME_ATTEMPTS}`;
@@ -345,10 +350,14 @@ export default function SubscriberGamePopup() {
       <style jsx>{`
         .sg-overlay { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.55);
           display: flex; align-items: center; justify-content: center; padding: 16px;
-          overflow-y: auto; }
+          overflow-y: auto; animation: sg-fade .3s ease both; }
+        @keyframes sg-fade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes sg-rise { from { opacity: 0; transform: translateY(18px); }
+          to { opacity: 1; transform: translateY(0); } }
         .sg-card { background: #e9edf2; color: #111; width: 100%; max-width: 342px;
           border-radius: 28px; padding: 22px 16px 16px; position: relative;
-          box-shadow: 0 8px 24px rgba(0,0,0,.12); font-family: 'Cairo', sans-serif; }
+          box-shadow: 0 8px 24px rgba(0,0,0,.12); font-family: 'Cairo', sans-serif;
+          animation: sg-rise .35s ease both; }
         .sg-close { position: absolute; top: 10px; inset-inline-end: 14px; background: none;
           border: 0; font-size: 22px; cursor: pointer; color: #666; line-height: 1; z-index: 1; }
         .sg-title { text-align: center; font-size: 20px; font-weight: 700; margin: 0; }
@@ -379,7 +388,8 @@ export default function SubscriberGamePopup() {
         .sg-line-input:focus { border-bottom-color: #111; }
         .sg-reveal-btn { background: #3a3f46; color: #fff; border: 0; width: 100%; padding: 14px;
           font-size: 15px; font-weight: 700; letter-spacing: 2px; cursor: pointer; font-family: inherit; }
-        .sg-reveal-btn:disabled { opacity: .55; cursor: default; }
+        .sg-reveal-btn { transition: opacity .25s ease; }
+        .sg-reveal-btn:disabled { opacity: .35; cursor: default; }
         .sg-consent { color: #8a94a0; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
         .sg-percent { font-size: 52px; font-weight: 900; line-height: 1.1; margin: 0 0 6px; }
         .sg-shop-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 14px;
@@ -419,7 +429,7 @@ export default function SubscriberGamePopup() {
               <input className="sg-line-input" type="tel" required placeholder="رقم الهاتف"
                 value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" dir="ltr" style={{ textAlign: "right" }} />
               {error && <p className="sg-error">{error}</p>}
-              <button className="sg-reveal-btn" type="submit" disabled={sending}>
+              <button className="sg-reveal-btn" type="submit" disabled={sending || !canReveal}>
                 {sending ? "جارٍ التفعيل" : "إظهار الخصم"}
               </button>
               <p className="sg-consent">بإدخال بياناتك توافق على تلقي رسائل تسويقية. يمكنك إلغاء الاشتراك في أي وقت.</p>
