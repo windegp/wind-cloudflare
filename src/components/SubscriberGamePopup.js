@@ -111,16 +111,26 @@ export default function SubscriberGamePopup() {
       return HOME.r * (1 - 0.35 * t);
     };
 
+    // بديل متوافق مع Safari القديم الذي لا يدعم roundRect.
+    const rr = (rx, ry, w, h, r) => {
+      if (x.roundRect) { x.roundRect(rx, ry, w, h, r); return; }
+      x.moveTo(rx + r, ry);
+      x.arcTo(rx + w, ry, rx + w, ry + h, r);
+      x.arcTo(rx + w, ry + h, rx, ry + h, r);
+      x.arcTo(rx, ry + h, rx, ry, r);
+      x.arcTo(rx, ry, rx + w, ry, r);
+      x.closePath();
+    };
     const drawHoop = () => {
       const sway = Math.sin(s.netSway) * 5 * Math.max(0, 1 - s.netSway / 18);
       x.fillStyle = "#fff"; x.shadowColor = "rgba(0,0,0,.10)"; x.shadowBlur = 16; x.shadowOffsetY = 5;
-      x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.fill(); x.shadowBlur = 0; x.shadowOffsetY = 0;
+      x.beginPath(); rr(52, 14, 168, 104, 10); x.fill(); x.shadowBlur = 0; x.shadowOffsetY = 0;
       x.strokeStyle = "#dfe5ec"; x.lineWidth = 1.5;
-      x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.stroke();
+      x.beginPath(); rr(52, 14, 168, 104, 10); x.stroke();
       x.fillStyle = "#111"; x.font = "700 12px system-ui"; x.textAlign = "center";
       x.fillText("العب واكسب", 136, 40);
       x.strokeStyle = "#d94f1e"; x.lineWidth = 2.4;
-      x.beginPath(); x.roundRect(113, 58, 46, 42, 3); x.stroke();
+      x.beginPath(); rr(113, 58, 46, 42, 3); x.stroke();
       x.fillStyle = "#d94f1e"; x.fillRect(128, 100, 16, 14);
       const top = HOOP.y, bot = HOOP.y + 64, topHalf = HOOP.r - 4, botHalf = 22, rows = 4, cols = 7;
       const pts = [];
