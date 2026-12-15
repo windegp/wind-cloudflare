@@ -369,18 +369,32 @@ export default function SubscriberGamePopup() {
         .sg-error { color: #b3261e; font-size: 13px; margin: 0 0 10px; text-align: center; }
         .sg-win { font-size: 34px; font-weight: 900; margin: 4px 0; text-align: center; }
         .sg-form { margin-top: 16px; }
+        .sg-end { text-align: center; padding: 12px 6px 10px; }
+        .sg-end-kicker { color: #8a94a0; font-size: 12px; letter-spacing: 3px; margin: 0 0 10px; }
+        .sg-end-title { font-size: 24px; font-weight: 800; margin: 0 0 8px; }
+        .sg-end-sub { color: #555; font-size: 13px; line-height: 1.8; margin: 0 0 22px; }
+        .sg-line-input { width: 100%; box-sizing: border-box; padding: 10px 2px; margin-bottom: 18px;
+          border: 0; border-bottom: 1.5px solid #b9c1ca; background: transparent;
+          font-size: 15px; font-family: inherit; text-align: right; color: #111; outline: none; }
+        .sg-line-input:focus { border-bottom-color: #111; }
+        .sg-reveal-btn { background: #3a3f46; color: #fff; border: 0; width: 100%; padding: 14px;
+          font-size: 15px; font-weight: 700; letter-spacing: 2px; cursor: pointer; font-family: inherit; }
+        .sg-reveal-btn:disabled { opacity: .55; cursor: default; }
+        .sg-consent { color: #8a94a0; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
+        .sg-percent { font-size: 52px; font-weight: 900; line-height: 1.1; margin: 0 0 6px; }
+        .sg-shop-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 14px;
+          font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 22px; }
       `}</style>
-      <div className="sg-card">
+      <div className="sg-card" style={finished || done ? { padding: "34px 22px 26px" } : undefined}>
         <button className="sg-close" onClick={close} aria-label="إغلاق">×</button>
         {done ? (
-          <>
-            <p className="sg-title">تم الاشتراك بنجاح</p>
-            <p className="sg-win">خصم {percent}%</p>
-            <p className="sg-sub">سيُطبَّق الخصم تلقائياً عند الدفع عند استخدام نفس البريد الإلكتروني، دون الحاجة إلى إدخال أي كود.</p>
-            <div className="sg-form">
-              <button className="sg-btn" onClick={close}>متابعة التسوق</button>
-            </div>
-          </>
+          <div className="sg-end">
+            <p className="sg-end-kicker">مبروك</p>
+            <p className="sg-percent">{percent}%</p>
+            <p className="sg-end-title">خصمك جاهز</p>
+            <p className="sg-end-sub">سيتم تطبيق الخصم تلقائياً عند إتمام الطلب بنفس البريد الإلكتروني</p>
+            <button className="sg-shop-btn" onClick={close}>ابدأ التسوق</button>
+          </div>
         ) : !finished ? (
           <>
             <p className="sg-title">صوّب {GAME_ATTEMPTS} مرات. اكسب خصم {game.percent}%</p>
@@ -395,21 +409,22 @@ export default function SubscriberGamePopup() {
             <div className="sg-pill">{pillText}</div>
           </>
         ) : (
-          <>
-            <p className="sg-title">{score > 0 ? "أحسنت" : "حظ أوفر في المرة القادمة"}</p>
-            <p className="sg-win">خصم {percent}%</p>
-            <p className="sg-sub">اشترك بالبريد الإلكتروني ورقم الموبايل لتفعيل الخصم، وسيُطبَّق تلقائياً عند الدفع.</p>
-            <form className="sg-form" onSubmit={submit}>
-              <input className="sg-input" type="email" required placeholder="البريد الإلكتروني"
+          <div className="sg-end">
+            <p className="sg-end-kicker">{score} / {GAME_ATTEMPTS} سلة</p>
+            <p className="sg-end-title">خصمك جاهز</p>
+            <p className="sg-end-sub">أدخل البريد الإلكتروني ورقم الهاتف لإظهار الخصم وتفعيله</p>
+            <form onSubmit={submit}>
+              <input className="sg-line-input" type="email" required placeholder="البريد الإلكتروني"
                 value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-              <input className="sg-input" type="tel" required placeholder="رقم الموبايل (11 رقماً)"
-                value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" dir="ltr" />
+              <input className="sg-line-input" type="tel" required placeholder="رقم الهاتف"
+                value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" dir="ltr" style={{ textAlign: "right" }} />
               {error && <p className="sg-error">{error}</p>}
-              <button className="sg-btn" type="submit" disabled={sending}>
-                {sending ? "جارٍ الاشتراك" : `تفعيل خصم ${percent}%`}
+              <button className="sg-reveal-btn" type="submit" disabled={sending}>
+                {sending ? "جارٍ التفعيل" : "إظهار الخصم"}
               </button>
+              <p className="sg-consent">بإدخال بياناتك توافق على تلقي رسائل تسويقية. يمكنك إلغاء الاشتراك في أي وقت.</p>
             </form>
-          </>
+          </div>
         )}
       </div>
     </div>
