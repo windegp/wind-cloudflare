@@ -10,16 +10,15 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { PERMISSIONS } from "@/lib/rbac";
-import { firestoreAdminDelete, firestoreAdminSet } from "@/lib/firestoreAdmin";
+import { firestoreAdminSet } from "@/lib/firestoreAdmin";
 import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 import {
-  GUIDE_SLUGS,
   GUIDES_SECTION_DOC_ID,
   validateGuidePayload,
   validateGuidesSectionPayload,
 } from "@/lib/guides";
-import { getGuides, getGuidesSection } from "@/lib/guidesServer";
+import { getGuidesData } from "@/lib/guidesServer";
 
 export const dynamic = "force-dynamic";
 
@@ -40,8 +39,8 @@ async function refreshSite(slug) {
 export async function GET(request) {
   const auth = await verifyAdminPermission(request, PERMISSIONS.CONTENT_EDIT);
   if (!auth.ok) return authError(auth);
-  const [guides, section] = await Promise.all([getGuides(), getGuidesSection()]);
-  return NextResponse.json({ success: true, data: { guides, section } });
+  const { guides, section, deletedGuides } = await getGuidesData();
+  return NextResponse.json({ success: true, data: { guides, section, deletedGuides } });
 }
 
 export async function POST(request) {
@@ -72,14 +71,21 @@ export async function POST(request) {
       if (!slug || slug === GUIDES_SECTION_DOC_ID) {
         return NextResponse.json({ success: false, error: "invalid_slug" }, { status: 400 });
       }
-      if (GUIDE_SLUGS.includes(slug)) {
-        // موضوع من البذرة الافتراضية: علامة حذف تخفيه نهائيًا من الموقع.
-        await firestoreAdminSet("guides", slug, { slug, deleted: true, updatedAt });
-      } else {
-        await firestoreAdminDelete("guides", slug);
-      }
+      // حذف ناعم لكل موضوع (حتى المضاف): المستند بيفضل بعلامة deleted
+      // فيقدر الأدمن يرجّعه من قائمة المحذوفة.
+      await firestoreAdminSet("guides", slug, { slug, deleted: true, updatedAt });
       await refreshSite(slug);
       return NextResponse.json({ success: true, data: { slug, deleted: true, updatedAt } });
+    }
+
+    if (action === "restore-guide") {
+      const slug = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+      if (!slug || slug === GUIDES_SECTION_DOC_ID) {
+        return NextResponse.json({ success: false, error: "invalid_slug" }, { status: 400 });
+      }
+      await firestoreAdminSet("guides", slug, { slug, deleted: false, updatedAt });
+      await refreshSite(slug);
+      return NextResponse.json({ success: true, data: { slug, restored: true, updatedAt } });
     }
 
     const { guide, error } = validateGuidePayload(body.guide || body);

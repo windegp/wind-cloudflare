@@ -16,6 +16,9 @@ export default function StoreLayout({ children }) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith('/admin');
   const isCheckout = pathname === '/checkout' || pathname?.startsWith('/checkout/');
+  // صفحة /guides قصيرة (3 كروت) وmin-h-screen كان بيسيب فراغ أبيض كبير
+  // بين آخر كارت والفوتر، فبنخليها تنتهي عند الفوتر زي أي صفحة عادية.
+  const isGuidesIndex = pathname === '/guides';
   const { closeCart } = useCart();
   const { startNavigation } = useGlobalLoader();
 
@@ -109,7 +112,7 @@ export default function StoreLayout({ children }) {
       {!isAdmin && !isCheckout && <CartDrawer />}
 
       {/* المحتوى الأساسي للصفحة (سواء أدمن أو متجر) */}
-      <main className={`min-h-screen ${!isAdmin && !isCheckout ? 'pt-[96px]' : ''}`}>
+      <main className={`${isGuidesIndex ? '' : 'min-h-screen'} ${!isAdmin && !isCheckout ? 'pt-[96px]' : ''}`}>
         {children}
       </main>
 

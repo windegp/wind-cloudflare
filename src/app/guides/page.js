@@ -1,5 +1,5 @@
-import { getGuidesSection, getPublishedGuides } from "@/lib/guidesServer";
-import GuidesPager from "@/components/guides/GuidesPager";
+import { getGuidesData } from "@/lib/guidesServer";
+import GuideCard from "@/components/guides/GuideCard";
 
 export const revalidate = 3600;
 
@@ -17,23 +17,23 @@ export const metadata = {
   },
 };
 
+// صفحة القائمة: كل موضوع منشور بيتّرسم هنا على السيرفر (مش أول 3 بس)،
+// عشان كل موضوع يبقى موجود في الـHTML وقابل للفهرسة. الـpager في الرئيسية بس.
 export default async function GuidesPage() {
-  const [guides, section] = await Promise.all([
-    getPublishedGuides(),
-    getGuidesSection(),
-  ]);
-  const cards = guides.map(
-    ({ slug, title, excerpt, image, imageMobile, imageDesktop }) => ({
+  const { guides, section } = await getGuidesData();
+  const cards = guides
+    .filter((guide) => guide.published)
+    .map(({ slug, title, excerpt, image, imageMobile, imageDesktop }) => ({
       slug,
       title,
       excerpt,
       image,
       imageMobile,
       imageDesktop,
-    }),
-  );
+    }));
+
   return (
-    <main className="bg-white min-h-screen">
+    <main className="bg-white">
       <div className="max-w-6xl mx-auto px-4 md:px-8 py-10 md:py-14">
         <div className="flex items-center justify-between gap-3 border-b-2 border-[#1A1A1A] pb-3 mb-4">
           <h1 className="text-[#1A1A1A] text-xl font-bold font-cairo">{section.title}</h1>
@@ -41,7 +41,11 @@ export default async function GuidesPage() {
             <span className="text-[#888888] text-[11px] font-tajawal">{section.subtitle}</span>
           )}
         </div>
-        <GuidesPager guides={cards} />
+        <div className="grid gap-3.5 md:grid-cols-3">
+          {cards.map((guide) => (
+            <GuideCard key={guide.slug} guide={guide} />
+          ))}
+        </div>
       </div>
     </main>
   );

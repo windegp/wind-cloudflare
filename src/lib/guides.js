@@ -114,6 +114,26 @@ export function mergeGuides(storedBySlug = {}) {
   return guides;
 }
 
+// المواضيع المحذوفة (علامة deleted في Firestore). الأدمن بيعرضها مع زر
+// استرجاع عشان حذف موضوع — خصوصًا موضوع أساسي من البذرة — ما يبقاش بابًا
+// في اتجاه واحد. builtin بيفرّق بين مواضيع البذرة والمواضيع المضافة.
+export function deletedGuides(storedBySlug = {}) {
+  const deleted = [];
+  for (const guide of DEFAULT_GUIDES) {
+    if (storedBySlug[guide.slug]?.deleted === true) {
+      deleted.push({ slug: guide.slug, title: guide.title, builtin: true });
+    }
+  }
+  const builtinSlugs = new Set(DEFAULT_GUIDES.map((guide) => guide.slug));
+  for (const [slug, stored] of Object.entries(storedBySlug)) {
+    if (slug === GUIDES_SECTION_DOC_ID || builtinSlugs.has(slug)) continue;
+    if (stored?.deleted === true) {
+      deleted.push({ slug, title: stored.title || slug, builtin: false });
+    }
+  }
+  return deleted;
+}
+
 export function mergeGuidesSection(stored) {
   const section = { ...DEFAULT_GUIDES_SECTION };
   if (stored && typeof stored === "object") {
@@ -153,6 +173,8 @@ export function validateGuidePayload(body) {
   guide.imageMobile = guide.imageMobile || guide.imageDesktop;
   guide.imageDesktop = guide.imageDesktop || guide.imageMobile;
   guide.image = guide.imageDesktop || guide.imageMobile;
+  // الكارت مبني على صورة؛ موضوع بدون صورة كان هيطلع كارت من غير صورة.
+  if (!guide.image) return { error: "missing_image" };
   if (typeof body.publishedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.publishedAt)) {
     guide.publishedAt = body.publishedAt;
   }

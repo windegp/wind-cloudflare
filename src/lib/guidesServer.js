@@ -2,9 +2,11 @@
 // تعلو على المحتوى الافتراضي المعتمد. القراءة بصلاحيات Service Account
 // (قواعد Firestore لا تفتح كولكشن جديد للقراءة العامة بالضرورة)، وأي
 // فشل يرجع بالافتراضي بدل كسر الصفحة.
+import { cache } from "react";
 import { firestoreAdminList, parseFirestoreDoc } from "./firestoreAdmin";
 import {
   GUIDES_SECTION_DOC_ID,
+  deletedGuides,
   mergeGuides,
   mergeGuidesSection,
 } from "./guides";
@@ -19,31 +21,41 @@ async function fetchStoredGuides() {
   return storedBySlug;
 }
 
-export async function getGuides() {
+// قراءة واحدة لكل طلب: كولكشن guides يُقرأ مرة واحدة، ومنه تُشتق الأدلة
+// والقسم والمواضيع المحذوفة. cache() بتخلي generateMetadata والصفحة
+// (وأي مستهلك تاني في نفس الطلب) يشتركوا في نفس القراءة.
+export const getGuidesData = cache(async () => {
+  let stored = {};
   try {
-    return mergeGuides(await fetchStoredGuides());
+    stored = await fetchStoredGuides();
   } catch (error) {
     console.error("Guides fetch failed, using defaults:", error?.message || error);
-    return mergeGuides();
   }
+  return {
+    guides: mergeGuides(stored),
+    section: mergeGuidesSection(stored[GUIDES_SECTION_DOC_ID]),
+    deletedGuides: deletedGuides(stored),
+  };
+});
+
+export async function getGuides() {
+  return (await getGuidesData()).guides;
 }
 
 export async function getPublishedGuides() {
-  return (await getGuides()).filter((guide) => guide.published);
+  return (await getGuidesData()).guides.filter((guide) => guide.published);
 }
 
 export async function getGuide(slug) {
-  const guides = await getGuides();
-  return guides.find((guide) => guide.slug === slug) || null;
+  return (await getGuidesData()).guides.find((guide) => guide.slug === slug) || null;
 }
 
-// عنوان قسم «دليل الشراء» في الرئيسية وعنوانه الفرعي (قابلان للتعديل من الأدمن).
+// عنوان قسم «دليل الشراء» وعنوانه الفرعي (قابلان للتعديل من الأدمن).
 export async function getGuidesSection() {
-  try {
-    const stored = await fetchStoredGuides();
-    return mergeGuidesSection(stored[GUIDES_SECTION_DOC_ID]);
-  } catch (error) {
-    console.error("Guides section fetch failed, using defaults:", error?.message || error);
-    return mergeGuidesSection();
-  }
+  return (await getGuidesData()).section;
+}
+
+// المواضيع المحذوفة (بعلامة حذف في Firestore) لعرضها في الأدمن واسترجاعها.
+export async function getDeletedGuides() {
+  return (await getGuidesData()).deletedGuides;
 }

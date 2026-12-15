@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getGuide, getPublishedGuides } from "@/lib/guidesServer";
+import { getGuidesData } from "@/lib/guidesServer";
 import GuideBody from "@/components/guides/GuideBody";
 
 export const revalidate = 3600;
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const guide = await getGuide(slug);
+  const { guides } = await getGuidesData();
+  const guide = guides.find((item) => item.slug === slug) || null;
   if (!guide || !guide.published) {
     return { title: "الدليل غير موجود | WIND", robots: { index: false, follow: false } };
   }
@@ -28,10 +29,11 @@ export async function generateMetadata({ params }) {
 
 export default async function GuidePage({ params }) {
   const { slug } = await params;
-  const guide = await getGuide(slug);
+  const { guides } = await getGuidesData();
+  const guide = guides.find((item) => item.slug === slug) || null;
   if (!guide || !guide.published) notFound();
 
-  const others = (await getPublishedGuides()).filter((g) => g.slug !== guide.slug);
+  const others = guides.filter((item) => item.published && item.slug !== guide.slug);
   const url = `https://windeg.com/guides/${guide.slug}`;
   const jsonLd = {
     "@context": "https://schema.org",
