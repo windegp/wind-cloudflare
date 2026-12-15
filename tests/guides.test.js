@@ -177,4 +177,35 @@ describe("guide merge and validation", () => {
       { slug: "added-topic", title: "موضوع مضاف", builtin: false },
     ]);
   });
+  it("a topic keeps its title and body through delete and restore", () => {
+    const stored = {
+      title: "موضوع من عندي",
+      body: "نص الموضوع الكامل",
+      imageDesktop: "https://media.windeg.com/products/x.jpg",
+      deleted: true,
+    };
+    expect(mergeGuides({ "my-topic": stored }).map((g) => g.slug)).not.toContain("my-topic");
+
+    const restored = mergeGuides({ "my-topic": { ...stored, deleted: false } });
+    const back = restored.find((g) => g.slug === "my-topic");
+    expect(back.title).toBe("موضوع من عندي");
+    expect(back.body).toBe("نص الموضوع الكامل");
+    expect(restored.map((g) => g.slug)).toContain("my-topic");
+    expect(deletedGuides({ "my-topic": stored })).toContainEqual({
+      slug: "my-topic",
+      title: "موضوع من عندي",
+      builtin: false,
+    });
+  });
+
+  it("a built-in topic keeps the admin edits through delete and restore", () => {
+    const stored = { title: "عنوان معدّل", deleted: true };
+    expect(mergeGuides({ "choosing-a-long-bolero": stored }).map((g) => g.slug)).not.toContain(
+      "choosing-a-long-bolero",
+    );
+    const back = mergeGuides({ "choosing-a-long-bolero": { ...stored, deleted: false } }).find(
+      (g) => g.slug === "choosing-a-long-bolero",
+    );
+    expect(back.title).toBe("عنوان معدّل");
+  });
 });

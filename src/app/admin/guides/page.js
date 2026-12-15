@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { adminFetch } from "@/lib/adminFetch";
+import { guideErrorMessage } from "@/lib/guidesErrors";
 
 // إدارة «دليل الشراء»: عنوان القسم والعنوان الفرعي، ومواضيع الدليل
 // (إضافة/تعديل/حذف/إخفاء، وصورة للهاتف وصورة للديسكتوب لكل موضوع).
@@ -85,7 +86,7 @@ export default function AdminGuidesPage() {
       await fn();
       setMessage(successMessage);
     } catch (err) {
-      setError(`لم يتم التنفيذ (${err.message}). راجع الحقول وحاول مرة أخرى.`);
+      setError(guideErrorMessage(err.message));
     } finally {
       setBusy(false);
     }
