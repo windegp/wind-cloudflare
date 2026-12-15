@@ -5,6 +5,7 @@ import { useParams, usePathname } from 'next/navigation';
 import { usePageReady, useGlobalLoader } from "@/context/GlobalLoaderContext";
 import { getDb } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore/lite";
+import { policyHtmlFor } from "@/lib/policies";
 
 export default function DynamicPolicyPage() {
   const { slug } = useParams();
@@ -37,19 +38,23 @@ export default function DynamicPolicyPage() {
 
   // Signal readiness when policy data loads (FIX: add pathname to ensure re-trigger on navigation)
   useEffect(() => {
-    if (!loading && data) {
+    if (!loading && (data || policyHtmlFor(slug, null))) {
       signalPageReady();
     }
-  }, [loading, data, pathname, signalPageReady]);
+  }, [loading, data, pathname, signalPageReady, slug]);
 
   if (loading) return null; // Silent loading - GlobalLoader handles visual feedback
+
+  // المحتوى المحفوظ من الأدمن يعلو على الافتراضي المعتمد (سياسة الشحن).
+  const htmlContent = policyHtmlFor(slug, data?.htmlContent);
+  const usingDefault = !(typeof data?.htmlContent === "string" && data.htmlContent.trim());
 
   return (
     <div className="policy-wrapper" dir="rtl">
       <style jsx>{`
         /* شلنا الفراغات اللي كانت بتخنق التصميم من برة */
         .policy-wrapper {
-          background: #000;
+          background: ${usingDefault ? "#fff" : "#000"};
           min-height: 100vh;
           color: #fff;
           padding: 0; /* تم إزالة الـ padding الكبير */
@@ -64,7 +69,7 @@ export default function DynamicPolicyPage() {
       {/* المحتوى الجاي من الأدمن هيتعرض هنا مباشرة بملء الشاشة */}
       <main 
         className="html-content"
-        dangerouslySetInnerHTML={{ __html: data?.htmlContent || "<p className='text-center mt-10'>لا يوجد محتوى متاح حالياً.</p>" }} 
+        dangerouslySetInnerHTML={{ __html: htmlContent || "<p className='text-center mt-10'>لا يوجد محتوى متاح حالياً.</p>" }} 
       />
     </div>
   );
