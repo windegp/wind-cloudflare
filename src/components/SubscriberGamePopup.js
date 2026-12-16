@@ -20,6 +20,7 @@ import {
   percentForScore,
   shouldShowGame,
 } from "@/lib/subscriberGame";
+import { createShotRecorder } from "@/lib/subscriberGameShotSync";
 
 const HOME = { x: 136, y: 330, r: 18 };
 const HOOP = { x: 136, y: 118, r: 46 };
@@ -54,11 +55,11 @@ export default function SubscriberGamePopup() {
   const canvasRef = useRef(null);
   const stateRef = useRef(null);
   // جلسة اللعبة والتصويبات المسجلة على السيرفر: كل تصويبة تتبعت لحظة
-  // إطلاقها، والنتيجة اللي تُحفظ للمشترك هي نتيجة السيرفر.
+  // إطلاقها، والنتيجة اللي تُحفظ للمشترك هي نتيجة السيرفر. shotSync هى
+  // حالة التسجيل الظاهرة للعميل: idle / saving / failed.
   const sessionIdRef = useRef(null);
   const sessionPromiseRef = useRef(null);
-  const shotIndexRef = useRef(0);
-  const shotQueueRef = useRef(Promise.resolve());
+  const [shotSync, setShotSync] = useState("idle");
   if (!stateRef.current) {
     stateRef.current = {
       ball: { ...HOME }, drag: null, flying: null, shots: 0, score: 0,
@@ -193,30 +194,33 @@ export default function SubscriberGamePopup() {
   // تسجيل التصويبة على السيرفر لحظة إطلاقها: السيرفر يعيد حساب المسار من
   // موضع الإطلاق ويحتفظ بالنتيجة، فلا يمكن إرسال نتيجة من غير لعب.
   // الطلبات متسلسلة حتى يصل ترتيب المحاولات صحيحاً.
-  const recordShot = (x, y) => {
-    const index = shotIndexRef.current;
-    shotIndexRef.current = index + 1;
+  const postShot = async ({ index, x, y }) => {
     const send = async (attempt) => {
       const id = sessionIdRef.current || (await sessionPromiseRef.current);
-      if (!id) return;
+      if (!id) return false;
       try {
         const res = await fetch("/api/subscriber-game/shot", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: id,
-            index,
-            x: Math.round(x * 10) / 10,
-            y: Math.round(y * 10) / 10,
-          }),
+          body: JSON.stringify({ sessionId: id, index, x, y }),
         });
-        if (res.ok) return;
+        // 409 معناه إن السيرفر سجل التصويبة دي بالفعل (رد ضاع مثلاً).
+        if (res.ok || res.status === 409) return true;
         if (res.status >= 500 && attempt < 1) return send(attempt + 1);
+        return false;
       } catch {
         if (attempt < 1) return send(attempt + 1);
+        return false;
       }
     };
-    shotQueueRef.current = shotQueueRef.current.then(() => send(0)).catch(() => {});
+    return send(0);
+  };
+  const shotRecorderRef = useRef(null);
+  if (!shotRecorderRef.current) {
+    shotRecorderRef.current = createShotRecorder(postShot, { onStateChange: setShotSync });
+  }
+  const recordShot = (x, y) => {
+    shotRecorderRef.current.record(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
   };
 
   // عدّاد النسبة في شاشة التفعيل: من صفر حتى نسبة الخصم.
@@ -466,6 +470,13 @@ export default function SubscriberGamePopup() {
   const submit = async (e) => {
     e.preventDefault();
     setError("");
+    // ممنوع نعرض خصم قبل ما كل التصويبات تتسجل على السيرفر: النسبة اللي
+    // يشوفها العميل لازم تكون هي نفسها اللي اتحفظت له.
+    const syncState = await shotRecorderRef.current.whenIdle();
+    if (syncState === "failed") {
+      setShotSync("failed");
+      return;
+    }
     setSending(true);
     try {
       const res = await fetch("/api/contact", {
@@ -503,9 +514,9 @@ export default function SubscriberGamePopup() {
     }
   };
 
-  // زر «إظهار الخصم» مطفي حتى يكتمل رقم الهاتف 11 رقماً وبريد صحيح،
-  // فينور ويصبح قابلاً للضغط.
-  const canReveal = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && Boolean(normalizeEgyptPhone(phone));
+  // زر «إظهار الخصم» مطفي حتى يكتمل رقم الهاتف 11 رقماً وبريد صحيح
+  // وتتسجل كل التصويبات على السيرفر، فينور ويصبح قابلاً للضغط.
+  const canReveal = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && Boolean(normalizeEgyptPhone(phone)) && shotSync === "idle";
 
   const shotLabel = finished
     ? `انتهت المحاولات · أحرزت ${arNum(score)} من ${arNum(GAME_ATTEMPTS)}`
@@ -550,6 +561,10 @@ export default function SubscriberGamePopup() {
           border: 1px solid #ccc; border-radius: 12px; font-size: 15px; font-family: inherit;
           text-align: right; background: #fff; }
         .sg-error { color: #b3261e; font-size: 13px; margin: 0 0 10px; text-align: center; }
+        .sg-sync { color: #777; font-size: 12px; text-align: center; margin: 10px 0 0; }
+        .sg-sync-error { color: #b3261e; }
+        .sg-sync-retry { background: none; border: 0; padding: 0; color: #111; font-family: inherit;
+          font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
         .sg-win { font-size: 34px; font-weight: 900; margin: 4px 0; text-align: center; }
         .sg-form { margin-top: 16px; }
         .sg-end { text-align: center; padding: 12px 6px 10px; }
@@ -683,6 +698,17 @@ export default function SubscriberGamePopup() {
               <input className="sg-line-input" type="tel" required placeholder="رقم الهاتف"
                 value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" dir="ltr" style={{ textAlign: "right" }} />
               {error && <p className="sg-error">{error}</p>}
+              {shotSync === "saving" && (
+                <p className="sg-sync">جارٍ تسجيل نتيجتك…</p>
+              )}
+              {shotSync === "failed" && (
+                <p className="sg-sync sg-sync-error">
+                  تعذر تسجيل إحدى محاولاتك.{" "}
+                  <button type="button" className="sg-sync-retry" onClick={() => shotRecorderRef.current.retry()}>
+                    إعادة المحاولة
+                  </button>
+                </p>
+              )}
               <button className="sg-reveal-btn" type="submit" disabled={sending || !canReveal}>
                 {sending ? "جارٍ التفعيل" : "إظهار الخصم"}
               </button>
