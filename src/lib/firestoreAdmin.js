@@ -60,6 +60,51 @@ export async function firestoreAdminSet(collectionPath, docId, data) {
   return res.json();
 }
 
+// كتابة مشروطة (compare-and-swap): تنجح فقط لو المستند لم يتغيّر منذ
+// قراءته (نفس updateTime اللي رجع مع القراءة). تُستخدم لاستهلاك جلسة
+// اللعبة مرة واحدة: طلبان متوازيان بنفس الجلسة ما ينجح منهم غير واحد،
+// والتاني يرجع { ok: false, reason: "conflict" } بدل ما يكتب فوقه.
+export async function firestoreAdminSetIfUnchanged(collectionPath, docId, data, updateTime) {
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
+  if (!updateTime) throw new Error("firestoreAdminSetIfUnchanged requires updateTime");
+
+  const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
+  const name = `projects/${projectId}/databases/(default)/documents/${collectionPath}/${encodeURIComponent(docId)}`;
+
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        writes: [
+          {
+            update: { name, fields: toFirestoreFields(data) },
+            updateMask: { fieldPaths: Object.keys(data) },
+            currentDocument: { updateTime },
+          },
+        ],
+      }),
+    },
+  );
+
+  if (res.ok) {
+    const body = await res.json().catch(() => ({}));
+    return { ok: true, updateTime: body?.writeResults?.[0]?.updateTime || null };
+  }
+
+  const errBody = await res.text().catch(() => "");
+  // FAILED_PRECONDITION = المستند اتغيّر أو اتشال بعد ما قرأناه.
+  if (res.status === 400 && /FAILED_PRECONDITION/.test(errBody)) {
+    return { ok: false, reason: "conflict" };
+  }
+  throw new Error(`Firestore admin conditional write failed (${res.status}): ${errBody}`);
+}
+
 // حذف مستند
 export async function firestoreAdminDelete(collectionPath, docId) {
   const projectId = process.env.FIREBASE_PROJECT_ID;

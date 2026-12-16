@@ -94,9 +94,10 @@ describe("contact form", () => {
 
   it("subscribe saves the lowercased email to Subscribers; inquiries save nothing", async () => {
     await call({ type: "subscribe", email: "New@Example.com" });
-    expect(setMock).toHaveBeenCalledTimes(1);
-    expect(setMock.mock.calls[0][0]).toBe("Subscribers");
-    expect(setMock.mock.calls[0][1]).toBe("new@example.com");
+    // المشترك بيتسجل، وبيتدمج كمان في قائمة عملاء الأدمن (Customers).
+    const subscriberWrites = setMock.mock.calls.filter((c) => c[0] === "Subscribers");
+    expect(subscriberWrites).toHaveLength(1);
+    expect(subscriberWrites[0][1]).toBe("new@example.com");
     setMock.mockClear();
     await call(good);
     expect(setMock).not.toHaveBeenCalled();

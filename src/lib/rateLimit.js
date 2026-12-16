@@ -121,6 +121,14 @@ const RATE_LIMITS = {
     blockDuration: 300
   },
 
+  // One call per basketball shot (3 per game session). Separate from CONTACT
+  // so playing the game never uses up the contact/subscription budget.
+  SUBSCRIBER_GAME_SHOT: {
+    requests: 30,
+    window: 600,
+    blockDuration: 300
+  },
+
   // Native admin FCM token registration (the WIND Admin app calls this on every
   // launch). 10 per 10 minutes per IP is far above real use (one device, one
   // call per app open) and still stops mass junk registration.
@@ -175,7 +183,7 @@ function getRateLimitKey(ip, endpointType = 'DEFAULT') {
 // Endpoints that protect against guessing, spam or abuse. If KV errors out (for example the
 // daily write quota is used up) these keep a per-isolate counter instead of switching protection
 // off. Tracking relays are NOT listed: they stay open so no conversion event is ever dropped.
-const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER', 'SUBSCRIBER_STATUS']);
+const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER', 'SUBSCRIBER_STATUS', 'SUBSCRIBER_GAME_SHOT']);
 const memoryCounters = new Map();
 const MEMORY_MAX_ENTRIES = 5000;
 

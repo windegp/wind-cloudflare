@@ -7,17 +7,41 @@
 export const GAME_SESSION_MIN_AGE_MS = 2500; // 3 تصويبات تستغرق ثواني فعلاً
 export const GAME_SESSION_MAX_AGE_MS = 15 * 60 * 1000;
 export const GAME_SESSION_COLLECTION = "SubscriberGameSessions";
+// أقصر مدة بين تصويبتين على السيرفر: طيران الكرة وإعادة ضبطها يستغرق
+// أكثر من ثانية، فطلب ثلاث تصويبات في نفس اللحظة مرفوض.
+export const GAME_SHOT_MIN_INTERVAL_MS = 700;
 
-/** تحقق من جلسة محفوظة: موجودة، غير مستخدمة، وعمرها ضمن الحدود. */
-export function validateGameSession(session, now = Date.now()) {
+/**
+ * تحقق من جلسة محفوظة: موجودة، غير مستخدمة، وعمرها ضمن الحدود.
+ * minAgeMs = 0 لتسجيل التصويبات (العميل قد يسحب الكرة في أول ثانية)،
+ * والحد الأدنى الافتراضي يُطبَّق عند استهلاك الجلسة في الاشتراك.
+ */
+export function validateGameSession(session, now = Date.now(), { minAgeMs = GAME_SESSION_MIN_AGE_MS } = {}) {
   if (!session || typeof session !== "object") return { ok: false, error: "missing" };
   if (session.usedAt) return { ok: false, error: "used" };
   const issuedAt = Number(session.issuedAt);
   if (!Number.isFinite(issuedAt)) return { ok: false, error: "invalid" };
   const age = now - issuedAt;
-  if (age < GAME_SESSION_MIN_AGE_MS) return { ok: false, error: "too_fast" };
+  if (age < minAgeMs) return { ok: false, error: "too_fast" };
   if (age > GAME_SESSION_MAX_AGE_MS) return { ok: false, error: "expired" };
   return { ok: true };
+}
+
+/**
+ * النتيجة المسجلة على السيرفر لهذه الجلسة (0-3). هذه هي النتيجة الوحيدة
+ * التي تُحفظ للمشترك — أي رقم يرسله المتصفح لا يُقرأ.
+ */
+export function sessionScore(session) {
+  const raw = Number(session?.score);
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(3, Math.floor(raw)));
+}
+
+/** عدد التصويبات المسجلة على السيرفر لهذه الجلسة. */
+export function sessionShots(session) {
+  const raw = Number(session?.shots);
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.floor(raw));
 }
 
 /** تحويل قيمة Firestore REST (بما فيها الخرائط المتداخلة) إلى قيمة عادية. */
