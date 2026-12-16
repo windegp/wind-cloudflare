@@ -22,7 +22,7 @@ import {
 
 const HOME = { x: 136, y: 330, r: 18 };
 const HOOP = { x: 136, y: 118, r: 46 };
-const SCORE_TEXTS = ["سلة!", "رائع!", "مذهل!"];
+const SCORE_TEXTS = ["سلة!", "مدهش!", "مذهل!"];
 // كل الأرقام الظاهرة في النافذة عربية (١٥٪، ٥٪، المحاولة ١ من ٣).
 const arNum = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 
@@ -44,13 +44,14 @@ export default function SubscriberGamePopup() {
   const [subscribedElsewhere, setSubscribedElsewhere] = useState(false);
   const [reminder, setReminder] = useState(false);
   const [counter, setCounter] = useState(0);
+  const [celebration, setCelebration] = useState(false);
   const ownSubscribeRef = useRef(false);
   const canvasRef = useRef(null);
   const stateRef = useRef(null);
   if (!stateRef.current) {
     stateRef.current = {
       ball: { ...HOME }, drag: null, flying: null, shots: 0, score: 0,
-      msg: "", msgColor: "#c96a3b", netSway: 0, particles: [], spin: 0,
+      msg: "", msgColor: "#c96a3b", netSway: 0, spin: 0,
       timers: [],
     };
   }
@@ -132,6 +133,16 @@ export default function SubscriberGamePopup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
 
+  // قصاصات الاحتفال تنزل بمجرد انتهاء اللعب وظهور شاشة البيانات،
+  // لا بعد التسجيل، وبنفس كود قصاصات السلة حرفياً (84 قصاصة،
+  // نزول 3.25 ثانية، وتختفي بعد 5.4 ثانية).
+  useEffect(() => {
+    if (!finished) return;
+    setCelebration(true);
+    const timer = window.setTimeout(() => setCelebration(false), 5400);
+    return () => window.clearTimeout(timer);
+  }, [finished]);
+
   // رسم اللعبة ومنطقها — مطابق للموك أب المعتمد.
   useEffect(() => {
     if (!visible || finished || done) return;
@@ -209,11 +220,6 @@ export default function SubscriberGamePopup() {
           if (i % 3 === 1 && py < s.ball.y - 8) { x.beginPath(); x.arc(px, py, 2.0, 0, 7); x.fill(); shown++; }
         }
       }
-      s.particles.forEach((p) => {
-        x.globalAlpha = Math.max(0, p.life / 40); x.fillStyle = p.c;
-        x.beginPath(); x.arc(p.x, p.y, 3, 0, 7); x.fill();
-      });
-      x.globalAlpha = 1;
       const r = ballR();
       if (!s.flying) {
         x.strokeStyle = "#b9c1ca"; x.lineWidth = 1.3;
@@ -239,13 +245,12 @@ export default function SubscriberGamePopup() {
     };
     s.draw = draw;
 
+    // عند الإحراز كلمات فقط دون قصاصات: اهتزاز الشبكة وحده.
     const animateFx = () => {
       const iv = setInterval(() => {
         s.netSway += 0.7;
-        s.particles.forEach((p) => { p.x += p.vx; p.y += p.vy; p.vy += 0.18; p.life--; });
-        s.particles = s.particles.filter((p) => p.life > 0);
         draw();
-        if (s.netSway > 20 && !s.particles.length) clearInterval(iv);
+        if (s.netSway > 20) clearInterval(iv);
       }, 16);
       s.timers.push(iv);
     };
@@ -298,13 +303,6 @@ export default function SubscriberGamePopup() {
           setScore(s.score);
           try { navigator.vibrate?.(40); } catch {}
           s.ball.x = HOOP.x; s.flying.vx *= 0.1; s.flying.vy = 1.2;
-          for (let i = 0; i < 26; i++) {
-            s.particles.push({
-              x: HOOP.x, y: HOOP.y + 14,
-              vx: (Math.random() - 0.5) * 5, vy: -Math.random() * 4, life: 40,
-              c: ["#2e9e5b", "#e07b39", "#111", "#f2c14e"][i % 4],
-            });
-          }
           animateFx();
         }
         if (s.flying.inNet && s.ball.y > HOOP.y + 70) s.flying.inNet = false;
@@ -428,10 +426,11 @@ export default function SubscriberGamePopup() {
           box-shadow: 0 3px 10px rgba(0,0,0,.18); font-family: inherit; }
         .sg-title { text-align: center; font-size: 17px; font-weight: 700; margin: 0; white-space: nowrap; }
         .sg-sub { text-align: center; color: #777; font-size: 13px; margin: 6px 0 0; line-height: 1.5; }
-        .sg-shots { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0 4px; }
+        .sg-shots { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 4px; }
+        .sg-dashes { display: inline-flex; gap: 8px; }
         .sg-dash { width: 26px; height: 3px; background: #ddd; display: inline-block; }
         .sg-dash.on { background: #111; }
-        .sg-shot-label { color: #888; font-size: 11px; letter-spacing: 2px; margin-inline-start: 8px; }
+        .sg-shot-label { color: #888; font-size: 11px; letter-spacing: 2px; }
         .sg-canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
         .sg-progress { height: 8px; background: #eee; border-radius: 999px; overflow: hidden; margin: 4px 2px 10px; }
         .sg-progress-fill { height: 100%; background: linear-gradient(90deg,#2e9e5b,#57c785);
@@ -468,7 +467,58 @@ export default function SubscriberGamePopup() {
         .sg-remind-body { color: #777; font-size: 13px; line-height: 1.7; margin: 12px 0 22px; }
         .sg-really { color: #aaa; font-size: 12px; margin-top: 16px; cursor: pointer;
           text-decoration: underline; background: none; border: 0; font-family: inherit; }
+        /* قصاصات السلة نفسها حرفياً من CartDrawer: نفس الكثافة والسرعة. */
+        @keyframes offerConfettiFall {
+          0% { opacity: 1; transform: translate3d(0, 0, 0); }
+          76% { opacity: 0.95; }
+          100% { opacity: 0; transform: translate3d(0, calc(108vh - var(--confetti-start-y)), 0); }
+        }
+        @keyframes offerConfettiSway {
+          0%, 100% { translate: 0 0; }
+          25% { translate: var(--confetti-sway) 0; }
+          75% { translate: calc(0px - var(--confetti-sway)) 0; }
+        }
+        .offer-confetti-layer { position: fixed; inset: 0; z-index: 1100;
+          overflow: hidden; pointer-events: none; }
+        .offer-confetti-piece { position: absolute; top: var(--confetti-start-y);
+          border-radius: 1px;
+          animation: offerConfettiFall 3.25s linear both,
+            offerConfettiSway var(--confetti-sway-duration) ease-in-out infinite;
+          will-change: transform, translate, opacity; }
       `}</style>
+      {celebration && (
+        <div className="offer-confetti-layer" aria-hidden="true">
+          {Array.from({ length: 84 }, (_, index) => (
+            <span
+              key={index}
+              className="offer-confetti-piece"
+              style={{
+                left: `${(index * 73 + index * index * 17) % 100}%`,
+                "--confetti-start-y": `${(index * 47 + index * index * 13) % 92}vh`,
+                backgroundColor: [
+                  "#19D5E5",
+                  "#F252C4",
+                  "#F8E943",
+                  "#8E4DE8",
+                  "#43D99B",
+                  "#FF7185",
+                  "#F6F2FF",
+                  "#FF9D45",
+                ][(index * 5 + Math.floor(index / 3)) % 8],
+                width: `${4 + ((index * 7) % 5)}px`,
+                height: `${5 + ((index * 11) % 8)}px`,
+                clipPath:
+                  index % 4 === 0
+                    ? "polygon(8% 0, 100% 0, 92% 100%, 0 100%)"
+                    : "none",
+                rotate: `${((index * 47) % 150) - 75}deg`,
+                "--confetti-sway": `${((index * 19) % 35) + 18}px`,
+                "--confetti-sway-duration": `${1.25 + (index % 6) * 0.12}s`,
+              }}
+            />
+          ))}
+        </div>
+      )}
       <div className="sg-card" style={finished || done || reminder ? { padding: "34px 22px 26px" } : undefined}>
         <button className="sg-close" onClick={requestClose} aria-label="إغلاق">✕</button>
         {reminder && !done && (
@@ -499,11 +549,16 @@ export default function SubscriberGamePopup() {
           <div style={reminder ? { display: "none" } : undefined}>
             <p className="sg-title">صوّب {arNum(GAME_ATTEMPTS)} مرات، احصل على خصم {arNum(game.percent)}٪</p>
             <p className="sg-sub">اسحب الكرة، تابع الخط المنقط،<br />ثم اتركها</p>
-            <div className="sg-shots">
-              {Array.from({ length: GAME_ATTEMPTS }, (_, i) => (
-                <span key={i} className={`sg-dash ${i <= attempts ? "on" : ""}`} />
-              ))}
+            {/* «المحاولة ١ من ٣» على اليمين في مكانها الأصلي، والشرط
+                السوداء الصغيرة شمالها وأول واحدة متعلم عليها اليمين
+                وتتقدم شمالاً مع كل محاولة. */}
+            <div className="sg-shots" dir="rtl">
               <span className="sg-shot-label">{shotLabel}</span>
+              <span className="sg-dashes" dir="rtl">
+                {Array.from({ length: GAME_ATTEMPTS }, (_, i) => (
+                  <span key={i} className={`sg-dash ${i <= attempts ? "on" : ""}`} />
+                ))}
+              </span>
             </div>
             <canvas ref={canvasRef} className="sg-canvas" width={816} height={1158} />
             <div className="sg-progress">
