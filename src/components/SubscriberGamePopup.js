@@ -14,6 +14,7 @@ import { ttTrack } from "@/lib/ttTrack";
 import {
   GAME_ATTEMPTS,
   GAME_STORAGE_KEY,
+  markerKind,
   normalizeEgyptPhone,
   normalizeGameSettings,
   percentForScore,
@@ -24,6 +25,10 @@ const HOME = { x: 136, y: 330, r: 18 };
 const HOOP = { x: 136, y: 118, r: 46 };
 const SCORE_TEXTS = ["سلة!", "مدهش!", "مذهل!"];
 // كل الأرقام الظاهرة في النافذة عربية (١٥٪، ٥٪، المحاولة ١ من ٣).
+// فحص بقاء الاشتراك مرة واحدة لكل تحميل صفحة (لا sessionStorage:
+// جلسة متصفح طويلة كانت تمنع إعادة الفحص بعد حذف الأدمن للاشتراك،
+// فلا ترجع النافذة أبداً في نفس الجلسة).
+let statusCheckedFor = null;
 const arNum = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 
 export default function SubscriberGamePopup() {
@@ -65,17 +70,33 @@ export default function SubscriberGamePopup() {
     // أو عند اختلاف النطاق، فتظهر اللعبة لمن سجل فعلاً.
     if (patch.subscribed) {
       try {
-        document.cookie = `${GAME_STORAGE_KEY}=subscribed; max-age=${365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+        // الكوكي يحمل البريد أيضاً: لو localStorage غير متاح لا تُعامل
+        // العلامة كقديمة وتُمسح كل مرة فتعود النافذة بلا نهاية.
+        const em = String(patch.subscribedEmail || "").toLowerCase().trim();
+        if (em) {
+          document.cookie = `${GAME_STORAGE_KEY}=subscribed:${encodeURIComponent(em)}; max-age=${365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+        } else if (!hasSubscribedMarker()) {
+          document.cookie = `${GAME_STORAGE_KEY}=subscribed; max-age=${365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+        }
       } catch {}
     }
+  };
+  const cookieMarker = () => {
+    try {
+      const hit = document.cookie.split(";").map((c) => c.trim())
+        .find((c) => c.startsWith(`${GAME_STORAGE_KEY}=subscribed`));
+      if (!hit) return null;
+      const value = hit.slice(GAME_STORAGE_KEY.length + 1);
+      const email = value.startsWith("subscribed:")
+        ? decodeURIComponent(value.slice("subscribed:".length)) : "";
+      return { subscribed: true, subscribedEmail: email || undefined };
+    } catch { return null; }
   };
   const hasSubscribedMarker = () => {
     try {
       if (JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null")?.subscribed) return true;
     } catch {}
-    try {
-      return document.cookie.split(";").some((c) => c.trim() === `${GAME_STORAGE_KEY}=subscribed`);
-    } catch { return false; }
+    return Boolean(cookieMarker());
   };
 
   const finished = attempts >= GAME_ATTEMPTS;
@@ -84,7 +105,7 @@ export default function SubscriberGamePopup() {
   useEffect(() => {
     const onSubscribed = (event) => {
       if (ownSubscribeRef.current) return;
-      persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: event?.detail?.email || undefined });
+      persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: String(event?.detail?.email || "").toLowerCase().trim() || undefined });
       setSubscribedElsewhere(true);
       setVisible(false);
     };
@@ -99,14 +120,30 @@ export default function SubscriberGamePopup() {
     if (hasSubscribedMarker()) {
       // لو حذف الأدمن الاشتراك نهائياً ترجع اللعبة: نتحقق من السيرفر
       // بالبريد المحفوظ في علامة الجهاز، ولو لم يعد موجوداً نمسح العلامة.
-      let markerEmail = null;
-      try { markerEmail = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null")?.subscribedEmail; } catch {}
-      if (!markerEmail) return;
-      // One status check per browser session, not per page navigation.
-      try {
-        if (sessionStorage.getItem(`${GAME_STORAGE_KEY}-status-checked`) === markerEmail) return;
-      } catch {}
+      let state = null;
+      try { state = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null"); } catch {}
+      const marker = markerKind(state?.subscribed ? state : cookieMarker(), hasSubscribedMarker());
+      const clearMarkerAndShow = () => {
+        try { localStorage.removeItem(GAME_STORAGE_KEY); } catch {}
+        try { document.cookie = `${GAME_STORAGE_KEY}=; max-age=0; path=/; SameSite=Lax`; } catch {}
+        try { sessionStorage.removeItem(`${GAME_STORAGE_KEY}-dismissed`); } catch {}
+        statusCheckedFor = null;
+        setSubscribedElsewhere(false);
+        return setTimeout(() => setVisible(true), 6000);
+      };
+      if (marker.kind === "legacy") {
+        // علامة قديمة بلا بريد: لا يمكن التحقق من حذفها، فتُمسح مرة
+        // واحدة وتظهر النافذة. من اشتراكه قائم وإدخال نفس بريده يرجع
+        // alreadyRegistered بنتيجته الأولى (لا خصم ثانٍ) وتُرقّى علامته.
+        const t = clearMarkerAndShow();
+        return () => clearTimeout(t);
+      }
+      const markerEmail = marker.email;
+      // فحص واحد لكل تحميل صفحة، لا مع كل تنقّل — وإعادة تحميل الصفحة
+      // بعد حذف الأدمن تعيد الفحص فترجع النافذة.
+      if (statusCheckedFor === markerEmail) return;
       let cancelled = false;
+      let timer = null;
       fetch("/api/subscriber-game/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -115,16 +152,13 @@ export default function SubscriberGamePopup() {
         .then((r) => r.json())
         .then((b) => {
           if (!b?.ok) return; // failed check: allow retry on next navigation
-          try { sessionStorage.setItem(`${GAME_STORAGE_KEY}-status-checked`, markerEmail); } catch {}
-          if (cancelled || b.subscribed) return;
-          try { localStorage.removeItem(GAME_STORAGE_KEY); } catch {}
-          try { document.cookie = `${GAME_STORAGE_KEY}=; max-age=0; path=/; SameSite=Lax`; } catch {}
-          setSubscribedElsewhere(false);
-          const t = setTimeout(() => setVisible(true), 6000);
-          return () => clearTimeout(t);
+          if (cancelled) return; // لا تُخزَّن نتيجة لم تُطبَّق
+          statusCheckedFor = markerEmail;
+          if (b.subscribed) return;
+          timer = clearMarkerAndShow();
         })
         .catch(() => {});
-      return () => { cancelled = true; };
+      return () => { cancelled = true; if (timer) clearTimeout(timer); };
     }
     // أغلقها في هذه الزيارة دون تسجيل: لا تظهر مجدداً في نفس الزيارة،
     // وتظهر في الزيارة التالية على طول (لا فترة تهدئة بالأيام).
@@ -404,7 +438,7 @@ export default function SubscriberGamePopup() {
         // مسجل سابقاً بنفس الإيميل أو التليفون: لا خصم ثانٍ،
         // وتظهر نتيجته الأولى فقط، وتُحفظ علامة الجهاز فلا تظهر اللعبة مجدداً.
         if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
-        persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email });
+        persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email.toLowerCase().trim() });
         ownSubscribeRef.current = true;
         setDone(true);
         return;
@@ -415,7 +449,7 @@ export default function SubscriberGamePopup() {
         fbTrack("Lead", { email, phone, content_name: "subscriber_game" });
         ttTrack("SubmitForm", { email, phone, content_name: "subscriber_game" });
       } catch (_) {}
-      persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email });
+      persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email.toLowerCase().trim() });
       ownSubscribeRef.current = true;
       window.dispatchEvent(new Event("wind:subscribed"));
       setDone(true);

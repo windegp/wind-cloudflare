@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isExistingSubscriber,
+  markerKind,
   normalizeEgyptPhone,
   normalizeGameSettings,
   percentForScore,
@@ -114,5 +115,21 @@ describe("game session verification", () => {
     } } } } };
     expect(parseFirestoreDocDeep(doc).promotions.subscriberDiscount.value).toBe(15);
     expect(parseFirestoreDocDeep(doc).promotions.subscriberGame.missPercent).toBe(5);
+  });
+});
+
+describe("markerKind", () => {
+  it("email marker carries normalized email for deletion check", () => {
+    expect(markerKind({ subscribed: true, subscribedEmail: " A@B.com " }, true))
+      .toEqual({ kind: "email", email: "a@b.com" });
+  });
+  it("legacy marker without email (localStorage or cookie only)", () => {
+    expect(markerKind({ subscribed: true }, false).kind).toBe("legacy");
+    expect(markerKind(null, true).kind).toBe("legacy");
+    expect(markerKind({ subscribed: true, subscribedEmail: "" }, true).kind).toBe("legacy");
+  });
+  it("no marker", () => {
+    expect(markerKind(null, false).kind).toBe("none");
+    expect(markerKind({ dismissedAt: 1 }, false).kind).toBe("none");
   });
 });
