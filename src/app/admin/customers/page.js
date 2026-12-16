@@ -391,12 +391,19 @@ export default function CustomersPage() {
         .map((id) => allRawCustomers.find((c) => c.id === id))
         .map((c) => (c?.Email || c?.email || '').toLowerCase().trim())
         .filter((e) => e.includes('@'));
+      let purgeFailed = false;
       if (purgeEmails.length) {
-        await adminFetch('/api/admin/customers/delete-subscribers', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ emails: purgeEmails }),
-        }).catch(() => null);
+        try {
+          const purgeRes = await adminFetch('/api/admin/customers/delete-subscribers', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ emails: purgeEmails }),
+          });
+          const purgeBody = await purgeRes.json().catch(() => ({}));
+          if (!purgeRes.ok || !purgeBody.success) purgeFailed = true;
+        } catch {
+          purgeFailed = true;
+        }
       }
 
       // حذف محلي سريع للبيانات لتجنب استدعاء SWR مرة أخرى
@@ -405,7 +412,11 @@ export default function CustomersPage() {
       
       setSelectedCustomers([]);
       setShowDeleteModal(false);
-      alert("تم الحذف وتحديث الإحصائيات بنجاح");
+      if (purgeFailed) {
+        alert(`تم حذف العملاء، لكن حذف تسجيل الاشتراك فشل لهذه البريدات: ${purgeEmails.join('، ')}. استخدم حذف الاشتراك بالإيميل من تبويب المشتركين لإعادة المحاولة.`);
+      } else {
+        alert("تم الحذف وتحديث الإحصائيات بنجاح");
+      }
 
     } catch (error) {
       console.error("WIND Error: Batch Customer Delete failed", error);
