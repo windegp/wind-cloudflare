@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { getDb } from "@/lib/firebase";
 import { adminFetch } from "@/lib/adminFetch";
 import { collection, getDocs, doc, writeBatch } from "firebase/firestore/lite";
-import { splitDeletableCustomers } from "@/lib/subscriberDelete";
+import { abandonedCartOrders, splitDeletableCustomers } from "@/lib/subscriberDelete";
 import { useRouter } from 'next/navigation';
 import { Users, Target, Search, Trash2, AlertTriangle, X, ChevronLeft, ChevronRight, Mail, ShoppingCart, Download, Crown, UserMinus, Monitor, Archive, Layers } from '@/components/icons-extra';
 // 🔥 1. استدعاء SWR
@@ -378,10 +378,14 @@ export default function CustomersPage() {
         if (!deletable.includes(entry.id)) continue;
         const cEmail = (entry.customer?.Email || entry.customer?.email || '').toLowerCase().trim();
         const cPhone = (entry.customer?.Phone || entry.customer?.phone || '').replace(/[^0-9]/g, '');
-        // مافيش طلبات للعميل ده (اتأكدنا فوق)، فالمسح محصور في مستند العميل
-        // ومسودات الطلبات المعلّقة اللي مالهاش رقم طلب.
+        // العميل ده ماعندوش طلبات حقيقية (اتأكدنا فوق)، فالمسح محصور في
+        // مستند العميل وسلاته المتروكة: مستندات DRAFT- القديمة، وأي مسودة
+        // رجعت من البحث (Financial Status = abandoned). أي طلب حقيقي مكانه.
         if (cEmail) batch.delete(doc(db, "Orders", `DRAFT-${cEmail}`));
         if (cPhone) batch.delete(doc(db, "Orders", `DRAFT-${cPhone}`));
+        for (const draft of abandonedCartOrders(entry.orders)) {
+          if (draft?.id) batch.delete(doc(db, "Orders", draft.id));
+        }
         batch.delete(doc(db, "Customers", entry.id));
       }
 
