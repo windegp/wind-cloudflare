@@ -86,6 +86,26 @@ describe("splitDeletableCustomers", () => {
     ]);
   });
 
+  it("skips a customer whose order lookup hit the page cap (rows unseen)", () => {
+    // 50 مسودة ظاهرة وطلب حقيقي بعد السقف: مانقررش من الناقص.
+    const visibleDrafts = Array.from({ length: 50 }, (_, i) => abandonedDraft(`WIND-${i}-AA`));
+    const { deletable, skipped } = splitDeletableCustomers([
+      { id: "capped", customer: { "Total Orders": 0 }, orders: visibleDrafts, ordersTruncated: true },
+      { id: "under-cap", customer: { "Total Orders": 0 }, orders: [abandonedDraft()] },
+    ]);
+    expect(deletable).toEqual(["under-cap"]);
+    expect(skipped).toEqual([{ id: "capped", reason: "orders_unknown" }]);
+  });
+
+  it("decides normally when the lookup fits under the cap", () => {
+    const { deletable, skipped } = splitDeletableCustomers([
+      { id: "fits", customer: { "Total Orders": 0 }, orders: [abandonedDraft()], ordersTruncated: false },
+      { id: "fits-real", customer: {}, orders: [codOrder], ordersTruncated: false },
+    ]);
+    expect(deletable).toEqual(["fits"]);
+    expect(skipped).toEqual([{ id: "fits-real", reason: "has_orders" }]);
+  });
+
   it("skips a customer whose orders could not be read instead of deleting blind", () => {
     const { deletable, skipped } = splitDeletableCustomers([
       { id: "unknown", customer: { "Total Orders": 0 }, orders: [], ordersUnavailable: true },

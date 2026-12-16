@@ -66,9 +66,11 @@ export function customerHasOrders(customer, orders = []) {
 
 /**
  * يقسم العملاء المحددين للحذف العام إلى قابلين للحذف ومتخطّين.
- * entries: [{ id, customer, orders, ordersUnavailable }]
+ * entries: [{ id, customer, orders, ordersUnavailable, ordersTruncated }]
  * - عنده أي طلب حقيقي → skipped/reason "has_orders"
  * - تعذّرت قراءة طلباته → skipped/reason "orders_unknown" (ما نمسحش على العمى)
+ * - قراءة طلباته وصلت لسقف الصفحة (hasMore) → skipped/reason "orders_unknown":
+ *   فيه صفوف ماتشوفناش، وممكن يكون فيهم طلب حقيقي، فمانقررش من الناقص.
  * - سلة متروكة بس (أو مافيش طلبات) → يتشال زي ما هو.
  */
 export function splitDeletableCustomers(entries = []) {
@@ -77,7 +79,7 @@ export function splitDeletableCustomers(entries = []) {
   for (const entry of entries) {
     const id = entry?.id;
     if (!id) continue;
-    if (entry.ordersUnavailable) {
+    if (entry.ordersUnavailable || entry.ordersTruncated) {
       skipped.push({ id, reason: "orders_unknown" });
     } else if (customerHasOrders(entry.customer, entry.orders)) {
       skipped.push({ id, reason: "has_orders" });
