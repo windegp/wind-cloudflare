@@ -114,7 +114,7 @@ const RATE_LIMITS = {
 
   // Subscriber-status check (read-only yes/no for the device's own saved
   // email). It runs on page navigation for subscribers, so it must never
-  // share the strict CONTACT budget or it would 429 real subscriptions.
+  // share the strict CONTACT budget or it would 429 real contact/subscription submissions.
   SUBSCRIBER_STATUS: {
     requests: 120,
     window: 600,
