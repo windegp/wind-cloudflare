@@ -134,7 +134,7 @@ export default function SubscriberGamePopup() {
 
   // رسم اللعبة ومنطقها — مطابق للموك أب المعتمد.
   useEffect(() => {
-    if (!visible || finished || done || reminder) return;
+    if (!visible || finished || done) return;
     const cv = canvasRef.current;
     if (!cv) return;
     const x = cv.getContext("2d");
@@ -344,7 +344,7 @@ export default function SubscriberGamePopup() {
       s.timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
       s.timers = [];
     };
-  }, [visible, finished, done, reminder]);
+  }, [visible, finished, done]);
 
   if (!visible) return null;
 
@@ -471,7 +471,7 @@ export default function SubscriberGamePopup() {
       `}</style>
       <div className="sg-card" style={finished || done || reminder ? { padding: "34px 22px 26px" } : undefined}>
         <button className="sg-close" onClick={requestClose} aria-label="إغلاق">✕</button>
-        {reminder && !done ? (
+        {reminder && !done && (
           <div className="sg-remind">
             <p className="sg-remind-title">{finished ? "الخصم ما زال بانتظارك" : "لم تُكمل اللعب بعد"}</p>
             <p className="sg-remind-body">
@@ -484,7 +484,8 @@ export default function SubscriberGamePopup() {
             </button>
             <button className="sg-really" onClick={close}>لا، شكراً. إغلاق النافذة</button>
           </div>
-        ) : done ? (
+        )}
+        {done ? (
           <div className="sg-end">
             <p className="sg-end-kicker">مبروك</p>
             <p className="sg-percent">{arNum(counter)}٪</p>
@@ -493,7 +494,9 @@ export default function SubscriberGamePopup() {
             <button className="sg-shop-btn" onClick={close}>ابدأ التسوق</button>
           </div>
         ) : !finished ? (
-          <>
+          // تبقى اللعبة مركّبة أثناء التذكير (مخفية فقط) حتى لا يتوقف
+          // طيران كرة جارٍ عند الضغط على الإغلاق.
+          <div style={reminder ? { display: "none" } : undefined}>
             <p className="sg-title">صوّب {arNum(GAME_ATTEMPTS)} مرات، احصل على خصم {arNum(game.percent)}٪</p>
             <p className="sg-sub">اسحب الكرة، تابع الخط المنقط،<br />ثم اتركها</p>
             <div className="sg-shots">
@@ -507,8 +510,8 @@ export default function SubscriberGamePopup() {
               <div className="sg-progress-fill" style={{ width: `${(score / GAME_ATTEMPTS) * 100}%` }} />
             </div>
             <div className="sg-pill">{pillText}</div>
-          </>
-        ) : (
+          </div>
+        ) : reminder ? null : (
           <div className="sg-end">
             <p className="sg-end-kicker">{arNum(score)} / {arNum(GAME_ATTEMPTS)} سلة</p>
             <p className="sg-end-title">الخصم جاهز</p>
