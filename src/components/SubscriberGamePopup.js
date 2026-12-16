@@ -70,17 +70,33 @@ export default function SubscriberGamePopup() {
     // أو عند اختلاف النطاق، فتظهر اللعبة لمن سجل فعلاً.
     if (patch.subscribed) {
       try {
-        document.cookie = `${GAME_STORAGE_KEY}=subscribed; max-age=${365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+        // الكوكي يحمل البريد أيضاً: لو localStorage غير متاح لا تُعامل
+        // العلامة كقديمة وتُمسح كل مرة فتعود النافذة بلا نهاية.
+        const em = String(patch.subscribedEmail || "").toLowerCase().trim();
+        if (em) {
+          document.cookie = `${GAME_STORAGE_KEY}=subscribed:${encodeURIComponent(em)}; max-age=${365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+        } else if (!hasSubscribedMarker()) {
+          document.cookie = `${GAME_STORAGE_KEY}=subscribed; max-age=${365 * 24 * 60 * 60}; path=/; SameSite=Lax`;
+        }
       } catch {}
     }
+  };
+  const cookieMarker = () => {
+    try {
+      const hit = document.cookie.split(";").map((c) => c.trim())
+        .find((c) => c.startsWith(`${GAME_STORAGE_KEY}=subscribed`));
+      if (!hit) return null;
+      const value = hit.slice(GAME_STORAGE_KEY.length + 1);
+      const email = value.startsWith("subscribed:")
+        ? decodeURIComponent(value.slice("subscribed:".length)) : "";
+      return { subscribed: true, subscribedEmail: email || undefined };
+    } catch { return null; }
   };
   const hasSubscribedMarker = () => {
     try {
       if (JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null")?.subscribed) return true;
     } catch {}
-    try {
-      return document.cookie.split(";").some((c) => c.trim() === `${GAME_STORAGE_KEY}=subscribed`);
-    } catch { return false; }
+    return Boolean(cookieMarker());
   };
 
   const finished = attempts >= GAME_ATTEMPTS;
@@ -106,7 +122,7 @@ export default function SubscriberGamePopup() {
       // بالبريد المحفوظ في علامة الجهاز، ولو لم يعد موجوداً نمسح العلامة.
       let state = null;
       try { state = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null"); } catch {}
-      const marker = markerKind(state, hasSubscribedMarker());
+      const marker = markerKind(state?.subscribed ? state : cookieMarker(), hasSubscribedMarker());
       const clearMarkerAndShow = () => {
         try { localStorage.removeItem(GAME_STORAGE_KEY); } catch {}
         try { document.cookie = `${GAME_STORAGE_KEY}=; max-age=0; path=/; SameSite=Lax`; } catch {}
@@ -136,8 +152,9 @@ export default function SubscriberGamePopup() {
         .then((r) => r.json())
         .then((b) => {
           if (!b?.ok) return; // failed check: allow retry on next navigation
+          if (cancelled) return; // لا تُخزَّن نتيجة لم تُطبَّق
           statusCheckedFor = markerEmail;
-          if (cancelled || b.subscribed) return;
+          if (b.subscribed) return;
           timer = clearMarkerAndShow();
         })
         .catch(() => {});
