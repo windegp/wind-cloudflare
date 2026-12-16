@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { EMAIL_FROM } from "@/lib/constants";
-import { firestoreAdminGet, firestoreAdminSet } from "@/lib/firestoreAdmin";
+import { firestoreAdminGet, firestoreAdminSet, firestoreAdminSetIfUnchanged } from "@/lib/firestoreAdmin";
 import {
   GAME_SESSION_COLLECTION,
   parseFirestoreDocDeep,
+  sessionScore,
   validateGameSession,
 } from "@/lib/subscriberGameSession";
 import { isExistingSubscriber } from "@/lib/subscriberGame";
@@ -73,9 +74,41 @@ export async function POST(request) {
   }
 
   // التحقق من جلسة اللعبة قبل أي حفظ أو إيميل: نتيجة بلا جلسة سيرفر تُرفض.
+  // النتيجة المحفوظة تأتي من سجل الجلسة على السيرفر (التصويبات المسجلة عبر
+  // /api/subscriber-game/shot)، وgameScore اللي في الطلب لا يُقرأ إطلاقاً.
+  let gameScore = null;
+  let sessionDoc = null;
   if (isSubscription && result.data.source === "game") {
-    const sessionDoc = await firestoreAdminGet(GAME_SESSION_COLLECTION, result.data.gameSessionId).catch(() => null);
-    if (!validateGameSession(parseFirestoreDocDeep(sessionDoc)).ok) {
+    sessionDoc = await firestoreAdminGet(GAME_SESSION_COLLECTION, result.data.gameSessionId).catch(() => null);
+    const session = parseFirestoreDocDeep(sessionDoc);
+    if (!validateGameSession(session).ok) {
+      return NextResponse.json(
+        { ok: false, error: "انتهت جلسة اللعبة. أعد تحميل الصفحة والعب مرة أخرى." },
+        { status: 400, headers: HEADERS }
+      );
+    }
+    gameScore = sessionScore(session);
+
+    // استهلاك الجلسة مرة واحدة بكتابة مشروطة على النسخة اللي قرأناها:
+    // طلبان متوازيان بنفس الجلسة (وبإيميلين مختلفين) ما ينجح منهم غير واحد.
+    // الحجز بيحصل قبل الكتابة، وبيترجع (usedAt = null) لو الكتابة فشلت تحت،
+    // فما تتستهلكش الجلسة من غير ما يتسجل المشترك.
+    let claim;
+    try {
+      claim = await firestoreAdminSetIfUnchanged(
+        GAME_SESSION_COLLECTION,
+        result.data.gameSessionId,
+        { usedAt: Date.now(), email: result.data.email },
+        sessionDoc?.updateTime,
+      );
+    } catch (error) {
+      console.error("[contact] game session claim failed:", error?.message);
+      return NextResponse.json(
+        { ok: false, error: "تعذر إتمام الاشتراك الآن. حاول تاني." },
+        { status: 502, headers: HEADERS }
+      );
+    }
+    if (!claim.ok) {
       return NextResponse.json(
         { ok: false, error: "انتهت جلسة اللعبة. أعد تحميل الصفحة والعب مرة أخرى." },
         { status: 400, headers: HEADERS }
@@ -83,7 +116,9 @@ export async function POST(request) {
     }
   }
 
-  const { subject, html } = isSubscription ? buildSubscriptionEmail(result.data) : buildContactEmail(result.data);
+  // رسالة الإشعار تعرض النتيجة المسجلة على السيرفر، لا اللي بعتها المتصفح.
+  const notifyData = gameScore === null ? result.data : { ...result.data, gameScore };
+  const { subject, html } = isSubscription ? buildSubscriptionEmail(notifyData) : buildContactEmail(result.data);
 
   const sendEmail = async () => {
     const apiKey = process.env.RESEND_API_KEY;
@@ -111,13 +146,6 @@ export async function POST(request) {
     if (!isSubscription) return false;
     try {
       const isGame = result.data.source === "game";
-      if (isGame) {
-        // استهلاك الجلسة مرة واحدة بعد التحقق منها أعلاه.
-        await firestoreAdminSet(GAME_SESSION_COLLECTION, result.data.gameSessionId, {
-          usedAt: Date.now(),
-          email: result.data.email,
-        });
-      }
       // مشترك سابق يحتفظ بمصدره ونتيجته الأولى: لا إعادة لعب ترفع النسبة
       // ولا اشتراك لعبة يخفض مشترك فوتر عنده النسبة الكاملة أصلاً.
       const existing = parseFirestoreDocDeep(
@@ -128,7 +156,7 @@ export async function POST(request) {
         email: result.data.email,
         ...(result.data.phone ? { phone: result.data.phone } : {}),
         ...(isGame && !keepExisting
-          ? { gameScore: result.data.gameScore, gamePlayedAt: new Date().toISOString() }
+          ? { gameScore, gamePlayedAt: new Date().toISOString() }
           : {}),
         source: keepExisting ? existing.source || "footer" : result.data.source || "footer",
         status: "active",
@@ -148,7 +176,7 @@ export async function POST(request) {
         ...(result.data.phone ? { Phone: result.data.phone } : {}),
         data_source: "WIND_Web",
         subscriber_source: keepExisting ? existing.source || "footer" : result.data.source || "footer",
-        ...(isGame && !keepExisting ? { gameScore: result.data.gameScore } : {}),
+        ...(isGame && !keepExisting ? { gameScore } : {}),
         last_active: new Date().toISOString(),
       }).catch((error) => {
         console.error("[contact] Customers save failed:", error?.message);
@@ -161,9 +189,24 @@ export async function POST(request) {
   };
 
   const [emailed, saved] = await Promise.all([sendEmail(), saveSubscriber()]);
+
+  // المشترك ما اتسجلش (خطأ في الكتابة): نرجّع الجلسة غير مستخدمة عشان
+  // العميل يقدر يحاول تاني بدل ما الخصم يضيع.
+  if (isSubscription && result.data.source === "game" && !saved) {
+    await firestoreAdminSet(GAME_SESSION_COLLECTION, result.data.gameSessionId, {
+      usedAt: null,
+      email: null,
+    }).catch((error) => {
+      console.error("[contact] game session release failed:", error?.message);
+    });
+  }
+
   // The owner is reachable through at least one path (email or saved list), so treat it as success.
   if (!emailed && !saved) {
     return NextResponse.json({ ok: false, error: "تعذر إرسال الرسالة الآن. حاول تاني أو كلمنا على واتساب." }, { status: 502, headers: HEADERS });
   }
-  return NextResponse.json({ ok: true }, { headers: HEADERS });
+  return NextResponse.json(
+    { ok: true, ...(gameScore === null ? {} : { gameScore }) },
+    { headers: HEADERS }
+  );
 }

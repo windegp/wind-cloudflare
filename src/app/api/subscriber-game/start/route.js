@@ -32,6 +32,10 @@ export async function POST(request) {
       issuedAt: Date.now(),
       basePercent: game.basePercent,
       missPercent: game.missPercent,
+      // سجل السيرفر للجلسة: كل تصويبة تُسجَّل هنا من /api/subscriber-game/shot،
+      // والنتيجة المحفوظة للمشترك تُقرأ من score ده مش من رقم المتصفح.
+      shots: 0,
+      score: 0,
     });
     return NextResponse.json({ ok: true, sessionId }, { headers: HEADERS });
   } catch (error) {

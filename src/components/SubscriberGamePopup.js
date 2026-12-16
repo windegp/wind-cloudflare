@@ -53,6 +53,12 @@ export default function SubscriberGamePopup() {
   const ownSubscribeRef = useRef(false);
   const canvasRef = useRef(null);
   const stateRef = useRef(null);
+  // جلسة اللعبة والتصويبات المسجلة على السيرفر: كل تصويبة تتبعت لحظة
+  // إطلاقها، والنتيجة اللي تُحفظ للمشترك هي نتيجة السيرفر.
+  const sessionIdRef = useRef(null);
+  const sessionPromiseRef = useRef(null);
+  const shotIndexRef = useRef(0);
+  const shotQueueRef = useRef(Promise.resolve());
   if (!stateRef.current) {
     stateRef.current = {
       ball: { ...HOME }, drag: null, flying: null, shots: 0, score: 0,
@@ -173,14 +179,45 @@ export default function SubscriberGamePopup() {
 
   // جلسة لعب من السيرفر قبل اللعب، يتحقق منها عند الاشتراك.
   useEffect(() => {
-    if (!visible || sessionId) return;
-    let cancelled = false;
-    fetch("/api/subscriber-game/start", { method: "POST" })
+    if (!visible || sessionPromiseRef.current) return;
+    sessionPromiseRef.current = fetch("/api/subscriber-game/start", { method: "POST" })
       .then((r) => r.json())
-      .then((b) => { if (!cancelled && b?.ok && b.sessionId) setSessionId(b.sessionId); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [visible, sessionId]);
+      .then((b) => (b?.ok && b.sessionId ? b.sessionId : null))
+      .catch(() => null)
+      .then((id) => {
+        if (id) { sessionIdRef.current = id; setSessionId(id); }
+        return id;
+      });
+  }, [visible]);
+
+  // تسجيل التصويبة على السيرفر لحظة إطلاقها: السيرفر يعيد حساب المسار من
+  // موضع الإطلاق ويحتفظ بالنتيجة، فلا يمكن إرسال نتيجة من غير لعب.
+  // الطلبات متسلسلة حتى يصل ترتيب المحاولات صحيحاً.
+  const recordShot = (x, y) => {
+    const index = shotIndexRef.current;
+    shotIndexRef.current = index + 1;
+    const send = async (attempt) => {
+      const id = sessionIdRef.current || (await sessionPromiseRef.current);
+      if (!id) return;
+      try {
+        const res = await fetch("/api/subscriber-game/shot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: id,
+            index,
+            x: Math.round(x * 10) / 10,
+            y: Math.round(y * 10) / 10,
+          }),
+        });
+        if (res.ok) return;
+        if (res.status >= 500 && attempt < 1) return send(attempt + 1);
+      } catch {
+        if (attempt < 1) return send(attempt + 1);
+      }
+    };
+    shotQueueRef.current = shotQueueRef.current.then(() => send(0)).catch(() => {});
+  };
 
   // عدّاد النسبة في شاشة التفعيل: من صفر حتى نسبة الخصم.
   useEffect(() => {
@@ -346,8 +383,12 @@ export default function SubscriberGamePopup() {
       const dy = HOME.y - s.ball.y;
       if (dy < 14) { s.ball = { ...HOME }; draw(); return; }
       const v = launchVel();
+      // موضع الإطلاق يُسجَّل على السيرفر قبل ما الكرة تطير.
+      const shotX = s.ball.x;
+      const shotY = s.ball.y;
       s.flying = { vx: v.vx, vy: v.vy, counted: false, inNet: false };
       s.shots++; s.msg = ""; s.spin = 0;
+      recordShot(shotX, shotY);
       const iv = setInterval(() => {
         // بعد الإحراز تنزل الكرة ببطء داخل الشبكة.
         if (s.flying.inNet) s.flying.vy = Math.min(s.flying.vy + 0.08, 1.6);
@@ -430,7 +471,7 @@ export default function SubscriberGamePopup() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "subscribe", source: "game", email, phone, gameScore: score, gameSessionId: sessionId, website: "" }),
+        body: JSON.stringify({ type: "subscribe", source: "game", email, phone, gameScore: score, gameSessionId: sessionIdRef.current || sessionId, website: "" }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || "تعذر الاشتراك الآن. حاول مرة أخرى.");
@@ -449,6 +490,8 @@ export default function SubscriberGamePopup() {
         fbTrack("Lead", { email, phone, content_name: "subscriber_game" });
         ttTrack("SubmitForm", { email, phone, content_name: "subscriber_game" });
       } catch (_) {}
+      // النسبة المعروضة تأتي من نتيجة السيرفر نفسها اللي تُحفظ للمشترك.
+      if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
       persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email.toLowerCase().trim() });
       ownSubscribeRef.current = true;
       window.dispatchEvent(new Event("wind:subscribed"));
