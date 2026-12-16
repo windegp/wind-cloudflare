@@ -112,6 +112,15 @@ const RATE_LIMITS = {
     blockDuration: 1800
   },
 
+  // Subscriber-status check (read-only yes/no for the device's own saved
+  // email). It runs on page navigation for subscribers, so it must never
+  // share the strict CONTACT budget or it would 429 real subscriptions.
+  SUBSCRIBER_STATUS: {
+    requests: 120,
+    window: 600,
+    blockDuration: 300
+  },
+
   // Native admin FCM token registration (the WIND Admin app calls this on every
   // launch). 10 per 10 minutes per IP is far above real use (one device, one
   // call per app open) and still stops mass junk registration.

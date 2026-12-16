@@ -273,7 +273,8 @@ export default function CustomersPage() {
       if (!res.ok || !body.success) throw new Error(body.error || 'delete failed');
       const deletedIds = body.deleted || [];
       setAdditionalCustomers(prev => prev.filter(c => !deletedIds.includes(c.id)));
-      setSelectedCustomers([]);
+      // Keep skipped (e.g. has orders) selected so nothing silently vanishes.
+      setSelectedCustomers((body.skipped || []).map(x => x.id));
       setShowDeleteModal(false);
       const skippedOrders = (body.skipped || []).filter(x => x.reason === 'has_orders').length;
       alert(skippedOrders

@@ -102,6 +102,11 @@ export default function SubscriberGamePopup() {
       let markerEmail = null;
       try { markerEmail = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null")?.subscribedEmail; } catch {}
       if (!markerEmail) return;
+      // One status check per browser session, not per page navigation.
+      try {
+        if (sessionStorage.getItem(`${GAME_STORAGE_KEY}-status-checked`) === markerEmail) return;
+        sessionStorage.setItem(`${GAME_STORAGE_KEY}-status-checked`, markerEmail);
+      } catch {}
       let cancelled = false;
       fetch("/api/subscriber-game/status", {
         method: "POST",

@@ -13,7 +13,7 @@ export async function POST(request) {
   if (!isSameOrigin(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403, headers: HEADERS });
   }
-  const limited = await enforceRateLimit(request, "CONTACT");
+  const limited = await enforceRateLimit(request, "SUBSCRIBER_STATUS");
   if (limited) return limited;
 
   let body;

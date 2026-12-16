@@ -30,7 +30,7 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: "بيانات غير صحيحة." }, { status: 400 });
   }
   const ids = Array.isArray(body?.customerIds)
-    ? [...new Set(body.customerIds.map((v) => String(v || "").trim()).filter(Boolean))].slice(0, 50)
+    ? [...new Set(body.customerIds.map((v) => String(v || "").trim()).filter(Boolean))]
     : [];
   if (!ids.length) {
     return NextResponse.json({ success: false, error: "لم يتم اختيار مشتركين." }, { status: 400 });
@@ -38,7 +38,10 @@ export async function POST(request) {
 
   const deleted = [];
   const skipped = [];
-  for (const customerId of ids) {
+  // Process every selected subscriber in batches of 50 — never silently
+  // drop the remainder. deleted/skipped report the full selection.
+  for (let start = 0; start < ids.length; start += 50) {
+   for (const customerId of ids.slice(start, start + 50)) {
     try {
       const customer = parseFirestoreDoc(
         await firestoreAdminGet("Customers", customerId).catch(() => null),
@@ -60,7 +63,15 @@ export async function POST(request) {
       console.error("[delete-subscribers] failed:", customerId, error?.message);
       skipped.push({ id: customerId, reason: "error" });
     }
+   }
   }
 
-  return NextResponse.json({ success: true, deleted, skipped });
+  return NextResponse.json({
+    success: true,
+    deleted,
+    skipped,
+    deletedCount: deleted.length,
+    skippedCount: skipped.length,
+    total: ids.length,
+  });
 }
