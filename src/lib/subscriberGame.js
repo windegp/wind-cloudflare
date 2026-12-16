@@ -62,3 +62,15 @@ export function normalizeEgyptPhone(raw) {
   if (digits.startsWith("20") && digits.length === 12) digits = `0${digits.slice(2)}`;
   return /^01\d{9}$/.test(digits) ? digits : null;
 }
+
+/**
+ * نوع علامة الجهاز: بلا اشتراك، أو علامة قديمة بلا بريد (قبل ربط
+ * العلامة بالبريد — لا يمكن التحقق من حذفها من السيرفر)، أو علامة
+ * تحمل بريداً يمكن فحص بقاء اشتراكه.
+ */
+export function markerKind(state, cookieSubscribed) {
+  const email = String(state?.subscribedEmail || "").toLowerCase().trim();
+  if (state?.subscribed && email) return { kind: "email", email };
+  if (state?.subscribed || cookieSubscribed) return { kind: "legacy", email: null };
+  return { kind: "none", email: null };
+}
