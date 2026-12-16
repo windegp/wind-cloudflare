@@ -68,6 +68,7 @@ export default function CustomersPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isArchiveVisible, setIsArchiveVisible] = useState(true);
+  const [orphanEmail, setOrphanEmail] = useState('');
 
   // ==========================================
   // 🔥 2. دالة الجلب الأساسية لـ SWR
@@ -267,7 +268,13 @@ export default function CustomersPage() {
       const res = await adminFetch('/api/admin/customers/delete-subscribers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customerIds: selectedCustomers }),
+        body: JSON.stringify({
+          customerIds: selectedCustomers,
+          selections: selectedCustomers.map((id) => {
+            const c = allRawCustomers.find((x) => x.id === id) || {};
+            return { id, email: c.Email || c.email || '', phone: c.Phone || c.phone || '' };
+          }),
+        }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.success) throw new Error(body.error || 'delete failed');
@@ -283,6 +290,31 @@ export default function CustomersPage() {
     } catch (error) {
       console.error('WIND Error: Subscriber delete failed', error);
       alert('حدث خطأ أثناء حذف المشتركين');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // تنظيف اشتراك يتيم: تسجيل اشتراك بلا عميل في القائمة (اتمسح العميل
+  // قبل كده) — حذف نهائي بالإيميل فيرجع له البوب أب/اللعبة.
+  const handlePurgeOrphan = async () => {
+    const email = orphanEmail.toLowerCase().trim();
+    if (!email.includes('@')) return alert('اكتب بريداً إلكترونياً صحيحاً');
+    if (!confirm(`حذف نهائي لتسجيل اشتراك ${email}؟ هيقدر يسجل من جديد كعميل جديد.`)) return;
+    setIsDeleting(true);
+    try {
+      const res = await adminFetch('/api/admin/customers/delete-subscribers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emails: [email] }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.success) throw new Error(body.error || 'delete failed');
+      setOrphanEmail('');
+      alert('تم حذف تسجيل الاشتراك نهائياً، ويقدر يسجل من جديد كعميل جديد.');
+    } catch (error) {
+      console.error('WIND Error: Orphan subscriber purge failed', error);
+      alert('حدث خطأ أثناء حذف تسجيل الاشتراك');
     } finally {
       setIsDeleting(false);
     }
@@ -352,6 +384,20 @@ export default function CustomersPage() {
       }
 
       await batch.commit();
+
+      // حذف العميل من أي تبويب لازم يمسح تسجيل اشتراكه كمان، وإلا
+      // يفضل الاشتراك يتيماً واللعبة/البوب أب ما يرجعوش له.
+      const purgeEmails = selectedCustomers
+        .map((id) => allRawCustomers.find((c) => c.id === id))
+        .map((c) => (c?.Email || c?.email || '').toLowerCase().trim())
+        .filter((e) => e.includes('@'));
+      if (purgeEmails.length) {
+        await adminFetch('/api/admin/customers/delete-subscribers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ emails: purgeEmails }),
+        }).catch(() => null);
+      }
 
       // حذف محلي سريع للبيانات لتجنب استدعاء SWR مرة أخرى
       setAdditionalCustomers(prev => prev.filter(c => !selectedCustomers.includes(c.id)));
@@ -542,6 +588,12 @@ export default function CustomersPage() {
                     <input type="text" placeholder="ابحث بالاسم أو الإيميل..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pr-12 pl-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-[#008060] transition-all" />
                   </div>
                   <div className="flex items-center gap-2">
+                    {activeSegment === 'Email_Subscriber' && (
+                      <>
+                        <input type="email" placeholder="حذف اشتراك بالإيميل..." value={orphanEmail} onChange={(e) => setOrphanEmail(e.target.value)} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-red-400" dir="ltr" />
+                        <button onClick={handlePurgeOrphan} disabled={isDeleting} className="bg-white border border-red-300 text-red-500 px-3 py-2 rounded-lg text-sm font-bold">حذف نهائي</button>
+                      </>
+                    )}
                     {selectedCustomers.length > 0 && (
                       <button onClick={() => setShowDeleteModal(true)} className="bg-red-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm">
                         <Trash2 size={16} /> حذف ({selectedCustomers.length})

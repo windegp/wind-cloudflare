@@ -13,9 +13,11 @@ export function subscriberDeleteTargets(customerId, customer, subscriber) {
     if (p.length >= 10) phones.add(p);
   };
   addEmail(customer?.Email);
+  addEmail(customer?.email);
   addEmail(customerId);
   addEmail(subscriber?.email);
   addPhone(customer?.Phone);
+  addPhone(customer?.phone);
   addPhone(customerId);
   addPhone(subscriber?.phone);
   return { emails: [...emails], phones: [...phones] };
