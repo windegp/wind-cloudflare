@@ -140,20 +140,19 @@ export async function POST(request) {
           phone: result.data.phone,
         });
       }
-      if (isGame) {
-        // يظهر في قائمة عملاء الأدمن (Customers) بالإيميل والتليفون،
-        // بدمج لا يمس عدّادات الطلبات أو الشرائح الموجودة.
-        await firestoreAdminSet("Customers", result.data.phone || result.data.email, {
-          Email: result.data.email,
-          ...(result.data.phone ? { Phone: result.data.phone } : {}),
-          data_source: "WIND_Web",
-          subscriber_source: "game",
-          gameScore: result.data.gameScore,
-          last_active: new Date().toISOString(),
-        }).catch((error) => {
-          console.error("[contact] Customers save failed:", error?.message);
-        });
-      }
+      // كل مشترك (لعبة/فوتر/بوب أب) يظهر في «المشتركين» بقائمة عملاء
+      // الأدمن (Customers) بالإيميل والتليفون، بدمج لا يمس عدّادات
+      // الطلبات أو الشرائح الموجودة.
+      await firestoreAdminSet("Customers", result.data.phone || result.data.email, {
+        Email: result.data.email,
+        ...(result.data.phone ? { Phone: result.data.phone } : {}),
+        data_source: "WIND_Web",
+        subscriber_source: keepExisting ? existing.source || "footer" : result.data.source || "footer",
+        ...(isGame && !keepExisting ? { gameScore: result.data.gameScore } : {}),
+        last_active: new Date().toISOString(),
+      }).catch((error) => {
+        console.error("[contact] Customers save failed:", error?.message);
+      });
       return true;
     } catch (error) {
       console.error("[contact] Subscribers save failed:", error?.message);

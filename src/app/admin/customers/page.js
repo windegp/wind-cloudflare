@@ -258,7 +258,37 @@ export default function CustomersPage() {
   // ==========================================
   // باقي الدوال (حذف، تصدير، الخ)
   // ==========================================
+  // حذف كامل للمشتركين (من تبويب «المشتركين»): يمسح العميل وتسجيل
+  // اشتراكه من السيرفر، فيرجع له البوب أب/اللعبة ويقدر يسجل من جديد
+  // ويأخذ الخصم كعميل جديد. من عنده طلبات لا يُحذف من هنا.
+  const handleDeleteSubscribers = async () => {
+    setIsDeleting(true);
+    try {
+      const res = await adminFetch('/api/admin/customers/delete-subscribers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customerIds: selectedCustomers }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.success) throw new Error(body.error || 'delete failed');
+      const deletedIds = body.deleted || [];
+      setAdditionalCustomers(prev => prev.filter(c => !deletedIds.includes(c.id)));
+      setSelectedCustomers([]);
+      setShowDeleteModal(false);
+      const skippedOrders = (body.skipped || []).filter(x => x.reason === 'has_orders').length;
+      alert(skippedOrders
+        ? `تم حذف (${deletedIds.length}) مشترك نهائياً. ولم يُحذف (${skippedOrders}) لأن عندهم طلبات سابقة.`
+        : `تم حذف (${deletedIds.length}) مشترك نهائياً، ويقدر يسجل من جديد كعميل جديد.`);
+    } catch (error) {
+      console.error('WIND Error: Subscriber delete failed', error);
+      alert('حدث خطأ أثناء حذف المشتركين');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const handleDeleteSelected = async () => {
+    if (activeSegment === 'Email_Subscriber') return handleDeleteSubscribers();
     setIsDeleting(true);
     try {
       const db = getDb();
@@ -610,7 +640,9 @@ export default function CustomersPage() {
               <button onClick={() => setShowDeleteModal(false)} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500"><X size={16} /></button>
               <div className="w-14 h-14 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-5 mx-auto"><AlertTriangle size={28} /></div>
               <h3 className="text-xl font-black text-center text-gray-900 mb-2">تأكيد الحذف</h3>
-              <p className="text-sm text-gray-500 text-center mb-6">هل أنت متأكد من حذف ({selectedCustomers.length}) عميل وكل طلباتهم نهائياً؟</p>
+              <p className="text-sm text-gray-500 text-center mb-6">{activeSegment === 'Email_Subscriber'
+                ? `حذف كامل: سيتم حذف (${selectedCustomers.length}) مشترك وتسجيل اشتراكهم نهائياً، ويرجع لهم البوب أب/اللعبة ويقدروا يسجلوا من جديد ويأخذوا الخصم كعملاء جدد. من عنده طلبات سابقة لن يُحذف من هنا.`
+                : `هل أنت متأكد من حذف (${selectedCustomers.length}) عميل وكل طلباتهم نهائياً؟`}</p>
               <div className="flex gap-3">
                 <button onClick={() => setShowDeleteModal(false)} disabled={isDeleting} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl">إلغاء</button>
                 <button onClick={handleDeleteSelected} disabled={isDeleting} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-xl flex items-center justify-center gap-2">

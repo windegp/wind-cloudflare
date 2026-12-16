@@ -98,7 +98,7 @@ function Newsletter() {
           fbTrack("Lead", { email, content_name: "newsletter" });
           ttTrack("SubmitForm", { email, content_name: "newsletter" });
         } catch (_) {}
-        window.dispatchEvent(new Event("wind:subscribed"));
+        window.dispatchEvent(new CustomEvent("wind:subscribed", { detail: { email } }));
         setStatus("sent");
         setEmail("");
       } else {

@@ -82,9 +82,9 @@ export default function SubscriberGamePopup() {
   const percent = percentForScore(revealScore ?? score, game);
 
   useEffect(() => {
-    const onSubscribed = () => {
+    const onSubscribed = (event) => {
       if (ownSubscribeRef.current) return;
-      persist({ subscribed: true, subscribedAt: Date.now() });
+      persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: event?.detail?.email || undefined });
       setSubscribedElsewhere(true);
       setVisible(false);
     };
@@ -96,7 +96,30 @@ export default function SubscriberGamePopup() {
   useEffect(() => {
     if (!game.enabled || subscribedElsewhere) return;
     if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) return;
-    if (hasSubscribedMarker()) return;
+    if (hasSubscribedMarker()) {
+      // لو حذف الأدمن الاشتراك نهائياً ترجع اللعبة: نتحقق من السيرفر
+      // بالبريد المحفوظ في علامة الجهاز، ولو لم يعد موجوداً نمسح العلامة.
+      let markerEmail = null;
+      try { markerEmail = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null")?.subscribedEmail; } catch {}
+      if (!markerEmail) return;
+      let cancelled = false;
+      fetch("/api/subscriber-game/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: markerEmail }),
+      })
+        .then((r) => r.json())
+        .then((b) => {
+          if (cancelled || !b?.ok || b.subscribed) return;
+          try { localStorage.removeItem(GAME_STORAGE_KEY); } catch {}
+          try { document.cookie = `${GAME_STORAGE_KEY}=; max-age=0; path=/; SameSite=Lax`; } catch {}
+          setSubscribedElsewhere(false);
+          const t = setTimeout(() => setVisible(true), 6000);
+          return () => clearTimeout(t);
+        })
+        .catch(() => {});
+      return () => { cancelled = true; };
+    }
     // أغلقها في هذه الزيارة دون تسجيل: لا تظهر مجدداً في نفس الزيارة،
     // وتظهر في الزيارة التالية على طول (لا فترة تهدئة بالأيام).
     try { if (sessionStorage.getItem(`${GAME_STORAGE_KEY}-dismissed`)) return; } catch {}
@@ -375,7 +398,7 @@ export default function SubscriberGamePopup() {
         // مسجل سابقاً بنفس الإيميل أو التليفون: لا خصم ثانٍ،
         // وتظهر نتيجته الأولى فقط، وتُحفظ علامة الجهاز فلا تظهر اللعبة مجدداً.
         if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
-        persist({ subscribed: true, subscribedAt: Date.now() });
+        persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email });
         ownSubscribeRef.current = true;
         setDone(true);
         return;
@@ -386,7 +409,7 @@ export default function SubscriberGamePopup() {
         fbTrack("Lead", { email, phone, content_name: "subscriber_game" });
         ttTrack("SubmitForm", { email, phone, content_name: "subscriber_game" });
       } catch (_) {}
-      persist({ subscribed: true, subscribedAt: Date.now() });
+      persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email });
       ownSubscribeRef.current = true;
       window.dispatchEvent(new Event("wind:subscribed"));
       setDone(true);
