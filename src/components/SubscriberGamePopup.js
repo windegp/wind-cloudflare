@@ -105,7 +105,6 @@ export default function SubscriberGamePopup() {
       // One status check per browser session, not per page navigation.
       try {
         if (sessionStorage.getItem(`${GAME_STORAGE_KEY}-status-checked`) === markerEmail) return;
-        sessionStorage.setItem(`${GAME_STORAGE_KEY}-status-checked`, markerEmail);
       } catch {}
       let cancelled = false;
       fetch("/api/subscriber-game/status", {
@@ -115,7 +114,9 @@ export default function SubscriberGamePopup() {
       })
         .then((r) => r.json())
         .then((b) => {
-          if (cancelled || !b?.ok || b.subscribed) return;
+          if (!b?.ok) return; // failed check: allow retry on next navigation
+          try { sessionStorage.setItem(`${GAME_STORAGE_KEY}-status-checked`, markerEmail); } catch {}
+          if (cancelled || b.subscribed) return;
           try { localStorage.removeItem(GAME_STORAGE_KEY); } catch {}
           try { document.cookie = `${GAME_STORAGE_KEY}=; max-age=0; path=/; SameSite=Lax`; } catch {}
           setSubscribedElsewhere(false);

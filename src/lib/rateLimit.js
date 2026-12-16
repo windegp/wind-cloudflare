@@ -175,7 +175,7 @@ function getRateLimitKey(ip, endpointType = 'DEFAULT') {
 // Endpoints that protect against guessing, spam or abuse. If KV errors out (for example the
 // daily write quota is used up) these keep a per-isolate counter instead of switching protection
 // off. Tracking relays are NOT listed: they stay open so no conversion event is ever dropped.
-const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER']);
+const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER'], 'SUBSCRIBER_STATUS']);
 const memoryCounters = new Map();
 const MEMORY_MAX_ENTRIES = 5000;
 
