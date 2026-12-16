@@ -356,12 +356,16 @@ export default function CustomersPage() {
         const cPhone = (customerData?.Phone || customerData?.phone || '').replace(/[^0-9]/g, '');
         const orders = [];
         let ordersUnavailable = false;
+        // hasMore معناه إن النداء وقف عند سقف الصفحة وفيه صفوف ماتشوفناش،
+        // فمينفعش نقرر من الناقص: العميل ده بيتخطّى (orders_unknown).
+        let ordersTruncated = false;
         const collectOrders = async (query) => {
           try {
             const res = await adminFetch(query);
             const body = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(body?.error || 'orders fetch failed');
             (body?.orders || []).forEach(o => orders.push(o));
+            if (body?.hasMore === true) ordersTruncated = true;
           } catch (error) {
             console.error('WIND Error: customer orders lookup failed', docId, error?.message);
             ordersUnavailable = true;
@@ -369,7 +373,7 @@ export default function CustomersPage() {
         };
         if (cEmail) await collectOrders(`/api/admin/orders?email=${encodeURIComponent(cEmail)}`);
         if (cPhone) await collectOrders(`/api/admin/orders?phone=${encodeURIComponent(cPhone)}`);
-        entries.push({ id: docId, customer: customerData, orders, ordersUnavailable });
+        entries.push({ id: docId, customer: customerData, orders, ordersUnavailable, ordersTruncated });
       }
 
       const { deletable, skipped } = splitDeletableCustomers(entries);
