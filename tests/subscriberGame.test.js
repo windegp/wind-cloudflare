@@ -90,6 +90,10 @@ describe("game subscription validation", () => {
   });
   it("normalizes +20 and Arabic digits", () => {
     expect(normalizeEgyptPhone("+201012345678")).toBe("01012345678");
+    expect(normalizeEgyptPhone("+20 01012345678")).toBe("01012345678");
+    expect(normalizeEgyptPhone("00201012345678")).toBe("01012345678");
+    expect(normalizeEgyptPhone("0020 010 1234 5678")).toBe("01012345678");
+    expect(normalizeEgyptPhone("201012345678")).toBe("01012345678");
     expect(normalizeEgyptPhone("٠١٠١٢٣٤٥٦٧٨")).toBe("01012345678");
     expect(normalizeEgyptPhone("010123")).toBeNull();
   });

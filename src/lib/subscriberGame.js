@@ -53,13 +53,18 @@ export function isExistingSubscriber(existing) {
   return Boolean(existing && existing.status !== "unsubscribed" && (existing.email || existing.source || existing.gameScore !== undefined));
 }
 
-/** رقم موبايل مصري: 11 رقماً يبدأ بـ 01 (يقبل الأرقام العربية و+20). */
+/** رقم موبايل مصري: 11 رقماً يبدأ بـ 01. يقبل الأرقام العربية وكود
+ * مصر بأي صيغة شائعة (+20 / 0020 / 20، مع صفر البداية أو بدونه) ويعيد
+ * الصيغة المحلية الموحدة 01xxxxxxxxx دائماً — هي نفسها مفتاح الحفظ
+ * ومنع التكرار، والتتبع يحوّلها لصيغة E.164 عند الإرسال. */
 export function normalizeEgyptPhone(raw) {
   const arabic = "٠١٢٣٤٥٦٧٨٩";
   let digits = String(raw ?? "")
     .replace(/[٠-٩]/g, (d) => String(arabic.indexOf(d)))
     .replace(/\D/g, "");
-  if (digits.startsWith("20") && digits.length === 12) digits = `0${digits.slice(2)}`;
+  if (digits.startsWith("0020")) digits = digits.slice(4);
+  else if (digits.startsWith("20") && (digits.length === 12 || digits.length === 13)) digits = digits.slice(2);
+  if (/^1\d{9}$/.test(digits)) digits = `0${digits}`;
   return /^01\d{9}$/.test(digits) ? digits : null;
 }
 

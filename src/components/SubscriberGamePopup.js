@@ -24,7 +24,6 @@ import { createShotRecorder } from "@/lib/subscriberGameShotSync";
 
 const HOME = { x: 136, y: 330, r: 18 };
 const HOOP = { x: 136, y: 118, r: 46 };
-const SCORE_TEXTS = ["سلة!", "مدهش!", "مذهل!"];
 // كل الأرقام الظاهرة في النافذة عربية (١٥٪، ٥٪، المحاولة ١ من ٣).
 // فحص بقاء الاشتراك مرة واحدة لكل تحميل صفحة (لا sessionStorage:
 // جلسة متصفح طويلة كانت تمنع إعادة الفحص بعد حذف الأدمن للاشتراك،
@@ -241,11 +240,11 @@ export default function SubscriberGamePopup() {
   // لا بعد التسجيل، وبنفس كود قصاصات السلة حرفياً (84 قصاصة،
   // نزول 3.25 ثانية، وتختفي بعد 5.4 ثانية).
   useEffect(() => {
-    if (!finished) return;
+    if (!finished || score <= 0) return;
     setCelebration(true);
     const timer = window.setTimeout(() => setCelebration(false), 5400);
     return () => window.clearTimeout(timer);
-  }, [finished]);
+  }, [finished, score]);
 
   // رسم اللعبة ومنطقها — مطابق للموك أب المعتمد.
   useEffect(() => {
@@ -271,11 +270,11 @@ export default function SubscriberGamePopup() {
       x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.fill(); x.shadowBlur = 0; x.shadowOffsetY = 0;
       x.strokeStyle = "#9aa5b1"; x.lineWidth = 1.5;
       x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.stroke();
-      x.fillStyle = "#111"; x.font = "700 12px system-ui"; x.textAlign = "center";
+      x.fillStyle = "#111"; x.font = "700 12px Cairo, system-ui"; x.textAlign = "center";
       x.fillText("العب واكسب", 136, 40);
-      x.strokeStyle = "#d94f1e"; x.lineWidth = 2.4;
+      x.strokeStyle = "#E86A33"; x.lineWidth = 2.4;
       x.beginPath(); x.roundRect(113, 58, 46, 42, 3); x.stroke();
-      x.fillStyle = "#d94f1e"; x.fillRect(128, 100, 16, 14);
+      x.fillStyle = "#E86A33"; x.fillRect(128, 100, 16, 14);
       const top = HOOP.y, bot = HOOP.y + 64, topHalf = HOOP.r - 4, botHalf = 22, rows = 4, cols = 7;
       const pts = [];
       for (let rI = 0; rI <= rows; rI++) {
@@ -299,7 +298,7 @@ export default function SubscriberGamePopup() {
         x.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 + 2, c.x, c.y); x.stroke();
       }
       pts[rows].forEach((p) => { x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x, p.y + 5); x.stroke(); });
-      x.strokeStyle = "#d94f1e"; x.lineWidth = 4;
+      x.strokeStyle = "#E86A33"; x.lineWidth = 4;
       x.beginPath(); x.ellipse(HOOP.x, HOOP.y, HOOP.r, 11, 0, 0, 7); x.stroke();
       x.strokeStyle = "rgba(255,255,255,.35)"; x.lineWidth = 1.2;
       x.beginPath(); x.ellipse(HOOP.x, HOOP.y - 1.5, HOOP.r - 2, 9.5, 0, Math.PI * 1.05, Math.PI * 1.95); x.stroke();
@@ -343,8 +342,22 @@ export default function SubscriberGamePopup() {
       x.beginPath(); x.arc(s.ball.x, s.ball.y, r, 0, 7);
       x.strokeStyle = "rgba(70,35,10,.85)"; x.lineWidth = 1.2; x.stroke();
       if (s.msg) {
-        x.fillStyle = s.msgColor; x.font = "italic 800 22px system-ui";
-        x.textAlign = "center"; x.fillText(s.msg, 136, 256);
+        // رسالة داخل الشاشة بنفس ستايل نسخة كلود: شريط أسود عند
+        // الإحراز وشريط فاتح عند الإخفاق.
+        const scored = s.msg.includes("سلة محرزة");
+        x.save(); x.shadowColor = "rgba(0,0,0,.12)"; x.shadowBlur = 10; x.shadowOffsetY = 3;
+        x.fillStyle = scored ? "#111" : "#ffffff";
+        x.beginPath();
+        if (x.roundRect) x.roundRect(56, 236, 160, 40, 999); else x.rect(56, 236, 160, 40);
+        x.fill(); x.restore();
+        if (!scored) { x.strokeStyle = "#e3ddd0"; x.lineWidth = 1; x.beginPath(); if (x.roundRect) x.roundRect(56, 236, 160, 40, 999); else x.rect(56, 236, 160, 40); x.stroke(); }
+        x.font = "700 15px Cairo, system-ui"; x.textAlign = "center"; x.textBaseline = "middle";
+        if (scored) {
+          const label = "سلة محرزة ", chk = "✓", w = x.measureText(label + chk).width;
+          x.textAlign = "left"; x.fillStyle = "#fff"; x.fillText(label, 136 - w / 2, 257);
+          x.fillStyle = "#EF8438"; x.fillText(chk, 136 - w / 2 + x.measureText(label).width, 257);
+        } else { x.fillStyle = "#111"; x.fillText(s.msg, 136, 257); }
+        x.textBaseline = "alphabetic";
       }
     };
     s.draw = draw;
@@ -406,7 +419,7 @@ export default function SubscriberGamePopup() {
         s.ball.x += s.flying.vx; s.ball.y += s.flying.vy;
         if (py < HOOP.y && s.ball.y >= HOOP.y && s.flying.vy > 0 &&
             Math.abs(s.ball.x - HOOP.x) < HOOP.r + 6 && !s.flying.counted) {
-          s.msg = SCORE_TEXTS[Math.min(s.score, 2)];
+          s.msg = "سلة محرزة ✓";
           s.score++; s.flying.counted = true; s.flying.inNet = true; s.msgColor = "#2e9e5b"; s.netSway = 0;
           setScore(s.score);
           try { navigator.vibrate?.(40); } catch {}
@@ -463,7 +476,8 @@ export default function SubscriberGamePopup() {
   // زر الإغلاق يعرض تذكيراً رسمياً يختلف حسب المرحلة، إلا بعد تفعيل
   // الخصم فيغلق مباشرة ويرجع العميل لنفس الصفحة.
   const requestClose = () => {
-    if (done) { close(); return; }
+    // أول X يعرض التذكير، وX داخل التذكير يخرج فوراً مثل «لا، شكراً».
+    if (done || reminder) { close(); return; }
     setReminder(true);
   };
 
@@ -482,7 +496,7 @@ export default function SubscriberGamePopup() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "subscribe", source: "game", email, phone, gameScore: score, gameSessionId: sessionIdRef.current || sessionId, website: "" }),
+        body: JSON.stringify({ type: "subscribe", source: "game", email, phone: normalizeEgyptPhone(phone), gameScore: score, gameSessionId: sessionIdRef.current || sessionId, website: "" }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) throw new Error(body.error || "تعذر الاشتراك الآن. حاول مرة أخرى.");
@@ -498,8 +512,8 @@ export default function SubscriberGamePopup() {
       // نفس تتبّع ليدز الاشتراك الحالي (Meta Lead + TikTok SubmitForm)،
       // مع رقم الموبايل إضافة إلى البريد.
       try {
-        fbTrack("Lead", { email, phone, content_name: "subscriber_game" });
-        ttTrack("SubmitForm", { email, phone, content_name: "subscriber_game" });
+        fbTrack("Lead", { email, phone: normalizeEgyptPhone(phone), content_name: "subscriber_game" });
+        ttTrack("SubmitForm", { email, phone: normalizeEgyptPhone(phone), content_name: "subscriber_game" });
       } catch (_) {}
       // النسبة المعروضة تأتي من نتيجة السيرفر نفسها اللي تُحفظ للمشترك.
       if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
@@ -533,24 +547,25 @@ export default function SubscriberGamePopup() {
         @keyframes sg-fade { from { opacity: 0; } to { opacity: 1; } }
         @keyframes sg-rise { from { opacity: 0; transform: translateY(18px); }
           to { opacity: 1; transform: translateY(0); } }
-        .sg-card { background: #ffffff; border: 1px solid #ececec; color: #111; width: 100%; max-width: 342px;
-          border-radius: 28px; padding: 22px 16px 16px; position: relative;
+        .sg-card { background: #FAF8F3; border: 1px solid #ece6d8; color: #111; width: 100%; max-width: 342px;
+          border-radius: 28px; padding: 50px 16px 16px; position: relative;
           box-shadow: 0 8px 24px rgba(0,0,0,.08); font-family: 'Cairo', sans-serif;
           animation: sg-rise .35s ease both; }
-        .sg-close { position: absolute; top: -14px; inset-inline-end: -6px; width: 32px; height: 32px;
-          border-radius: 50%; background: #fff; color: #333; border: 0; font-size: 15px; cursor: pointer;
+        .sg-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px;
+          border-radius: 50%; background: transparent; color: #111; border: 0; font-size: 16px; cursor: pointer;
           display: flex; align-items: center; justify-content: center; line-height: 1; z-index: 2;
-          box-shadow: 0 3px 10px rgba(0,0,0,.18); font-family: inherit; }
-        .sg-title { text-align: center; font-size: 17px; font-weight: 700; margin: 0; white-space: nowrap; }
-        .sg-sub { text-align: center; color: #777; font-size: 13px; margin: 6px 0 0; line-height: 1.5; }
+          font-family: inherit; }
+        .sg-close:hover { background: rgba(17,17,17,.06); }
+        .sg-title { text-align: center; color: #111; font-size: 17px; font-weight: 800; margin: 0; white-space: nowrap; }
+        .sg-sub { text-align: center; color: #5f594d; font-size: 13px; margin: 6px 0 0; line-height: 1.5; }
         .sg-shots { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 4px; }
         .sg-dashes { display: inline-flex; gap: 8px; }
-        .sg-dash { width: 26px; height: 3px; background: #ddd; display: inline-block; }
+        .sg-dash { width: 26px; height: 3px; background: #d8d2c4; display: inline-block; }
         .sg-dash.on { background: #111; }
-        .sg-shot-label { color: #888; font-size: 11px; letter-spacing: 2px; }
+        .sg-shot-label { color: #5f594d; font-size: 11px; letter-spacing: 2px; }
         .sg-canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
-        .sg-progress { height: 8px; background: #eee; border-radius: 999px; overflow: hidden; margin: 4px 2px 10px; }
-        .sg-progress-fill { height: 100%; background: linear-gradient(90deg,#2e9e5b,#57c785);
+        .sg-progress { direction: rtl; height: 8px; background: #ece6d8; border-radius: 999px; overflow: hidden; margin: 4px 2px 10px; }
+        .sg-progress-fill { height: 100%; background: linear-gradient(90deg,#EF8438,#E86A33);
           border-radius: 999px; transition: width .6s ease; }
         .sg-pill { background: #111; color: #fff; border-radius: 999px; text-align: center;
           padding: 9px; font-size: 13px; font-weight: 700; }
@@ -561,32 +576,32 @@ export default function SubscriberGamePopup() {
           border: 1px solid #ccc; border-radius: 12px; font-size: 15px; font-family: inherit;
           text-align: right; background: #fff; }
         .sg-error { color: #b3261e; font-size: 13px; margin: 0 0 10px; text-align: center; }
-        .sg-sync { color: #777; font-size: 12px; text-align: center; margin: 10px 0 0; }
+        .sg-sync { color: #5f594d; font-size: 12px; text-align: center; margin: 10px 0 0; }
         .sg-sync-error { color: #b3261e; }
         .sg-sync-retry { background: none; border: 0; padding: 0; color: #111; font-family: inherit;
           font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
         .sg-win { font-size: 34px; font-weight: 900; margin: 4px 0; text-align: center; }
         .sg-form { margin-top: 16px; }
         .sg-end { text-align: center; padding: 12px 6px 10px; }
-        .sg-end-kicker { color: #aaa; font-size: 12px; letter-spacing: 2px; margin: 0 0 10px; }
+        .sg-end-kicker { color: #6b6559; font-size: 12px; letter-spacing: 2px; margin: 0 0 10px; }
         .sg-end-title { font-size: 24px; font-weight: 800; margin: 0 0 8px; }
-        .sg-end-sub { color: #777; font-size: 13px; line-height: 1.8; margin: 0 0 22px; }
+        .sg-end-sub { color: #5f594d; font-size: 13px; line-height: 1.8; margin: 0 0 22px; }
         .sg-line-input { width: 100%; box-sizing: border-box; padding: 10px 2px; margin-bottom: 18px;
-          border: 0; border-bottom: 1.5px solid #ddd; background: transparent;
-          font-size: 15px; font-family: inherit; text-align: right; color: #111; outline: none; }
+          border: 0; border-bottom: 1.5px solid #d8d2c4; background: transparent;
+          font-size: 16px; font-family: inherit; text-align: right; color: #111; outline: none; }
         .sg-line-input:focus { border-bottom-color: #111; }
         .sg-reveal-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
           border-radius: 999px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
         .sg-reveal-btn { transition: opacity .25s ease; }
         .sg-reveal-btn:disabled { opacity: .35; cursor: default; }
-        .sg-consent { color: #aaa; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
-        .sg-percent { font-size: 52px; font-weight: 900; line-height: 1.1; margin: 0 0 6px; }
+        .sg-consent { color: #6b6559; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
+        .sg-percent { color: #E86A33; font-size: 52px; font-weight: 900; line-height: 1.1; margin: 0 0 6px; }
         .sg-shop-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
           border-radius: 999px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 22px; }
         .sg-remind { text-align: center; padding: 36px 8px 22px; }
         .sg-remind-title { font-size: 20px; font-weight: 700; margin: 0; }
-        .sg-remind-body { color: #777; font-size: 13px; line-height: 1.7; margin: 12px 0 22px; }
-        .sg-really { color: #aaa; font-size: 12px; margin-top: 16px; cursor: pointer;
+        .sg-remind-body { color: #5f594d; font-size: 13px; line-height: 1.7; margin: 12px 0 22px; }
+        .sg-really { color: #6b6559; font-size: 12px; margin-top: 16px; cursor: pointer;
           text-decoration: underline; background: none; border: 0; font-family: inherit; }
         /* قصاصات السلة نفسها حرفياً من CartDrawer: نفس الكثافة والسرعة. */
         @keyframes offerConfettiFall {
@@ -617,14 +632,14 @@ export default function SubscriberGamePopup() {
                 left: `${(index * 73 + index * index * 17) % 100}%`,
                 "--confetti-start-y": `${(index * 47 + index * index * 13) % 92}vh`,
                 backgroundColor: [
-                  "#19D5E5",
-                  "#F252C4",
-                  "#F8E943",
-                  "#8E4DE8",
-                  "#43D99B",
-                  "#FF7185",
-                  "#F6F2FF",
-                  "#FF9D45",
+                  "#E86A33",
+                  "#EF8438",
+                  "#FFB26B",
+                  "#F5C518",
+                  "#FAF8F3",
+                  "#cfc7b4",
+                  "#FFFFFF",
+                  "#E86A33",
                 ][(index * 5 + Math.floor(index / 3)) % 8],
                 width: `${4 + ((index * 7) % 5)}px`,
                 height: `${5 + ((index * 11) % 8)}px`,
@@ -640,7 +655,7 @@ export default function SubscriberGamePopup() {
           ))}
         </div>
       )}
-      <div className="sg-card" style={finished || done || reminder ? { padding: "34px 22px 26px" } : undefined}>
+      <div className="sg-card" style={finished || done || reminder ? { padding: "50px 22px 26px" } : undefined}>
         <button className="sg-close" onClick={requestClose} aria-label="إغلاق">✕</button>
         {reminder && !done && (
           <div className="sg-remind">
@@ -689,9 +704,9 @@ export default function SubscriberGamePopup() {
           </div>
         ) : reminder ? null : (
           <div className="sg-end">
-            <p className="sg-end-kicker">{arNum(score)} / {arNum(GAME_ATTEMPTS)} سلة</p>
-            <p className="sg-end-title">الخصم جاهز</p>
-            <p className="sg-end-sub">أدخل البريد الإلكتروني ورقم الهاتف لإظهار الخصم وتفعيله</p>
+            <p className="sg-end-kicker">{score > 0 ? `أحرزت ${arNum(score)}/${arNum(GAME_ATTEMPTS)}` : `${arNum(score)} / ${arNum(GAME_ATTEMPTS)} سلة`}</p>
+            <p className="sg-end-title">{score > 0 ? "خصمك الأقصى بانتظارك" : "الخصم جاهز"}</p>
+            <p className="sg-end-sub">{score > 0 ? "أكمل بياناتك لإظهاره" : "أدخل بياناتك لإظهاره"}</p>
             <form onSubmit={submit}>
               <input className="sg-line-input" type="email" required placeholder="البريد الإلكتروني"
                 value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
