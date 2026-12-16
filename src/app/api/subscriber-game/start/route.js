@@ -13,11 +13,14 @@ const HEADERS = { "Cache-Control": "no-store, private" };
 
 // بدء جلسة لعب: تُنشأ على السيرفر فقط واللعبة مفعّلة في إعدادات الأدمن،
 // وتُستهلك مرة واحدة عند الاشتراك، فلا تُقبل نتيجة مرسلة مباشرة بلا لعب.
+// عدّادها الخاص بها (SUBSCRIBER_GAME_START) مش عدّاد CONTACT: شبكات
+// الموبايل المصرية بتشارك الـIP بين عملاء كتير، وكان اللعب بيستهلك سقف
+// الإرسال نفسه فيمنع العميل من الاشتراك بعده.
 export async function POST(request) {
   if (!isSameOrigin(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403, headers: HEADERS });
   }
-  const limited = await enforceRateLimit(request, "CONTACT");
+  const limited = await enforceRateLimit(request, "SUBSCRIBER_GAME_START");
   if (limited) return limited;
 
   try {

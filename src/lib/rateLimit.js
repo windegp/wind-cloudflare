@@ -129,6 +129,17 @@ const RATE_LIMITS = {
     blockDuration: 300
   },
 
+  // Starting a game session (one call per popup, plus reloads). Its own
+  // generous budget: Egyptian mobile networks put many customers behind one
+  // IP, and sharing CONTACT's 5-per-10-minutes budget locked a real player out
+  // of subscribing right after playing. Each call still costs one session
+  // write, so it stays capped.
+  SUBSCRIBER_GAME_START: {
+    requests: 60,
+    window: 600,
+    blockDuration: 300
+  },
+
   // Native admin FCM token registration (the WIND Admin app calls this on every
   // launch). 10 per 10 minutes per IP is far above real use (one device, one
   // call per app open) and still stops mass junk registration.
@@ -183,7 +194,7 @@ function getRateLimitKey(ip, endpointType = 'DEFAULT') {
 // Endpoints that protect against guessing, spam or abuse. If KV errors out (for example the
 // daily write quota is used up) these keep a per-isolate counter instead of switching protection
 // off. Tracking relays are NOT listed: they stay open so no conversion event is ever dropped.
-const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER', 'SUBSCRIBER_STATUS', 'SUBSCRIBER_GAME_SHOT']);
+const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER', 'SUBSCRIBER_STATUS', 'SUBSCRIBER_GAME_SHOT', 'SUBSCRIBER_GAME_START']);
 const memoryCounters = new Map();
 const MEMORY_MAX_ENTRIES = 5000;
 
