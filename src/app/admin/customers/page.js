@@ -69,6 +69,16 @@ export default function CustomersPage() {
   const [isExporting, setIsExporting] = useState(false);
   const [isArchiveVisible, setIsArchiveVisible] = useState(true);
   const [orphanEmail, setOrphanEmail] = useState('');
+  const [showOrphanModal, setShowOrphanModal] = useState(false);
+  // تنبيه داخل الصفحة بدل alert/confirm الأصليين: المتصفحات المدمجة
+  // ممكن تحجبهم أو تقفلهم تلقائياً فالحذف ما يحصلش من غير أي رسالة.
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 8000);
+  };
 
   // ==========================================
   // 🔥 2. دالة الجلب الأساسية لـ SWR
@@ -284,12 +294,13 @@ export default function CustomersPage() {
       setSelectedCustomers((body.skipped || []).map(x => x.id));
       setShowDeleteModal(false);
       const skippedOrders = (body.skipped || []).filter(x => x.reason === 'has_orders').length;
-      alert(skippedOrders
+      showToast(skippedOrders
         ? `تم حذف (${deletedIds.length}) مشترك نهائياً. ولم يُحذف (${skippedOrders}) لأن عندهم طلبات سابقة.`
-        : `تم حذف (${deletedIds.length}) مشترك نهائياً، ويقدر يسجل من جديد كعميل جديد.`);
+        : `تم حذف (${deletedIds.length}) مشترك نهائياً، ويقدر يسجل من جديد كعميل جديد.`,
+        skippedOrders ? 'error' : 'success');
     } catch (error) {
       console.error('WIND Error: Subscriber delete failed', error);
-      alert('حدث خطأ أثناء حذف المشتركين');
+      showToast('حدث خطأ أثناء حذف المشتركين', 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -297,10 +308,15 @@ export default function CustomersPage() {
 
   // تنظيف اشتراك يتيم: تسجيل اشتراك بلا عميل في القائمة (اتمسح العميل
   // قبل كده) — حذف نهائي بالإيميل فيرجع له البوب أب/اللعبة.
-  const handlePurgeOrphan = async () => {
+  const handlePurgeOrphan = () => {
     const email = orphanEmail.toLowerCase().trim();
-    if (!email.includes('@')) return alert('اكتب بريداً إلكترونياً صحيحاً');
-    if (!confirm(`حذف نهائي لتسجيل اشتراك ${email}؟ هيقدر يسجل من جديد كعميل جديد.`)) return;
+    if (!email.includes('@')) return showToast('اكتب بريداً إلكترونياً صحيحاً', 'error');
+    setOrphanEmail(email);
+    setShowOrphanModal(true);
+  };
+
+  const confirmPurgeOrphan = async () => {
+    const email = orphanEmail.toLowerCase().trim();
     setIsDeleting(true);
     try {
       const res = await adminFetch('/api/admin/customers/delete-subscribers', {
@@ -311,10 +327,11 @@ export default function CustomersPage() {
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.success) throw new Error(body.error || 'delete failed');
       setOrphanEmail('');
-      alert('تم حذف تسجيل الاشتراك نهائياً، ويقدر يسجل من جديد كعميل جديد.');
+      setShowOrphanModal(false);
+      showToast(`تم حذف تسجيل اشتراك ${email} نهائياً، ويقدر يسجل من جديد كعميل جديد.`);
     } catch (error) {
       console.error('WIND Error: Orphan subscriber purge failed', error);
-      alert('حدث خطأ أثناء حذف تسجيل الاشتراك');
+      showToast('حدث خطأ أثناء حذف تسجيل الاشتراك، حاول مرة أخرى', 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -413,14 +430,14 @@ export default function CustomersPage() {
       setSelectedCustomers([]);
       setShowDeleteModal(false);
       if (purgeFailed) {
-        alert(`تم حذف العملاء، لكن حذف تسجيل الاشتراك فشل لهذه البريدات: ${purgeEmails.join('، ')}. استخدم حذف الاشتراك بالإيميل من تبويب المشتركين لإعادة المحاولة.`);
+        showToast(`تم حذف العملاء، لكن حذف تسجيل الاشتراك فشل لهذه البريدات: ${purgeEmails.join('، ')}. استخدم حذف الاشتراك بالإيميل من تبويب المشتركين لإعادة المحاولة.`, 'error');
       } else {
-        alert("تم الحذف وتحديث الإحصائيات بنجاح");
+        showToast("تم الحذف وتحديث الإحصائيات بنجاح");
       }
 
     } catch (error) {
       console.error("WIND Error: Batch Customer Delete failed", error);
-      alert("حدث خطأ أثناء الحذف وتحديث الإحصائيات");
+      showToast("حدث خطأ أثناء الحذف وتحديث الإحصائيات", 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -483,7 +500,7 @@ export default function CustomersPage() {
       });
 
       if (exportData.length === 0) {
-        alert(`لا يوجد عملاء في شريحة (${activeSegment}) لتصديرهم.`);
+        showToast(`لا يوجد عملاء في شريحة (${activeSegment}) لتصديرهم.`, 'error');
         setIsExporting(false);
         return;
       }
@@ -512,7 +529,7 @@ export default function CustomersPage() {
 
     } catch (error) {
       console.error("Export Error:", error);
-      alert("حدث خطأ أثناء تصدير البيانات");
+      showToast("حدث خطأ أثناء تصدير البيانات", 'error');
     } finally {
       setIsExporting(false);
     }
@@ -601,7 +618,7 @@ export default function CustomersPage() {
                   <div className="flex items-center gap-2">
                     {activeSegment === 'Email_Subscriber' && (
                       <>
-                        <input type="email" placeholder="حذف اشتراك بالإيميل..." value={orphanEmail} onChange={(e) => setOrphanEmail(e.target.value)} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-red-400" dir="ltr" />
+                        <input type="email" placeholder="حذف اشتراك بالإيميل..." value={orphanEmail} onChange={(e) => setOrphanEmail(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handlePurgeOrphan(); }} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-red-400" dir="ltr" />
                         <button onClick={handlePurgeOrphan} disabled={isDeleting} className="bg-white border border-red-300 text-red-500 px-3 py-2 rounded-lg text-sm font-bold">حذف نهائي</button>
                       </>
                     )}
@@ -714,6 +731,36 @@ export default function CustomersPage() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {showOrphanModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm slide-down">
+            <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl relative" role="dialog" aria-modal="true" aria-label="تأكيد حذف تسجيل الاشتراك">
+              <button onClick={() => setShowOrphanModal(false)} disabled={isDeleting} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500 disabled:opacity-50"><X size={16} /></button>
+              <div className="w-14 h-14 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-5 mx-auto"><AlertTriangle size={28} /></div>
+              <h3 className="text-xl font-black text-center text-gray-900 mb-2">تأكيد الحذف النهائي</h3>
+              <p className="text-sm text-gray-500 text-center mb-6">
+                حذف نهائي لتسجيل اشتراك <span className="font-bold text-gray-800" dir="ltr">{orphanEmail}</span>؟
+                هيقدر يسجل من جديد كعميل جديد ويرجع له البوب أب/اللعبة.
+              </p>
+              <div className="flex gap-3">
+                <button onClick={() => setShowOrphanModal(false)} disabled={isDeleting} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl disabled:opacity-50">إلغاء</button>
+                <button onClick={confirmPurgeOrphan} disabled={isDeleting} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-70">
+                  {isDeleting ? <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"></span> : 'نعم، احذف نهائياً'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {toast && (
+          <div
+            role="status"
+            className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-bold text-white flex items-center gap-3 ${toast.type === 'error' ? 'bg-red-600' : 'bg-[#008060]'}`}
+          >
+            <span>{toast.message}</span>
+            <button onClick={() => setToast(null)} aria-label="إغلاق التنبيه" className="shrink-0 p-1 rounded-full hover:bg-white/20"><X size={14} /></button>
           </div>
         )}
 
