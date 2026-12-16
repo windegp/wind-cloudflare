@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getDb } from "@/lib/firebase";
 import { adminFetch } from "@/lib/adminFetch";
-import { collection, getDocs, doc, writeBatch, increment } from "firebase/firestore/lite";
+import { collection, getDocs, doc, writeBatch } from "firebase/firestore/lite";
+import { splitDeletableCustomers } from "@/lib/subscriberDelete";
 import { useRouter } from 'next/navigation';
 import { Users, Target, Search, Trash2, AlertTriangle, X, ChevronLeft, ChevronRight, Mail, ShoppingCart, Download, Crown, UserMinus, Monitor, Archive, Layers } from '@/components/icons-extra';
 // 🔥 1. استدعاء SWR
@@ -344,69 +345,53 @@ export default function CustomersPage() {
       const db = getDb();
       const batch = writeBatch(db);
 
-      let customersToDec = 0;
-      let ordersToDec = 0;
-      let salesToDec = 0;
-
-      for (let docId of selectedCustomers) {
-        const customerData = allRawCustomers.find(c => c.id === docId);
-        
-        if (customerData) {
-          if (Number(customerData['Total Orders'] || 0) > 0) {
-            customersToDec++;
+      // الحذف العام مابيلمسش عميل عنده أي طلب: تاريخ الطلبات ما يتمسحش.
+      // بنقرأ طلبات كل عميل من السيرفر الأول (قراءة المتصفح المباشرة
+      // لكولكشن Orders مرفوضة للموظفين في القواعد)، ولو فشلت القراءة
+      // بنتخطاه بدل ما نمسح على العمى.
+      const entries = [];
+      for (const docId of selectedCustomers) {
+        const customerData = allRawCustomers.find(c => c.id === docId) || null;
+        const cEmail = (customerData?.Email || customerData?.email || '').toLowerCase().trim();
+        const cPhone = (customerData?.Phone || customerData?.phone || '').replace(/[^0-9]/g, '');
+        const orders = [];
+        let ordersUnavailable = false;
+        const collectOrders = async (query) => {
+          try {
+            const res = await adminFetch(query);
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body?.error || 'orders fetch failed');
+            (body?.orders || []).forEach(o => orders.push(o));
+          } catch (error) {
+            console.error('WIND Error: customer orders lookup failed', docId, error?.message);
+            ordersUnavailable = true;
           }
-
-          const cEmail = (customerData.Email || '').toLowerCase().trim();
-          const cPhone = (customerData.Phone || '').replace(/[^0-9]/g, '');
-
-          if (cEmail) {
-            batch.delete(doc(db, "Orders", `DRAFT-${cEmail}`));
-            // البحث عن طلبات العميل يتم عبر API السيرفر — قراءة المتصفح
-            // المباشرة لكولكشن Orders مرفوضة للموظفين في القواعد.
-            const emailRes = await adminFetch(`/api/admin/orders?email=${encodeURIComponent(cEmail)}`);
-            const emailBody = await emailRes.json();
-            (emailBody?.orders || []).forEach(oData => {
-              if (oData['Financial Status'] !== 'abandoned') {
-                ordersToDec++;
-                salesToDec += Number(oData.Total || 0);
-              }
-              batch.delete(doc(db, "Orders", oData.id));
-            });
-          }
-
-          if (cPhone) {
-            batch.delete(doc(db, "Orders", `DRAFT-${cPhone}`));
-            const phoneRes = await adminFetch(`/api/admin/orders?phone=${encodeURIComponent(cPhone)}`);
-            const phoneBody = await phoneRes.json();
-            (phoneBody?.orders || []).forEach(oData => {
-              if (oData['Financial Status'] !== 'abandoned') {
-                ordersToDec++;
-                salesToDec += Number(oData.Total || 0);
-              }
-              batch.delete(doc(db, "Orders", oData.id));
-            });
-          }
-        }
-        batch.delete(doc(db, "Customers", docId));
+        };
+        if (cEmail) await collectOrders(`/api/admin/orders?email=${encodeURIComponent(cEmail)}`);
+        if (cPhone) await collectOrders(`/api/admin/orders?phone=${encodeURIComponent(cPhone)}`);
+        entries.push({ id: docId, customer: customerData, orders, ordersUnavailable });
       }
 
-      const settingsRef = doc(db, "settings", "siteSettings");
-      const decUpdates = {};
-      if (customersToDec > 0) decUpdates["counters.customers"] = increment(-customersToDec);
-      if (ordersToDec > 0) decUpdates["counters.orders"] = increment(-ordersToDec);
-      if (salesToDec > 0) decUpdates["counters.sales"] = increment(-salesToDec);
+      const { deletable, skipped } = splitDeletableCustomers(entries);
 
-      if (Object.keys(decUpdates).length > 0) {
-        batch.update(settingsRef, decUpdates);
+      for (const entry of entries) {
+        if (!deletable.includes(entry.id)) continue;
+        const cEmail = (entry.customer?.Email || entry.customer?.email || '').toLowerCase().trim();
+        const cPhone = (entry.customer?.Phone || entry.customer?.phone || '').replace(/[^0-9]/g, '');
+        // مافيش طلبات للعميل ده (اتأكدنا فوق)، فالمسح محصور في مستند العميل
+        // ومسودات الطلبات المعلّقة اللي مالهاش رقم طلب.
+        if (cEmail) batch.delete(doc(db, "Orders", `DRAFT-${cEmail}`));
+        if (cPhone) batch.delete(doc(db, "Orders", `DRAFT-${cPhone}`));
+        batch.delete(doc(db, "Customers", entry.id));
       }
 
-      await batch.commit();
+      if (deletable.length) await batch.commit();
 
       // حذف العميل من أي تبويب لازم يمسح تسجيل اشتراكه كمان، وإلا
       // يفضل الاشتراك يتيماً واللعبة/البوب أب ما يرجعوش له.
-      const purgeEmails = selectedCustomers
-        .map((id) => allRawCustomers.find((c) => c.id === id))
-        .map((c) => (c?.Email || c?.email || '').toLowerCase().trim())
+      const purgeEmails = entries
+        .filter((entry) => deletable.includes(entry.id))
+        .map((entry) => (entry.customer?.Email || entry.customer?.email || '').toLowerCase().trim())
         .filter((e) => e.includes('@'));
       let purgeFailed = false;
       if (purgeEmails.length) {
@@ -424,15 +409,25 @@ export default function CustomersPage() {
       }
 
       // حذف محلي سريع للبيانات لتجنب استدعاء SWR مرة أخرى
-      setAdditionalCustomers(prev => prev.filter(c => !selectedCustomers.includes(c.id)));
-      // Note: Updating SWR cache manually via mutate is ideal, but for simplicity here we rely on the component state.
-      
-      setSelectedCustomers([]);
+      setAdditionalCustomers(prev => prev.filter(c => !deletable.includes(c.id)));
+      setSelectedCustomers(skipped.map(x => x.id));
       setShowDeleteModal(false);
-      if (purgeFailed) {
-        showToast(`تم حذف العملاء، لكن حذف تسجيل الاشتراك فشل لهذه البريدات: ${purgeEmails.join('، ')}. استخدم حذف الاشتراك بالإيميل من تبويب المشتركين لإعادة المحاولة.`, 'error');
+
+      const skippedOrders = skipped.filter(x => x.reason === 'has_orders').length;
+      const skippedUnknown = skipped.filter(x => x.reason === 'orders_unknown').length;
+      const skippedParts = [];
+      if (skippedOrders) skippedParts.push(`${skippedOrders} لأن عندهم طلبات سابقة`);
+      if (skippedUnknown) skippedParts.push(`${skippedUnknown} لتعذر التحقق من طلباتهم`);
+      const skippedText = skippedParts.length ? ` ولم يُحذف ${skippedParts.join('، و')}.` : '';
+
+      if (!deletable.length) {
+        showToast(`لم يُحذف أي عميل:${skippedText || ' لم يتم اختيار عملاء.'}`, 'error');
+      } else if (purgeFailed) {
+        showToast(`تم حذف (${deletable.length}) عميل، لكن حذف تسجيل الاشتراك فشل لهذه البريدات: ${purgeEmails.join('، ')}. استخدم حذف الاشتراك بالإيميل من تبويب المشتركين لإعادة المحاولة.`, 'error');
+      } else if (skipped.length) {
+        showToast(`تم حذف (${deletable.length}) عميل.${skippedText}`, 'error');
       } else {
-        showToast("تم الحذف وتحديث الإحصائيات بنجاح");
+        showToast(`تم حذف (${deletable.length}) عميل بنجاح`);
       }
 
     } catch (error) {
@@ -723,7 +718,7 @@ export default function CustomersPage() {
               <h3 className="text-xl font-black text-center text-gray-900 mb-2">تأكيد الحذف</h3>
               <p className="text-sm text-gray-500 text-center mb-6">{activeSegment === 'Email_Subscriber'
                 ? `حذف كامل: سيتم حذف (${selectedCustomers.length}) مشترك وتسجيل اشتراكهم نهائياً، ويرجع لهم البوب أب/اللعبة ويقدروا يسجلوا من جديد ويأخذوا الخصم كعملاء جدد. من عنده طلبات سابقة لن يُحذف من هنا.`
-                : `هل أنت متأكد من حذف (${selectedCustomers.length}) عميل وكل طلباتهم نهائياً؟`}</p>
+                : `هل أنت متأكد من حذف (${selectedCustomers.length}) عميل؟ من عنده طلبات سابقة لن يُحذف، وسيُبلغك التنبيه بعددهم.`}</p>
               <div className="flex gap-3">
                 <button onClick={() => setShowDeleteModal(false)} disabled={isDeleting} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl">إلغاء</button>
                 <button onClick={handleDeleteSelected} disabled={isDeleting} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-xl flex items-center justify-center gap-2">

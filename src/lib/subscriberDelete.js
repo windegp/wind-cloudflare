@@ -26,3 +26,36 @@ export function subscriberDeleteTargets(customerId, customer, subscriber) {
 export function hasOrderHistory(customer) {
   return Number(customer?.["Total Orders"] || 0) > 0;
 }
+
+/**
+ * عميل عنده طلبات مسجّلة؟ إما عدّاد الطلبات على مستند العميل، أو أي طلب
+ * فعلي في كولكشن Orders. الحذف العام بيستخدمها عشان ما يمسحش تاريخ طلبات.
+ */
+export function customerHasOrders(customer, orders = []) {
+  if (hasOrderHistory(customer)) return true;
+  return Array.isArray(orders) && orders.length > 0;
+}
+
+/**
+ * يقسم العملاء المحددين للحذف العام إلى قابلين للحذف ومتخطّين.
+ * entries: [{ id, customer, orders, ordersUnavailable }]
+ * - عنده أي طلب → skipped/reason "has_orders"
+ * - تعذّرت قراءة طلباته → skipped/reason "orders_unknown" (ما نمسحش على العمى)
+ * اللي ماعندوش طلبات يفضل يتشال زي ما هو.
+ */
+export function splitDeletableCustomers(entries = []) {
+  const deletable = [];
+  const skipped = [];
+  for (const entry of entries) {
+    const id = entry?.id;
+    if (!id) continue;
+    if (entry.ordersUnavailable) {
+      skipped.push({ id, reason: "orders_unknown" });
+    } else if (customerHasOrders(entry.customer, entry.orders)) {
+      skipped.push({ id, reason: "has_orders" });
+    } else {
+      deletable.push(id);
+    }
+  }
+  return { deletable, skipped };
+}
