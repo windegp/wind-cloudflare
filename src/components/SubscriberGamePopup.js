@@ -23,6 +23,8 @@ import {
 const HOME = { x: 136, y: 330, r: 18 };
 const HOOP = { x: 136, y: 118, r: 46 };
 const SCORE_TEXTS = ["سلة!", "رائع!", "مذهل!"];
+// كل الأرقام الظاهرة في النافذة عربية (١٥٪، ٥٪، المحاولة ١ من ٣).
+const arNum = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 
 export default function SubscriberGamePopup() {
   const pathname = usePathname();
@@ -40,6 +42,8 @@ export default function SubscriberGamePopup() {
   const [revealScore, setRevealScore] = useState(null);
   const [sessionId, setSessionId] = useState(null);
   const [subscribedElsewhere, setSubscribedElsewhere] = useState(false);
+  const [reminder, setReminder] = useState(false);
+  const [counter, setCounter] = useState(0);
   const ownSubscribeRef = useRef(false);
   const canvasRef = useRef(null);
   const stateRef = useRef(null);
@@ -114,9 +118,23 @@ export default function SubscriberGamePopup() {
     return () => { cancelled = true; };
   }, [visible, sessionId]);
 
+  // عدّاد النسبة في شاشة التفعيل: من صفر حتى نسبة الخصم.
+  useEffect(() => {
+    if (!done) return;
+    setCounter(0);
+    let n = 0;
+    const iv = setInterval(() => {
+      n++;
+      setCounter(Math.min(n, percent));
+      if (n >= percent) clearInterval(iv);
+    }, 60);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
+
   // رسم اللعبة ومنطقها — مطابق للموك أب المعتمد.
   useEffect(() => {
-    if (!visible || finished || done) return;
+    if (!visible || finished || done || reminder) return;
     const cv = canvasRef.current;
     if (!cv) return;
     const x = cv.getContext("2d");
@@ -136,7 +154,7 @@ export default function SubscriberGamePopup() {
       const sway = Math.sin(s.netSway) * 5 * Math.max(0, 1 - s.netSway / 18);
       x.fillStyle = "#fff"; x.shadowColor = "rgba(0,0,0,.10)"; x.shadowBlur = 16; x.shadowOffsetY = 5;
       x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.fill(); x.shadowBlur = 0; x.shadowOffsetY = 0;
-      x.strokeStyle = "#dfe5ec"; x.lineWidth = 1.5;
+      x.strokeStyle = "#9aa5b1"; x.lineWidth = 1.5;
       x.beginPath(); x.roundRect(52, 14, 168, 104, 10); x.stroke();
       x.fillStyle = "#111"; x.font = "700 12px system-ui"; x.textAlign = "center";
       x.fillText("العب واكسب", 136, 40);
@@ -175,6 +193,10 @@ export default function SubscriberGamePopup() {
     const draw = () => {
       x.clearRect(0, 0, 272, 386);
       drawHoop();
+      // ظل الكرة على الأرض يصغر كلما ارتفعت.
+      const shT = Math.max(0, Math.min(1, (HOME.y - s.ball.y) / (HOME.y - HOOP.y)));
+      x.fillStyle = `rgba(0,0,0,${0.14 - 0.09 * shT})`;
+      x.beginPath(); x.ellipse(s.ball.x, 362, 20 - 9 * shT, 5 - 2 * shT, 0, 0, 7); x.fill();
       if (s.drag) {
         const v = launchVel();
         x.fillStyle = "#7c8694";
@@ -256,10 +278,13 @@ export default function SubscriberGamePopup() {
       const dy = HOME.y - s.ball.y;
       if (dy < 14) { s.ball = { ...HOME }; draw(); return; }
       const v = launchVel();
-      s.flying = { vx: v.vx, vy: v.vy, counted: false };
+      s.flying = { vx: v.vx, vy: v.vy, counted: false, inNet: false };
       s.shots++; s.msg = ""; s.spin = 0;
       const iv = setInterval(() => {
-        s.flying.vy += 0.42; s.spin += 0.2;
+        // بعد الإحراز تنزل الكرة ببطء داخل الشبكة.
+        if (s.flying.inNet) s.flying.vy = Math.min(s.flying.vy + 0.08, 1.6);
+        else s.flying.vy += 0.42;
+        s.spin += 0.2;
         const py = s.ball.y;
         // مساعدة لطيفة قرب الحلقة: تصويب قريب من السلة يُحتسب سلة.
         if (s.flying.vy > 0 && s.ball.y > HOOP.y - 44 && s.ball.y < HOOP.y &&
@@ -269,8 +294,10 @@ export default function SubscriberGamePopup() {
         if (py < HOOP.y && s.ball.y >= HOOP.y && s.flying.vy > 0 &&
             Math.abs(s.ball.x - HOOP.x) < HOOP.r + 6 && !s.flying.counted) {
           s.msg = SCORE_TEXTS[Math.min(s.score, 2)];
-          s.score++; s.flying.counted = true; s.msgColor = "#2e9e5b"; s.netSway = 0;
-          s.ball.x = HOOP.x; s.flying.vx *= 0.2;
+          s.score++; s.flying.counted = true; s.flying.inNet = true; s.msgColor = "#2e9e5b"; s.netSway = 0;
+          setScore(s.score);
+          try { navigator.vibrate?.(40); } catch {}
+          s.ball.x = HOOP.x; s.flying.vx *= 0.1; s.flying.vy = 1.2;
           for (let i = 0; i < 26; i++) {
             s.particles.push({
               x: HOOP.x, y: HOOP.y + 14,
@@ -280,6 +307,7 @@ export default function SubscriberGamePopup() {
           }
           animateFx();
         }
+        if (s.flying.inNet && s.ball.y > HOOP.y + 70) s.flying.inNet = false;
         draw();
         if (s.ball.y > 424 || s.ball.x < -45 || s.ball.x > 317) {
           clearInterval(iv);
@@ -316,7 +344,7 @@ export default function SubscriberGamePopup() {
       s.timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
       s.timers = [];
     };
-  }, [visible, finished, done]);
+  }, [visible, finished, done, reminder]);
 
   if (!visible) return null;
 
@@ -325,6 +353,12 @@ export default function SubscriberGamePopup() {
       try { sessionStorage.setItem(`${GAME_STORAGE_KEY}-dismissed`, "1"); } catch {}
     }
     setVisible(false);
+  };
+  // زر الإغلاق يعرض تذكيراً رسمياً يختلف حسب المرحلة، إلا بعد تفعيل
+  // الخصم فيغلق مباشرة ويرجع العميل لنفس الصفحة.
+  const requestClose = () => {
+    if (done) { close(); return; }
+    setReminder(true);
   };
 
   const submit = async (e) => {
@@ -370,11 +404,10 @@ export default function SubscriberGamePopup() {
   const canReveal = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && Boolean(normalizeEgyptPhone(phone));
 
   const shotLabel = finished
-    ? `انتهت المحاولات · أحرزت ${score} من ${GAME_ATTEMPTS}`
-    : `المحاولة ${attempts + 1} من ${GAME_ATTEMPTS}`;
-  const pillText = score > 0
-    ? `أحرزت ${score} من ${GAME_ATTEMPTS}`
-    : `حتى مع الإخفاق، خصم ${game.missPercent}% بانتظارك`;
+    ? `انتهت المحاولات · أحرزت ${arNum(score)} من ${arNum(GAME_ATTEMPTS)}`
+    : `المحاولة ${arNum(attempts + 1)} من ${arNum(GAME_ATTEMPTS)}`;
+  // رسالة الإخفاق ثابتة طول اللعب: لا تختفي ولا تتبدل بعدد الإحرازات.
+  const pillText = `حتى مع الإخفاق، خصم ${arNum(game.missPercent)}٪ بانتظارك`;
 
   return (
     <div className="sg-overlay" role="dialog" aria-modal="true" aria-label="لعبة خصم الاشتراك">
@@ -385,19 +418,24 @@ export default function SubscriberGamePopup() {
         @keyframes sg-fade { from { opacity: 0; } to { opacity: 1; } }
         @keyframes sg-rise { from { opacity: 0; transform: translateY(18px); }
           to { opacity: 1; transform: translateY(0); } }
-        .sg-card { background: #e9edf2; color: #111; width: 100%; max-width: 342px;
+        .sg-card { background: #ffffff; border: 1px solid #ececec; color: #111; width: 100%; max-width: 342px;
           border-radius: 28px; padding: 22px 16px 16px; position: relative;
-          box-shadow: 0 8px 24px rgba(0,0,0,.12); font-family: 'Cairo', sans-serif;
+          box-shadow: 0 8px 24px rgba(0,0,0,.08); font-family: 'Cairo', sans-serif;
           animation: sg-rise .35s ease both; }
-        .sg-close { position: absolute; top: 10px; inset-inline-end: 14px; background: none;
-          border: 0; font-size: 22px; cursor: pointer; color: #666; line-height: 1; z-index: 1; }
-        .sg-title { text-align: center; font-size: 20px; font-weight: 700; margin: 0; }
-        .sg-sub { text-align: center; color: #555; font-size: 13px; margin: 6px 0 0; line-height: 1.5; }
+        .sg-close { position: absolute; top: -14px; inset-inline-end: -6px; width: 32px; height: 32px;
+          border-radius: 50%; background: #fff; color: #333; border: 0; font-size: 15px; cursor: pointer;
+          display: flex; align-items: center; justify-content: center; line-height: 1; z-index: 2;
+          box-shadow: 0 3px 10px rgba(0,0,0,.18); font-family: inherit; }
+        .sg-title { text-align: center; font-size: 17px; font-weight: 700; margin: 0; white-space: nowrap; }
+        .sg-sub { text-align: center; color: #777; font-size: 13px; margin: 6px 0 0; line-height: 1.5; }
         .sg-shots { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0 4px; }
-        .sg-dash { width: 26px; height: 3px; background: #c4cbd4; display: inline-block; }
+        .sg-dash { width: 26px; height: 3px; background: #ddd; display: inline-block; }
         .sg-dash.on { background: #111; }
-        .sg-shot-label { color: #666; font-size: 11px; letter-spacing: 3px; margin-inline-start: 8px; }
+        .sg-shot-label { color: #888; font-size: 11px; letter-spacing: 2px; margin-inline-start: 8px; }
         .sg-canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
+        .sg-progress { height: 8px; background: #eee; border-radius: 999px; overflow: hidden; margin: 4px 2px 10px; }
+        .sg-progress-fill { height: 100%; background: linear-gradient(90deg,#2e9e5b,#57c785);
+          border-radius: 999px; transition: width .6s ease; }
         .sg-pill { background: #111; color: #fff; border-radius: 999px; text-align: center;
           padding: 9px; font-size: 13px; font-weight: 700; }
         .sg-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
@@ -410,35 +448,53 @@ export default function SubscriberGamePopup() {
         .sg-win { font-size: 34px; font-weight: 900; margin: 4px 0; text-align: center; }
         .sg-form { margin-top: 16px; }
         .sg-end { text-align: center; padding: 12px 6px 10px; }
-        .sg-end-kicker { color: #8a94a0; font-size: 12px; letter-spacing: 3px; margin: 0 0 10px; }
+        .sg-end-kicker { color: #aaa; font-size: 12px; letter-spacing: 2px; margin: 0 0 10px; }
         .sg-end-title { font-size: 24px; font-weight: 800; margin: 0 0 8px; }
-        .sg-end-sub { color: #555; font-size: 13px; line-height: 1.8; margin: 0 0 22px; }
+        .sg-end-sub { color: #777; font-size: 13px; line-height: 1.8; margin: 0 0 22px; }
         .sg-line-input { width: 100%; box-sizing: border-box; padding: 10px 2px; margin-bottom: 18px;
-          border: 0; border-bottom: 1.5px solid #b9c1ca; background: transparent;
+          border: 0; border-bottom: 1.5px solid #ddd; background: transparent;
           font-size: 15px; font-family: inherit; text-align: right; color: #111; outline: none; }
         .sg-line-input:focus { border-bottom-color: #111; }
-        .sg-reveal-btn { background: #3a3f46; color: #fff; border: 0; width: 100%; padding: 14px;
-          font-size: 15px; font-weight: 700; letter-spacing: 2px; cursor: pointer; font-family: inherit; }
+        .sg-reveal-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
+          border-radius: 999px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
         .sg-reveal-btn { transition: opacity .25s ease; }
         .sg-reveal-btn:disabled { opacity: .35; cursor: default; }
-        .sg-consent { color: #8a94a0; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
+        .sg-consent { color: #aaa; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
         .sg-percent { font-size: 52px; font-weight: 900; line-height: 1.1; margin: 0 0 6px; }
-        .sg-shop-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 14px;
-          font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 22px; }
+        .sg-shop-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
+          border-radius: 999px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 22px; }
+        .sg-remind { text-align: center; padding: 36px 8px 22px; }
+        .sg-remind-title { font-size: 20px; font-weight: 700; margin: 0; }
+        .sg-remind-body { color: #777; font-size: 13px; line-height: 1.7; margin: 12px 0 22px; }
+        .sg-really { color: #aaa; font-size: 12px; margin-top: 16px; cursor: pointer;
+          text-decoration: underline; background: none; border: 0; font-family: inherit; }
       `}</style>
-      <div className="sg-card" style={finished || done ? { padding: "34px 22px 26px" } : undefined}>
-        <button className="sg-close" onClick={close} aria-label="إغلاق">×</button>
-        {done ? (
+      <div className="sg-card" style={finished || done || reminder ? { padding: "34px 22px 26px" } : undefined}>
+        <button className="sg-close" onClick={requestClose} aria-label="إغلاق">✕</button>
+        {reminder && !done ? (
+          <div className="sg-remind">
+            <p className="sg-remind-title">{finished ? "الخصم ما زال بانتظارك" : "لم تُكمل اللعب بعد"}</p>
+            <p className="sg-remind-body">
+              {finished
+                ? "لقد أكملت اللعب، ولم يتبقَّ سوى تسجيل بياناتك لتفعيل الخصم والاستفادة منه عند إتمام طلبك."
+                : "أكمل محاولاتك الثلاث لتحصل على الخصم، حتى مع الإخفاق في جميع المحاولات."}
+            </p>
+            <button className="sg-btn" onClick={() => setReminder(false)}>
+              {finished ? "إكمال التسجيل" : "إكمال اللعب"}
+            </button>
+            <button className="sg-really" onClick={close}>لا، شكراً. إغلاق النافذة</button>
+          </div>
+        ) : done ? (
           <div className="sg-end">
             <p className="sg-end-kicker">مبروك</p>
-            <p className="sg-percent">{percent}%</p>
-            <p className="sg-end-title">خصمك جاهز</p>
+            <p className="sg-percent">{arNum(counter)}٪</p>
+            <p className="sg-end-title">تم تفعيل الخصم</p>
             <p className="sg-end-sub">سيتم تطبيق الخصم تلقائياً عند إتمام الطلب بنفس البريد الإلكتروني</p>
             <button className="sg-shop-btn" onClick={close}>ابدأ التسوق</button>
           </div>
         ) : !finished ? (
           <>
-            <p className="sg-title">صوّب {GAME_ATTEMPTS} مرات. اكسب خصم {game.percent}%</p>
+            <p className="sg-title">صوّب {arNum(GAME_ATTEMPTS)} مرات، احصل على خصم {arNum(game.percent)}٪</p>
             <p className="sg-sub">اسحب الكرة، تابع الخط المنقط،<br />ثم اتركها</p>
             <div className="sg-shots">
               {Array.from({ length: GAME_ATTEMPTS }, (_, i) => (
@@ -447,12 +503,15 @@ export default function SubscriberGamePopup() {
               <span className="sg-shot-label">{shotLabel}</span>
             </div>
             <canvas ref={canvasRef} className="sg-canvas" width={816} height={1158} />
+            <div className="sg-progress">
+              <div className="sg-progress-fill" style={{ width: `${(score / GAME_ATTEMPTS) * 100}%` }} />
+            </div>
             <div className="sg-pill">{pillText}</div>
           </>
         ) : (
           <div className="sg-end">
-            <p className="sg-end-kicker">{score} / {GAME_ATTEMPTS} سلة</p>
-            <p className="sg-end-title">خصمك جاهز</p>
+            <p className="sg-end-kicker">{arNum(score)} / {arNum(GAME_ATTEMPTS)} سلة</p>
+            <p className="sg-end-title">الخصم جاهز</p>
             <p className="sg-end-sub">أدخل البريد الإلكتروني ورقم الهاتف لإظهار الخصم وتفعيله</p>
             <form onSubmit={submit}>
               <input className="sg-line-input" type="email" required placeholder="البريد الإلكتروني"
