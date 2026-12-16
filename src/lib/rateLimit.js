@@ -112,6 +112,15 @@ const RATE_LIMITS = {
     blockDuration: 1800
   },
 
+  // Subscriber-status check (read-only yes/no for the device's own saved
+  // email). It runs on page navigation for subscribers, so it must never
+  // share the strict CONTACT budget or it would 429 real contact/subscription submissions.
+  SUBSCRIBER_STATUS: {
+    requests: 120,
+    window: 600,
+    blockDuration: 300
+  },
+
   // Native admin FCM token registration (the WIND Admin app calls this on every
   // launch). 10 per 10 minutes per IP is far above real use (one device, one
   // call per app open) and still stops mass junk registration.
@@ -166,7 +175,7 @@ function getRateLimitKey(ip, endpointType = 'DEFAULT') {
 // Endpoints that protect against guessing, spam or abuse. If KV errors out (for example the
 // daily write quota is used up) these keep a per-isolate counter instead of switching protection
 // off. Tracking relays are NOT listed: they stay open so no conversion event is ever dropped.
-const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER']);
+const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER', 'SUBSCRIBER_STATUS']);
 const memoryCounters = new Map();
 const MEMORY_MAX_ENTRIES = 5000;
 
