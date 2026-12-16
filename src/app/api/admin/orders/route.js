@@ -58,19 +58,21 @@ export async function GET(request) {
   const phone = (searchParams.get("phone") || "").trim();
 
   try {
-    // وضع البحث: طلبات عميل واحد بالإيميل أو التليفون (حد أقصى طلب واحد،
-    // كما كانت صفحة العملاء تفعل عند الحذف).
+    // وضع البحث: كل طلبات عميل واحد بالإيميل أو التليفون.
+    // المستهلك الوحيد هو صفحة العملاء عند الحذف، ومحتاجة تشوف كل الصفوف
+    // (مش صف واحد) عشان تفرّق بين سلة متروكة وطلب حقيقي قبل ما تمسح.
     if (email || phone) {
       const field = email ? "Email" : "Phone";
       const value = email || phone;
+      const searchLimit = parseLimit(searchParams.get("limit"), 50, 200);
       const rows = await serverOrderStore.query("Orders", {
         filters: [{ field, op: "EQUAL", value }],
-        limit: 1,
+        limit: searchLimit,
       });
       return NextResponse.json({
         success: true,
         orders: rows.map((r) => ({ id: r.id, ...r.data })),
-        hasMore: false,
+        hasMore: rows.length === searchLimit,
         nextOffset: offset,
       });
     }

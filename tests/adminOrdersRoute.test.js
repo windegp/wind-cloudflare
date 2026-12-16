@@ -108,7 +108,7 @@ describe("GET /api/admin/orders", () => {
     expect(body.nextOffset).toBe(20);
   });
 
-  it("looks up a customer's orders by email with limit 1", async () => {
+  it("looks up all of a customer's orders by email (delete guard needs every row)", async () => {
     mocks.query.mockResolvedValue([{ id: "o9", data: { Email: "a@example.com" } }]);
     const res = await call("?email= A@Example.com ");
     expect(res.status).toBe(200);
@@ -116,8 +116,21 @@ describe("GET /api/admin/orders", () => {
     expect(body.orders).toEqual([{ id: "o9", Email: "a@example.com" }]);
     expect(mocks.query).toHaveBeenCalledWith("Orders", {
       filters: [{ field: "Email", op: "EQUAL", value: "a@example.com" }],
-      limit: 1,
+      limit: 50,
     });
+    expect(body.hasMore).toBe(false);
+  });
+
+  it("caps the customer order search and flags hasMore", async () => {
+    mocks.query.mockResolvedValue(
+      Array.from({ length: 200 }, (_, i) => ({ id: `o${i}`, data: {} })),
+    );
+    const body = await (await call("?phone=01012345678&limit=200")).json();
+    expect(mocks.query).toHaveBeenCalledWith("Orders", {
+      filters: [{ field: "Phone", op: "EQUAL", value: "01012345678" }],
+      limit: 200,
+    });
+    expect(body.hasMore).toBe(true);
   });
 
   it("returns 500 orders_list_failed when the store fails", async () => {
