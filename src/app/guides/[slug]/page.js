@@ -30,11 +30,15 @@ export async function generateMetadata({ params }) {
 
 export default async function GuidePage({ params }) {
   const { slug } = await params;
-  const { guides } = await getGuidesData();
+  // نفس إعدادات قسم «دليل الشراء» اللي الرئيسية و/guides بيقروا منها،
+  // فالعنوان والعنوان الفرعي بيتحكموا من الأدمن في كل مكان.
+  const { guides, section } = await getGuidesData();
   const guide = guides.find((item) => item.slug === slug) || null;
   if (!guide || !guide.published) notFound();
 
   const others = guides.filter((item) => item.published && item.slug !== guide.slug);
+  const relatedTitle = section?.title || "دليل الشراء";
+  const relatedSubtitle = section?.subtitle ?? "موضوعات قد تساعدك";
   const url = `https://windeg.com/guides/${guide.slug}`;
   const jsonLd = {
     "@context": "https://schema.org",
@@ -112,8 +116,10 @@ export default async function GuidePage({ params }) {
         {others.length > 0 && (
           <section className="mt-14" aria-label="مواضيع أخرى">
             <div className="flex items-center justify-between gap-3 bg-[#E9E9E9] px-4 md:px-[18px] py-4 mb-4">
-              <h2 className="text-[#1A1A1A] text-xl font-bold font-cairo">دليل الشراء</h2>
-              <span className="text-[#777777] text-[11px] font-tajawal">مواضيع قد تساعدك</span>
+              <h2 className="text-[#1A1A1A] text-xl font-bold font-cairo">{relatedTitle}</h2>
+              {relatedSubtitle && (
+                <span className="text-[#777777] text-[11px] font-tajawal">{relatedSubtitle}</span>
+              )}
             </div>
             <div className="grid gap-3.5 md:grid-cols-2">
               {others.slice(0, 4).map((other) => (

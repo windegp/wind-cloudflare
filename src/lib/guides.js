@@ -65,7 +65,7 @@ export const GUIDE_SLUGS = DEFAULT_GUIDES.map((g) => g.slug);
 // (يُحفظان في guides/_section)، والافتراضي هو المعتمد من إسلام.
 export const DEFAULT_GUIDES_SECTION = {
   title: "دليل الشراء",
-  subtitle: "مواضيع قد تساعدك",
+  subtitle: "موضوعات قد تساعدك",
 };
 export const GUIDES_SECTION_DOC_ID = "_section";
 
