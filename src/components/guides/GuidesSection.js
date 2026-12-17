@@ -8,14 +8,16 @@ import GuidesPager from "./GuidesPager";
 export default function GuidesSection({ guides = [], section }) {
   if (!guides.length) return null;
   const title = section?.title || "دليل الشراء";
-  const subtitle = "موضوعات قد تساعدك";
+  const subtitle = section?.subtitle ?? "موضوعات قد تساعدك";
 
   return (
     <section className="bg-[#F5F5F5] py-10 md:py-14" aria-label={title}>
       <div className="max-w-6xl mx-auto px-4 md:px-8">
         <div className="flex items-center justify-between gap-3 px-1 md:px-[2px] mb-4">
           <h2 className="text-[#1A1A1A] text-xl font-bold font-cairo">{title}</h2>
-          <span className="text-[#777777] text-[11px] font-tajawal">{subtitle}</span>
+          {subtitle && (
+            <span className="text-[#777777] text-[11px] font-tajawal">{subtitle}</span>
+          )}
         </div>
         <div className="bg-white p-3.5 md:p-5">
           <GuidesPager guides={guides} />
