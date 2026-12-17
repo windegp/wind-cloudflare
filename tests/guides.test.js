@@ -116,9 +116,9 @@ describe("guide merge and validation", () => {
   it("section title/subtitle default to the approved wording and merge edits", () => {
     expect(DEFAULT_GUIDES_SECTION).toEqual({
       title: "دليل الشراء",
-      subtitle: "مواضيع قد تساعدك",
+      subtitle: "موضوعات قد تساعدك",
     });
-    expect(mergeGuidesSection({ title: "عنوان جديد" }).subtitle).toBe("مواضيع قد تساعدك");
+    expect(mergeGuidesSection({ title: "عنوان جديد" }).subtitle).toBe("موضوعات قد تساعدك");
     expect(validateGuidesSectionPayload({ title: "دليل الشراء", subtitle: "" }).section.subtitle).toBe("");
     expect(validateGuidesSectionPayload({ subtitle: "x" }).error).toBe("missing_field:title");
   });
