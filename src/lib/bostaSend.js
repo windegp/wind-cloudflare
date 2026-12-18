@@ -151,7 +151,15 @@ export function receiverForOrder(order) {
 // عنوان التسليم: city/districtId/zoneId بتيجي من منطقة بوسطة المحلولة
 // (نفس اللي الإنشاء استخدمها ومحفوظة على الطلب)، والنص من حقول الشحن.
 export function dropOffForOrder(order, area) {
-  const firstLine = String(order?.["Shipping Address1"] || "").trim();
+  // تفاصيل العنوان (شقة/دور/علامة مميزة) بتتحط في نفس سطر الشارع: بوسطة
+  // عندها firstLine للشارع وsecondLine للمنطقة، ومفيش حقل تالت. من غير
+  // كده التعديل بيتحفظ عندنا ومايوصلش للمندوب.
+  const firstLine = [
+    String(order?.["Shipping Address1"] || "").trim(),
+    String(order?.["Shipping Address2"] || "").trim(),
+  ]
+    .filter(Boolean)
+    .join(" - ");
   const secondLine = [
     String(order?.["Shipping City"] || "").trim(),
     String(order?.["Shipping Province"] || "").trim(),

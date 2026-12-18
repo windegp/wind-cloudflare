@@ -129,6 +129,7 @@ async function pushCustomerToBosta(order, effectiveCustomer) {
     Phone: effectiveCustomer.phone,
     Email: effectiveCustomer.email,
     "Shipping Address1": effectiveCustomer.address1,
+    "Shipping Address2": effectiveCustomer.address2,
     "Shipping City": effectiveCustomer.city,
     "Shipping Province": effectiveCustomer.province,
   };
@@ -291,16 +292,21 @@ export async function POST(request, { params }) {
     return fail("order_not_editable_source", 403);
   }
   const fulfillment = normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
-  // التعديل الكامل (سطور/أسعار) لسه قبل التجهيز بس؛ «جاهز للشحن» بيسمح
-  // بتعديل بيانات العميل فقط — البوابة تحت.
-  if (!["unfulfilled", "prepared"].includes(fulfillment)) {
-    return fail("order_not_editable_status", 403);
-  }
   if (order.magexSubmittedAt || order.magexShipmentId) {
     return fail("order_already_with_shipper", 403);
   }
   const hasBostaShipment = Boolean(order.bostaTrackingNumber || order.bostaDeliveryId);
-  const customerOnly = fulfillment === "prepared";
+  const bostaState = Number(order.bostaState) || null;
+  // التعديل الكامل (سطور/أسعار) قبل التجهيز بس. «جاهز للشحن» بيسمح
+  // ببيانات العميل فقط، و«تم الشحن» بيسمح بيها كمان لو الشحنة عند بوسطة
+  // وحالتها بتسمح بالتعديل — لأن الإرسال بيحوّل الحالة لـ«تم الشحن»، فمن
+  // غير كده أي طلب عنده شحنة حقيقية مايتعدلش أبدًا.
+  const shippedWithEditableBosta =
+    fulfillment === "shipped" && hasBostaShipment && bostaStateAllowsEdit(bostaState);
+  if (!["unfulfilled", "prepared"].includes(fulfillment) && !shippedWithEditableBosta) {
+    return fail("order_not_editable_status", 403);
+  }
+  const customerOnly = fulfillment !== "unfulfilled";
   // طلب عنده شحنة بوسطة ومعاه تعديل كامل = أسعار/سطور مش ممكن تتزامن مع
   // بوسطة، فالرفض صريح بدل اختلاف صامت بين النظامين.
   if (hasBostaShipment && !customerOnly) {

@@ -14,6 +14,7 @@ import { hasBundleLine } from "@/lib/orderEdit";
 import { PERMISSIONS } from "@/lib/rbac";
 import OrderEditPanel from "./OrderEditPanel";
 import BostaSendPanel from "./BostaSendPanel";
+import { bostaStateAllowsEdit } from "@/lib/bostaSend";
 import { buildOrderConfirmationMessage, buildTrackOrderUrl, buildWhatsAppBusinessIntentUrl, buildWhatsAppUrl, formatArrivalWindow } from "@/lib/whatsappConfirmation";
 import { buildAbandonedCartMessage, buildCartRestoreTokenUrl, buildCartRestoreUrl } from "@/lib/abandonedCartMessage";
 import { ArrowRight, Package, User, MapPin, Printer, Phone, MessageCircle } from '@/components/icons-extra';
@@ -287,13 +288,19 @@ export default function OrderDetailsPage() {
   const fulfillmentValue = normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
   const hasEditPermission = profileHasPermission(profile, PERMISSIONS.ORDERS_EDIT);
   const orderHasBundle = (Array.isArray(order.lineItems) ? order.lineItems : []).some(hasBundleLine);
-  // «جاهز للشحن» بيفتح تعديل بيانات العميل بس؛ السطور والأسعار لسه قبل التجهيز.
-  const customerOnlyEdit = fulfillmentValue === "prepared";
+  // «جاهز للشحن» بيفتح تعديل بيانات العميل بس؛ و«تم الشحن» كمان لو الشحنة
+  // عند بوسطة وحالتها بتسمح بالتعديل. السطور والأسعار لسه قبل التجهيز.
+  const bostaStateEditable =
+    Boolean(order.bostaTrackingNumber || order.bostaDeliveryId) &&
+    bostaStateAllowsEdit(Number(order.bostaState));
+  const customerOnlyEdit =
+    fulfillmentValue === "prepared" ||
+    (fulfillmentValue === "shipped" && bostaStateEditable);
   const editBlockedReason =
     !isWind
       ? "التعديل متاح لطلبات WIND فقط في البداية."
-      : !["unfulfilled", "prepared"].includes(fulfillmentValue)
-        ? "التعديل متاح قبل الشحن فقط (لم يتم التجهيز أو جاهز للشحن)."
+      : !["unfulfilled", "prepared"].includes(fulfillmentValue) && !customerOnlyEdit
+        ? "التعديل متاح قبل الشحن، أو بيانات العميل بعد الشحن لو الشحنة عند بوسطة وحالتها بتسمح."
         : orderHasBundle
           ? "الطلب ده فيه Bundle — مش بيتعدل."
           : "";
