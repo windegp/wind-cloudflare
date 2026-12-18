@@ -6,6 +6,14 @@ vi.mock("@/lib/orderSendCap", () => ({
   claimOrderSend: (...args) => claim(...args),
   releaseOrderSend: (...args) => release(...args),
 }));
+const extras = vi.fn();
+vi.mock("@/lib/orderEmailExtras", () => ({
+  getOrderEmailExtras: (...args) => extras(...args),
+}));
+const recordPromo = vi.fn();
+vi.mock("@/lib/legacyPromoUsage", () => ({
+  recordLegacyPromoUsage: (...args) => recordPromo(...args),
+}));
 
 import { sendLegacyCardPaidEmails } from "@/lib/legacyCardPaidEmail";
 
@@ -28,6 +36,8 @@ beforeEach(() => {
   process.env.RESEND_API_KEY = "re_test";
   claim.mockResolvedValue(true);
   release.mockResolvedValue(undefined);
+  extras.mockResolvedValue({ nextOrderDiscount: null, recommendations: [], heroImage: "" });
+  recordPromo.mockResolvedValue({ recorded: true });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "m1" }), { status: 200 })));
 });
 
@@ -58,5 +68,47 @@ describe("sendLegacyCardPaidEmails", () => {
     const result = await sendLegacyCardPaidEmails({ orderId: "WIND-1-AB", orderData: order });
     expect(result.sent).toBe(false);
     expect(release).toHaveBeenCalledWith("WIND-1-AB");
+  });
+});
+
+describe("sendLegacyCardPaidEmails extras + promo usage", () => {
+  it("includes next-order code/recommendations and records promo usage", async () => {
+    extras.mockResolvedValue({
+      nextOrderDiscount: { code: "WINDNEXT10", percent: 10 },
+      recommendations: [{ id: "r1", title: "Rec One", price: 200, handle: "rec-one", images: ["https://x/r.jpg"] }],
+      heroImage: "",
+    });
+    const signedQuote = {
+      subtotal: 500, shipping: 50, total: 550, discount: 0, isFirstOrder: true,
+      appliedPromo: { valid: true, code: "SAVE10", usageType: "single_use" },
+      lineItems: order.lineItems,
+    };
+    const result = await sendLegacyCardPaidEmails({ orderId: "WIND-1-AB", orderData: order, signedQuote });
+    expect(result.sent).toBe(true);
+    expect(extras).toHaveBeenCalledWith(expect.objectContaining({
+      orderId: "WIND-1-AB", isFirstOrder: true, items: order.lineItems,
+    }));
+    expect(recordPromo).toHaveBeenCalledWith(expect.objectContaining({
+      orderId: "WIND-1-AB", promo: signedQuote.appliedPromo,
+    }));
+    const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(init.body).html);
+    expect(bodies[0]).toContain("WINDNEXT10");
+    expect(bodies[0]).toContain("Rec One");
+  });
+
+  it("skips extras and promo recording for test orders", async () => {
+    const result = await sendLegacyCardPaidEmails({
+      orderId: "WIND-1-AB", orderData: { ...order, isTest: true },
+    });
+    expect(result.sent).toBe(true);
+    expect(extras).not.toHaveBeenCalled();
+    expect(recordPromo).not.toHaveBeenCalled();
+  });
+
+  it("still sends when promo recording fails", async () => {
+    recordPromo.mockRejectedValue(new Error("store down"));
+    const result = await sendLegacyCardPaidEmails({ orderId: "WIND-1-AB", orderData: order });
+    expect(result.sent).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

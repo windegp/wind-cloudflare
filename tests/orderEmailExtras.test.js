@@ -12,4 +12,10 @@ describe("selectRecommendations", () => {
     expect(r).toHaveLength(6); expect(r.map(p=>p.id)).not.toContain("o");
     expect(r.slice(0,4).every(p=>p.category==="x")).toBe(true);
   });
+  it("recovers ordered category from the pool when line items lack it", () => {
+    const products=[P("o",{category:"x"}),...Array.from({length:4},(_,i)=>P("x"+i,{category:"x"})),...Array.from({length:4},(_,i)=>P("y"+i,{category:"y"}))];
+    const r=selectRecommendations(products,[{productId:"o"}],{random:()=>0.5});
+    expect(r).toHaveLength(6); expect(r.map(p=>p.id)).not.toContain("o");
+    expect(r.slice(0,4).every(p=>p.category==="x")).toBe(true);
+  });
 });

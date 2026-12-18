@@ -1,5 +1,7 @@
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
 import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { getOrderEmailExtras } from "@/lib/orderEmailExtras";
+import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { claimOrderSend, releaseOrderSend } from "@/lib/orderSendCap";
 
 function formDataFromOrder(order = {}) {
@@ -62,12 +64,38 @@ export async function sendLegacyCardPaidEmails({ orderId, orderData, signedQuote
 
   const formData = formDataFromOrder(orderData);
   const quote = signedQuote || quoteFromOrder(orderData);
+  const isTest = orderData.isTest === true;
+  // The order is paid: count the promo code server-side (the legacy card
+  // path never did, leaving single-use codes reusable). Idempotent per
+  // order, so the thank-you page racing this webhook cannot double-count.
+  // A counting failure must not block the confirmation email.
+  if (!isTest) {
+    try {
+      await recordLegacyPromoUsage({
+        orderId,
+        promo: quote.appliedPromo,
+        customerId: formData.email || formData.phone,
+      });
+    } catch (error) {
+      console.error("[legacy-card-email] promo usage recording failed", error?.code || error?.message);
+    }
+  }
+  // Same extras as every other confirmation path (next-order code on a
+  // first order, «قد يعجبك أيضاً», hero image); without this the webhook
+  // copy silently omitted those sections. Never throws.
+  const extras = isTest ? {} : await getOrderEmailExtras({
+    orderId,
+    customer: formData,
+    items: quote.lineItems || [],
+    isFirstOrder: quote.isFirstOrder === true,
+  });
   const { adminHtml, customerHtml } = buildCheckoutEmails({
     paymentMethod: "card_success",
     formData,
     orderNumber: orderId,
     signedQuote: quote,
     orderId,
+    ...extras,
   });
 
   // Customer first: if the page is open and races this webhook, the customer

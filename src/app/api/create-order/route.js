@@ -1,5 +1,6 @@
 import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
 import { getOrderEmailExtras } from "@/lib/orderEmailExtras";
+import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { NextResponse } from 'next/server';
 import { 
   ADMIN_EMAIL, 
@@ -209,6 +210,24 @@ export async function POST(req) {
         { success: false, error: "تم إرسال تأكيد هذا الطلب بالفعل. لا حاجة لإعادة المحاولة." },
         { status: 429 }
       );
+    }
+
+    // Count promo-code usage server-side, exactly once per order. This
+    // replaces the checkout page's client-side increment (COD/InstaPay only,
+    // best-effort) and covers legacy card_success, which never counted at
+    // all — a single-use code stayed reusable after a card purchase. The
+    // webhook records it instead when it wins the one-send claim. A failure
+    // here must not block the confirmation emails.
+    if (storedOrder?.isTest !== true) {
+      try {
+        await recordLegacyPromoUsage({
+          orderId,
+          promo: signedQuote.appliedPromo,
+          customerId: formData?.email || formData?.phone,
+        });
+      } catch (error) {
+        console.error("[create-order] promo usage recording failed", error?.code || error?.message);
+      }
     }
 
     // رقم الطلب المعروض: تتابع واحد مشترك مع الطلبات اليدوية يبدأ من 1851.

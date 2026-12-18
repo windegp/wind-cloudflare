@@ -20,6 +20,14 @@ export function selectRecommendations(products, orderedItems, { limit = 6, rando
     for (const k of [i.id, i.productId, i.handle, i.productHandle]) if (k) ordered.add(String(k));
     productCategories(i).forEach(c => cats.add(c));
   }
+  // Line items from orders stored before category was carried on them have
+  // no category fields; recover the ordered categories from the matching
+  // products so same-category picks do not degrade to random.
+  for (const p of products || []) {
+    if ([p.id, p.handle, p.slug, p.seo?.handle].some(k => k && ordered.has(String(k)))) {
+      productCategories(p).forEach(c => cats.add(c));
+    }
+  }
   const pool = (products || []).filter(p => isInStock(p) &&
     ![p.id, p.handle, p.slug, p.seo?.handle].some(k => k && ordered.has(String(k))));
   const shuffle = arr => arr.map(v => [random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);

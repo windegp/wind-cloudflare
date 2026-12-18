@@ -1402,19 +1402,9 @@ export default function CheckoutPage() {
 
         localStorage.removeItem('pendingOrder');
 
-        // ── تسجيل استخدام الكود في Firestore ──
-        if (!isTest && quote.appliedPromo?.valid && quote.appliedPromo.code) {
-          const identifier = formData.email?.toLowerCase().trim() || formData.phone?.replace(/\D/g, '');
-          try {
-            const { doc: fsDoc, updateDoc: fsUpdateDoc, arrayUnion, increment: fsIncrement } = await import('firebase/firestore/lite');
-            const promoRef = fsDoc(getDb(), 'promoCodes', quote.appliedPromo.code);
-            const updates = { usedCount: fsIncrement(1) };
-            if (identifier && (quote.appliedPromo.usageType === 'once_per_customer')) {
-              updates.usedBy = arrayUnion(identifier);
-            }
-            await fsUpdateDoc(promoRef, updates);
-          } catch { /* تسجيل الاستخدام مش حرج — نكمل */ }
-        }
+        // Promo-code usage is counted server-side in /api/create-order
+        // (recordLegacyPromoUsage, once per order) — counting it here too
+        // would double-increment usedCount.
 
         clearCart();
         setLoading(false);

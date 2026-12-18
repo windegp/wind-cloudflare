@@ -758,6 +758,10 @@ export async function createServerCheckoutQuote(input = {}) {
       selectedSize: item.selectedSize,
       selectedColor: item.selectedColor,
       image: item.image,
+      // Carried so the confirmation email can pick same-category
+      // recommendations from the line items alone.
+      category: item.category || "",
+      categories: Array.isArray(item.categories) ? item.categories : [],
     };
     const benefitLine = benefitsByCartIndex.get(cartIndex);
     if (!benefitLine) {
@@ -838,6 +842,8 @@ export async function createServerCheckoutQuote(input = {}) {
             selectedSize: giftItem.selectedSize,
             selectedColor: giftItem.selectedColor,
             image: giftItem.image,
+            category: giftItem.category || "",
+            categories: Array.isArray(giftItem.categories) ? giftItem.categories : [],
             isCustomerChoiceGiftSelection: true,
             giftSelectionId: giftItem.selectionId,
             offerId: offerBenefits.offerId,
