@@ -225,7 +225,9 @@ export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, sign
       else agg.push({ key, ...item, quantity: Number(item.quantity ?? item.qty) || 1 });
     }
     const cairo = new Date(new Date(orderDate).toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
-    const addBusiness = (n) => { const d = new Date(cairo); d.setDate(d.getDate() + 1); let c = 0;
+    // «٢ - ٥ أيام عمل» المنشورة للعميل بتبدأ من تأكيد الطلب، فبنعدّ من يوم
+    // الطلب نفسه: أول يوم عمل بعد التأكيد هو اليوم ١ (الجمعة مستثناة).
+    const addBusiness = (n) => { const d = new Date(cairo); let c = 0;
       while (c < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 5) c++; } return d; };
     const fmtDay = d => d.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
     const dFrom = addBusiness(2), dTo = addBusiness(5);

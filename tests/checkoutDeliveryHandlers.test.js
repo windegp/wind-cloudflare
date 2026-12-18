@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/fcmAdmin", () => ({ sendNewOrderNotification: vi.fn(async () => {}) }));
 vi.mock("@/lib/checkoutCustomerEffects", () => ({ applyCheckoutCustomerEffects: vi.fn(async () => ({})) }));
+const ensureNextOrderCode = vi.hoisted(() => vi.fn(async () => null));
+vi.mock("@/lib/orderEmailExtras", () => ({ getOrderEmailExtras: vi.fn(async () => ({})), ensureNextOrderCode }));
 import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 const order = { orderId: "WIND-test-12345", paymentMethod: "cod", customer: { email: "test@example.com", firstName: "<script>x</script>", phone: "01012345678" }, financials: { subtotal: 100, shipping: 0, total: 100, lineItems: [] } };
@@ -30,4 +32,11 @@ it("uses the sequential label in email and push while keeping UUID notification 
   expect(email.subject).not.toContain(order.orderId);
   await checkoutDeliveryHandlers().admin_push({ order: numbered });
   expect(sendNewOrderNotification).toHaveBeenLastCalledWith(expect.objectContaining({ body: expect.stringContaining("#1001"), orderId: order.orderId }));
+});
+
+it("a failed next-order code write never fails the customer_counters handler", async () => {
+  ensureNextOrderCode.mockRejectedValueOnce(new Error("store down"));
+  const result = await checkoutDeliveryHandlers().customer_counters({ order });
+  expect(result).toEqual({});
+  expect(ensureNextOrderCode).toHaveBeenCalledTimes(1);
 });

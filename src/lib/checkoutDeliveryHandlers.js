@@ -27,8 +27,14 @@ async function sendEmail({ order, idempotencyKey, admin }) {
 }
 export function checkoutDeliveryHandlers({ store = serverOrderStore } = {}) {
   return {
-    customer_counters: async context => { const r = await applyCheckoutCustomerEffects(context, { store });
-      await ensureNextOrderCode({ orderId: context.order.orderId, customer: context.order.customer, isFirstOrder: context.order.financials?.isFirstOrder === true, store }); return r; },
+    customer_counters: async context => {
+      const r = await applyCheckoutCustomerEffects(context, { store });
+      // الكود هدية في إيميل التأكيد — فشل كتابته مايفشّلش عدادات العميل.
+      try {
+        await ensureNextOrderCode({ orderId: context.order.orderId, customer: context.order.customer, isFirstOrder: context.order.financials?.isFirstOrder === true, store });
+      } catch (e) { console.error("[checkout] next-order code failed", e?.code || e?.message); }
+      return r;
+    },
     admin_email: context => sendEmail({ ...context, admin: true }),
     customer_email: context => sendEmail({ ...context, admin: false }),
     admin_push: async ({ order }) => {

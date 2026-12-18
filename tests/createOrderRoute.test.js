@@ -147,7 +147,9 @@ describe("POST /api/create-order", () => {
     expect(adminHtml).toContain("/admin/orders/WIND-26570-8H");
     expect(adminHtml).not.toContain("/admin/orders/1852");
     const customerHtml = htmls.find((html) => !html.includes("/admin/orders/"));
-    expect(customerHtml).toContain("#1852");
+    // التصميم المعتمد بيعرض رقم الطلب في شارة «طلب رقم 1852» من غير علامة #.
+    expect(customerHtml).toContain("طلب رقم 1852");
+    expect(customerHtml).not.toContain("#1852");
   });
 
   it("rejects before sending when the stored order does not match the request", async () => {

@@ -78,15 +78,25 @@ describe("new customer email sections", () => {
     expect(customerHtml).toContain("قد يعجبك أيضاً");
     expect(customerHtml).toContain("الكمية: 3");
     expect(customerHtml).toContain("300");
-    expect(customerHtml).toContain("الاثنين");
+    // طلب الجمعة: ٢-٥ أيام عمل من التأكيد = الأحد ٢٠ إلى الأربعاء ٢٣ ديسمبر.
+    expect(customerHtml).toContain("من الأحد، 20 ديسمبر إلى الأربعاء، 23 ديسمبر");
     expect(customerHtml).toContain("الدفع عند الاستلام");
   });
 
-  it("Thursday order (prep Friday) promises Sunday to Wednesday, no extra day", () => {
+  it("Monday order promises Wednesday 23 to Sunday 27 December (2-5 working days from confirmation)", () => {
     const { customerHtml } = buildCheckoutEmails({ paymentMethod: "cod", formData, orderNumber: "9", signedQuote: quote,
-      orderDate: new Date("2026-12-17T12:00:00+02:00") });
-    expect(customerHtml).toContain("الأحد");
-    expect(customerHtml).toContain("الأربعاء");
-    expect(customerHtml).not.toContain("الخميس 24");
+      orderDate: new Date("2026-12-21T12:00:00+02:00") });
+    expect(customerHtml).toContain("من الأربعاء، 23 ديسمبر إلى الأحد، 27 ديسمبر");
+    // الفرق القديم كان بيخليها الخميس 24 إلى الاثنين 28.
+    expect(customerHtml).not.toContain("الخميس، 24 ديسمبر");
+    expect(customerHtml).not.toContain("الاثنين، 28 ديسمبر");
+  });
+
+  it("Friday order promises Sunday 20 to Wednesday 23 December (Friday never counted)", () => {
+    const { customerHtml } = buildCheckoutEmails({ paymentMethod: "cod", formData, orderNumber: "9", signedQuote: quote,
+      orderDate: new Date("2026-12-18T12:00:00+02:00") });
+    expect(customerHtml).toContain("من الأحد، 20 ديسمبر إلى الأربعاء، 23 ديسمبر");
+    expect(customerHtml).not.toContain("الاثنين، 21 ديسمبر");
+    expect(customerHtml).not.toContain("الخميس، 24 ديسمبر");
   });
 });
