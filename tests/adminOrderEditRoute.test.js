@@ -170,6 +170,19 @@ function baseOrder(overrides = {}) {
   };
 }
 
+// طلب «جاهز للشحن» وعنده شحنة بوسطة، مع منطقة بوسطة المحفوظة وقت الإنشاء.
+const bostaOrder = (overrides = {}) =>
+  baseOrder({
+    "Fulfillment Status": "prepared",
+    bostaTrackingNumber: "12345678",
+    bostaDeliveryId: "delivery-1",
+    bostaState: 21,
+    bostaAreaCityId: "FceDyHXwpSYYF9zGW",
+    bostaAreaZoneId: "zone-1",
+    bostaAreaDistrictId: "district-1",
+    ...overrides,
+  });
+
 const lineP1 = (quantity = 2, extra = {}) => ({
   productId: "p1",
   productHandle: "half-zipped-sweater",
@@ -254,8 +267,8 @@ describe("POST /api/admin/orders/[id]/edit", () => {
     expect((await res.json()).error).toBe("order_not_editable_source");
   });
 
-  it("refuses orders past unfulfilled", async () => {
-    for (const status of ["prepared", "shipped", "delivered", "cancelled"]) {
+  it("refuses orders past prepared", async () => {
+    for (const status of ["shipped", "delivered", "cancelled"]) {
       mocks.get.mockResolvedValue({
         data: baseOrder({ "Fulfillment Status": status }),
         version: "v1",
@@ -264,6 +277,157 @@ describe("POST /api/admin/orders/[id]/edit", () => {
       expect(res.status).toBe(403);
       expect((await res.json()).error).toBe("order_not_editable_status");
     }
+  });
+
+  it("keeps items and prices locked once the order is prepared", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ "Fulfillment Status": "prepared" }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_edit_customer_only");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("saves a customer-only edit on a prepared order without touching totals", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ "Fulfillment Status": "prepared" }),
+      version: "v1",
+    });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const res = await call({
+      baseVersion: "v1",
+      customer: { phone: "01000000001" },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.customerOnly).toBe(true);
+    expect(body.bostaUpdated).toBe(false);
+    const written = mocks.commit.mock.calls[0][0][0].data;
+    expect(written.Phone).toBe("01000000001");
+    expect(written["Shipping Phone"]).toBe("01000000001");
+    expect(written.Total).toBeUndefined();
+    expect(written.lineItems).toBeUndefined();
+    expect(written.Subtotal).toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("refuses a governorate change on a prepared order", async () => {
+    mocks.get.mockResolvedValue({
+      data: baseOrder({ "Fulfillment Status": "prepared" }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", customer: { province: "الجيزة" } });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_edit_shipping_area_locked");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("pushes a customer edit to the existing Bosta shipment once", async () => {
+    mocks.get.mockResolvedValue({ data: bostaOrder({ bostaState: 21 }), version: "v1" });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { message: "updated" } }),
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    process.env.BOSTA_API_KEY = "test-key";
+    const res = await call({
+      baseVersion: "v1",
+      customer: { name: "منى أحمد", phone: "01000000002", address1: "١٢ شارع جديدة" },
+    });
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("https://app.bosta.co/api/v2/deliveries/business/12345678");
+    expect(init.method).toBe("PUT");
+    const payload = JSON.parse(init.body);
+    expect(payload.receiver.firstName).toBe("منى");
+    expect(payload.receiver.lastName).toBe("أحمد");
+    expect(payload.receiver.phone).toBe("01000000002");
+    expect(payload.dropOffAddress.firstLine).toBe("١٢ شارع جديدة");
+    expect(payload.dropOffAddress.city).toBe("Cairo");
+    expect(payload.dropOffAddress.districtId).toBe("district-1");
+    // مفيش cod ولا مرجع شحنة في التعديل
+    expect(payload.cod).toBeUndefined();
+    expect(payload.businessReference).toBeUndefined();
+    expect(mocks.commit).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    delete process.env.BOSTA_API_KEY;
+  });
+
+  it("does not save locally when Bosta rejects the edit", async () => {
+    mocks.get.mockResolvedValue({ data: bostaOrder({ bostaState: 30 }), version: "v1" });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ success: false, errorCode: 3020 }),
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    process.env.BOSTA_API_KEY = "test-key";
+    const res = await call({ baseVersion: "v1", customer: { phone: "01000000003" } });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("bosta_update_rejected");
+    expect(body.bostaState).toBe(30);
+    expect(mocks.commit).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    delete process.env.BOSTA_API_KEY;
+  });
+
+  it("does not save locally when the Bosta call fails", async () => {
+    mocks.get.mockResolvedValue({ data: bostaOrder({ bostaState: 21 }), version: "v1" });
+    const fetchSpy = vi.fn().mockRejectedValue(new Error("network down"));
+    vi.stubGlobal("fetch", fetchSpy);
+    process.env.BOSTA_API_KEY = "test-key";
+    const res = await call({ baseVersion: "v1", customer: { phone: "01000000004" } });
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe("bosta_update_unavailable");
+    expect(mocks.commit).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    delete process.env.BOSTA_API_KEY;
+  });
+
+  it("refuses the Bosta push once the shipment is out for delivery", async () => {
+    mocks.get.mockResolvedValue({ data: bostaOrder({ bostaState: 43 }), version: "v1" });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    process.env.BOSTA_API_KEY = "test-key";
+    const res = await call({ baseVersion: "v1", customer: { phone: "01000000005" } });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("bosta_update_rejected");
+    expect(body.bostaState).toBe(43);
+    expect(body.bostaStateLabel).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    delete process.env.BOSTA_API_KEY;
+  });
+
+  it("needs no Bosta call when the edit changes no customer field", async () => {
+    mocks.get.mockResolvedValue({ data: bostaOrder({ bostaState: 21 }), version: "v1" });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const res = await call({ baseVersion: "v1", customer: {} });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("order_edit_no_customer_changes");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("refuses a full edit on an order that already has a Bosta shipment", async () => {
+    mocks.get.mockResolvedValue({
+      data: bostaOrder({ "Fulfillment Status": "unfulfilled" }),
+      version: "v1",
+    });
+    const res = await call({ baseVersion: "v1", lines: [lineP1(1)] });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("order_already_with_shipper");
   });
 
   it("refuses an order already submitted to Magex", async () => {

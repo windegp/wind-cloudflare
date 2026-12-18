@@ -287,11 +287,13 @@ export default function OrderDetailsPage() {
   const fulfillmentValue = normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
   const hasEditPermission = profileHasPermission(profile, PERMISSIONS.ORDERS_EDIT);
   const orderHasBundle = (Array.isArray(order.lineItems) ? order.lineItems : []).some(hasBundleLine);
+  // «جاهز للشحن» بيفتح تعديل بيانات العميل بس؛ السطور والأسعار لسه قبل التجهيز.
+  const customerOnlyEdit = fulfillmentValue === "prepared";
   const editBlockedReason =
     !isWind
       ? "التعديل متاح لطلبات WIND فقط في البداية."
-      : fulfillmentValue !== "unfulfilled"
-        ? "التعديل متاح فقط قبل التجهيز (لم يتم التجهيز)."
+      : !["unfulfilled", "prepared"].includes(fulfillmentValue)
+        ? "التعديل متاح قبل الشحن فقط (لم يتم التجهيز أو جاهز للشحن)."
         : orderHasBundle
           ? "الطلب ده فيه Bundle — مش بيتعدل."
           : "";
@@ -666,6 +668,7 @@ export default function OrderDetailsPage() {
                 order={order}
                 version={orderVersion}
                 profile={profile}
+                customerOnly={customerOnlyEdit}
                 onSaved={handleEditSaved}
                 onCancel={() => setIsEditing(false)}
               />

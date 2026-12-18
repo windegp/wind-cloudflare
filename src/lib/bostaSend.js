@@ -132,17 +132,119 @@ function itemsDescription(order) {
   return text.length > 500 ? `${text.slice(0, 497)}...` : text;
 }
 
+// حقول المستلم بنفس الشكل اللي الإنشاء بيبعته بالظبط.
+export function receiverForOrder(order) {
+  const name = String(order?.["Billing Name"] || "").trim();
+  const { firstName, lastName } = splitCustomerName(name);
+  const phone = normalizeEgyptPhone(
+    order?.Phone || order?.["Shipping Phone"] || "",
+  );
+  const email = String(order?.Email || "").trim().toLowerCase();
+  return {
+    firstName,
+    lastName,
+    phone,
+    ...(email ? { email } : {}),
+  };
+}
+
+// عنوان التسليم: city/districtId/zoneId بتيجي من منطقة بوسطة المحلولة
+// (نفس اللي الإنشاء استخدمها ومحفوظة على الطلب)، والنص من حقول الشحن.
+export function dropOffForOrder(order, area) {
+  const firstLine = String(order?.["Shipping Address1"] || "").trim();
+  const secondLine = [
+    String(order?.["Shipping City"] || "").trim(),
+    String(order?.["Shipping Province"] || "").trim(),
+  ]
+    .filter(Boolean)
+    .join("، ");
+  return {
+    city: area.cityName,
+    districtId: area.districtId,
+    firstLine,
+    ...(area.zoneId ? { zoneId: area.zoneId } : {}),
+    ...(secondLine ? { secondLine } : {}),
+    isWorkAddress: false,
+  };
+}
+
+// الحالات اللي بوسطة بتسمح بتعديل الشحنة فيها (مواصفة بوسطة v2:
+// PUT /deliveries/business/{trackingNumber} — 10, 11, 20, 21, 22, 24, 30, 41, 47).
+export const BOSTA_EDITABLE_STATES = [10, 11, 20, 21, 22, 24, 30, 41, 47];
+
+export function bostaStateAllowsEdit(state) {
+  return BOSTA_EDITABLE_STATES.includes(Number(state));
+}
+
+// حمولة تعديل الشحنة: المستلم والعنوان بس. مفيش cod ولا specs ولا مرجع —
+// التعديل ما بيغيّرش مبلغ التحصيل ولا الشحنة نفسها.
+export function buildBostaDeliveryUpdate(order, area) {
+  if (!area || !area.cityName || !area.districtId) {
+    throw new BostaError("bosta_zone_unmapped", 409);
+  }
+  return {
+    receiver: receiverForOrder(order),
+    dropOffAddress: dropOffForOrder(order, area),
+  };
+}
+
+// تعديل شحنة موجودة على نفس رقم التتبع (PUT). بيرمي BostaError:
+// - bosta_update_rejected (409): بوسطة رفضت — غالبًا الحالة مابتسمحش.
+// - bosta_delivery_not_found (409): الشحنة مش موجودة عندهم.
+// - bosta_auth_failed / bosta_update_unavailable / bosta_update_failed.
+export async function updateBostaDelivery(trackingNumber, payload, { apiKey, fetchImpl } = {}) {
+  if (!apiKey) throw new BostaError("bosta_not_configured", 500);
+  const tracking = String(trackingNumber || "").trim();
+  if (!tracking) throw new BostaError("bosta_missing_tracking", 400);
+  const doFetch = fetchImpl || fetch;
+  let response;
+  try {
+    response = await doFetch(
+      `${BOSTA_API_BASE}/deliveries/business/${encodeURIComponent(tracking)}`,
+      {
+        method: "PUT",
+        headers: { Authorization: apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
+  } catch {
+    throw new BostaError("bosta_update_unavailable", 502);
+  }
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new BostaError("bosta_auth_failed", 500);
+  }
+  if (response.status === 404) {
+    throw new BostaError("bosta_delivery_not_found", 409);
+  }
+  if (!response.ok || body?.success === false) {
+    const errorCode = Number(body?.errorCode) || null;
+    const rejected = response.status >= 400 && response.status < 500;
+    throw new BostaError(
+      rejected ? "bosta_update_rejected" : "bosta_update_failed",
+      rejected ? 409 : 502,
+      { errorCode, httpStatus: response.status },
+    );
+  }
+  return {
+    ok: true,
+    message: String(body?.data?.message || body?.message || ""),
+  };
+}
+
 // يبني حمولة إنشاء الشحنة. يرمي BostaError برمز واضح عند أي نقص.
 // area: نتيجة resolveBostaArea أو اختيار يدوي { cityId, cityName,
 // zoneId, districtId } — لا بد أن تحمل districtId.
 export function buildBostaDeliveryPayload(order, area, options = {}) {
   const name = String(order?.["Billing Name"] || "").trim();
   if (!name) throw new BostaError("bosta_missing_customer_name", 400);
-  const { firstName, lastName } = splitCustomerName(name);
-
-  const phone = normalizeEgyptPhone(
-    order?.Phone || order?.["Shipping Phone"] || "",
-  );
+  const receiver = receiverForOrder(order);
+  const phone = receiver.phone;
   if (!isValidEgyptPhone(phone)) {
     throw new BostaError("bosta_invalid_phone", 400);
   }
@@ -163,12 +265,7 @@ export function buildBostaDeliveryPayload(order, area, options = {}) {
   if (firstLine.length <= 5) {
     throw new BostaError("bosta_address_too_short", 400);
   }
-  const secondLine = [
-    String(order?.["Shipping City"] || "").trim(),
-    String(order?.["Shipping Province"] || "").trim(),
-  ]
-    .filter(Boolean)
-    .join("، ");
+  const dropOffAddress = dropOffForOrder(order, area);
 
   const reference = bostaReferenceForOrder(order);
   if (!reference) throw new BostaError("bosta_missing_reference", 400);
@@ -191,22 +288,8 @@ export function buildBostaDeliveryPayload(order, area, options = {}) {
   const payload = {
     type: BOSTA_DELIVERY_TYPE_DELIVER,
     cod,
-    dropOffAddress: {
-      city: area.cityName,
-      districtId: area.districtId,
-      firstLine,
-      ...(area.zoneId ? { zoneId: area.zoneId } : {}),
-      ...(secondLine ? { secondLine } : {}),
-      isWorkAddress: false,
-    },
-    receiver: {
-      firstName,
-      lastName,
-      phone,
-      ...(String(order?.Email || "").trim()
-        ? { email: String(order.Email).trim().toLowerCase() }
-        : {}),
-    },
+    dropOffAddress,
+    receiver,
     specs: {
       packageType: "Small",
       packageDetails: {
