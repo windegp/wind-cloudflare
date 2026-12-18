@@ -444,6 +444,51 @@ describe("POST /api/admin/orders/[id]/edit", () => {
     delete process.env.BOSTA_API_KEY;
   });
 
+  it("records bostaUpdated only when the Bosta PUT actually succeeded", async () => {
+    mocks.get.mockResolvedValue({ data: bostaOrder({ bostaState: 21 }), version: "v1" });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: {} }),
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    process.env.BOSTA_API_KEY = "test-key";
+    const res = await call({ baseVersion: "v1", customer: { phone: "01000000007" } });
+    expect(res.status).toBe(200);
+    expect((await res.json()).bostaUpdated).toBe(true);
+    const written = mocks.commit.mock.calls[0][0][0].data;
+    expect(written.editHistory.at(-1).bostaUpdated).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    delete process.env.BOSTA_API_KEY;
+  });
+
+  it("does not claim a Bosta update when the order has no tracking number", async () => {
+    mocks.get.mockResolvedValue({
+      data: bostaOrder({
+        "Fulfillment Status": "shipped",
+        bostaTrackingNumber: "",
+        bostaDeliveryId: "delivery-1",
+        bostaState: 21,
+      }),
+      version: "v1",
+    });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    process.env.BOSTA_API_KEY = "test-key";
+    const res = await call({ baseVersion: "v1", customer: { phone: "01000000008" } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.customerOnly).toBe(true);
+    expect(body.bostaUpdated).toBe(false);
+    const written = mocks.commit.mock.calls[0][0][0].data;
+    expect(written.Phone).toBe("01000000008");
+    expect(written.editHistory.at(-1).bostaUpdated).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    delete process.env.BOSTA_API_KEY;
+  });
+
   it("refuses a shipped order whose Bosta state forbids edits", async () => {
     for (const state of [43, 45, 46]) {
       mocks.get.mockResolvedValue({

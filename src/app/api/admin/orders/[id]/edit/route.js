@@ -104,23 +104,26 @@ function bostaFail(error, extra = {}) {
 }
 
 // تعديل بيانات العميل على شحنة بوسطة قائمة: PUT على نفس رقم التتبع.
-// بيرجّع NextResponse عند الفشل (وما بيتكتبش أي حاجة محليًا)، أو null عند
-// النجاح أو لما الطلب مالهوش شحنة.
+// بيرجّع { pushed } لما مفيش فشل: pushed=true بس لو الـPUT اتبعت وبوسطة
+// رجّعت نجاح، وpushed=false لو الطلب مالهوش رقم تتبع أصلًا. وبيرجّع
+// { failure: NextResponse } عند الفشل (وما بيتكتبش أي حاجة محليًا).
 async function pushCustomerToBosta(order, effectiveCustomer) {
   const tracking = String(order?.bostaTrackingNumber || "").trim();
-  if (!tracking) return null;
+  if (!tracking) return { pushed: false };
   const apiKey = process.env.BOSTA_API_KEY;
-  if (!apiKey) return fail("bosta_not_configured", 500);
+  if (!apiKey) return { failure: fail("bosta_not_configured", 500) };
   // منطقة بوسطة المحفوظة وقت الإنشاء — نفس القيم اللي الشحنة اتعملت بيها،
   // مفيش تخمين لـdistrictId من نص العنوان.
   const area = storedBostaArea(order);
-  if (!area) return fail("bosta_area_unknown", 409);
+  if (!area) return { failure: fail("bosta_area_unknown", 409) };
   const state = Number(order?.bostaState) || null;
   if (!bostaStateAllowsEdit(state)) {
-    return fail("bosta_update_rejected", 409, {
-      bostaState: state,
-      bostaStateLabel: bostaStateLabel(state),
-    });
+    return {
+      failure: fail("bosta_update_rejected", 409, {
+        bostaState: state,
+        bostaStateLabel: bostaStateLabel(state),
+      }),
+    };
   }
   // نفس حقول الإنشاء: النص من بيانات العميل الجديدة، والجغرافيا من المنطقة.
   const orderForBosta = {
@@ -137,14 +140,18 @@ async function pushCustomerToBosta(order, effectiveCustomer) {
   try {
     payload = buildBostaDeliveryUpdate(orderForBosta, area);
   } catch (error) {
-    return bostaFail(error, { bostaState: state, bostaStateLabel: bostaStateLabel(state) });
+    return {
+      failure: bostaFail(error, { bostaState: state, bostaStateLabel: bostaStateLabel(state) }),
+    };
   }
   try {
     await updateBostaDelivery(tracking, payload, { apiKey });
   } catch (error) {
-    return bostaFail(error, { bostaState: state, bostaStateLabel: bostaStateLabel(state) });
+    return {
+      failure: bostaFail(error, { bostaState: state, bostaStateLabel: bostaStateLabel(state) }),
+    };
   }
-  return null;
+  return { pushed: true };
 }
 
 function authError(auth) {
@@ -364,8 +371,10 @@ export async function POST(request, { params }) {
       });
     }
     // بوسطة الأول: لو رفضت أو فشلت، ما بنكتبش التعديل محليًا أبدًا.
-    const bostaFailure = await pushCustomerToBosta(order, customerEdit.effective);
-    if (bostaFailure) return bostaFailure;
+    const bostaResult = await pushCustomerToBosta(order, customerEdit.effective);
+    if (bostaResult.failure) return bostaResult.failure;
+    // العلم بيتسجل على اللي حصل فعلًا: PUT اتبعت وبوسطة رجّعت نجاح.
+    const bostaUpdated = bostaResult.pushed === true;
 
     const nowStamp = getCairoTimestamp();
     const customerWrite = {
@@ -382,7 +391,7 @@ export async function POST(request, { params }) {
           customerOnly: true,
           customerChanges: customerEdit.changes,
           recalculated: false,
-          bostaUpdated: hasBostaShipment,
+          bostaUpdated,
         },
       ].slice(-50),
     };
@@ -408,7 +417,7 @@ export async function POST(request, { params }) {
       success: true,
       order: freshOrder,
       customerOnly: true,
-      bostaUpdated: hasBostaShipment,
+      bostaUpdated,
       customerChanges: customerEdit.changes,
     });
   }
