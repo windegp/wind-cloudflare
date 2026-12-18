@@ -51,6 +51,14 @@ import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { SHIPPING_COST, FREE_SHIPPING_THRESHOLD } from "@/lib/constants";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
+import {
+  BostaError,
+  bostaStateAllowsEdit,
+  buildBostaDeliveryUpdate,
+  updateBostaDelivery,
+} from "@/lib/bostaSend";
+import { bostaStateLabel } from "@/lib/bostaWebhook";
+import { storedBostaArea } from "@/lib/bostaZones";
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
 import { isOfferLive } from "@/lib/offerEngine";
 import { resolveOrderDocId } from "@/lib/orderDocId";
@@ -82,8 +90,61 @@ import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 
 export const dynamic = "force-dynamic";
 
-function fail(error, status) {
-  return NextResponse.json({ success: false, error }, { status });
+function fail(error, status, extra = {}) {
+  return NextResponse.json({ success: false, error, ...extra }, { status });
+}
+
+// خطأ بوسطة: الكود زي ما هو، والتفاصيل (رمز الخطأ عندهم، الحالة) للواجهة.
+function bostaFail(error, extra = {}) {
+  if (error instanceof BostaError) {
+    return fail(error.code, error.status, { ...error.details, ...extra });
+  }
+  console.error("[admin/orders/:id/edit] bosta push failed:", error?.message || error);
+  return fail("bosta_update_failed", 502, extra);
+}
+
+// تعديل بيانات العميل على شحنة بوسطة قائمة: PUT على نفس رقم التتبع.
+// بيرجّع NextResponse عند الفشل (وما بيتكتبش أي حاجة محليًا)، أو null عند
+// النجاح أو لما الطلب مالهوش شحنة.
+async function pushCustomerToBosta(order, effectiveCustomer) {
+  const tracking = String(order?.bostaTrackingNumber || "").trim();
+  if (!tracking) return null;
+  const apiKey = process.env.BOSTA_API_KEY;
+  if (!apiKey) return fail("bosta_not_configured", 500);
+  // منطقة بوسطة المحفوظة وقت الإنشاء — نفس القيم اللي الشحنة اتعملت بيها،
+  // مفيش تخمين لـdistrictId من نص العنوان.
+  const area = storedBostaArea(order);
+  if (!area) return fail("bosta_area_unknown", 409);
+  const state = Number(order?.bostaState) || null;
+  if (!bostaStateAllowsEdit(state)) {
+    return fail("bosta_update_rejected", 409, {
+      bostaState: state,
+      bostaStateLabel: bostaStateLabel(state),
+    });
+  }
+  // نفس حقول الإنشاء: النص من بيانات العميل الجديدة، والجغرافيا من المنطقة.
+  const orderForBosta = {
+    ...order,
+    "Billing Name": effectiveCustomer.name,
+    Phone: effectiveCustomer.phone,
+    Email: effectiveCustomer.email,
+    "Shipping Address1": effectiveCustomer.address1,
+    "Shipping Address2": effectiveCustomer.address2,
+    "Shipping City": effectiveCustomer.city,
+    "Shipping Province": effectiveCustomer.province,
+  };
+  let payload;
+  try {
+    payload = buildBostaDeliveryUpdate(orderForBosta, area);
+  } catch (error) {
+    return bostaFail(error, { bostaState: state, bostaStateLabel: bostaStateLabel(state) });
+  }
+  try {
+    await updateBostaDelivery(tracking, payload, { apiKey });
+  } catch (error) {
+    return bostaFail(error, { bostaState: state, bostaStateLabel: bostaStateLabel(state) });
+  }
+  return null;
 }
 
 function authError(auth) {
@@ -231,10 +292,24 @@ export async function POST(request, { params }) {
     return fail("order_not_editable_source", 403);
   }
   const fulfillment = normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
-  if (fulfillment !== "unfulfilled") {
+  if (order.magexSubmittedAt || order.magexShipmentId) {
+    return fail("order_already_with_shipper", 403);
+  }
+  const hasBostaShipment = Boolean(order.bostaTrackingNumber || order.bostaDeliveryId);
+  const bostaState = Number(order.bostaState) || null;
+  // التعديل الكامل (سطور/أسعار) قبل التجهيز بس. «جاهز للشحن» بيسمح
+  // ببيانات العميل فقط، و«تم الشحن» بيسمح بيها كمان لو الشحنة عند بوسطة
+  // وحالتها بتسمح بالتعديل — لأن الإرسال بيحوّل الحالة لـ«تم الشحن»، فمن
+  // غير كده أي طلب عنده شحنة حقيقية مايتعدلش أبدًا.
+  const shippedWithEditableBosta =
+    fulfillment === "shipped" && hasBostaShipment && bostaStateAllowsEdit(bostaState);
+  if (!["unfulfilled", "prepared"].includes(fulfillment) && !shippedWithEditableBosta) {
     return fail("order_not_editable_status", 403);
   }
-  if (order.magexSubmittedAt || order.magexShipmentId) {
+  const customerOnly = fulfillment !== "unfulfilled";
+  // طلب عنده شحنة بوسطة ومعاه تعديل كامل = أسعار/سطور مش ممكن تتزامن مع
+  // بوسطة، فالرفض صريح بدل اختلاف صامت بين النظامين.
+  if (hasBostaShipment && !customerOnly) {
     return fail("order_already_with_shipper", 403);
   }
 
@@ -256,6 +331,86 @@ export async function POST(request, { params }) {
     body.baseVersion !== currentVersion
   ) {
     return fail("order_write_conflict", 409);
+  }
+
+  const customerEdit = validateCustomerEdit(order, body.customer);
+  if (customerEdit.error) return fail(customerEdit.error, 400);
+
+  if (customerOnly) {
+    // بيانات العميل بس: السطور والأسعار وحالة الطلب وحساب الشحن ما
+    // بيتلمسوش خالص في المسار ده.
+    if (
+      Array.isArray(body.lines) ||
+      body.promoCode ||
+      body.orderDiscount ||
+      body.manualTotal != null ||
+      body.offerGiftSelections ||
+      body.customerChoiceGiftSelections
+    ) {
+      return fail("order_edit_customer_only", 409);
+    }
+    if (customerEdit.changes.length === 0) {
+      return fail("order_edit_no_customer_changes", 400);
+    }
+    // المحافظة هي مدخل الشحن في التسعير ومنطقة بوسطة معاها مربوطة بالعنوان
+    // القديم: تغييرها في طلب متجهّز يحتاج إلغاء الشحنة وإعادة إنشاء.
+    if (customerEdit.patch["Shipping Province"] !== undefined) {
+      return fail("order_edit_shipping_area_locked", 409);
+    }
+    if (previewMode) {
+      return NextResponse.json({
+        success: true,
+        preview: { customerOnly: true, customer: customerEdit.effective, changes: customerEdit.changes },
+      });
+    }
+    // بوسطة الأول: لو رفضت أو فشلت، ما بنكتبش التعديل محليًا أبدًا.
+    const bostaFailure = await pushCustomerToBosta(order, customerEdit.effective);
+    if (bostaFailure) return bostaFailure;
+
+    const nowStamp = getCairoTimestamp();
+    const customerWrite = {
+      ...customerEdit.patch,
+      customerUpdatedAt: nowStamp,
+      customerUpdatedBy: auth.uid,
+      editHistory: [
+        ...(Array.isArray(order.editHistory) ? order.editHistory : []),
+        {
+          at: nowStamp,
+          by: auth.uid,
+          byRole: auth.role,
+          reason: String(body.reason || "").trim(),
+          customerOnly: true,
+          customerChanges: customerEdit.changes,
+          recalculated: false,
+          bostaUpdated: hasBostaShipment,
+        },
+      ].slice(-50),
+    };
+    try {
+      await serverOrderStore.commit([
+        { collection: "Orders", id: docId, data: customerWrite, version: currentVersion, merge: true },
+      ]);
+    } catch (error) {
+      if (error instanceof OrderStoreError && error.code === "ORDER_WRITE_CONFLICT") {
+        return fail("order_write_conflict", 409);
+      }
+      console.error("[admin/orders/:id/edit] customer-only commit failed:", error?.message || error);
+      return fail("order_edit_failed", 500);
+    }
+    let freshOrder = { id: docId, ...order, ...customerWrite, _version: null };
+    try {
+      const fresh = await serverOrderStore.get("Orders", docId);
+      if (fresh) freshOrder = { id: docId, ...fresh.data, _version: fresh.version };
+    } catch {
+      // الرد بالبيانات المكتوبة كافٍ.
+    }
+    return NextResponse.json({
+      success: true,
+      order: freshOrder,
+      customerOnly: true,
+      bostaUpdated: hasBostaShipment,
+      customerChanges: customerEdit.changes,
+    });
   }
 
   const clientLines = body.lines;
@@ -303,8 +458,6 @@ export async function POST(request, { params }) {
   // ——— بيانات العميل ———
   // بتتحقق هنا قبل الـ quote لأن المحافظة بتغيّر الشحن، والإيميل/الهاتف
   // بيدخلوا في فحص أول طلب. الحقول اللي ما اتغيّرتش ما بتتفحصش.
-  const customerEdit = validateCustomerEdit(order, body.customer);
-  if (customerEdit.error) return fail(customerEdit.error, 400);
 
   const originalLines = Array.isArray(order.lineItems) ? order.lineItems : [];
   const paidOriginal = originalLines.filter((l) => !isGiftLine(l));

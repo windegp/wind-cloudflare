@@ -8,6 +8,7 @@ import {
   bostaReferenceForOrder,
   bostaSendLockActive,
   buildBostaDeliveryPayload,
+  buildBostaDeliveryUpdate,
   codForOrder,
   createBostaDelivery,
   instapayAwaitingConfirmation,
@@ -117,6 +118,16 @@ describe("buildBostaDeliveryPayload", () => {
   it("ignores the InstaPay choice for a COD order", () => {
     const payload = buildBostaDeliveryPayload(makeOrder(), AREA, { instapayChoice: "prepaid" });
     expect(payload.cod).toBe(1250);
+  });
+
+  it("puts Shipping Address2 on the street line for the carrier (create + update agree)", () => {
+    const order = makeOrder({ "Shipping Address2": "الدور الثالث، شقة ٧" });
+    const createPayload = buildBostaDeliveryPayload(order, AREA);
+    expect(createPayload.dropOffAddress.firstLine).toBe("15 شارع 9، المعادي - الدور الثالث، شقة ٧");
+    const updatePayload = buildBostaDeliveryUpdate(order, AREA);
+    expect(updatePayload.dropOffAddress.firstLine).toBe("15 شارع 9، المعادي - الدور الثالث، شقة ٧");
+    expect(updatePayload.dropOffAddress.secondLine).toBe("المعادي، القاهرة");
+    expect(updatePayload.receiver).toEqual(createPayload.receiver);
   });
 
   it("builds the documented v2 payload for a COD order", () => {

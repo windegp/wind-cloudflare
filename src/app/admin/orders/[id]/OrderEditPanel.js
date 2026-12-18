@@ -74,6 +74,14 @@ const ERROR_AR = {
   invalid_customer_email: "البريد الإلكتروني غير صالح.",
   invalid_customer_governorate: "المحافظة لازم تكون من القائمة.",
   invalid_customer_payload: "بيانات العميل غير صالحة.",
+  order_edit_customer_only: "الطلب «جاهز للشحن»: بيانات العميل بس هي اللي بتتعدل — السطور والأسعار مش بتتغيّر بعد التجهيز.",
+  order_edit_no_customer_changes: "مفيش أي تغيير في بيانات العميل.",
+  order_edit_shipping_area_locked: "المحافظة مقفولة بعد التجهيز — تغييرها بيغيّر الشحن ومنطقة التوصيل، فمحتاج إلغاء الشحنة وإعادة الإنشاء.",
+  bosta_area_unknown: "منطقة بوسطة المحفوظة على الطلب ناقصة، فمش ممكن تحديث الشحنة. حدّد المنطقة أو أعد إنشاء الشحنة.",
+  bosta_not_configured: "مفتاح بوسطة غير مضبوط على السيرفر.",
+  bosta_delivery_not_found: "الشحنة مش موجودة عند بوسطة — راجع رقم التتبع أو أعد إنشاء الشحنة.",
+  bosta_update_unavailable: "تعذّر الوصول لبوسطة، فمفيش أي تعديل اتحفظ. حاول تاني.",
+  bosta_update_failed: "بوسطة رجّعت خطأ، فمفيش أي تعديل اتحفظ. حاول تاني.",
 };
 
 function newUid() {
@@ -116,7 +124,7 @@ function pickDefaultGiftVariant(product, paidColors) {
   return { color: colorOf(chosen), size: sizeOf(chosen) };
 }
 
-export default function OrderEditPanel({ order, version, profile, onSaved, onCancel }) {
+export default function OrderEditPanel({ order, version, profile, onSaved, onCancel, customerOnly = false }) {
   const originalLines = Array.isArray(order.lineItems) ? order.lineItems : [];
   const paidOriginal = useMemo(
     () => buildEditablePaidLines(originalLines),
@@ -172,6 +180,17 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
   const originalPromoCode = useMemo(() => extractOriginalPromoCode(order), [order]);
 
   const buildPayload = (preview) => {
+    // «جاهز للشحن»: بيانات العميل بس — السطور والأسعار ما بتتبعتش أصلًا،
+    // والسيرفر بيرفض أي محاولة لتعديلها في الحالة دي.
+    if (customerOnly) {
+      return {
+        baseVersion: version,
+        preview,
+        customer,
+        reason: reason.trim(),
+        customerOnly: true,
+      };
+    }
     const payload = {
       baseVersion: version,
       preview,
@@ -211,6 +230,10 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
 
   // ——— المعاينة الحية من السيرفر (نفس مسار الحفظ) ———
   useEffect(() => {
+    if (customerOnly) {
+      setPreviewData(null);
+      return;
+    }
     if (lines.length < 1) {
       setPreviewData(null);
       return;
@@ -526,8 +549,12 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       );
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body?.success) {
+        const bostaRejected =
+          body?.error === "bosta_update_rejected"
+            ? `بوسطة رفضت تعديل الشحنة${body?.bostaStateLabel ? ` (الحالة الحالية: ${body.bostaStateLabel})` : ""} — مفيش أي حاجة اتحفظت. سيب البيانات زي ما هي، أو الغِ الشحنة وأنشئ واحدة جديدة من لوحة الشحن.`
+            : "";
         setError(
-          body?.message || ERROR_AR[body?.error] || body?.error || "تعذّر حفظ التعديل.",
+          bostaRejected || body?.message || ERROR_AR[body?.error] || body?.error || "تعذّر حفظ التعديل.",
         );
         setShowReview(false);
         return;
@@ -550,11 +577,21 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
   return (
     <div className="space-y-5">
       {/* تحذير إعادة الحساب */}
-      <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm font-bold text-blue-900">
-        الطلب بيتحسب من الأول كأنه طلب جديد: العروض وأسعار المنتجات وإعدادات
-        الشحن الشغالة دلوقتي (وقت التعديل) — مش وقت الطلب الأصلي. راجع شاشة
-        المراجعة قبل الحفظ.
-      </div>
+      {customerOnly ? (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm font-bold text-amber-900">
+          الطلب «جاهز للشحن»: بيتعدّل بيانات العميل بس (الاسم، الهاتف، العنوان).
+          السطور والأسعار والشحن وحالة الطلب ما بتتغيّرش. لو الطلب عنده شحنة
+          بوسطة، التعديل بيتبعتلها على نفس رقم التتبع قبل الحفظ؛ ولو بوسطة رفضت
+          (من «خارج للتسليم» وطالع) مش هيتم حفظ أي حاجة، وتقدر تلغي الشحنة
+          وتعمل واحدة جديدة من لوحة الشحن.
+        </div>
+      ) : (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm font-bold text-blue-900">
+          الطلب بيتحسب من الأول كأنه طلب جديد: العروض وأسعار المنتجات وإعدادات
+          الشحن الشغالة دلوقتي (وقت التعديل) — مش وقت الطلب الأصلي. راجع شاشة
+          المراجعة قبل الحفظ.
+        </div>
+      )}
 
       {/* بيانات العميل — القطع مش جزء من التعديل ده */}
       <div className="border border-gray-200 rounded-xl p-4 bg-white space-y-3">
@@ -638,6 +675,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
           <label className="block">
             <span className="block text-[11px] font-bold text-gray-600 mb-1">المحافظة</span>
             <select
+              disabled={customerOnly}
               value={customer.province}
               onChange={(e) => setCustomer((c) => ({ ...c, province: e.target.value }))}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
@@ -655,7 +693,9 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
           </label>
         </div>
         <p className="text-[11px] text-gray-500">
-          تغيير المحافظة بيعيد حساب الشحن على المحافظة الجديدة.
+          {customerOnly
+            ? "المحافظة مقفولة بعد التجهيز — تغييرها يحتاج إلغاء الشحنة وإعادة إنشاء الطلب للتوصيل."
+            : "تغيير المحافظة بيعيد حساب الشحن على المحافظة الجديدة."}
         </p>
       </div>
 
@@ -932,6 +972,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         )}
         <input
           type="text"
+          disabled={customerOnly}
           value={promoCode}
           onChange={(e) => setPromoCode(e.target.value)}
           placeholder="اكتب كود خصم ليُقيَّم على السلة المعدَّلة"
@@ -950,6 +991,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         <p className="text-sm font-black text-gray-900">خصم يدوي على الطلب كله (فوق العروض)</p>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            disabled={customerOnly}
             value={orderDiscount?.type || ""}
             onChange={(e) => {
               const type = e.target.value;
@@ -966,6 +1008,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
               type="number"
               min={0}
               max={orderDiscount.type === "percent" ? 100 : undefined}
+              disabled={customerOnly}
               value={orderDiscount.value}
               onChange={(e) =>
                 setOrderDiscount({
@@ -998,6 +1041,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             <input
               type="number"
               min={0}
+              disabled={customerOnly}
               value={manualTotal}
               onChange={(e) => setManualTotal(e.target.value)}
               placeholder="الإجمالي النهائي (جنيه)"
