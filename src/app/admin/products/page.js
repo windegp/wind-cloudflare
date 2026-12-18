@@ -105,6 +105,15 @@ export default function ProductsList() {
     }
   };
 
+  const toggleEmailRecommendation = async (product) => {
+    const next = product.showInOrderEmail !== true;
+    try {
+      await updateDoc(doc(getDb(), "products", product.id), { showInOrderEmail: next });
+      const updated = products.map(p => p.id === product.id ? { ...p, showInOrderEmail: next } : p);
+      setProducts(updated); globalProductsCache.data = updated;
+    } catch (e) { alert("حدث خطأ أثناء الحفظ"); }
+  };
+
   const handleDelete = async (product) => {
     if(!confirm("هل أنت متأكد من حذف هذا المنتج بشكل نهائي؟")) return;
     try {
@@ -230,6 +239,7 @@ if (Array.isArray(product.images) && product.images.length > 0) {
                   <th className="p-4">المخزون</th>
                   <th className="p-4">القسم</th>
                   <th className="p-4">السعر</th>
+                  <th className="p-4 text-center">يظهر في إيميل تأكيد الطلب</th>
                   <th className="p-4 text-center">إجراءات</th>
                 </tr>
               </thead>
@@ -315,6 +325,13 @@ if (Array.isArray(product.images) && product.images.length > 0) {
                         {displayPrice} <span className="text-[10px] text-gray-500 font-normal">ج.م</span>
                       </td>
 
+                      <td className="p-4 text-center">
+                        <button onClick={() => toggleEmailRecommendation(product)}
+                          className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center mx-auto ${product.showInOrderEmail === true ? "bg-emerald-500" : "bg-gray-200"}`}
+                          title="يظهر في إيميل تأكيد الطلب">
+                          <div className={`w-4 h-4 bg-white rounded-full shadow mx-1 transition-transform ${product.showInOrderEmail === true ? "translate-x-[-4px] mr-auto ml-1" : ""}`}/>
+                        </button>
+                      </td>
                       <td className="p-4 text-center">
                         <div className="flex justify-center items-center gap-2">
                           {/* 🔥 8. استبدال Link بـ button لقتل التحميل المسبق لصفحة التعديل */}

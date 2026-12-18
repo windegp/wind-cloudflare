@@ -1,4 +1,5 @@
 import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { NextResponse } from 'next/server';
 import { 
   ADMIN_EMAIL, 
@@ -241,7 +242,8 @@ export async function POST(req) {
       ? `0 ${CURRENCY} (شحن مجاني)`
       : `${actualShipping} ${CURRENCY}`;
     
-    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, orderId, signedQuote });
+    const emailExtras = storedOrder?.isTest === true ? {} : await getOrderEmailExtras({ orderId, customer: formData, items: trustedLineItems, isFirstOrder: signedQuote.isFirstOrder === true });
+    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, orderId, signedQuote, ...emailExtras });
     const displayPaymentMethod = PAYMENT_METHOD_DISPLAY[paymentMethod?.toUpperCase()?.replace('-', '_')] || paymentMethod;
     const emailKeyPrefix = paymentMethod === "card_success"
       ? `order-${orderNumber}-card-paid`

@@ -63,6 +63,8 @@ export default function PromotionsPage() {
   const [freeShippingThreshold,   setFreeShippingThreshold]   = useState(0);
   const [firstOrderEnabled,       setFirstOrderEnabled]       = useState(false);
   const [firstOrderDiscount,      setFirstOrderDiscount]      = useState(10);
+  const [nextOrderEnabled,        setNextOrderEnabled]        = useState(false);
+  const [nextOrderPercent,        setNextOrderPercent]        = useState(10);
   const [subEnabled,              setSubEnabled]              = useState(false);
   const [subName,                 setSubName]                 = useState("خصم المشتركين");
   const [subType,                 setSubType]                 = useState("percent");
@@ -100,6 +102,8 @@ export default function PromotionsPage() {
       setFreeShippingThreshold(promo.freeShippingThreshold ?? 0);
       setFirstOrderEnabled(promo.firstOrderEnabled ?? false);
       setFirstOrderDiscount(promo.firstOrderDiscount ?? 10);
+      setNextOrderEnabled(promo.nextOrderEmail?.enabled === true);
+      setNextOrderPercent(promo.nextOrderEmail?.percent ?? 10);
       const sd = promo.subscriberDiscount || {};
       setSubEnabled(sd.enabled === true);
       setSubName(sd.name || "خصم المشتركين");
@@ -193,6 +197,7 @@ export default function PromotionsPage() {
         "promotions.freeShippingThreshold": Number(freeShippingThreshold),
         "promotions.firstOrderEnabled":     Boolean(firstOrderEnabled),
         "promotions.firstOrderDiscount":    Number(firstOrderDiscount),
+        "promotions.nextOrderEmail":        { enabled: Boolean(nextOrderEnabled), percent: Number(nextOrderPercent) || 0 },
       });
       setOrigSettings({
         subscriberDiscount,
@@ -203,6 +208,7 @@ export default function PromotionsPage() {
         freeShippingThreshold: Number(freeShippingThreshold),
         firstOrderEnabled: Boolean(firstOrderEnabled),
         firstOrderDiscount: Number(firstOrderDiscount),
+        nextOrderEmail: { enabled: Boolean(nextOrderEnabled), percent: Number(nextOrderPercent) || 0 },
       });
       // مسح KV cache عشان التغييرات تنعكس فوراً على الموقع
       await adminFetch("/api/revalidate", {
@@ -340,6 +346,8 @@ export default function PromotionsPage() {
      Number(freeShippingThreshold)  !== Number(origSettings.freeShippingThreshold)  ||
      Boolean(firstOrderEnabled)     !== Boolean(origSettings.firstOrderEnabled)     ||
      Number(firstOrderDiscount)     !== Number(origSettings.firstOrderDiscount) ||
+     Boolean(nextOrderEnabled)      !== Boolean(origSettings.nextOrderEmail?.enabled) ||
+     Number(nextOrderPercent)       !== Number(origSettings.nextOrderEmail?.percent ?? 10) ||
      JSON.stringify({ e: subEnabled, n: subName, t: subType, v: Number(subValue), f: subFirstOnly, ge: gameEnabled, gp: Number(gamePercent), gm: Number(gameMissPercent), gf: gameFirstOnly }) !==
        JSON.stringify({
          e: origSettings.subscriberDiscount?.enabled === true,
@@ -643,6 +651,30 @@ export default function PromotionsPage() {
                         <p className="text-[10px] text-emerald-700 font-bold">✅ نشط</p>
                         <p className="text-xs text-emerald-800 font-black mt-0.5">{firstOrderDiscount}% خصم للعملاء الجدد</p>
                         <p className="text-[10px] text-emerald-600 mt-1">يُتحقق عبر الإيميل والتليفون</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* ── خصم الطلب القادم في إيميل التأكيد ── */}
+                <div className="sm:col-span-2 border-t border-gray-100 pt-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <p className="text-xs font-bold text-gray-700">خصم الطلب القادم (في إيميل تأكيد أول طلب فقط)</p>
+                      <p className="text-[10px] text-gray-400 mt-0.5">كود خاص بكل عميل، استعمال واحد، صلاحية 30 يوماً. لا يظهر في إيميلات الطلبات التالية.</p>
+                    </div>
+                    <div onClick={() => setNextOrderEnabled(p => !p)}
+                      className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center ${nextOrderEnabled ? "bg-emerald-500" : "bg-gray-200"}`}>
+                      <div className={`w-4 h-4 bg-white rounded-full shadow mx-1 transition-transform ${nextOrderEnabled ? "translate-x-[-4px] mr-auto ml-1" : ""}`}/>
+                    </div>
+                  </div>
+                  {nextOrderEnabled && (
+                    <div className="flex items-center gap-3 mt-2">
+                      <div className="flex-1">
+                        <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة الخصم %</label>
+                        <input type="number" min="1" max="100" value={nextOrderPercent}
+                          onChange={e => setNextOrderPercent(e.target.value)}
+                          className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400" />
                       </div>
                     </div>
                   )}

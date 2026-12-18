@@ -237,6 +237,8 @@ async function resolveCartItems(db, cartItems) {
       selectedSize: String(item.selectedSize || ""),
       selectedColor: String(item.selectedColor || ""),
       image: String(item.image || product.images?.[0] || product.mainImage || ""),
+      category: product.category || product.type || "",
+      categories: Array.isArray(product.categories) ? product.categories.map(String) : [],
       bundleFreeShipping: false,
       bundleGroupId: item.bundleGroupId ? String(item.bundleGroupId) : "",
       bundleParentId: item.bundleParentId ? String(item.bundleParentId) : "",
@@ -411,6 +413,13 @@ async function validatePromo(db, code, customer, cartItems, isFirstOrder, now, o
     }
   }
 
+  // Codes issued in the first-order confirmation email belong to that customer only.
+  if (promo.boundEmail && promo.boundEmail !== String(customer.email || "").trim().toLowerCase()) {
+    throw new CheckoutQuoteError("كود الخصم غير صالح.");
+  }
+  if (promo.boundPhone && promo.boundPhone !== String(customer.phone || "").replace(/\D/g, "")) {
+    throw new CheckoutQuoteError("كود الخصم غير صالح.");
+  }
   const identifier = customer.email || normalizePhone(customer.phone);
   if (promo.firstOrderOnly && !isFirstOrder) {
     throw new CheckoutQuoteError("هذا الكود مخصص للطلب الأول فقط.");
@@ -608,6 +617,7 @@ export async function createServerCheckoutQuote(input = {}) {
   const subscriberSettings = normalizeSubscriberSettings(promotions.subscriberDiscount);
   const gameSettings = normalizeGameSettings(promotions);
   const needsFirstOrderCheck =
+    promotions.nextOrderEmail?.enabled === true ||
     promotions.firstOrderEnabled === true ||
     (Boolean(input.promoCode) && !isCouponCode) ||
     (subscriberSettings.enabled && subscriberSettings.firstOrderOnly) ||

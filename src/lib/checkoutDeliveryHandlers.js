@@ -1,6 +1,7 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
 import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { applyCheckoutCustomerEffects } from "@/lib/checkoutCustomerEffects";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
@@ -9,8 +10,10 @@ async function sendEmail({ order, idempotencyKey, admin }) {
   if (!process.env.RESEND_API_KEY) throw new OrderStoreError("EMAIL_NOT_CONFIGURED");
   const label = orderDisplayLabel(order);
   const reference = label.startsWith("#") ? label : `#${label}`;
+  const extras = admin ? {} : await getOrderEmailExtras({ orderId: order.orderId, customer: order.customer,
+    items: order.financials.lineItems, isFirstOrder: order.financials.isFirstOrder === true });
   const html = buildCheckoutEmails({ paymentMethod: order.paymentMethod, formData: order.customer,
-    orderNumber: orderDisplayLabel(order).replace(/^#/, ""), signedQuote: order.financials, orderId: order.orderId });
+    orderNumber: orderDisplayLabel(order).replace(/^#/, ""), signedQuote: order.financials, orderId: order.orderId, ...extras });
   const response = await fetch("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ from: EMAIL_FROM, to: admin ? ADMIN_EMAIL : order.customer.email,

@@ -23,7 +23,7 @@ export function buildBreakdownRows(signedQuote) {
   return { subtotal, shipping, discountRows, saved, total: Number(signedQuote.total) };
 }
 
-export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, signedQuote, orderId }) {
+export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, signedQuote, orderId, nextOrderDiscount = null, recommendations = [], orderDate = new Date(), heroImage = '' }) {
   const trustedSubtotal = signedQuote.subtotal;
   const trustedTotal = signedQuote.total;
   const trustedCartItems = signedQuote.cartItems || [];
@@ -214,20 +214,89 @@ export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, sign
           <tr><td style="padding: 0 28px;"><div style="border-top: 1px solid #e1e3e5;"></div></td></tr>
           ${summaryBlocks}${detailsBlocks}`);
 
-    // --- إيميل العميل: نفس ترتيب إيميل Shopify. زر "عرض طلبك" يفتح صفحة تتبع الطلب برقم الطلب ---
-    // The phone goes in the URL fragment (#p=), which browsers never send to the server or logs.
+    // --- إيميل العميل: مطابق لتصميم «تجريبي حساب 2» المعتمد (2026-12-18) ---
     const trackPhone = String(formData.phone || '').replace(/[^0-9+]/g, '').slice(0, 20);
     const trackUrl = `https://${SITE_DOMAIN}/track-order?order=${encodeURIComponent(String(orderNumber))}${trackPhone ? `#p=${encodeURIComponent(trackPhone)}` : ''}`;
-    const customerHtmlContent = wrap(`
-          <tr><td style="padding: 28px 28px 4px; font-size: 24px; color: #202223;">شكراً لطلبك من وينـد!</td></tr>
-          <tr><td style="padding: 4px 28px 0; font-size: 14px; color: #6d7175;">رقم الطلب #${escapeHtml(orderNumber)}</td></tr>
-          <tr><td style="padding: 12px 28px 0; font-size: 15px; line-height: 1.8; color: #6d7175;">أهلاً ${escapeHtml(formData.firstName)}، بنجهّز طلبك للشحن دلوقتي، وهنبلغك أول ما يتشحن.</td></tr>
-          <tr><td style="padding: 20px 28px 24px; font-size: 15px; color: #6d7175;">
-            <a href="${trackUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #1990c6; color: #ffffff; font-size: 15px; text-decoration: none; padding: 14px 22px; border-radius: 5px;">عرض طلبك</a>
-            &nbsp; أو <a href="https://${SITE_DOMAIN}" target="_blank" rel="noopener noreferrer" style="color: #1990c6; text-decoration: none;">زيارة المتجر</a>
-          </td></tr>
-          ${summaryBlocks}${detailsBlocks}`);
-
+    const agg = [];
+    for (const item of trustedLineItems) {
+      const key = [item.productTitle || item.title || item.name, item.selectedSize, item.selectedColor, item.price].join('|');
+      const found = agg.find(a => a.key === key);
+      if (found) found.quantity += Number(item.quantity ?? item.qty) || 1;
+      else agg.push({ key, ...item, quantity: Number(item.quantity ?? item.qty) || 1 });
+    }
+    const cairo = new Date(new Date(orderDate).toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
+    const addBusiness = (n) => { const d = new Date(cairo); d.setDate(d.getDate() + 1); let c = 0;
+      while (c < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 5) c++; } return d; };
+    const fmtDay = d => d.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
+    const dFrom = addBusiness(2), dTo = addBusiness(5);
+    const deliveryText = `من ${fmtDay(dFrom)} إلى ${fmtDay(dTo)}`;
+    const deliveryShort = `${dFrom.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric' })} إلى ${fmtDay(dTo)}`;
+    const money = n => `${Number(n).toLocaleString('en-US')} ج.م`;
+    const imgOf = i => escapeHtml(safeHttpUrl(i.image || (Array.isArray(i.images) ? i.images[0] : '') || i.mainImageUrl || ''));
+    const titleOf = i => escapeHtml(i.productTitle || i.title || i.name || 'منتج');
+    const rowsOf3 = (cells) => { const rows = [];
+      for (let i = 0; i < cells.length; i += 3) rows.push(`<tr>${cells.slice(i, i + 3).join('')}${'<td width="33%"></td>'.repeat(3 - Math.min(3, cells.length - i))}</tr>`);
+      return rows.join(''); };
+    const gridCell = (inner, pad='0 5px') => `<td width="33%" valign="top" style="padding:${pad};text-align:center;box-sizing:border-box">${inner}</td>`;
+    const topRows = rowsOf3(agg.map(i => gridCell(
+      `<img src="${imgOf(i)}" alt="${titleOf(i)}" width="100%" style="width:100%;border-radius:14px;display:block;border:1px solid #e8e8e8;box-sizing:border-box"><div style="font-size:11px;padding:7px 0">${titleOf(i)}</div>`)));
+    const itemRow = (i) => `<tr><td style="padding:12px 0;border-bottom:1px solid #f1ece2"><img src="${imgOf(i)}" alt="" width="52" style="border-radius:9px;display:block"></td><td style="padding:12px 10px;border-bottom:1px solid #f1ece2;font-size:13px;font-weight:bold">${titleOf(i)}<div style="font-size:11px;color:#8a8378;font-weight:normal">المقاس: ${escapeHtml(i.selectedSize || '-')} &nbsp;|&nbsp; اللون: ${escapeHtml(i.selectedColor || '-')} &nbsp;|&nbsp; الكمية: ${i.quantity}</div></td><td align="left" style="padding:12px 0;border-bottom:1px solid #f1ece2;font-size:13px;font-weight:bold;white-space:nowrap">${money((Number(i.price) || 0) * i.quantity)}</td></tr>`;
+    const isCod = String(paymentMethod).toLowerCase().includes('cod');
+    const totalsRows = `
+<tr><td style="padding:8px 0;text-align:right">المجموع الفرعي</td><td align="left">${money(breakdown.subtotal)}</td></tr>
+${breakdown.discountRows.map(r => `<tr><td style="padding:8px 0;text-align:right">${escapeHtml(r.label)}</td><td align="left" style="color:#2e7d4f;font-weight:bold">−${money(r.amount)}</td></tr>`).join('')}
+<tr><td style="padding:8px 0;text-align:right">الشحن</td><td align="left" ${isFreeShipping ? 'style="color:#2e7d4f;font-weight:bold"' : ''}>${isFreeShipping ? 'مجاني' : money(actualShipping)}</td></tr>
+<tr><td style="padding:14px 0 8px;border-top:1px solid #e7e1d4;font-size:16px;font-weight:bold;text-align:right">الإجمالي</td><td align="left" style="padding-top:14px;border-top:1px solid #e7e1d4;font-size:16px;font-weight:bold">${money(trustedTotal)}</td></tr>
+<tr><td style="padding:8px 0;text-align:right">${isCod ? 'الدفع عند الاستلام' : 'تم الدفع'}</td><td align="left"><b>${money(trustedTotal)}</b></td></tr>`;
+    const heading = t => `<div style="font-size:14px;font-weight:bold;padding-bottom:10px;padding-right:2px;text-align:right">${t}</div>`;
+    const recRows = rowsOf3((recommendations || []).slice(0, 6).map(p => {
+      const handle = p.handle || p.slug || p.seo?.handle || p.id;
+      return gridCell(`<a href="https://${SITE_DOMAIN}/products/${encodeURIComponent(String(handle))}" style="text-decoration:none;color:#161513"><img src="${imgOf(p)}" alt="${titleOf(p)}" width="100%" style="width:100%;height:150px;object-fit:cover;border-radius:14px;display:block;border:1px solid #e8e8e8;box-sizing:border-box"><div style="font-size:11px;line-height:18px;height:18px;padding:7px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${titleOf(p)}</div><div style="background:#161513;color:#ffffff;border-radius:999px;font-size:10px;font-weight:bold;line-height:16px;height:16px;padding:7px 0">تسوق الآن</div></a>`, '6px 5px'); }));
+    const steps = [['01','تم التأكيد',true],['02','قيد التجهيز'],['03','في الطريق'],['04','تم التسليم']]
+      .map(([n,t,on]) => `<td width="25%" valign="top" style="border-top:2px solid ${on ? '#161513' : '#e5e0d5'};padding:7px 4px 0;font-size:10px;box-sizing:border-box;color:${on ? '#161513' : '#a49c8f'}"><b>${n}</b><br>${t}</td>`).join('');
+    const heroImg = escapeHtml(safeHttpUrl(heroImage)) || 'https://media.windeg.com/site-media/turtleneck-desktop-1920x700.jpg';
+    const customerHtmlContent = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"></head>
+<body dir="rtl" style="margin:0;background:#f2f2f2;font-family:Arial,Tahoma,sans-serif;color:#161513">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="ltr" style="width:100%;margin:0 auto;background:#f2f2f2"><tr><td align="center" style="padding:0 12px;text-align:center;background:#f2f2f2">
+<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="width:100%;max-width:600px;margin:0 auto;background:#f2f2f2;box-sizing:border-box">
+<tr><td align="center" style="background:#f7f7f7;padding:22px 0 14px"><img src="https://${SITE_DOMAIN}/logo.png" alt="WIND Shopping" height="50" style="margin-bottom:10px"><div style="font-size:16px;font-weight:bold;letter-spacing:2px" dir="ltr">WIND Shopping</div></td></tr>
+${heroImg ? `<tr><td><img alt="" src="${heroImg}" width="100%" style="max-width:100%;width:100%;height:auto;display:block"></td></tr>` : ''}
+<tr><td style="padding:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#ffffff;border-radius:24px;border:1px solid #ececec"><tr><td style="padding:20px">
+<table role="presentation" width="100%" dir="rtl"><tr><td><span style="display:inline-block;margin-right:-20px;border:1px solid #e3ded4;border-radius:999px;padding:5px 12px;font-size:10px;font-weight:bold">● تم تأكيد الطلب</span></td><td align="left"><span style="border:1px solid #e3ded4;border-radius:999px;padding:5px 12px;font-size:10px;font-weight:bold">طلب رقم ${escapeHtml(orderNumber)}</span></td></tr></table>
+<div style="font-size:34px;font-weight:bold;line-height:1.3;padding-top:16px;text-align:right">شكراً،<br><span style="color:#c9c9c9">${escapeHtml(formData.firstName || '')}.</span></div>
+<div style="font-size:13px;color:#55504a;padding:10px 0 18px;text-align:right">سيتم إرسال تحديث فور شحن الطلب.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="table-layout:fixed;width:100%">${topRows}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="margin:20px 0"><tr>${steps}</tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl"><tr>
+<td width="50%" style="padding-left:5px;box-sizing:border-box"><a href="${trackUrl}" style="display:block;background:#161513;color:#fff;text-align:center;border-radius:999px;padding:9px 0;font-size:12px;font-weight:bold;text-decoration:none">عرض الطلب ←</a></td>
+<td width="50%" style="padding-right:5px;box-sizing:border-box"><a href="${trackUrl}" style="display:block;border:1px solid #d8d2c6;color:#161513;text-align:center;border-radius:999px;padding:9px 0;font-size:12px;font-weight:bold;text-decoration:none">تتبع الطلب</a></td></tr></table>
+<div style="text-align:center;font-size:11px;color:#777065;padding-top:14px">أو <a href="https://${SITE_DOMAIN}/collections/shop-all" style="color:#777065">متابعة التسوق</a></div>
+</td></tr></table></td></tr>
+<tr><td style="padding:26px 0 0">${heading('ملخص الطلب')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#fff;border-radius:20px;border:1px solid #ececec"><tr><td style="padding:18px">
+<div style="font-size:12px;font-weight:bold;text-align:right">التسليم المتوقع</div><a name="products"></a>
+<div style="font-size:12px;color:#8a8378;padding:6px 0 12px;border-bottom:1px solid #eee8dd;text-align:right">${deliveryText}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl">${agg.map(itemRow).join('')}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="font-size:13px;color:#45403a;background:#f7f7f7;border-radius:14px;padding:16px 20px;box-sizing:border-box">${totalsRows}</table>
+</td></tr></table></td></tr>
+<tr><td style="padding:26px 0 0">${heading('معلومات العميل')}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#fff;border-radius:20px;border:1px solid #ececec"><tr><td style="padding:18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="font-size:12px;color:#55504a;line-height:1.9">
+<tr><td width="50%" valign="top" style="text-align:right"><b style="color:#161513">عنوان الشحن</b><br>${escapeHtml(formData.address || '')}${formData.landmark ? ' - ' + escapeHtml(formData.landmark) : ''}<br>${escapeHtml(formData.city || '')}، ${escapeHtml(formData.governorate || '')}</td><td width="50%" valign="top" style="text-align:right"><b style="color:#161513">طريقة الدفع</b><br>${escapeHtml(displayPaymentMethod)}</td></tr>
+<tr><td valign="top" style="padding-top:14px;text-align:right"><b style="color:#161513">طريقة التوصيل</b><br>توصيل لباب المنزل</td><td valign="top" style="padding-top:14px;text-align:right"><b style="color:#161513">موعد التسليم</b><br>${deliveryShort}</td></tr></table>
+</td></tr></table></td></tr>
+${nextOrderDiscount ? `<tr><td style="padding:26px 0 0">${heading('خصم الطلب القادم 🎉')}
+<div style="background:#f7f7f7;border-radius:16px;padding:18px;text-align:right"><div style="font-size:19px;font-weight:bold">خصم ${Number(nextOrderDiscount.percent)}% على الطلب القادم</div>
+<div style="font-size:12px;color:#655d52;padding-top:2px">استخدم الكود التالي في طلبك القادم عند إتمام الطلب للحصول على الخصم.</div>
+<div style="padding-top:12px"><span style="display:inline-block;background:#ffffff;color:#161513;border:1px dashed #c9c2b4;border-radius:8px;padding:8px 18px;letter-spacing:2px;font-size:14px;font-weight:bold" dir="ltr">${escapeHtml(nextOrderDiscount.code)}</span></div></div></td></tr>` : ''}
+${recRows ? `<tr><td style="padding:26px 0 0">${heading('قد يعجبك أيضاً')}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="table-layout:fixed;width:100%">${recRows}</table></td></tr>` : ''}
+<tr><td style="padding:26px 0 34px"><div style="background:#161513;color:#fff;border-radius:20px;padding:26px 22px;text-align:center">
+<div style="font-size:21px;font-weight:bold">تحتاج أي مساعدة؟</div>
+<div style="letter-spacing:4px;font-size:13px;padding:12px 0;color:#cfc8ba" dir="ltr">WIND Shopping</div>
+<div style="font-size:12px;color:#d8d2c6">يمكن الرد على هذا الإيميل مباشرة، وسيتواصل الفريق معك.</div>
+<a href="https://${SITE_DOMAIN}" style="display:block;background:#fff;color:#161513;border-radius:999px;padding:12px 0;font-weight:bold;font-size:13px;margin-top:18px;text-decoration:none">العودة إلى المتجر ←</a></div>
+<div style="text-align:center;font-size:10px;color:#9a9386;padding-top:16px;line-height:1.9">شكراً للتسوق مع WIND Shopping<br>windeg.com</div></td></tr>
+</table></td></tr></table></body></html>`;
 
   return { adminHtml, customerHtml: customerHtmlContent };
 }

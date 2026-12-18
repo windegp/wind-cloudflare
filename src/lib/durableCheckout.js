@@ -82,7 +82,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     subtotal: Number(quote.subtotal), discount: Number(quote.discount || 0), shipping: Number(quote.shipping), total: Number(quote.total),
     currency: "EGP", lineItems: quote.lineItems, cartItems: quote.cartItems || [],
     discountLines: quote.discountLines || [], discountSource: quote.discountSource || "none",
-    appliedPromo: quote.appliedPromo || null, appliedOffer: quote.appliedOffer || null,
+    appliedPromo: quote.appliedPromo || null, isFirstOrder: quote.isFirstOrder === true, appliedOffer: quote.appliedOffer || null,
     originalSubtotal: quote.originalSubtotal ?? quote.subtotal, productDiscountTotal: quote.productDiscountTotal || 0,
   };
   // Issued/expires-at token metadata deliberately excluded: same quote can be freshly signed on retry.
