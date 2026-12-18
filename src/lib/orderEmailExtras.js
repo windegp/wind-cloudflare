@@ -47,29 +47,28 @@ async function codeForOrder(orderId) {
  * the email simply goes without the discount/recommendation sections.
  * The next-order code is created only when the signed quote says this is the
  * customer's first order, so repeat orders never carry the section. */
+export async function ensureNextOrderCode({ orderId, customer = {}, isFirstOrder = false, store = serverOrderStore } = {}) {
+  const settings = await store.getData("settings", "siteSettings");
+  const cfg = settings?.promotions?.nextOrderEmail || {};
+  const percent = Number(cfg.percent);
+  if (!isFirstOrder || cfg.enabled !== true || !(percent > 0 && percent <= 100) || !orderId) return null;
+  const code = await codeForOrder(orderId);
+  if (!(await store.getData("promoCodes", code))) {
+    await store.commit([{ collection: "promoCodes", id: code, create: true, data: {
+      code, type: "percent", value: percent, active: true, usageType: "single_use",
+      maxUses: 1, usedCount: 0, usedBy: [], scope: "all", firstOrderOnly: false,
+      boundEmail: String(customer.email || "").trim().toLowerCase(),
+      boundPhone: String(customer.phone || "").replace(/\D/g, ""),
+      source: "next_order_email", sourceOrderId: String(orderId),
+      expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(), createdAt: new Date().toISOString(),
+    } }]);
+  }
+  return { code, percent };
+}
 export async function getOrderEmailExtras({ orderId, customer = {}, items = [], isFirstOrder = false, store = serverOrderStore } = {}) {
   const extras = { nextOrderDiscount: null, recommendations: [], heroImage: '' };
   try {
-    const settings = await store.getData("settings", "siteSettings");
-    const cfg = settings?.promotions?.nextOrderEmail || {};
-    const percent = Number(cfg.percent);
-    if (isFirstOrder && cfg.enabled === true && percent > 0 && percent <= 100 && orderId) {
-      const code = await codeForOrder(orderId);
-      const existing = await store.getData("promoCodes", code);
-      if (!existing) {
-        await store.commit([{ collection: "promoCodes", id: code, create: true, data: {
-          code, type: "percent", value: percent, active: true,
-          usageType: "single_use", maxUses: 1, usedCount: 0, usedBy: [],
-          scope: "all", firstOrderOnly: false,
-          boundEmail: String(customer.email || "").trim().toLowerCase(),
-          boundPhone: String(customer.phone || "").replace(/\D/g, ""),
-          source: "next_order_email", sourceOrderId: String(orderId),
-          expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(),
-          createdAt: new Date().toISOString(),
-        } }]);
-      }
-      extras.nextOrderDiscount = { code, percent };
-    }
+    extras.nextOrderDiscount = await ensureNextOrderCode({ orderId, customer, isFirstOrder, store });
   } catch (e) { console.error("[order-email] next-order code failed", e?.code || e?.message); }
   try {
     const hero = await store.getData("homepage", "main-hero");

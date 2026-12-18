@@ -81,4 +81,12 @@ describe("new customer email sections", () => {
     expect(customerHtml).toContain("الاثنين");
     expect(customerHtml).toContain("الدفع عند الاستلام");
   });
+
+  it("Thursday order (prep Friday) promises Sunday to Wednesday, no extra day", () => {
+    const { customerHtml } = buildCheckoutEmails({ paymentMethod: "cod", formData, orderNumber: "9", signedQuote: quote,
+      orderDate: new Date("2026-12-17T12:00:00+02:00") });
+    expect(customerHtml).toContain("الأحد");
+    expect(customerHtml).toContain("الأربعاء");
+    expect(customerHtml).not.toContain("الخميس 24");
+  });
 });

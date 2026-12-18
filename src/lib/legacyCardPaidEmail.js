@@ -1,6 +1,6 @@
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
 import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
-import { getOrderEmailExtras } from "@/lib/orderEmailExtras";
+import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { claimOrderSend, releaseOrderSend } from "@/lib/orderSendCap";
 
@@ -60,26 +60,18 @@ async function sendEmail({ to, subject, html, idempotencyKey }) {
  */
 export async function sendLegacyCardPaidEmails({ orderId, orderData, signedQuote } = {}) {
   if (!orderId || !orderData) return { sent: false, reason: "MISSING_ORDER" };
-  if (!(await claimOrderSend(orderId, 1))) return { sent: false, alreadySent: true };
-
   const formData = formDataFromOrder(orderData);
   const quote = signedQuote || quoteFromOrder(orderData);
   const isTest = orderData.isTest === true;
-  // The order is paid: count the promo code server-side (the legacy card
-  // path never did, leaving single-use codes reusable). Idempotent per
-  // order, so the thank-you page racing this webhook cannot double-count.
-  // A counting failure must not block the confirmation email.
+  // Order effects first, before the email claim: whoever loses the claim
+  // must not lose promo consumption or next-order code creation.
   if (!isTest) {
-    try {
-      await recordLegacyPromoUsage({
-        orderId,
-        promo: quote.appliedPromo,
-        customerId: formData.email || formData.phone,
-      });
-    } catch (error) {
-      console.error("[legacy-card-email] promo usage recording failed", error?.code || error?.message);
-    }
+    try { await recordLegacyPromoUsage({ orderId, promo: quote.appliedPromo, customerId: formData.email || formData.phone }); }
+    catch (e) { console.error("[legacy-card-email] promo usage recording failed", e?.code || e?.message); }
+    try { await ensureNextOrderCode({ orderId, customer: formData, isFirstOrder: quote.isFirstOrder === true }); }
+    catch (e) { console.error("[legacy-card-email] next-order code failed", e?.code || e?.message); }
   }
+  if (!(await claimOrderSend(orderId, 1))) return { sent: false, alreadySent: true };
   // Same extras as every other confirmation path (next-order code on a
   // first order, «قد يعجبك أيضاً», hero image); without this the webhook
   // copy silently omitted those sections. Never throws.

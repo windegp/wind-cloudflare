@@ -1,5 +1,5 @@
 import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
-import { getOrderEmailExtras } from "@/lib/orderEmailExtras";
+import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { NextResponse } from 'next/server';
 import { 
@@ -186,6 +186,15 @@ export async function POST(req) {
       }
     }
 
+    // Order effects before the email claim, so an early return on the
+    // claim cannot lose promo consumption or next-order code creation.
+    if (storedOrder?.isTest !== true) {
+      try { await recordLegacyPromoUsage({ orderId, promo: signedQuote.appliedPromo, customerId: formData?.email || formData?.phone }); }
+      catch (e) { console.error("[create-order] promo usage recording failed", e?.code || e?.message); }
+      try { await ensureNextOrderCode({ orderId, customer: formData, isFirstOrder: signedQuote.isFirstOrder === true }); }
+      catch (e) { console.error("[create-order] next-order code failed", e?.code || e?.message); }
+    }
+
     // Each order ID may trigger the emails and push only twice, so one signed quote
     // cannot be replayed to spam the admin or a customer address. Nothing is sent when blocked.
     // A paid legacy card confirmation is allowed exactly once; a replay returns success
@@ -210,24 +219,6 @@ export async function POST(req) {
         { success: false, error: "تم إرسال تأكيد هذا الطلب بالفعل. لا حاجة لإعادة المحاولة." },
         { status: 429 }
       );
-    }
-
-    // Count promo-code usage server-side, exactly once per order. This
-    // replaces the checkout page's client-side increment (COD/InstaPay only,
-    // best-effort) and covers legacy card_success, which never counted at
-    // all — a single-use code stayed reusable after a card purchase. The
-    // webhook records it instead when it wins the one-send claim. A failure
-    // here must not block the confirmation emails.
-    if (storedOrder?.isTest !== true) {
-      try {
-        await recordLegacyPromoUsage({
-          orderId,
-          promo: signedQuote.appliedPromo,
-          customerId: formData?.email || formData?.phone,
-        });
-      } catch (error) {
-        console.error("[create-order] promo usage recording failed", error?.code || error?.message);
-      }
     }
 
     // رقم الطلب المعروض: تتابع واحد مشترك مع الطلبات اليدوية يبدأ من 1851.

@@ -1,7 +1,7 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
 import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
-import { getOrderEmailExtras } from "@/lib/orderEmailExtras";
+import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { applyCheckoutCustomerEffects } from "@/lib/checkoutCustomerEffects";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
@@ -27,7 +27,8 @@ async function sendEmail({ order, idempotencyKey, admin }) {
 }
 export function checkoutDeliveryHandlers({ store = serverOrderStore } = {}) {
   return {
-    customer_counters: context => applyCheckoutCustomerEffects(context, { store }),
+    customer_counters: async context => { const r = await applyCheckoutCustomerEffects(context, { store });
+      await ensureNextOrderCode({ orderId: context.order.orderId, customer: context.order.customer, isFirstOrder: context.order.financials?.isFirstOrder === true, store }); return r; },
     admin_email: context => sendEmail({ ...context, admin: true }),
     customer_email: context => sendEmail({ ...context, admin: false }),
     admin_push: async ({ order }) => {

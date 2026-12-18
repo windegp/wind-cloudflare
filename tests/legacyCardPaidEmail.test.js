@@ -7,8 +7,10 @@ vi.mock("@/lib/orderSendCap", () => ({
   releaseOrderSend: (...args) => release(...args),
 }));
 const extras = vi.fn();
+const ensureCode = vi.fn();
 vi.mock("@/lib/orderEmailExtras", () => ({
   getOrderEmailExtras: (...args) => extras(...args),
+  ensureNextOrderCode: (...args) => ensureCode(...args),
 }));
 const recordPromo = vi.fn();
 vi.mock("@/lib/legacyPromoUsage", () => ({
