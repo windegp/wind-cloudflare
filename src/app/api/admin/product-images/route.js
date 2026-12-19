@@ -21,7 +21,20 @@ import { getGoogleAccessToken } from "@/lib/googleServiceAccount";
 import { firestoreAdminGet } from "@/lib/firestoreAdmin";
 import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
+import { listingKeysForCollections } from "@/lib/listingCache";
 import { validateProductImagesPayload, productImagesFirestorePatch } from "@/lib/productImages";
+
+// أقسام المنتج من حقول Firestore الخام، لتنظيف كاش صفحات الأقسام والكولكشنز.
+function productCollections(fields = {}) {
+  const values = [];
+  for (const name of ["collections", "categories"]) {
+    for (const value of fields[name]?.arrayValue?.values || []) {
+      if (typeof value.stringValue === "string") values.push(value.stringValue);
+    }
+  }
+  if (typeof fields.category?.stringValue === "string") values.push(fields.category.stringValue);
+  return values;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -69,8 +82,13 @@ export async function POST(request) {
   try {
     // التحقق من كل المنتجات قبل أي كتابة، والدفعة كلها commit واحد.
     const writes = [];
-    const cacheKeys = new Set([SITEMAP_KV_KEY, "homepage_data_v1"]);
-    const paths = [];
+    const cacheKeys = new Set([
+      SITEMAP_KV_KEY,
+      "homepage_data_v1",
+      "fb_catalog_xml_v10",
+      "google_catalog_xml_v3",
+    ]);
+    const paths = new Set(["/", "/sitemap.xml"]);
     for (const product of products) {
       const doc = await firestoreAdminGet("products", product.id);
       if (!doc) {
@@ -90,7 +108,16 @@ export async function POST(request) {
         currentDocument: { updateTime: doc.updateTime },
       });
       cacheKeys.add(`product_${product.id}`);
-      paths.push(`/products/${product.id}`);
+      // صفحة المنتج على seo.handle لو اتغيّر، مش على id المستند.
+      const handle = doc.fields?.seo?.mapValue?.fields?.handle?.stringValue || product.id;
+      cacheKeys.add(`product_stats_${handle}`);
+      paths.add(`/products/${handle}`);
+      const collections = productCollections(doc.fields);
+      for (const key of listingKeysForCollections(collections)) cacheKeys.add(key);
+      for (const slug of new Set(collections.map((c) => c.trim().replace(/^\/+/, "")).filter(Boolean))) {
+        cacheKeys.add(`collection_${slug}`);
+        paths.add(`/collections/${slug}`);
+      }
     }
 
     if (!(await commitWrites(writes))) {

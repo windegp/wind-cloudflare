@@ -36,6 +36,9 @@ const doc = (fields = {}) => ({
         },
       },
     },
+    seo: { mapValue: { fields: { handle: { stringValue: "half-zip-handle" } } } },
+    categories: { arrayValue: { values: [{ stringValue: "sweaters" }, { stringValue: "/winter" }] } },
+    collections: { arrayValue: { values: [{ stringValue: "new-arrivals" }] } },
     ...fields,
   },
 });
@@ -71,6 +74,20 @@ describe("safe product image swap", () => {
     expect(swatches.pink.stringValue).toBe(newImages[2]);
     expect(swatches.plain.stringValue).toBe("#DDDDDD");
     expect(await res.json()).toMatchObject({ success: true, cacheCleared: true });
+    const keys = mocks.kv.mock.calls[0][0];
+    expect(keys).toEqual(expect.arrayContaining([
+      "product_half-zipped-sweater", "product_stats_half-zip-handle",
+      "homepage_data_v1", "sitemap_v2",
+      "fb_catalog_xml_v10", "google_catalog_xml_v3",
+      "catpage_v2:sweaters", "relcol_v2:sweaters", "relcol_v2:/sweaters",
+      "catpage_v2:winter", "collection_winter",
+      "catpage_v2:new-arrivals", "collection_new-arrivals",
+    ]));
+    expect(mocks.revalidate.mock.calls.map(([path]) => path)).toEqual(expect.arrayContaining([
+      "/", "/sitemap.xml", "/products/half-zip-handle",
+      "/collections/sweaters", "/collections/winter", "/collections/new-arrivals",
+    ]));
+    expect(mocks.revalidate).not.toHaveBeenCalledWith("/products/half-zipped-sweater");
   });
 
   it("refuses when current images differ from expected, without writing", async () => {
