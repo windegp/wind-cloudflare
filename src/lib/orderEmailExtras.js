@@ -49,9 +49,53 @@ export function selectRecommendations(products, orderedItems, { limit = 6, rando
   return [...same, ...rest].slice(0, limit);
 }
 
-async function codeForOrder(orderId) {
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`next-order:${orderId}`)));
-  return "WIND" + [...bytes.slice(0, 5)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+// أبجدية الكود: بدون الأرقام/الحروف المتشابهة — مفيش 0 أو O، ومفيش 1 أو I أو L.
+// 31 رمزًا، ومجموعتان من 4 = 8 رموز ≈ 39.6 بت (نفس قوة الصيغة القديمة تقريبًا).
+export const NEXT_ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const NEXT_ORDER_CODE_LENGTH = 8;
+const NEXT_ORDER_CODE_GROUP = 4;
+
+/** كود الطلب القادم: حتمي لكل طلب (نفس المعرّف = نفس الكود دائمًا)،
+ *  بصيغة مقروءة `XXXX-XXXX`. البايتات اللي بره مضاعفات الأبجدية بتترفض
+ *  (rejection sampling) عشان التوزيع يبقى متساوي. */
+export async function nextOrderCodeFor(orderId) {
+  const seed = `next-order:${orderId}`;
+  const encode = (value) => new TextEncoder().encode(value);
+  let bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", encode(seed)));
+  const limit = Math.floor(256 / NEXT_ORDER_CODE_ALPHABET.length) * NEXT_ORDER_CODE_ALPHABET.length;
+  const chars = [];
+  let cursor = 0;
+  let round = 0;
+  while (chars.length < NEXT_ORDER_CODE_LENGTH) {
+    if (cursor >= bytes.length) {
+      round += 1;
+      bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", encode(`${seed}:${round}`)));
+      cursor = 0;
+    }
+    const byte = bytes[cursor++];
+    if (byte >= limit) continue;
+    chars.push(NEXT_ORDER_CODE_ALPHABET[byte % NEXT_ORDER_CODE_ALPHABET.length]);
+  }
+  return `${chars.slice(0, NEXT_ORDER_CODE_GROUP).join("")}-${chars.slice(NEXT_ORDER_CODE_GROUP).join("")}`;
+}
+
+// بيدور على كود اتصدر لنفس الطلب قبل كده (sourceOrderId). بيرجع null لو
+// مفيش، أو لو الاستعلام نفسه غير متاح/فشل — الكود الجديد بيبقى الخطة البديلة.
+async function findCodeForOrder({ store, orderId }) {
+  if (typeof store?.query !== "function") return null;
+  try {
+    const rows = await store.query("promoCodes", {
+      filters: [{ field: "sourceOrderId", op: "EQUAL", value: String(orderId) }],
+      limit: 1,
+    });
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) return null;
+    const code = String(row.id || row.data?.code || "").trim();
+    return code || null;
+  } catch (e) {
+    console.error("[order-email] next-order code lookup failed", e?.code || e?.message);
+    return null;
+  }
 }
 
 /** Extras for the customer confirmation email. Never throws: on any failure
@@ -63,7 +107,11 @@ export async function ensureNextOrderCode({ orderId, customer = {}, isFirstOrder
   const cfg = settings?.promotions?.nextOrderEmail || {};
   const percent = Number(cfg.percent);
   if (!isFirstOrder || cfg.enabled !== true || !(percent > 0 && percent <= 100) || !orderId) return null;
-  const code = await codeForOrder(orderId);
+  // كود قديم لنفس الطلب (صيغة سابقة أو إرسال مكرر): نستخدمه زي ما هو بدل ما
+  // نعمل كود تاني للطلب نفسه. الأكواد القديمة نفسها لسه صالحة في التحقق.
+  const existingForOrder = await findCodeForOrder({ store, orderId });
+  if (existingForOrder) return { code: existingForOrder, percent };
+  const code = await nextOrderCodeFor(orderId);
   if (!(await store.getData("promoCodes", code))) {
     await store.commit([{ collection: "promoCodes", id: code, create: true, data: {
       code, type: "percent", value: percent, active: true, usageType: "single_use",

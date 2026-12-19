@@ -103,7 +103,7 @@ describe("a code bound to the customer's first order", () => {
   it("asks for the email and phone when both are still empty", async () => {
     const error = await quoteError({});
     expect(error.message).toBe(
-      "الكود ده مربوط ببيانات العميل. اكتب البريد الإلكتروني ورقم الموبايل اللي استخدمتهم في طلبك الأول عشان نتأكد إن الكود ليك.",
+      "هذا الكود مرتبط ببيانات العميل. أدخل البريد الإلكتروني ورقم الهاتف المستخدمين في طلبك الأول للتأكد من أن الكود خاص بك.",
     );
     expect(error.status).toBe(400);
   });
@@ -111,14 +111,14 @@ describe("a code bound to the customer's first order", () => {
   it("names only the field that is still missing", async () => {
     const error = await quoteError({ customerEmail: "islam@example.com" });
     expect(error.message).toBe(
-      "الكود ده مربوط ببيانات العميل. اكتب رقم الموبايل اللي استخدمتهم في طلبك الأول عشان نتأكد إن الكود ليك.",
+      "هذا الكود مرتبط ببيانات العميل. أدخل رقم الهاتف المستخدمين في طلبك الأول للتأكد من أن الكود خاص بك.",
     );
   });
 
   it("says the code belongs to another customer when the details do not match", async () => {
     const wrongEmail = await quoteError({ customerEmail: "someone@else.com", customerPhone: "01055351494" });
     expect(wrongEmail.message).toBe(
-      "الكود ده مخصص لعميل تاني. راجع البريد الإلكتروني ورقم الموبايل، لازم يكونوا نفس اللي استخدمتهم في طلبك الأول.",
+      "هذا الكود مخصص لعميل آخر. تأكد من تطابق البريد الإلكتروني ورقم الهاتف مع بيانات طلبك الأول.",
     );
 
     const wrongPhone = await quoteError({ customerEmail: "islam@example.com", customerPhone: "01000000000" });
@@ -138,6 +138,6 @@ describe("a code bound to the customer's first order", () => {
 
   it("keeps a separate message for a code that does not exist", async () => {
     const error = await quoteError({ promoCode: "NOPE404", customerEmail: "islam@example.com", customerPhone: "01055351494" });
-    expect(error.message).toBe("كود الخصم غير معروف — راجع الكود واكتبه تاني.");
+    expect(error.message).toBe("كود الخصم غير معروف. تحقق من الكود وأدخله مرة أخرى.");
   });
 });

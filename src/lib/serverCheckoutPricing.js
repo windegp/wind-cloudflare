@@ -397,7 +397,7 @@ async function validatePromo(db, code, customer, cartItems, isFirstOrder, now, o
 
   // Service-account read: promoCodes carry usedBy emails, so public read is being closed.
   const promo = await serverOrderStore.getData("promoCodes", normalizedCode);
-  if (!promo) throw new CheckoutQuoteError("كود الخصم غير معروف — راجع الكود واكتبه تاني.");
+  if (!promo) throw new CheckoutQuoteError("كود الخصم غير معروف. تحقق من الكود وأدخله مرة أخرى.");
 
   if (promo.active !== true) throw new CheckoutQuoteError("كود الخصم غير مفعّل حالياً.");
 
@@ -431,15 +431,15 @@ async function validatePromo(db, code, customer, cartItems, isFirstOrder, now, o
     const phone = String(customer.phone || "").replace(/\D/g, "");
     const missing = [];
     if (boundEmail && !email) missing.push("البريد الإلكتروني");
-    if (boundPhone && !phone) missing.push("رقم الموبايل");
+    if (boundPhone && !phone) missing.push("رقم الهاتف");
     if (missing.length) {
       throw new CheckoutQuoteError(
-        `الكود ده مربوط ببيانات العميل. اكتب ${missing.join(" و")} اللي استخدمتهم في طلبك الأول عشان نتأكد إن الكود ليك.`,
+        `هذا الكود مرتبط ببيانات العميل. أدخل ${missing.join(" و")} المستخدمين في طلبك الأول للتأكد من أن الكود خاص بك.`,
       );
     }
     if ((boundEmail && email !== boundEmail) || (boundPhone && phoneKey(phone) !== boundPhone)) {
       throw new CheckoutQuoteError(
-        "الكود ده مخصص لعميل تاني. راجع البريد الإلكتروني ورقم الموبايل، لازم يكونوا نفس اللي استخدمتهم في طلبك الأول.",
+        "هذا الكود مخصص لعميل آخر. تأكد من تطابق البريد الإلكتروني ورقم الهاتف مع بيانات طلبك الأول.",
       );
     }
   }
