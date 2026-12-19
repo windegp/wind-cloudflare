@@ -54,16 +54,17 @@ export function selectRecommendations(products, orderedItems, { limit = 6, rando
 }
 
 // أبجدية الكود: بدون الأرقام/الحروف المتشابهة — مفيش 0 أو O، ومفيش 1 أو I أو L.
-// 31 رمزًا، ومجموعتان من 4 = 8 رموز ≈ 39.6 بت (نفس قوة الصيغة القديمة تقريبًا).
+// 31 رمزًا × 4 خانات = 923,521 كود مختلف (32^4 لو استبعدنا 0/O/1/I بس، والـ31
+// أسلم للقراءة ومفيش داعي نوسّعها). التوليد بيرفض البايتات اللي بره مضاعفات
+// الأبجدية (rejection sampling) عشان التوزيع يبقى متساوي، وبيتعاد لو الكود اشتغل قبل كده.
 export const NEXT_ORDER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const NEXT_ORDER_CODE_LENGTH = 8;
-const NEXT_ORDER_CODE_GROUP = 4;
+const NEXT_ORDER_CODE_LENGTH = 4;
 
-/** كود الطلب القادم: حتمي لكل طلب (نفس المعرّف = نفس الكود دائمًا)،
- *  بصيغة `WIND-XXXX-XXXX`. البايتات اللي بره مضاعفات الأبجدية بتترفض
- *  (rejection sampling) عشان التوزيع يبقى متساوي. */
-export async function nextOrderCodeFor(orderId) {
-  const seed = `next-order:${orderId}`;
+/** كود الطلب القادم: حتمي لكل طلب (نفس المعرّف + نفس المحاولة = نفس الكود)،
+ *  بصيغة `WIND-XXXX`. الخصم مش مكتوب في الكود — بيتحدد من الإعدادات وقت التحقق.
+ *  المحاولة بتزيد بس لو الكود المولّد موجود بالفعل لطلب تاني. */
+export async function nextOrderCodeFor(orderId, attempt = 0) {
+  const seed = attempt > 0 ? `next-order:${orderId}:${attempt}` : `next-order:${orderId}`;
   const encode = (value) => new TextEncoder().encode(value);
   let bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", encode(seed)));
   const limit = Math.floor(256 / NEXT_ORDER_CODE_ALPHABET.length) * NEXT_ORDER_CODE_ALPHABET.length;
@@ -80,9 +81,11 @@ export async function nextOrderCodeFor(orderId) {
     if (byte >= limit) continue;
     chars.push(NEXT_ORDER_CODE_ALPHABET[byte % NEXT_ORDER_CODE_ALPHABET.length]);
   }
-  const groups = [chars.slice(0, NEXT_ORDER_CODE_GROUP).join(""), chars.slice(NEXT_ORDER_CODE_GROUP).join("")];
-  return `WIND-${groups.join("-")}`;
+  return `WIND-${chars.join("")}`;
 }
+
+// أقصى عدد محاولات لو الكود المولّد موجود بالفعل (تعارض).
+const MAX_CODE_ATTEMPTS = 8;
 
 // بيدور على كود اتصدر لنفس الطلب قبل كده (sourceOrderId). بيرجع null لو
 // مفيش، أو لو الاستعلام نفسه غير متاح/فشل — الكود الجديد بيبقى الخطة البديلة.
@@ -116,18 +119,27 @@ export async function ensureNextOrderCode({ orderId, customer = {}, isFirstOrder
   // نعمل كود تاني للطلب نفسه. الأكواد القديمة نفسها لسه صالحة في التحقق.
   const existingForOrder = await findCodeForOrder({ store, orderId });
   if (existingForOrder) return { code: existingForOrder, percent };
-  const code = await nextOrderCodeFor(orderId);
-  if (!(await store.getData("promoCodes", code))) {
-    await store.commit([{ collection: "promoCodes", id: code, create: true, data: {
-      code, type: "percent", value: percent, active: true, usageType: "single_use",
-      maxUses: 1, usedCount: 0, usedBy: [], scope: "all", firstOrderOnly: false,
-      boundEmail: String(customer.email || "").trim().toLowerCase(),
-      boundPhone: String(customer.phone || "").replace(/\D/g, ""),
-      source: "next_order_email", sourceOrderId: String(orderId),
-      expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(), createdAt: new Date().toISOString(),
-    } }]);
+  // التوليد بيتكرر لو الكود المحسوب اشتغل قبل كده لطلب تاني (أو حصل تعارض
+  // وقت الكتابة) — مساحة 4 خانات 923,521 كود، والتعارض بيتحل بإعادة التوليد.
+  for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
+    const code = await nextOrderCodeFor(orderId, attempt);
+    if (await store.getData("promoCodes", code)) continue;
+    try {
+      await store.commit([{ collection: "promoCodes", id: code, create: true, data: {
+        code, type: "percent", value: percent, active: true, usageType: "single_use",
+        maxUses: 1, usedCount: 0, usedBy: [], scope: "all", firstOrderOnly: false,
+        boundEmail: String(customer.email || "").trim().toLowerCase(),
+        boundPhone: String(customer.phone || "").replace(/\D/g, ""),
+        source: "next_order_email", sourceOrderId: String(orderId),
+        expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(), createdAt: new Date().toISOString(),
+      } }]);
+      return { code, percent };
+    } catch (error) {
+      console.error("[order-email] next-order code write failed", error?.code || error?.message);
+    }
   }
-  return { code, percent };
+  console.error("[order-email] could not allocate a unique next-order code", { orderId });
+  return null;
 }
 /**
  * ترتيب المنتجات في الإيميل:
