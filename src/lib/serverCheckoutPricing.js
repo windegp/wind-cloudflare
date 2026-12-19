@@ -397,7 +397,7 @@ async function validatePromo(db, code, customer, cartItems, isFirstOrder, now, o
 
   // Service-account read: promoCodes carry usedBy emails, so public read is being closed.
   const promo = await serverOrderStore.getData("promoCodes", normalizedCode);
-  if (!promo) throw new CheckoutQuoteError("كود الخصم غير صالح.");
+  if (!promo) throw new CheckoutQuoteError("كود الخصم غير معروف. تحقق من الكود وأدخله مرة أخرى.");
 
   if (promo.active !== true) throw new CheckoutQuoteError("كود الخصم غير مفعّل حالياً.");
 
@@ -414,11 +414,34 @@ async function validatePromo(db, code, customer, cartItems, isFirstOrder, now, o
   }
 
   // Codes issued in the first-order confirmation email belong to that customer only.
-  if (promo.boundEmail && promo.boundEmail !== String(customer.email || "").trim().toLowerCase()) {
-    throw new CheckoutQuoteError("كود الخصم غير صالح.");
-  }
-  if (promo.boundPhone && promo.boundPhone !== String(customer.phone || "").replace(/\D/g, "")) {
-    throw new CheckoutQuoteError("كود الخصم غير صالح.");
+  // لكل حالة رسالة مختلفة عشان العميل يعرف يعمل إيه: بيانات ناقصة (لسه ماكتبش
+  // الإيميل/الموبايل) ≠ بيانات مش مطابقة ≠ كود مش معروف. الرسالة بتظهر للعميل
+  // زي ما هي من /api/validate-promo.
+  const boundEmail = String(promo.boundEmail || "").trim().toLowerCase();
+  const boundPhoneDigits = String(promo.boundPhone || "").replace(/\D/g, "");
+  // مقارنة الموبايل بآخر 10 أرقام: نفس القاعدة المستخدمة في تتبع الطلب
+  // ووضع التجربة، عشان 01055351494 و+201055351494 و00201055351494 يتطابقوا.
+  const phoneKey = (value) => {
+    const digits = String(value || "").replace(/\D/g, "");
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+  };
+  const boundPhone = phoneKey(boundPhoneDigits);
+  if (boundEmail || boundPhone) {
+    const email = String(customer.email || "").trim().toLowerCase();
+    const phone = String(customer.phone || "").replace(/\D/g, "");
+    const missing = [];
+    if (boundEmail && !email) missing.push("البريد الإلكتروني");
+    if (boundPhone && !phone) missing.push("رقم الهاتف");
+    if (missing.length) {
+      throw new CheckoutQuoteError(
+        `هذا الكود مرتبط ببيانات العميل. أدخل ${missing.join(" و")} المستخدمين في طلبك الأول للتأكد من أن الكود خاص بك.`,
+      );
+    }
+    if ((boundEmail && email !== boundEmail) || (boundPhone && phoneKey(phone) !== boundPhone)) {
+      throw new CheckoutQuoteError(
+        "هذا الكود مخصص لعميل آخر. تأكد من تطابق البريد الإلكتروني ورقم الهاتف مع بيانات طلبك الأول.",
+      );
+    }
   }
   const identifier = customer.email || normalizePhone(customer.phone);
   if (promo.firstOrderOnly && !isFirstOrder) {
