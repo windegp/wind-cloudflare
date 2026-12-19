@@ -60,7 +60,7 @@ const NEXT_ORDER_CODE_LENGTH = 8;
 const NEXT_ORDER_CODE_GROUP = 4;
 
 /** كود الطلب القادم: حتمي لكل طلب (نفس المعرّف = نفس الكود دائمًا)،
- *  بصيغة مقروءة `XXXX-XXXX`. البايتات اللي بره مضاعفات الأبجدية بتترفض
+ *  بصيغة `WIND-XXXX-XXXX`. البايتات اللي بره مضاعفات الأبجدية بتترفض
  *  (rejection sampling) عشان التوزيع يبقى متساوي. */
 export async function nextOrderCodeFor(orderId) {
   const seed = `next-order:${orderId}`;
@@ -80,7 +80,8 @@ export async function nextOrderCodeFor(orderId) {
     if (byte >= limit) continue;
     chars.push(NEXT_ORDER_CODE_ALPHABET[byte % NEXT_ORDER_CODE_ALPHABET.length]);
   }
-  return `${chars.slice(0, NEXT_ORDER_CODE_GROUP).join("")}-${chars.slice(NEXT_ORDER_CODE_GROUP).join("")}`;
+  const groups = [chars.slice(0, NEXT_ORDER_CODE_GROUP).join(""), chars.slice(NEXT_ORDER_CODE_GROUP).join("")];
+  return `WIND-${groups.join("-")}`;
 }
 
 // بيدور على كود اتصدر لنفس الطلب قبل كده (sourceOrderId). بيرجع null لو

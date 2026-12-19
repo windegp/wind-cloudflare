@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NEXT_ORDER_CODE_ALPHABET, ensureNextOrderCode, nextOrderCodeFor } from "@/lib/orderEmailExtras";
 
-const FORMAT = /^[2-9A-HJ-KM-NP-Z]{4}-[2-9A-HJ-KM-NP-Z]{4}$/;
+const FORMAT = /^WIND-[2-9A-HJ-KM-NP-Z]{4}-[2-9A-HJ-KM-NP-Z]{4}$/;
 
 // نفس القواعد اللي الكود بيمر بيها: تحقق الخصم + تحقق لوحة الأكواد.
 const PROMO_CODE_RE = /^[A-Za-z0-9_.@+-]{1,200}$/;
@@ -11,8 +11,10 @@ describe("next-order code format", () => {
   it("is two groups of four, without look-alike characters", async () => {
     const code = await nextOrderCodeFor("WIND-76877-PR");
     expect(code).toMatch(FORMAT);
-    expect(code).toHaveLength(9);
-    expect(code).not.toMatch(/[0O1IL]/);
+    expect(code).toHaveLength(14);
+    expect(code.startsWith("WIND-")).toBe(true);
+    // الجزء العشوائي فقط؛ بادئة WIND فيها I بحكم الاسم.
+    expect(code.replace(/^WIND-/, "")).not.toMatch(/[0O1IL]/);
     expect(PROMO_CODE_RE.test(code)).toBe(true);
     expect(ADMIN_CODE_RE.test(code)).toBe(true);
     expect(NEXT_ORDER_CODE_ALPHABET).not.toMatch(/[0O1IL]/);
@@ -36,7 +38,7 @@ describe("next-order code format", () => {
     const seen = new Set();
     for (let i = 0; i < 400; i += 1) {
       const code = await nextOrderCodeFor(`WIND-${20000 + i}-ZZ`);
-      for (const char of code.replace("-", "")) seen.add(char);
+      for (const char of code.replace("WIND-", "").replace("-", "")) seen.add(char);
     }
     // 8 رموز × 400 كود = 3200 محاولة؛ المفروض نلمس أغلب الـ31 رمزًا.
     expect(seen.size).toBeGreaterThan(25);
