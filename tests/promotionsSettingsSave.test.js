@@ -80,8 +80,10 @@ describe("what the page writes", () => {
     expect(patch["promotions.firstOrderEnabled"]).toBe(false);
     expect(patch["promotions.subscriberGame.missPercent"]).toBe(5);
     expect(Object.keys(patch).every((key) => key.startsWith("promotions."))).toBe(true);
-    // مفيش قيمة كائن متبقية: كل شيء بقى مسار عددي/بوليان/نص.
-    expect(Object.values(patch).some((value) => value && typeof value === "object")).toBe(false);
+    // مفيش كائن متداخل متبقي: كل القيم بقت مسار عددي/بوليان/نص/مصفوفة.
+    expect(Object.values(patch).some((value) => value && typeof value === "object" && !Array.isArray(value))).toBe(false);
+    expect(patch["promotions.orderEmailRecommendations.productIds"]).toEqual([]);
+    expect(patch["promotions.orderEmailRecommendations.topUp"]).toBe(true);
   });
 });
 
@@ -137,5 +139,33 @@ describe("compareSavedSettings", () => {
     expect(message).toContain("promotions.nextOrderEmail.enabled");
     expect(message).toContain("المتوقع: true");
     expect(message).toContain("(مش موجود)");
+  });
+});
+
+describe("global email recommendations slot", () => {
+  const state = { ...baseState, emailRecommendationHandles: " Prod-A , prod-b, prod-a , prod-c ", emailRecommendationTopUp: false };
+
+  it("normalizes the picks: lowercase, deduped, capped at six", () => {
+    const expected = buildPromotionsSettings({
+      ...state,
+      emailRecommendationHandles: "a, b, c, d, e, f, g",
+    });
+    expect(expected.orderEmailRecommendations.productIds).toEqual(["a", "b", "c", "d", "e", "f"]);
+  });
+
+  it("writes the slot as an array plus the top-up flag and verifies it on read-back", () => {
+    const expected = buildPromotionsSettings(state);
+    expect(expected.orderEmailRecommendations).toEqual({ productIds: ["prod-a", "prod-b", "prod-c"], topUp: false });
+
+    const patch = buildPromotionsSettingsPatch(state);
+    expect(patch["promotions.orderEmailRecommendations.productIds"]).toEqual(["prod-a", "prod-b", "prod-c"]);
+    expect(patch["promotions.orderEmailRecommendations.topUp"]).toBe(false);
+
+    expect(compareSavedSettings({ promotions: expected }, { promotions: expected }).ok).toBe(true);
+
+    const stale = { ...expected, orderEmailRecommendations: { productIds: ["prod-a"], topUp: false } };
+    const result = compareSavedSettings({ promotions: expected }, { promotions: stale });
+    expect(result.ok).toBe(false);
+    expect(result.mismatches[0].path).toBe("promotions.orderEmailRecommendations.productIds");
   });
 });

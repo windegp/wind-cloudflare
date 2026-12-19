@@ -4,6 +4,8 @@
 // dotted لـupdateDoc، وبعد الحفظ بتقرأ المستند تاني وتقارن اللي رجع باللي
 // اتبعت. لو مش مطابق، الفشل بيظهر للموظف بدل ما يعدّي كنجاح.
 
+import { normalizeRecommendationHandles } from "@/lib/orderEmailRecommendations";
+
 const PROMOTIONS = "promotions";
 
 // ── 1) تحقق قبل الحفظ: بيرجّع الحقل اللي منع الحفظ باسمه ─────────────────────
@@ -91,6 +93,11 @@ export function buildPromotionsSettings(state = {}) {
     },
     newsletterTitle: String(state.nlTitle ?? "").trim().slice(0, 80),
     newsletterSubtitle: String(state.nlSubtitle ?? "").trim().slice(0, 80),
+    // السلوت العام لمنتجات «قد يعجبك أيضاً» في إيميل تأكيد الطلب (حد أقصى 6).
+    orderEmailRecommendations: {
+      productIds: normalizeRecommendationHandles(state.emailRecommendationHandles),
+      topUp: state.emailRecommendationTopUp !== false,
+    },
   };
 }
 
