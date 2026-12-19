@@ -42,6 +42,15 @@ const doc = (fields = {}) => ({
     ...fields,
   },
 });
+// مستند مستقل لكل منتج (handle مختلف) — بيولّد مفاتيح كاش فريدة زي الواقع.
+const docFor = (id) => {
+  const base = doc();
+  return {
+    ...base,
+    name: `projects/fake/databases/(default)/documents/products/${id}`,
+    fields: { ...base.fields, seo: { mapValue: { fields: { handle: { stringValue: `${id}-handle` } } } } },
+  };
+};
 const post = (body = payload) =>
   POST(new Request("https://unit.test", { method: "POST", body: JSON.stringify(body) }));
 let fetchMock;
@@ -117,6 +126,62 @@ describe("safe product image swap", () => {
     mocks.auth.mockResolvedValue({ ok: false, status: 403, reason: "forbidden" });
     expect((await post()).status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clears cache keys in bounded batches for a large batch of products", async () => {
+    mocks.get.mockImplementation(async (_collection, id) => docFor(id));
+    const many = Array.from({ length: 80 }, (_, i) => ({
+      id: `product-${i}`,
+      images: newImages,
+      expectedImages: oldImages,
+    }));
+    const res = await post({ products: many });
+    expect(res.status).toBe(200);
+    // 80 منتج = أكتر من 1000 مفتاح، فممنوع نداء واحد بكل المفاتيح.
+    expect(mocks.kv.mock.calls.length).toBeGreaterThan(1);
+    for (const [keys] of mocks.kv.mock.calls) {
+      expect(Array.isArray(keys)).toBe(true);
+      expect(keys.length).toBeLessThanOrEqual(150);
+    }
+    const all = new Set(mocks.kv.mock.calls.flatMap(([keys]) => keys));
+    expect(all.has("product_product-0")).toBe(true);
+    expect(all.has("product_product-79")).toBe(true);
+    expect(all.has("fb_catalog_xml_v10")).toBe(true);
+    expect(all.has("google_catalog_xml_v3")).toBe(true);
+    expect(all.size).toBeGreaterThan(150);
+    expect(await res.json()).toMatchObject({ success: true, cacheCleared: true });
+  });
+
+  it("keeps clearing the remaining batches when one fails, and reports cacheCleared:false", async () => {
+    mocks.kv.mockResolvedValueOnce({ ok: false, failed: ["product_product-0"] }).mockResolvedValue({ ok: true });
+    mocks.get.mockImplementation(async (_collection, id) => docFor(id));
+    const many = Array.from({ length: 80 }, (_, i) => ({
+      id: `product-${i}`,
+      images: newImages,
+      expectedImages: oldImages,
+    }));
+    const res = await post({ products: many });
+    expect(res.status).toBe(200);
+    const calls = mocks.kv.mock.calls.length;
+    expect(calls).toBeGreaterThan(1);
+    // كل الدفعات اتنفذت رغم فشل الأولى.
+    const all = new Set(mocks.kv.mock.calls.flatMap(([keys]) => keys));
+    expect(all.has("product_product-79")).toBe(true);
+    expect(await res.json()).toMatchObject({ success: true, cacheCleared: false });
+  });
+
+  it("does not abort the batch when a cache delete throws", async () => {
+    mocks.kv.mockRejectedValueOnce(new Error("kv down")).mockResolvedValue({ ok: true });
+    mocks.get.mockImplementation(async (_collection, id) => docFor(id));
+    const many = Array.from({ length: 80 }, (_, i) => ({
+      id: `product-${i}`,
+      images: newImages,
+      expectedImages: oldImages,
+    }));
+    const res = await post({ products: many });
+    expect(res.status).toBe(200);
+    expect(mocks.kv.mock.calls.length).toBeGreaterThan(1);
+    expect(await res.json()).toMatchObject({ success: true, cacheCleared: false });
   });
 
   it("honours an explicit swatch override only for existing keys", async () => {

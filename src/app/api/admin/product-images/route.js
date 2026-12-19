@@ -40,6 +40,29 @@ export const dynamic = "force-dynamic";
 
 const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
 
+// حذف كاش KV على دفعات محدودة: دفعة 80 منتج بتوصل ~1100 مفتاح، وPromise.allSettled
+// عليهم مرة واحدة بيصطدم بحدود KV. كل دفعة لوحدها، وفشل دفعة ما بيوقفش اللي بعدها.
+const CACHE_DELETE_BATCH_SIZE = 150;
+
+async function clearCacheKeys(keys) {
+  const list = [...keys];
+  const failed = [];
+  for (let start = 0; start < list.length; start += CACHE_DELETE_BATCH_SIZE) {
+    const batch = list.slice(start, start + CACHE_DELETE_BATCH_SIZE);
+    try {
+      const result = await kvDeleteManyReport(batch);
+      if (!result?.ok) failed.push(...(Array.isArray(result?.failed) ? result.failed : batch));
+    } catch (err) {
+      console.error("Product-images cache deletion batch failed:", err);
+      failed.push(...batch);
+    }
+  }
+  if (failed.length > 0) {
+    console.error(`Product-images cache deletion incomplete: ${failed.length} of ${list.length} keys`);
+  }
+  return failed.length === 0;
+}
+
 async function commitWrites(writes) {
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
@@ -126,8 +149,7 @@ export async function POST(request) {
 
     let cacheCleared = false;
     try {
-      const cache = await kvDeleteManyReport([...cacheKeys]);
-      cacheCleared = cache.ok;
+      cacheCleared = await clearCacheKeys(cacheKeys);
     } catch (err) {
       console.error("Product-images cache deletion failed:", err);
     }
