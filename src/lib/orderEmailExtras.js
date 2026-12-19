@@ -1,6 +1,10 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { getVariantBehavior, isProductHiddenFromListings } from "@/lib/inventoryHelpers";
 import { isProductVisible } from "@/lib/variantOptions";
+import {
+  MAX_EMAIL_RECOMMENDATIONS, normalizeRecommendationHandles, productKeys,
+  productEmailRecommendationHandles, productsForHandles, resolveEmailRecommendations,
+} from "@/lib/orderEmailRecommendations";
 
 // Pure selection: chosen (showInOrderEmail) first; otherwise same-category
 // random, then any random. Ordered products and unavailable products never appear.
@@ -76,6 +80,53 @@ export async function ensureNextOrderCode({ orderId, customer = {}, isFirstOrder
   }
   return { code, percent };
 }
+/**
+ * ترتيب المنتجات في الإيميل:
+ *   1) قايمة المنتج نفسه (emailRecommendationHandles على المنتج المطلوب)
+ *   2) السلوت العام (settings.promotions.orderEmailRecommendations.productIds)
+ *   3) التلقائي: نفس القسم ثم عشوائي (selectRecommendations)
+ * غير المتاح بيتخطى والاختيار بيتكمّل من المصدر اللي بعده، وبحد أقصى 6،
+ * وtopUp=false بيوقف عند أول مصدر رشّح منتجات فعلية.
+ */
+async function pickRecommendations({ items = [], store }) {
+  const rows = await store.query("products", { limit: 200 });
+  const catalog = rows.map((row) => ({ id: row.id, ...row.data }));
+  const orderedKeys = [];
+  for (const item of items || []) {
+    for (const key of [item.id, item.productId, item.handle, item.productHandle]) {
+      if (key) orderedKeys.push(String(key));
+    }
+  }
+  const orderedSet = new Set(orderedKeys.map((key) => key.toLowerCase()));
+  const orderedProducts = catalog.filter((product) =>
+    productKeys(product).some((key) => orderedSet.has(key)));
+
+  let settings = null;
+  try { settings = await store.getData("settings", "siteSettings"); } catch { settings = null; }
+  const globalConfig = settings?.promotions?.orderEmailRecommendations || {};
+  const globalHandles = normalizeRecommendationHandles(globalConfig.productIds);
+  const topUp = globalConfig.topUp !== false;
+
+  // قوايم المنتجات المطلوبة نفسها (لو الأدمن حطّ لكل منتج قايمته).
+  const productPicks = [];
+  for (const product of orderedProducts) {
+    for (const handle of productEmailRecommendationHandles(product)) productPicks.push(handle);
+  }
+
+  const automatic = selectRecommendations(catalog, items, { limit: MAX_EMAIL_RECOMMENDATIONS });
+  return resolveEmailRecommendations({
+    sources: [
+      productsForHandles(normalizeRecommendationHandles(productPicks), catalog),
+      productsForHandles(globalHandles, catalog),
+      automatic,
+    ],
+    orderedKeys,
+    isAvailable,
+    limit: MAX_EMAIL_RECOMMENDATIONS,
+    topUp,
+  });
+}
+
 export async function getOrderEmailExtras({ orderId, customer = {}, items = [], isFirstOrder = false, store = serverOrderStore } = {}) {
   const extras = { nextOrderDiscount: null, recommendations: [], heroImage: '' };
   try {
@@ -86,14 +137,7 @@ export async function getOrderEmailExtras({ orderId, customer = {}, items = [], 
     extras.heroImage = hero?.slides?.[0]?.image || '';
   } catch (e) { console.error("[order-email] hero failed", e?.code || e?.message); }
   try {
-    const chosen = await store.query("products", {
-      filters: [{ field: "showInOrderEmail", op: "EQUAL", value: true }], limit: 24,
-    });
-    const rows = chosen.length
-      ? chosen
-      : await store.query("products", { limit: 200 });
-    extras.recommendations = selectRecommendations(
-      rows.map(r => ({ id: r.id, ...r.data })), items);
+    extras.recommendations = await pickRecommendations({ items, store });
   } catch (e) { console.error("[order-email] recommendations failed", e?.code || e?.message); }
   return extras;
 }

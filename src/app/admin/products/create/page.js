@@ -6,6 +6,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { getDb } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, updateDoc, increment, query, where, limit } from "firebase/firestore/lite";
+import EmailRecommendationPicker from "@/components/admin/EmailRecommendationPicker";
 import ImageUploader from "@/components/ImageUploader";
 import { uploadStoreImage, deleteStoreImage } from "@/lib/storeMedia";
 import { buildVariantsFromOptions, validateVariants } from "@/lib/inventoryHelpers";
@@ -123,6 +124,8 @@ function CreateProductForm() {
     bundleFreeShipping: "1850",
     bundleTitle: "",
     bundleSubtitle: "",
+    // منتجات «قد يعجبك أيضاً» في إيميل تأكيد الطلب (handles مرتبة، حد أقصى 6).
+    emailRecommendationHandles: "",
   });
 
   // ==========================================
@@ -261,6 +264,7 @@ function CreateProductForm() {
     bundleFreeShipping: data.metafields?.bundleFreeShipping || "1850",
     bundleTitle: data.metafields?.bundleTitle || "",
     bundleSubtitle: data.metafields?.bundleSubtitle || "",
+    emailRecommendationHandles: data.metafields?.emailRecommendationHandles || "",
             });
 
             if (data.options && data.options.length > 0) {
@@ -1566,6 +1570,21 @@ if (collectionsToRevalidate.length > 0) {
                   className="w-full mt-1 bg-white border border-gray-300 px-3 py-2 rounded-lg text-xs focus:border-[#008060] outline-none text-[#1A1A1A] resize-none" 
                 ></textarea>
               </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
+              <h3 className="text-base font-black text-[#1A1A1A] mb-1 flex items-center gap-2">
+                <div className="w-1 h-4 bg-[#F5C518] rounded-full"></div> منتجات إيميل تأكيد الطلب
+              </h3>
+              <p className="text-[11px] text-gray-400 mb-4">
+                تظهر في قسم «قد يعجبك أيضاً» داخل إيميل تأكيد الطلب لهذا المنتج — حتى 6 منتجات بالترتيب.
+                لو مافيش اختيار، بيتم استخدام المنتجات الافتراضية من صفحة العروض والخصومات.
+              </p>
+              <EmailRecommendationPicker
+                products={availableProducts.filter((p) => p.id !== productId)}
+                value={metafields.emailRecommendationHandles || ""}
+                onChange={(next) => setMetafields((prev) => ({ ...prev, emailRecommendationHandles: next }))}
+              />
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">

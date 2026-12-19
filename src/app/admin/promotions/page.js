@@ -8,7 +8,8 @@ import {
 } from "@/lib/promotionsSettingsSave";
 import { useState, useEffect, useCallback } from "react";
 import { getDb } from "@/lib/firebase";
-import { doc, getDoc, updateDoc } from "firebase/firestore/lite";
+import { collection, doc, getDoc, getDocs, limit, query, updateDoc } from "firebase/firestore/lite";
+import EmailRecommendationPicker from "@/components/admin/EmailRecommendationPicker";
 import {
   Tag, Plus, Trash2, Edit2, Save, AlertTriangle, CheckCircle2,
   Truck, RefreshCw, AlertCircle, Calendar, X, Search
@@ -69,6 +70,9 @@ export default function PromotionsPage() {
   const [firstOrderDiscount,      setFirstOrderDiscount]      = useState(10);
   const [nextOrderEnabled,        setNextOrderEnabled]        = useState(false);
   const [nextOrderPercent,        setNextOrderPercent]        = useState(10);
+  const [emailRecommendationHandles, setEmailRecommendationHandles] = useState("");
+  const [emailRecommendationTopUp,   setEmailRecommendationTopUp]   = useState(true);
+  const [pickerProducts,          setPickerProducts]          = useState([]);
   const [subEnabled,              setSubEnabled]              = useState(false);
   const [subName,                 setSubName]                 = useState("خصم المشتركين");
   const [subType,                 setSubType]                 = useState("percent");
@@ -108,6 +112,9 @@ export default function PromotionsPage() {
       setFirstOrderDiscount(promo.firstOrderDiscount ?? 10);
       setNextOrderEnabled(promo.nextOrderEmail?.enabled === true);
       setNextOrderPercent(promo.nextOrderEmail?.percent ?? 10);
+      const emailPicks = promo.orderEmailRecommendations || {};
+      setEmailRecommendationHandles((Array.isArray(emailPicks.productIds) ? emailPicks.productIds : []).join(", "));
+      setEmailRecommendationTopUp(emailPicks.topUp !== false);
       const sd = promo.subscriberDiscount || {};
       setSubEnabled(sd.enabled === true);
       setSubName(sd.name || "خصم المشتركين");
@@ -134,6 +141,12 @@ export default function PromotionsPage() {
         expiresAt: d.expiresAt ? String(d.expiresAt).slice(0, 10) : null,
       }));
       setCodes(list);
+
+      // كتالوج المنتجات لاختيار «قد يعجبك أيضاً» في إيميل التأكيد.
+      try {
+        const productsSnap = await getDocs(query(collection(db, "products"), limit(300)));
+        setPickerProducts(productsSnap.docs.map((row) => ({ id: row.id, ...row.data() })));
+      } catch { setPickerProducts([]); }
     } catch (err) {
       showToast("فشل تحميل البيانات: " + err.message, false);
     } finally {
@@ -187,6 +200,7 @@ export default function PromotionsPage() {
         subEnabled, subName, subType, subValue, subFirstOnly,
         gameEnabled, gamePercent, gameMissPercent, gameFirstOnly,
         nlTitle, nlSubtitle,
+        emailRecommendationHandles, emailRecommendationTopUp,
       };
       const expected = buildPromotionsSettings(formState);
       await updateDoc(doc(db, "settings", "siteSettings"), buildPromotionsSettingsPatch(formState));
@@ -339,6 +353,8 @@ export default function PromotionsPage() {
      Number(firstOrderDiscount)     !== Number(origSettings.firstOrderDiscount) ||
      Boolean(nextOrderEnabled)      !== Boolean(origSettings.nextOrderEmail?.enabled) ||
      Number(nextOrderPercent)       !== Number(origSettings.nextOrderEmail?.percent ?? 10) ||
+     String(emailRecommendationHandles || "").replace(/\s+/g, "") !== (Array.isArray(origSettings.orderEmailRecommendations?.productIds) ? origSettings.orderEmailRecommendations.productIds.join(",") : "") ||
+     Boolean(emailRecommendationTopUp) !== (origSettings.orderEmailRecommendations?.topUp !== false) ||
      JSON.stringify({ e: subEnabled, n: subName, t: subType, v: Number(subValue), f: subFirstOnly, ge: gameEnabled, gp: Number(gamePercent), gm: Number(gameMissPercent), gf: gameFirstOnly }) !==
        JSON.stringify({
          e: origSettings.subscriberDiscount?.enabled === true,
@@ -675,6 +691,29 @@ export default function PromotionsPage() {
                       </div>
                     </div>
                   )}
+                </div>
+
+                {/* ── منتجات «قد يعجبك أيضاً» في إيميل تأكيد الطلب ── */}
+                <div className="sm:col-span-2 border-t border-gray-100 pt-5">
+                  <div className="mb-3">
+                    <p className="text-xs font-bold text-gray-700">منتجات «قد يعجبك أيضاً» في إيميل تأكيد الطلب</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">
+                      تظهر لأي منتج ليس له قائمة خاصة به. لو المنتج المختار غير متاح أو مؤرشف يتم تخطيه واستكمال العدد من الاختيار التلقائي.
+                    </p>
+                  </div>
+                  <EmailRecommendationPicker
+                    products={pickerProducts}
+                    value={emailRecommendationHandles}
+                    onChange={setEmailRecommendationHandles}
+                  />
+                  <label className="flex items-center gap-2 mt-3 cursor-pointer">
+                    <input type="checkbox" checked={emailRecommendationTopUp}
+                      onChange={(e) => setEmailRecommendationTopUp(e.target.checked)}
+                      className="w-4 h-4 rounded cursor-pointer" />
+                    <span className="text-[11px] font-bold text-gray-600">
+                      إكمال العدد إلى 6 من الاختيار التلقائي عند اختيار أقل من ستة
+                    </span>
+                  </label>
                 </div>
 
                 {/* ── خصم المشتركين ── */}
