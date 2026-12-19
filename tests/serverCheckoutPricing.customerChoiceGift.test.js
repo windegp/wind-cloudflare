@@ -722,4 +722,13 @@ describe("server checkout quote: customer-choice gifts", () => {
     expect(q.customerChoiceGiftSelections).toHaveLength(1);
     expect(q.lineItems.reduce((sum, line) => sum + line.price * line.quantity, 0)).toBe(800);
   });
+  it("carries product category onto paid and gift line items for email recommendations", async () => {
+    firestoreMocks.state.docs.get("products/A").category = "tops";
+    firestoreMocks.state.docs.get("products/G").categories = ["tops", "gifts"];
+    const quote = await createServerCheckoutQuote(quoteInput());
+    expect(quote.lineItems.find((line) => line.productId === "A"))
+      .toMatchObject({ category: "tops" });
+    expect(quote.lineItems.find((line) => line.productId === "G"))
+      .toMatchObject({ categories: ["tops", "gifts"] });
+  });
 });

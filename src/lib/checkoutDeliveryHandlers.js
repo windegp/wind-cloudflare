@@ -1,6 +1,7 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
-import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
+import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { applyCheckoutCustomerEffects } from "@/lib/checkoutCustomerEffects";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
@@ -9,8 +10,13 @@ async function sendEmail({ order, idempotencyKey, admin }) {
   if (!process.env.RESEND_API_KEY) throw new OrderStoreError("EMAIL_NOT_CONFIGURED");
   const label = orderDisplayLabel(order);
   const reference = label.startsWith("#") ? label : `#${label}`;
+  const extras = admin ? {} : await getOrderEmailExtras({ orderId: order.orderId, customer: order.customer,
+    items: order.financials.lineItems, isFirstOrder: order.financials.isFirstOrder === true });
+  // وقت الطلب المحفوظ على الطلب نفسه (canonical createdAt أو «Created at»)
+  // عشان إعادة الإرسال من مسار الاستشفاء تفضل بنفس نافذة التسليم.
+  const orderDate = orderDateFromStored(order.createdAt ?? order["Created at"]) || undefined;
   const html = buildCheckoutEmails({ paymentMethod: order.paymentMethod, formData: order.customer,
-    orderNumber: orderDisplayLabel(order).replace(/^#/, ""), signedQuote: order.financials, orderId: order.orderId });
+    orderNumber: orderDisplayLabel(order).replace(/^#/, ""), signedQuote: order.financials, orderId: order.orderId, orderDate, ...extras });
   const response = await fetch("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ from: EMAIL_FROM, to: admin ? ADMIN_EMAIL : order.customer.email,
@@ -24,7 +30,14 @@ async function sendEmail({ order, idempotencyKey, admin }) {
 }
 export function checkoutDeliveryHandlers({ store = serverOrderStore } = {}) {
   return {
-    customer_counters: context => applyCheckoutCustomerEffects(context, { store }),
+    customer_counters: async context => {
+      const r = await applyCheckoutCustomerEffects(context, { store });
+      // الكود هدية في إيميل التأكيد — فشل كتابته مايفشّلش عدادات العميل.
+      try {
+        await ensureNextOrderCode({ orderId: context.order.orderId, customer: context.order.customer, isFirstOrder: context.order.financials?.isFirstOrder === true, store });
+      } catch (e) { console.error("[checkout] next-order code failed", e?.code || e?.message); }
+      return r;
+    },
     admin_email: context => sendEmail({ ...context, admin: true }),
     customer_email: context => sendEmail({ ...context, admin: false }),
     admin_push: async ({ order }) => {

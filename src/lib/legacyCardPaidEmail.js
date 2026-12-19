@@ -1,5 +1,7 @@
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
-import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
+import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
+import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { claimOrderSend, releaseOrderSend } from "@/lib/orderSendCap";
 
 function formDataFromOrder(order = {}) {
@@ -58,16 +60,37 @@ async function sendEmail({ to, subject, html, idempotencyKey }) {
  */
 export async function sendLegacyCardPaidEmails({ orderId, orderData, signedQuote } = {}) {
   if (!orderId || !orderData) return { sent: false, reason: "MISSING_ORDER" };
-  if (!(await claimOrderSend(orderId, 1))) return { sent: false, alreadySent: true };
-
   const formData = formDataFromOrder(orderData);
   const quote = signedQuote || quoteFromOrder(orderData);
+  const isTest = orderData.isTest === true;
+  // Order effects first, before the email claim: whoever loses the claim
+  // must not lose promo consumption or next-order code creation.
+  if (!isTest) {
+    try { await recordLegacyPromoUsage({ orderId, promo: quote.appliedPromo, customerId: formData.email || formData.phone }); }
+    catch (e) { console.error("[legacy-card-email] promo usage recording failed", e?.code || e?.message); }
+    try { await ensureNextOrderCode({ orderId, customer: formData, isFirstOrder: quote.isFirstOrder === true }); }
+    catch (e) { console.error("[legacy-card-email] next-order code failed", e?.code || e?.message); }
+  }
+  if (!(await claimOrderSend(orderId, 1))) return { sent: false, alreadySent: true };
+  // Same extras as every other confirmation path (next-order code on a
+  // first order, «قد يعجبك أيضاً», hero image); without this the webhook
+  // copy silently omitted those sections. Never throws.
+  const extras = isTest ? {} : await getOrderEmailExtras({
+    orderId,
+    customer: formData,
+    items: quote.lineItems || [],
+    isFirstOrder: quote.isFirstOrder === true,
+  });
   const { adminHtml, customerHtml } = buildCheckoutEmails({
     paymentMethod: "card_success",
     formData,
     orderNumber: orderId,
     signedQuote: quote,
     orderId,
+    // وقت الطلب المحفوظ، مش وقت الويب هوك — إعادة إرسال بعد نص الليل
+    // بتحافظ على نفس نافذة التسليم.
+    orderDate: orderDateFromStored(orderData["Created at"] ?? orderData.createdAt) || undefined,
+    ...extras,
   });
 
   // Customer first: if the page is open and races this webhook, the customer

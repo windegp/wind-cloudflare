@@ -117,6 +117,8 @@ export function buildTrustedCustomerChoiceGiftSelection(selection, product, trus
     selectedColor: stringValue(selection?.selectedColor),
     selectedSize: stringValue(selection?.selectedSize),
     qty: 1,
+    category: product.category || product.type || "",
+    categories: Array.isArray(product.categories) ? product.categories.map(String) : [],
     requestedProductId: requestedId,
   };
 }

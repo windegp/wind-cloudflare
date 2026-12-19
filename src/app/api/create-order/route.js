@@ -1,4 +1,6 @@
-import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
+import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
+import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { NextResponse } from 'next/server';
 import { 
   ADMIN_EMAIL, 
@@ -184,6 +186,15 @@ export async function POST(req) {
       }
     }
 
+    // Order effects before the email claim, so an early return on the
+    // claim cannot lose promo consumption or next-order code creation.
+    if (storedOrder?.isTest !== true) {
+      try { await recordLegacyPromoUsage({ orderId, promo: signedQuote.appliedPromo, customerId: formData?.email || formData?.phone }); }
+      catch (e) { console.error("[create-order] promo usage recording failed", e?.code || e?.message); }
+      try { await ensureNextOrderCode({ orderId, customer: formData, isFirstOrder: signedQuote.isFirstOrder === true }); }
+      catch (e) { console.error("[create-order] next-order code failed", e?.code || e?.message); }
+    }
+
     // Each order ID may trigger the emails and push only twice, so one signed quote
     // cannot be replayed to spam the admin or a customer address. Nothing is sent when blocked.
     // A paid legacy card confirmation is allowed exactly once; a replay returns success
@@ -241,7 +252,11 @@ export async function POST(req) {
       ? `0 ${CURRENCY} (شحن مجاني)`
       : `${actualShipping} ${CURRENCY}`;
     
-    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, orderId, signedQuote });
+    const emailExtras = storedOrder?.isTest === true ? {} : await getOrderEmailExtras({ orderId, customer: formData, items: trustedLineItems, isFirstOrder: signedQuote.isFirstOrder === true });
+    // نافذة التسليم من وقت الطلب المحفوظ، مش من وقت الإرسال — إعادة إرسال
+    // بعد نص الليل ماينفعش تغيّر الوعد.
+    const orderDate = orderDateFromStored(storedOrder?.["Created at"]) || undefined;
+    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, orderId, signedQuote, orderDate, ...emailExtras });
     const displayPaymentMethod = PAYMENT_METHOD_DISPLAY[paymentMethod?.toUpperCase()?.replace('-', '_')] || paymentMethod;
     const emailKeyPrefix = paymentMethod === "card_success"
       ? `order-${orderNumber}-card-paid`
