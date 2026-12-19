@@ -190,7 +190,7 @@ describe("createServerCheckoutQuote with a recovery token", () => {
         recoveryToken: TOKEN,
         promoCode: "NEWCODE",
       })
-    ).rejects.toThrow("كود الخصم غير صالح");
+    ).rejects.toThrow("كود الخصم غير معروف");
     expect(recoveryStoreMocks.getCartRecovery).toHaveBeenCalledWith(TOKEN);
   });
 
