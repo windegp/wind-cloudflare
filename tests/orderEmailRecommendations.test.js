@@ -122,6 +122,41 @@ describe("getOrderEmailExtras recommendations", () => {
     expect(extras.recommendations.map((p) => p.handle)).toEqual(["own-1", "own-2"]);
   });
 
+  it("keeps every valid manual pick across a multi-item order, in line order", async () => {
+    const inStock = [{ inventoryStatus: "IN_STOCK" }];
+    const store = makeStore({
+      products: [
+        // المنتج الأول في الطلب: اختيار غير متاح + منتج موجود في الطلب نفسه قبل اختيارين صالحين.
+        { id: "p1", handle: "p1", title: "p1", seo: { handle: "p1" }, variants: inStock,
+          metafields: { emailRecommendationHandles: "gone, p2, own-a, own-b" } },
+        // المنتج التاني: خمسة اختيارات صالحة.
+        { id: "p2", handle: "p2", title: "p2", seo: { handle: "p2" }, variants: inStock,
+          metafields: { emailRecommendationHandles: "own-c, own-d, own-e, own-f, own-g" } },
+        { id: "gone", handle: "gone", title: "gone", seo: { handle: "gone" }, variants: [{ inventoryStatus: "OUT_OF_STOCK" }] },
+        ...["own-a", "own-b", "own-c", "own-d", "own-e", "own-f", "own-g"].map((handle) => (
+          { id: handle, handle, title: handle, seo: { handle }, variants: inStock }
+        )),
+        // منتجات تلقائية كانت هتكمّل لو الاختيار اليدوي اتقصّ.
+        ...["auto-1", "auto-2", "auto-3"].map((handle) => (
+          { id: handle, handle, title: handle, seo: { handle }, variants: inStock }
+        )),
+      ],
+      settings: { orderEmailRecommendations: { productIds: [], topUp: true } },
+    });
+
+    const extras = await getOrderEmailExtras({
+      orderId: "WIND-3-AA", items: [{ productId: "p1" }, { productId: "p2" }], store,
+    });
+    const handles = extras.recommendations.map((p) => p.handle);
+
+    // الاختيارات الصالحة الستة بالظبط، بترتيب سطور الطلب — ولا اختيار تلقائي.
+    expect(handles).toEqual(["own-a", "own-b", "own-c", "own-d", "own-e", "own-f"]);
+    expect(handles).not.toContain("gone");
+    expect(handles).not.toContain("p2");
+    expect(handles).not.toContain("own-g");
+    expect(handles.some((h) => h.startsWith("auto-"))).toBe(false);
+  });
+
   it("falls back to the global slot, skipping unavailable picks and topping up", async () => {
     const store = makeStore({
       products: [

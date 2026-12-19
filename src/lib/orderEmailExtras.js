@@ -146,8 +146,18 @@ async function pickRecommendations({ items = [], store }) {
     }
   }
   const orderedSet = new Set(orderedKeys.map((key) => key.toLowerCase()));
-  const orderedProducts = catalog.filter((product) =>
-    productKeys(product).some((key) => orderedSet.has(key)));
+  // بحث بمفاتيح المنتج عشان نلاقي مستند كل سطر بترتيب سطور الطلب نفسه.
+  const byKey = new Map();
+  for (const product of catalog) {
+    for (const key of productKeys(product)) if (!byKey.has(key)) byKey.set(key, product);
+  }
+  const productForItem = (item) => {
+    for (const key of [item?.productId, item?.productHandle, item?.handle, item?.id]) {
+      const found = key ? byKey.get(String(key).toLowerCase()) : null;
+      if (found) return found;
+    }
+    return null;
+  };
 
   let settings = null;
   try { settings = await store.getData("settings", "siteSettings"); } catch { settings = null; }
@@ -155,16 +165,21 @@ async function pickRecommendations({ items = [], store }) {
   const globalHandles = normalizeRecommendationHandles(globalConfig.productIds);
   const topUp = globalConfig.topUp !== false;
 
-  // قوايم المنتجات المطلوبة نفسها (لو الأدمن حطّ لكل منتج قايمته).
-  const productPicks = [];
-  for (const product of orderedProducts) {
-    for (const handle of productEmailRecommendationHandles(product)) productPicks.push(handle);
+  // الاختيارات اليدوية: بترتيب سطور الطلب، ومن غير سقف قبل الفلترة — عشان
+  // اختيار صالح ميتشالش لصالح اختيار تلقائي لمجرد إنه جه بعد منتج غير متاح
+  // أو منتج موجود في الطلب. الفلترة (غير متاح/مكرر/مطلوب) بتحصل في
+  // resolveEmailRecommendations، والسقف بيتطبق بعدها.
+  const manualHandles = [];
+  for (const item of items || []) {
+    const product = productForItem(item);
+    if (!product) continue;
+    manualHandles.push(...productEmailRecommendationHandles(product));
   }
 
   const automatic = selectRecommendations(catalog, items, { limit: MAX_EMAIL_RECOMMENDATIONS });
   return resolveEmailRecommendations({
     sources: [
-      productsForHandles(normalizeRecommendationHandles(productPicks), catalog),
+      productsForHandles(normalizeRecommendationHandles(manualHandles, { limit: Infinity }), catalog),
       productsForHandles(globalHandles, catalog),
       automatic,
     ],
