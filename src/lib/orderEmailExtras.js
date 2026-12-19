@@ -1,18 +1,29 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
+import { getVariantBehavior, isProductHiddenFromListings } from "@/lib/inventoryHelpers";
+import { isProductVisible } from "@/lib/variantOptions";
 
 // Pure selection: chosen (showInOrderEmail) first; otherwise same-category
-// random, then any random. Ordered products and out-of-stock never appear.
+// random, then any random. Ordered products and unavailable products never appear.
 export function productCategories(p = {}) {
   const out = [];
   for (const v of [p.category, p.type, p.collections]) if (typeof v === "string" && v) out.push(v);
   for (const v of [p.categories, p.collectionIds]) if (Array.isArray(v)) out.push(...v.map(String));
   return [...new Set(out)];
 }
-export function isInStock(p = {}) {
-  if (p.status && p.status !== "active") return false;
-  const stock = p.inventory_quantity ?? p.stock;
-  return stock == null || Number(stock) > 0;
+// نفس تعريف المتجر بالظبط: منتج ظاهر + عنده variant واحد على الأقل قابل
+// للشراء (inventoryHelpers.getVariantBehavior)، والمنتجات القديمة بدون
+// variants بترجع لنفس fallback صفحة المنتج (quantity أو sellOutOfStock).
+// مفيش تعريف تاني لـ«متوفر» هنا.
+export function isAvailable(p = {}) {
+  if (!isProductVisible(p)) return false;
+  if (isProductHiddenFromListings(p.variants)) return false;
+  const variants = Array.isArray(p.variants) ? p.variants : [];
+  if (variants.length) {
+    return variants.some((v) => getVariantBehavior(v?.inventoryStatus).canPurchase);
+  }
+  return Number(p.quantity) > 0 || p.sellOutOfStock === "Yes";
 }
+export const isInStock = isAvailable;
 export function selectRecommendations(products, orderedItems, { limit = 6, random = Math.random } = {}) {
   const ordered = new Set();
   const cats = new Set();
@@ -28,7 +39,7 @@ export function selectRecommendations(products, orderedItems, { limit = 6, rando
       productCategories(p).forEach(c => cats.add(c));
     }
   }
-  const pool = (products || []).filter(p => isInStock(p) &&
+  const pool = (products || []).filter(p => isAvailable(p) &&
     ![p.id, p.handle, p.slug, p.seo?.handle].some(k => k && ordered.has(String(k))));
   const shuffle = arr => arr.map(v => [random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
   const chosen = pool.filter(p => p.showInOrderEmail === true);

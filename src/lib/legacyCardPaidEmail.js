@@ -1,5 +1,5 @@
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
-import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
 import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { claimOrderSend, releaseOrderSend } from "@/lib/orderSendCap";
@@ -87,6 +87,9 @@ export async function sendLegacyCardPaidEmails({ orderId, orderData, signedQuote
     orderNumber: orderId,
     signedQuote: quote,
     orderId,
+    // وقت الطلب المحفوظ، مش وقت الويب هوك — إعادة إرسال بعد نص الليل
+    // بتحافظ على نفس نافذة التسليم.
+    orderDate: orderDateFromStored(orderData["Created at"] ?? orderData.createdAt) || undefined,
     ...extras,
   });
 

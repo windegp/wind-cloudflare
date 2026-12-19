@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { writeFileSync } from "fs";
-import { buildBreakdownRows, buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { buildBreakdownRows, buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
 
 const formData = { firstName: "Ali", lastName: "Hassan", phone: "01000000000", address: "12 Nasr St", city: "Cairo", governorate: "Cairo", email: "a@b.com" };
 const quote = {
@@ -98,5 +98,35 @@ describe("new customer email sections", () => {
     expect(customerHtml).toContain("من الأحد، 20 ديسمبر إلى الأربعاء، 23 ديسمبر");
     expect(customerHtml).not.toContain("الاثنين، 21 ديسمبر");
     expect(customerHtml).not.toContain("الخميس، 24 ديسمبر");
+  });
+});
+
+describe("order date comes from the order, never from send time", () => {
+  it("reads the stored Cairo wall-clock stamp and ISO stamps", async () => {
+    const wall = orderDateFromStored("2026-12-21 23:50:00");
+    expect(wall).toBeInstanceOf(Date);
+    // نفس اللحظة اللي بتطلع من ISO صريح بنفس ساعة حائط القاهرة.
+    expect(wall.toISOString()).toBe("2026-12-21T21:50:00.000Z");
+    expect(orderDateFromStored("2026-07-01 23:50:00").toISOString()).toBe("2026-07-01T20:50:00.000Z"); // توقيت صيفي +3
+    expect(orderDateFromStored("2026-12-21T21:50:00.000Z").toISOString()).toBe("2026-12-21T21:50:00.000Z");
+    expect(orderDateFromStored("")).toBeNull();
+    expect(orderDateFromStored(undefined)).toBeNull();
+    expect(orderDateFromStored("not a date")).toBeNull();
+  });
+
+  it("keeps the same window when the email is rebuilt after midnight", () => {
+    const orderDate = new Date("2026-12-21T21:50:00.000Z"); // الاثنين 23:50 القاهرة
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-21T21:55:00.000Z"));
+      const first = buildCheckoutEmails({ paymentMethod: "cod", formData, orderNumber: "9", signedQuote: quote, orderDate }).customerHtml;
+      vi.setSystemTime(new Date("2026-12-22T06:20:00.000Z")); // بعد نص الليل بكتير
+      const resend = buildCheckoutEmails({ paymentMethod: "cod", formData, orderNumber: "9", signedQuote: quote, orderDate }).customerHtml;
+      expect(first).toContain("من الأربعاء، 23 ديسمبر إلى الأحد، 27 ديسمبر");
+      expect(resend).toContain("من الأربعاء، 23 ديسمبر إلى الأحد، 27 ديسمبر");
+      expect(resend).not.toContain("الخميس، 24 ديسمبر");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

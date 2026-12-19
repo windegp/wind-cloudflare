@@ -1,6 +1,6 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
-import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
 import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { applyCheckoutCustomerEffects } from "@/lib/checkoutCustomerEffects";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
@@ -12,8 +12,11 @@ async function sendEmail({ order, idempotencyKey, admin }) {
   const reference = label.startsWith("#") ? label : `#${label}`;
   const extras = admin ? {} : await getOrderEmailExtras({ orderId: order.orderId, customer: order.customer,
     items: order.financials.lineItems, isFirstOrder: order.financials.isFirstOrder === true });
+  // وقت الطلب المحفوظ على الطلب نفسه (canonical createdAt أو «Created at»)
+  // عشان إعادة الإرسال من مسار الاستشفاء تفضل بنفس نافذة التسليم.
+  const orderDate = orderDateFromStored(order.createdAt ?? order["Created at"]) || undefined;
   const html = buildCheckoutEmails({ paymentMethod: order.paymentMethod, formData: order.customer,
-    orderNumber: orderDisplayLabel(order).replace(/^#/, ""), signedQuote: order.financials, orderId: order.orderId, ...extras });
+    orderNumber: orderDisplayLabel(order).replace(/^#/, ""), signedQuote: order.financials, orderId: order.orderId, orderDate, ...extras });
   const response = await fetch("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ from: EMAIL_FROM, to: admin ? ADMIN_EMAIL : order.customer.email,

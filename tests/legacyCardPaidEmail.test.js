@@ -114,3 +114,25 @@ describe("sendLegacyCardPaidEmails extras + promo usage", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("resend keeps the original delivery window", () => {
+  it("uses the order's own Created at, not the webhook/send time", async () => {
+    vi.useFakeTimers();
+    try {
+      // الطلب: الاثنين ٢١ ديسمبر ٢٣:٥٠ القاهرة. الإرسال: الثلاثاء ٠٠:٢٠ القاهرة.
+      vi.setSystemTime(new Date("2026-12-21T22:20:00.000Z"));
+      const result = await sendLegacyCardPaidEmails({
+        orderId: "WIND-1-AB",
+        orderData: { ...order, "Created at": "2026-12-21 23:50:00" },
+      });
+      expect(result.sent).toBe(true);
+      const customer = fetch.mock.calls.map(([, init]) => JSON.parse(init.body).html)
+        .find((html) => !html.includes("/admin/orders/"));
+      expect(customer).toContain("من الأربعاء، 23 ديسمبر إلى الأحد، 27 ديسمبر");
+      expect(customer).not.toContain("الخميس، 24 ديسمبر");
+      expect(customer).not.toContain("الاثنين، 28 ديسمبر");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

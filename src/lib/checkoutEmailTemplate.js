@@ -23,6 +23,45 @@ export function buildBreakdownRows(signedQuote) {
   return { subtotal, shipping, discountRows, saved, total: Number(signedQuote.total) };
 }
 
+// توقيت القاهرة للقيمة المحفوظة على الطلب: "YYYY-MM-DD HH:mm(:ss)" زي
+// getCairoTimestamp، أو ISO. بيرجع Date أو null لو القيمة مش صالحة.
+// الهدف: نافذة التسليم تتحسب من وقت الطلب نفسه، مش من وقت إرسال الإيميل —
+// إعادة الإرسال بعد نص الليل لازم توعد بنفس النافذة.
+const CAIRO_TZ = "Africa/Cairo";
+const cairoFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CAIRO_TZ, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+});
+function cairoWallParts(date) {
+  const parts = cairoFormatter.formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  return { y: +get("year"), mo: +get("month"), d: +get("day"), h: +get("hour"), mi: +get("minute"), s: +get("second") };
+}
+// ساعة حائط القاهرة → اللحظة الحقيقية، بفرق التوقيت الصحيح وقتها (صيف/شتاء).
+function instantFromCairoWall(y, mo, d, h, mi, s) {
+  const target = Date.UTC(y, mo - 1, d, h, mi, s);
+  let guess = target;
+  for (let i = 0; i < 3; i++) {
+    const p = cairoWallParts(new Date(guess));
+    const delta = Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) - target;
+    if (!delta) break;
+    guess -= delta;
+  }
+  return new Date(guess);
+}
+export function orderDateFromStored(value) {
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value : null;
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const wall = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (wall) {
+    const [, y, mo, d, h, mi, s] = wall;
+    return instantFromCairoWall(+y, +mo, +d, +h, +mi, +(s || 0));
+  }
+  const parsed = new Date(raw);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
 export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, signedQuote, orderId, nextOrderDiscount = null, recommendations = [], orderDate = new Date(), heroImage = '' }) {
   const trustedSubtotal = signedQuote.subtotal;
   const trustedTotal = signedQuote.total;
@@ -224,7 +263,10 @@ export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, sign
       if (found) found.quantity += Number(item.quantity ?? item.qty) || 1;
       else agg.push({ key, ...item, quantity: Number(item.quantity ?? item.qty) || 1 });
     }
-    const cairo = new Date(new Date(orderDate).toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
+    // نافذة التسليم بتتحسب من وقت الطلب (orderDate) اللي بيحدده المستدعي من
+    // الطلب المحفوظ؛ الافتراضي «دلوقتي» للطلبات الجديدة بس.
+    const baseOrderDate = orderDate instanceof Date && Number.isFinite(orderDate.getTime()) ? orderDate : new Date();
+    const cairo = new Date(baseOrderDate.toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
     // «٢ - ٥ أيام عمل» المنشورة للعميل بتبدأ من تأكيد الطلب، فبنعدّ من يوم
     // الطلب نفسه: أول يوم عمل بعد التأكيد هو اليوم ١ (الجمعة مستثناة).
     const addBusiness = (n) => { const d = new Date(cairo); let c = 0;

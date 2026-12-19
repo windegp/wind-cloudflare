@@ -1,4 +1,4 @@
-import { buildCheckoutEmails } from "@/lib/checkoutEmailTemplate";
+import { buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
 import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { recordLegacyPromoUsage } from "@/lib/legacyPromoUsage";
 import { NextResponse } from 'next/server';
@@ -253,7 +253,10 @@ export async function POST(req) {
       : `${actualShipping} ${CURRENCY}`;
     
     const emailExtras = storedOrder?.isTest === true ? {} : await getOrderEmailExtras({ orderId, customer: formData, items: trustedLineItems, isFirstOrder: signedQuote.isFirstOrder === true });
-    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, orderId, signedQuote, ...emailExtras });
+    // نافذة التسليم من وقت الطلب المحفوظ، مش من وقت الإرسال — إعادة إرسال
+    // بعد نص الليل ماينفعش تغيّر الوعد.
+    const orderDate = orderDateFromStored(storedOrder?.["Created at"]) || undefined;
+    const { adminHtml: htmlContent, customerHtml: customerHtmlContent } = buildCheckoutEmails({ paymentMethod, formData, orderNumber, orderId, signedQuote, orderDate, ...emailExtras });
     const displayPaymentMethod = PAYMENT_METHOD_DISPLAY[paymentMethod?.toUpperCase()?.replace('-', '_')] || paymentMethod;
     const emailKeyPrefix = paymentMethod === "card_success"
       ? `order-${orderNumber}-card-paid`

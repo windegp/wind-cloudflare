@@ -152,6 +152,24 @@ describe("POST /api/create-order", () => {
     expect(customerHtml).not.toContain("#1852");
   });
 
+  it("keeps the original delivery window when the confirmation is re-sent after midnight", async () => {
+    // الطلب: الاثنين ٢١ ديسمبر ٢٣:٥٠ القاهرة. الإرسال/الإعادة: الثلاثاء ٠٠:٢٠.
+    assertStoredOrderMatches.mockResolvedValueOnce({ "Created at": "2026-12-21 23:50:00" });
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-21T22:20:00.000Z"));
+      const quoteToken = await signCheckoutQuote(quote, "WIND-26570-8H");
+      const res = await call({ paymentMethod: "cod", orderId: "WIND-26570-8H", quoteToken, subtotal: 500, shipping: 50, total: 550, formData });
+      expect(res.status).toBe(200);
+      const customerHtml = fetch.mock.calls.map(([, init]) => JSON.parse(init.body).html)
+        .find((html) => !html.includes("/admin/orders/"));
+      expect(customerHtml).toContain("من الأربعاء، 23 ديسمبر إلى الأحد، 27 ديسمبر");
+      expect(customerHtml).not.toContain("الخميس، 24 ديسمبر");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rejects before sending when the stored order does not match the request", async () => {
     const { OrderStoreError } = await import("@/lib/serverOrderStore");
     assertStoredOrderMatches.mockRejectedValueOnce(new OrderStoreError("ORDER_STATE_MISMATCH", 409));
