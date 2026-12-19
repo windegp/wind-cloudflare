@@ -2,6 +2,10 @@
 
 import { DEFAULT_NEWSLETTER_SUBTITLE, DEFAULT_NEWSLETTER_TITLE } from "@/lib/subscriberDiscount";
 import { adminFetch } from "@/lib/adminFetch";
+import {
+  validatePromotionsSettings, buildPromotionsSettings, buildPromotionsSettingsPatch,
+  compareSavedSettings, describeSettingsSaveFailure, describeBlockedSave,
+} from "@/lib/promotionsSettingsSave";
 import { useState, useEffect, useCallback } from "react";
 import { getDb } from "@/lib/firebase";
 import { doc, getDoc, updateDoc } from "firebase/firestore/lite";
@@ -153,63 +157,50 @@ export default function PromotionsPage() {
     setConflicts(warns);
   }, [codes, freeShippingThreshold]);
 
+  // النجاح بيختفي لوحده؛ الفشل بيفضل لحد ما الموظف يقفله — عشان فشل الحفظ
+  // مايعدّيش كنجاح لمجرد إن التوست اختفى.
   const showToast = (msg, ok = true) => {
-    setToast({ msg, ok });
-    setTimeout(() => setToast(null), 3500);
+    setToast({ msg, ok, sticky: !ok });
+    if (ok) setTimeout(() => setToast((current) => (current && current.ok ? null : current)), 3500);
   };
+  const dismissToast = () => setToast(null);
 
   // ── حفظ إعدادات الشحن مباشرة في Firestore ───────────────────
   const saveSettings = async () => {
-    if (Number(shippingCost) < 0)            return showToast("تكلفة الشحن لا يمكن أن تكون سالبة", false);
-    if (Number(freeShippingThreshold) < 0)   return showToast("الحد الأدنى للشحن المجاني لا يمكن أن يكون سالباً", false);
     setSaving(true);
     try {
       const db = getDb();
-      // تحقق منطقي على خصم الطلب الأول
-      if (firstOrderEnabled && (Number(firstOrderDiscount) <= 0 || Number(firstOrderDiscount) > 100)) {
-        return showToast("نسبة خصم الطلب الأول يجب أن تكون بين 1% و100%", false);
+      // التحقق في مكان واحد؛ الحقل اللي منع الحفظ بيتسمّى في الرسالة.
+      const validation = validatePromotionsSettings({
+        shippingCost, freeShippingThreshold, firstOrderEnabled, firstOrderDiscount,
+        gameEnabled, gamePercent, gameMissPercent,
+        subEnabled, subValue, subType, subName,
+      });
+      if (!validation.ok) {
+        showToast(describeBlockedSave(validation), false);
+        return;
       }
-      if (gameEnabled) {
-        const gp = Number(gamePercent), gm = Number(gameMissPercent);
-        if (!(gp > 0) || gp > 100) return showToast("نسبة خصم اللعبة يجب أن تكون بين 1% و100%", false);
-        if (!(gm >= 0) || gm > gp) return showToast("نسبة عدم الإحراز يجب ألا تتجاوز نسبة خصم اللعبة", false);
-      }
-      if (subEnabled) {
-        const v = Number(subValue);
-        if (!(v > 0) || (subType === "percent" && v > 100)) {
-          return showToast("قيمة خصم المشتركين غير صحيحة (النسبة بين 1% و100%)", false);
-        }
-        if (!String(subName).trim()) return showToast("اكتب اسم خصم المشتركين", false);
-      }
-      const subscriberDiscount = {
-        enabled: Boolean(subEnabled),
-        name: String(subName).trim().slice(0, 60),
-        type: subType === "fixed" ? "fixed" : "percent",
-        value: Number(subValue) || 0,
-        firstOrderOnly: Boolean(subFirstOnly),
+      // نفس القيم بتُستخدم للكتابة وللتحقق بعد الحفظ (مصدر واحد).
+      const formState = {
+        shippingCost, freeShippingThreshold, firstOrderEnabled, firstOrderDiscount,
+        nextOrderEnabled, nextOrderPercent,
+        subEnabled, subName, subType, subValue, subFirstOnly,
+        gameEnabled, gamePercent, gameMissPercent, gameFirstOnly,
+        nlTitle, nlSubtitle,
       };
-      await updateDoc(doc(db, "settings", "siteSettings"), {
-        "promotions.subscriberDiscount":    subscriberDiscount,
-        "promotions.subscriberGame":        { enabled: Boolean(gameEnabled), percent: Math.max(0, Math.min(100, Number(gamePercent) || 0)), missPercent: Math.max(0, Math.min(100, Number(gameMissPercent) || 0)), firstOrderOnly: Boolean(gameFirstOnly) },
-        "promotions.newsletterTitle":       String(nlTitle).trim().slice(0, 80),
-        "promotions.newsletterSubtitle":    String(nlSubtitle).trim().slice(0, 80),
-        "promotions.shippingCost":          Number(shippingCost),
-        "promotions.freeShippingThreshold": Number(freeShippingThreshold),
-        "promotions.firstOrderEnabled":     Boolean(firstOrderEnabled),
-        "promotions.firstOrderDiscount":    Number(firstOrderDiscount),
-        "promotions.nextOrderEmail":        { enabled: Boolean(nextOrderEnabled), percent: Number(nextOrderPercent) || 0 },
-      });
-      setOrigSettings({
-        subscriberDiscount,
-        subscriberGame: { enabled: Boolean(gameEnabled), percent: Number(gamePercent) || 0, missPercent: Number(gameMissPercent) || 0, firstOrderOnly: Boolean(gameFirstOnly) },
-        newsletterTitle: String(nlTitle).trim(),
-        newsletterSubtitle: String(nlSubtitle).trim(),
-        shippingCost: Number(shippingCost),
-        freeShippingThreshold: Number(freeShippingThreshold),
-        firstOrderEnabled: Boolean(firstOrderEnabled),
-        firstOrderDiscount: Number(firstOrderDiscount),
-        nextOrderEmail: { enabled: Boolean(nextOrderEnabled), percent: Number(nextOrderPercent) || 0 },
-      });
+      const expected = buildPromotionsSettings(formState);
+      await updateDoc(doc(db, "settings", "siteSettings"), buildPromotionsSettingsPatch(formState));
+
+      // قراءة تحقق: نقرأ المستند تاني ونقارن اللي رجع باللي اتبعت.
+      const readBack = await getDoc(doc(db, "settings", "siteSettings"));
+      const storedPromotions = readBack.exists() ? (readBack.data()?.promotions ?? null) : null;
+      const comparison = compareSavedSettings({ promotions: expected }, { promotions: storedPromotions });
+      if (!comparison.ok) {
+        showToast(describeSettingsSaveFailure(comparison.mismatches), false);
+        return;
+      }
+
+      setOrigSettings(expected);
       // مسح KV cache عشان التغييرات تنعكس فوراً على الموقع
       await adminFetch("/api/revalidate", {
         method: "POST",
@@ -218,7 +209,7 @@ export default function PromotionsPage() {
       });
       showToast("تم حفظ إعدادات الشحن ✓");
     } catch (err) {
-      showToast("فشل الحفظ: " + err.message, false);
+      showToast("فشل الحفظ: " + (err?.message || "خطأ غير معروف"), false);
     } finally {
       setSaving(false);
     }
@@ -368,11 +359,17 @@ export default function PromotionsPage() {
 
       {/* Toast */}
       {toast && (
-        <div className={`fixed top-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold flex items-center gap-2 ${
+        <div className={`fixed top-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold flex items-start gap-2 max-w-[min(92vw,640px)] ${
           toast.ok ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
         }`}>
-          {toast.ok ? <CheckCircle2 size={16}/> : <AlertCircle size={16}/>}
-          {toast.msg}
+          <span className="mt-0.5 shrink-0">{toast.ok ? <CheckCircle2 size={16}/> : <AlertCircle size={16}/>}</span>
+          <span className="whitespace-pre-line leading-6 flex-1">{toast.msg}</span>
+          {toast.sticky && (
+            <button onClick={dismissToast} aria-label="إغلاق" title="إغلاق"
+              className="shrink-0 opacity-80 hover:opacity-100 cursor-pointer">
+              <X size={16}/>
+            </button>
+          )}
         </div>
       )}
 
