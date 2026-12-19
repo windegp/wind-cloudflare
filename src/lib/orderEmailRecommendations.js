@@ -6,9 +6,10 @@
 
 export const MAX_EMAIL_RECOMMENDATIONS = 6;
 
-/** تطبيع قايمة handles (نص مفصول بفواصل أو مصفوفة): تنظيف، إزالة التكرار،
- *  وحد أقصى 6 مع الحفاظ على الترتيب. */
-export function normalizeRecommendationHandles(value) {
+/** تطبيع قايمة handles (نص مفصول بفواصل أو مصفوفة): تنظيف وإزالة التكرار مع
+ *  الحفاظ على الترتيب. الحد الافتراضي 6، وبنسيب limit=Infinity لما نجمع
+ *  اختيارات أكتر من منتج قبل ما نفلتر غير المتاح/المكرر/المطلوب. */
+export function normalizeRecommendationHandles(value, { limit = MAX_EMAIL_RECOMMENDATIONS } = {}) {
   const list = Array.isArray(value) ? value : String(value ?? "").split(",");
   const seen = new Set();
   const out = [];
@@ -17,7 +18,7 @@ export function normalizeRecommendationHandles(value) {
     if (!handle || seen.has(handle)) continue;
     seen.add(handle);
     out.push(handle);
-    if (out.length >= MAX_EMAIL_RECOMMENDATIONS) break;
+    if (out.length >= limit) break;
   }
   return out;
 }
