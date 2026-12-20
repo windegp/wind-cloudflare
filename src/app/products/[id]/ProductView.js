@@ -886,10 +886,10 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                 </svg>
               ) : (presentation.buttonText)}
             </button>
-            <div className="grid grid-cols-3 items-stretch bg-white border border-[#E0E0E0] w-[72px] shrink-0 rounded-lg overflow-hidden">
-              <button onClick={() => setQuantity(q => q + 1)} aria-label="زيادة الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Plus size={13} /></button>
-              <span className="flex items-center justify-center text-[#111] text-sm font-medium border-x border-[#E0E0E0]">{quantity}</span>
-              <button onClick={() => setQuantity(q => q > 1 ? q-1 : 1)} aria-label="تقليل الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Minus size={13} /></button>
+            <div className="flex items-center justify-between bg-[#F2F2F2] border border-[#E0E0E0] px-1 w-[72px] shrink-0 rounded-lg">
+              <button onClick={() => setQuantity(q => q + 1)} className="text-[#888] hover:text-black p-1"><Plus size={13} /></button>
+              <span className="text-[#111] text-sm font-medium">{quantity}</span>
+              <button onClick={() => setQuantity(q => q > 1 ? q-1 : 1)} className="text-[#888] hover:text-black p-1"><Minus size={13} /></button>
             </div>
           </div>
 
@@ -1309,10 +1309,10 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                   presentation.buttonText
                 )}
               </button>
-              <div className="grid grid-cols-3 items-stretch bg-white border border-[#E0E0E0] w-[84px] shrink-0 rounded-lg overflow-hidden">
-                <button onClick={() => setQuantity(q => q+1)} aria-label="زيادة الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Plus size={14} /></button>
-                <span className="flex items-center justify-center text-[#111] text-sm font-medium border-x border-[#E0E0E0]">{quantity}</span>
-                <button onClick={() => setQuantity(q => q>1?q-1:1)} aria-label="تقليل الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Minus size={14} /></button>
+              <div className="flex items-center justify-between bg-white border border-[#E0E0E0] px-1 w-[84px] shrink-0">
+                <button onClick={() => setQuantity(q => q+1)} className="text-[#888] hover:text-black p-2"><Plus size={14} /></button>
+                <span className="text-[#111] text-sm font-medium">{quantity}</span>
+                <button onClick={() => setQuantity(q => q>1?q-1:1)} className="text-[#888] hover:text-black p-2"><Minus size={14} /></button>
               </div>
             </div>
             <BundleWidget product={product} />
