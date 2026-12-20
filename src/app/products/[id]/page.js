@@ -80,7 +80,11 @@ export async function generateMetadata({ params }) {
     };
   }
 
-  if (!product) return { title: "المنتج غير موجود | WIND" };
+  // منتج غير موجود: notFound() هنا (مش جوّا الصفحة بس) عشان الحالة تتحدد قبل
+  // ما الرد يبدأ يتبعت. المسار فيه loading.js، فالصفحة بتتبعت 200 وهي بتعمل
+  // stream، والـnotFound() جوّاها بيغيّر الواجهة ويسيب الـstatus 200 — وده اللي
+  // كان بيخلّي /products/2 يرجّع 200 بعنوان "المنتج غير موجود".
+  if (!product) notFound();
 
   // عنوان ووصف SEO من خانات الإدارة (seo.title/seo.description) — قرار إسلام:
   // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.

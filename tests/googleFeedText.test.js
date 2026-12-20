@@ -91,6 +91,17 @@ describe("buildFeedDescription", () => {
     expect(burgundy).not.toBe(black);
   });
 
+  it("keeps the variant facts inside the length cap when the base copy is long", () => {
+    const longCopy = `مقدمة المنتج ${'جملة وصف طويلة جدا '.repeat(70)}`;
+    const red = buildFeedDescription({ description: longCopy, color: "أحمر", size: "M" });
+    const blue = buildFeedDescription({ description: longCopy, color: "أزرق", size: "M" });
+
+    expect(red.length).toBeLessThanOrEqual(1000);
+    expect(red).toContain("اللون: أحمر");
+    expect(red).toContain("المقاس: M");
+    expect(red).not.toBe(blue);
+  });
+
   it("lists available colors and sizes on non-variant rows", () => {
     const description = buildFeedDescription({
       ...base,
