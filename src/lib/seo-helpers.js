@@ -3,6 +3,7 @@
 // دوال بناء JSON-LD بسيطة، بدون أي علاقة بـ Tracking/Pixel/CAPI/GA4/Catalog.
 // الهدف فقط: تفادي تكرار نفس الـ schema في أكثر من مكان.
 
+import { buildFeedDescription } from "./googleFeedText";
 import { CONTACT_INFO } from "./contactInfo";
 import { extractProductColorsSizes, extractProductVariants, isProductVisible, resolveRequestedColor } from "./variantOptions";
 import { getVariantBehavior, INVENTORY_STATUS } from "./inventoryHelpers";
@@ -21,6 +22,11 @@ export function buildMerchantReturnPolicyJsonLd(settings) {
     returnPolicyCountry: "EG",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: settings?.returnPolicy?.merchantReturnDays ?? 14,
+    // طريقة الإرجاع ورسومها — من سياسة الاسترجاع المنشورة: العميل بيرجع المنتج
+    // بالشحن (مفيش فرع استلام)، وبيدفع شحن الإرجاع في حالة تغيير الرأي، ومجاني
+    // في حالة العيب أو استلام منتج خطأ (itemDefectReturnFees تحت).
+    returnMethod: "https://schema.org/ReturnByMail",
+    returnFees: "https://schema.org/ReturnShippingFees",
     itemDefectReturnFees: "https://schema.org/FreeReturn",
     customerRemorseReturnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
   };
@@ -304,6 +310,23 @@ export function buildProductJsonLd(product, id, { availability, shippingDetails,
       if (primaryImage) variantJsonLd.image = primaryImage;
       if (variant.color) variantJsonLd.color = variant.color;
       if (variant.size) variantJsonLd.size = variant.size;
+      // وصف لكل variant: جوجل بتعتبر كل Product (كل تركيبة) عنصر منفصل في
+      // merchant listings، وكانت بتشتكي إن الوصف ناقص على 137 من 141 عنصر لأن
+      // الأب بس هو اللي كان بياخد description. بنستخدم نفس مولّد نص الفيد
+      // (googleFeedText) عشان الصفحة والفيد يقولوا نفس الكلام، ونفس المصدر
+      // (seo.description ثم description المنتج) بدون أي معلومة جديدة.
+      const variantDescription = buildFeedDescription({
+        seoDescription: (product.seo?.description || "").trim(),
+        description: product.description,
+        material,
+        fit: product.metafields?.fit || "",
+        fabric: product.metafields?.fabric || "",
+        color: variant.color || "",
+        size: variant.size || "",
+        colors,
+        sizes,
+      });
+      if (variantDescription) variantJsonLd.description = variantDescription;
 
       const variantColor = variesByColor ? resolveRequestedColor(product, variant.color) : "";
       const variantUrl = variantColor
