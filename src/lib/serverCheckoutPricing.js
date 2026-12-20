@@ -28,6 +28,38 @@ const MAX_CART_LINES = 50;
 const MAX_QTY_PER_LINE = 100;
 const MAX_TOTAL_UNITS = 500;
 
+// ⚠️ قايمة الحقول اللي التسعير بيقراها من مستند المنتج — مكان واحد بس.
+// أي خصم/عرض/باقة جديدة تحتاج حقل جديد من المنتج لازم تضيفه هنا الأول؛
+// اختبار tests/serverCheckoutPricing.productFields.test.js بيفشل لو الكود
+// قرأ حقل مش موجود في القايمة، فمفيش حقل بيوصل للتسعير من غير ما يتسجل هنا.
+// (id و_resolvedIdentifiers مش حقول في المستند — الكود هو اللي بيضيفهم.)
+export const PRODUCT_PRICING_FIELDS = Object.freeze([
+  "handle",
+  "title",
+  "price",
+  "compareAtPrice",
+  "status",
+  "redirectedTo",
+  "variants",
+  "images",
+  "image",
+  "mainImage",
+  "mainImageUrl",
+  "folderName",
+  "colorSwatches",
+  "metafields",
+  "category",
+  "categories",
+  "type",
+]);
+
+// المفاتيح المستخدمة جوه metafields (نفس القاعدة: تُسجَّل هنا قبل الاستخدام).
+export const PRODUCT_PRICING_METAFIELD_KEYS = Object.freeze([
+  "bundleProducts",
+  "bundleDiscount",
+  "bundleFreeShipping",
+]);
+
 export class CheckoutQuoteError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -184,7 +216,18 @@ async function resolveCartItems(db, cartItems) {
   let totalUnits = 0;
   const resolved = [];
 
-  for (const item of cartItems) {
+  // قراءة المنتجات بتبدأ كلها مع بعض بدل ما كل سطر يستنى اللي قبله.
+  // التحقق بيفضل بنفس الترتيب بالظبط: بنتحقق من السطر وبعدين بنستنى قرايته هو
+  // بس، فأول سطر فيه مشكلة بيرمي نفس الرسالة ونفس الكود زي الأول.
+  const productReads = cartItems.map((item) => {
+    const read = getProductByIdentifier(db, item);
+    // السطر ده ممكن ما يتوصلش ليه لو سطر قبله رمى خطأ؛ بنمنع unhandled rejection.
+    read.catch(() => {});
+    return read;
+  });
+
+  for (let cartIndex = 0; cartIndex < cartItems.length; cartIndex += 1) {
+    const item = cartItems[cartIndex];
     const qty = Number(item?.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_LINE) {
       throw new CheckoutQuoteError("كمية أحد المنتجات غير صالحة. راجع السلة.");
@@ -194,7 +237,7 @@ async function resolveCartItems(db, cartItems) {
       throw new CheckoutQuoteError("عدد القطع في السلة يتجاوز الحد المسموح.");
     }
 
-    const product = await getProductByIdentifier(db, item);
+    const product = await productReads[cartIndex];
     if (!matchesVariant(product, item)) {
       throw new CheckoutQuoteError("أحد المقاسات أو الألوان المختارة لم يعد متاحاً. راجع خيارات المنتج.", 409);
     }
@@ -331,18 +374,19 @@ export async function checkFirstOrder(email, phone) {
   const normalizedPhone = normalizePhone(phone);
   if (!normalizedEmail || !normalizedEmail.includes("@") || normalizedPhone.length < 11) return false;
 
-  const [emailData, phoneDocData] = await Promise.all([
+  // الثلاث قراءات بتبدأ مع بعض: الاستعلام مش محتاج نتيجة القراءتين، فمفيش
+  // سبب يستنى دورها. النتيجة واحدة بنفس الترتيب (إيميل، موبايل، ثم الاستعلام).
+  const [emailData, phoneDocData, phoneHits] = await Promise.all([
     serverOrderStore.getData("Customers", normalizedEmail),
     serverOrderStore.getData("Customers", normalizedPhone),
+    serverOrderStore.query("Customers", {
+      filters: [{ field: "Phone", op: "EQUAL", value: String(phone).trim() }],
+      limit: 1,
+    }),
   ]);
 
   if (emailData && Number(emailData["Total Orders"] || 0) > 0) return false;
   if (phoneDocData && Number(phoneDocData["Total Orders"] || 0) > 0) return false;
-
-  const phoneHits = await serverOrderStore.query("Customers", {
-    filters: [{ field: "Phone", op: "EQUAL", value: String(phone).trim() }],
-    limit: 1,
-  });
   if (phoneHits.length && Number(phoneHits[0].data["Total Orders"] || 0) > 0) return false;
 
   return true;
@@ -612,6 +656,15 @@ export async function createServerCheckoutQuote(input = {}) {
     phone: String(input.customerPhone || "").trim(),
   };
 
+  // كود الخصم دايمًا محتاج فحص «أول طلب»، فبنبدأه من هنا بالتوازي مع قراءة
+  // المنتجات والإعدادات بدل ما يستنى دوره — نفس القراءات ونفس النتيجة بالظبط.
+  const earlyFirstOrderCheck = String(input.promoCode || "").trim()
+    ? checkFirstOrder(customer.email, customer.phone)
+    : null;
+  // ممكن ما يتوصلش ليه لو القسيمة اتطابقت من العروض (isCouponCode)؛ بنمنع
+  // unhandled rejection من غير ما نغيّر مسار الأخطاء العادي.
+  if (earlyFirstOrderCheck) earlyFirstOrderCheck.catch(() => {});
+
   const { items, bundleDiscount } = await resolveCartItems(db, input.cartItems);
   const paidSubtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const paidUnitCount = items.reduce((sum, item) => sum + item.qty, 0);
@@ -639,15 +692,22 @@ export async function createServerCheckoutQuote(input = {}) {
   );
   const subscriberSettings = normalizeSubscriberSettings(promotions.subscriberDiscount);
   const gameSettings = normalizeGameSettings(promotions);
+  // فحص «أول طلب» بيتقري من الإعدادات في كل طلب، ومش بيشتغل إلا لو isFirstOrder
+  // ممكن يغيّر ناتج التسعير فعلاً: خصم أول طلب مفعّل بقيمة صالحة، أو كود خصم
+  // (مش قسيمة عرض)، أو خصم مشتركين/لعبة مقيّد بأول طلب. غير كده النتيجة مش
+  // مستخدمة في أي رقم، فالقراءات بتتخطى — وأول ما أي إعداد منهم يتفعّل بيرجع يشتغل.
+  const firstOrderDiscountIsActive =
+    promotions.firstOrderEnabled === true &&
+    Number(promotions.firstOrderDiscount) > 0 &&
+    Number(promotions.firstOrderDiscount) <= 100;
   const needsFirstOrderCheck =
-    promotions.nextOrderEmail?.enabled === true ||
-    promotions.firstOrderEnabled === true ||
+    firstOrderDiscountIsActive ||
     (Boolean(input.promoCode) && !isCouponCode) ||
-    (subscriberSettings.enabled && subscriberSettings.firstOrderOnly) ||
-    (gameSettings.enabled && gameSettings.firstOrderOnly);
+    (subscriberSettings.enabled && subscriberSettings.firstOrderOnly === true) ||
+    (gameSettings.enabled && gameSettings.firstOrderOnly === true);
   const isFirstOrder =
     needsFirstOrderCheck
-      ? await checkFirstOrder(customer.email, customer.phone)
+      ? await (earlyFirstOrderCheck || checkFirstOrder(customer.email, customer.phone))
       : false;
 
   const promo = await validatePromo(

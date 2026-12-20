@@ -45,8 +45,10 @@ export async function POST(req) {
       );
     }
 
+    // الحساب بيرجع مع نتيجة الكود عشان الواجهة تعرضه بدل ما تطلب quote تاني
+    // بنفس المدخلات. التسعير النهائي عند التأكيد لسه من /api/checkout-quote.
     return NextResponse.json(
-      { ...quote.appliedPromo, valid: true },
+      { ...quote.appliedPromo, valid: true, quote },
       { headers: { "Cache-Control": "no-store, private" } }
     );
   } catch (error) {

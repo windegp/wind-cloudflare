@@ -6,6 +6,7 @@ import { sanitizeGiftSelection, sanitizeGiftSelections, freezeGiftSelections } f
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { calculateSubtotal, calculateShipping, calculateDiscount, calculateTotal, calculateAllTotals } from '@/lib/cartCalculations';
 import { useSettings } from '@/context/SettingsContext';
+import { buildPromoQuoteFingerprint } from '@/lib/promoQuotePreview';
 
 const CartContext = createContext();
 
@@ -66,6 +67,10 @@ const [customerChoiceGiftSelections, setCustomerChoiceGiftSelections] = useState
   const [offerGiftSelectionsLoaded, setOfferGiftSelectionsLoaded] = useState(false);
   const [isCartOpen,    setIsCartOpen]    = useState(false);
   const [appliedPromo,  setAppliedPromo]  = useState(null);   // { code, type, freeShipping, discountAmount, message, ... }
+  // آخر حساب رجع مع نتيجة الكود من /api/validate-promo (بصمة + quote) عشان صفحة
+  // الشيك أوت تعرضه بدل ما تطلب quote تاني بنفس المدخلات. العرض فقط؛ التسعير
+  // النهائي عند التأكيد لسه بيجي من quote جديد + توكن من السيرفر.
+  const [promoQuotePreview, setPromoQuotePreview] = useState(null);
   const [discountError, setDiscountError] = useState("");
   const [promoLoading,  setPromoLoading]  = useState(false);
   // Keep the last validated code and customer identity so cart changes can be rechecked server-side.
@@ -436,13 +441,27 @@ const [customerChoiceGiftSelections, setCustomerChoiceGiftSelections] = useState
       }
 
       if (result.valid) {
-        setAppliedPromo({ ...result, valid: true });
+        const { quote: previewQuote, ...promoResult } = result;
+        setAppliedPromo({ ...promoResult, valid: true });
+        setPromoQuotePreview(previewQuote ? {
+          fingerprint: buildPromoQuoteFingerprint({
+            code: normalizedCode,
+            cartItems,
+            customerEmail,
+            customerPhone,
+            governorate: selectedGovernorate,
+            customerChoiceGiftSelections,
+            offerGiftSelections,
+          }),
+          quote: previewQuote,
+        } : null);
         setDiscountError("");
         return { success: true, message: result.message };
       }
 
       promoValidationRef.current = null;
       setAppliedPromo(null);
+      setPromoQuotePreview(null);
       setDiscountError(result.message || "كود غير صالح");
       return { success: false, message: result.message };
     } catch (err) {
@@ -466,6 +485,7 @@ const [customerChoiceGiftSelections, setCustomerChoiceGiftSelections] = useState
     promoManualRequestRef.current = 0;
     setPromoLoading(false);
     setAppliedPromo(null);
+    setPromoQuotePreview(null);
     setDiscountError("");
   }, []);
 
@@ -514,11 +534,25 @@ const [customerChoiceGiftSelections, setCustomerChoiceGiftSelections] = useState
         if (cancelled || requestId !== promoValidationSequenceRef.current) return;
 
         if (result.valid) {
-          setAppliedPromo({ ...result, valid: true });
+          const { quote: previewQuote, ...promoResult } = result;
+          setAppliedPromo({ ...promoResult, valid: true });
+          setPromoQuotePreview(previewQuote ? {
+            fingerprint: buildPromoQuoteFingerprint({
+              code: validation.code,
+              cartItems,
+              customerEmail: validation.customerEmail,
+              customerPhone: validation.customerPhone,
+              governorate: selectedGovernorate,
+              customerChoiceGiftSelections,
+              offerGiftSelections,
+            }),
+            quote: previewQuote,
+          } : null);
           setDiscountError("");
         } else {
           promoValidationRef.current = null;
           setAppliedPromo(null);
+          setPromoQuotePreview(null);
           setDiscountError(result.message || "لم تعد القسيمة تنطبق على السلة الحالية.");
         }
       } catch (error) {
@@ -671,6 +705,7 @@ useEffect(() => {
     subtotal, discount, shipping, total,
     discountSource, discountLines, promoAmount, stackedFirstOrderAmount, appliedOffer, appliedOffers, offers, offerBenefits, customerChoiceGiftStatus, freeShippingRule,
     appliedPromo: appliedPromoView,
+    promoQuotePreview,
     applyPromoCode, removePromoCode,
     discountError, setDiscountError, promoLoading,
     shippingSettings,
@@ -683,7 +718,7 @@ useEffect(() => {
     isCartOpen, toggleCart, openCart, closeCart,
     subtotal, discount, shipping, total,
     discountSource, discountLines, promoAmount, stackedFirstOrderAmount, appliedOffer, appliedOffers, offers, offerBenefits, customerChoiceGiftStatus, freeShippingRule,
-    appliedPromoView, applyPromoCode, removePromoCode,
+    appliedPromoView, promoQuotePreview, applyPromoCode, removePromoCode,
     discountError, setDiscountError, promoLoading, shippingSettings,
     isFirstOrder, setIsFirstOrder,
     setSelectedGovernorate,
