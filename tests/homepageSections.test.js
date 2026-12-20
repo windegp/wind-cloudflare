@@ -223,3 +223,116 @@ describe("homepage cache key", () => {
     expect(HOMEPAGE_CACHE_KEYS).toEqual(["homepage_data_v2", "homepage_data_v1"]);
   });
 });
+
+describe("enrichHomepageSections edge cases", () => {
+  const catalogue = {
+    "hidden-product": { price: 100, images: [NEW] },
+    "visible-product": { price: 200, images: [NEW] },
+    p1: { price: 300, images: [NEW] },
+    p2: { price: 400, images: [NEW] },
+    "new-handle": { price: 900, images: [NEW] },
+  };
+
+  it("drops a card whose product is hidden or seasonal, including cards saved without productId", () => {
+    const sections = [
+      {
+        category: "BANNER_PRODUCT_GRID_SECTION",
+        data: {
+          _adminItems: [
+            { itemId: "hidden-product", itemType: "product", originalImage: OLD, customImage: "", linkUrl: "/products/hidden-product" },
+            { itemId: "visible-product", itemType: "product", originalImage: OLD, customImage: "", linkUrl: "/products/visible-product" },
+          ],
+          products: [
+            { productId: "hidden-product", image: OLD, linkUrl: "/products/hidden-product" },
+            { productId: "visible-product", image: OLD, linkUrl: "/products/visible-product" },
+          ],
+          cards: [{ image: OLD, mainTitle: "Legacy hidden", linkUrl: "/products/hidden-product" }],
+        },
+      },
+    ];
+
+    const [section] = enrichHomepageSections(sections, {
+      productsById: catalogue,
+      hiddenIds: new Set(["hidden-product"]),
+    });
+
+    // الرendered arrays drop the hidden product, both by productId and by linkUrl.
+    expect(section.data.products.map((item) => item.productId)).toEqual(["visible-product"]);
+    expect(section.data.cards).toEqual([]);
+    // _adminItems is returned whole: FloatingCollectionsSection renders it directly,
+    // so a hidden product there is refreshed but not removed.
+    expect(section.data._adminItems).toHaveLength(2);
+    expect(section.data._adminItems[0].originalImage).toBe(NEW);
+  });
+
+  it("pairs a repeated product in a tabbed section by tabIndex, not by order", () => {
+    const sections = [
+      {
+        category: "TABBED_TABS_DESIGN",
+        data: {
+          _adminItems: [
+            { itemId: "p1", itemType: "product", tabIndex: 0, originalImage: OLD, customImage: CUSTOM, linkUrl: "/products/p1" },
+            { itemId: "p1", itemType: "product", tabIndex: 1, originalImage: OLD, customImage: "", linkUrl: "/products/p1" },
+          ],
+          products: [
+            { productId: "p1", tabIndex: 1, image: OLD },
+            { productId: "p1", tabIndex: 0, image: CUSTOM },
+          ],
+        },
+      },
+    ];
+
+    const [section] = enrichHomepageSections(sections, { productsById: catalogue });
+
+    // Tab 1 has no override, so it takes the product's current image...
+    expect(section.data.products[0].image).toBe(NEW);
+    // ...while tab 0 keeps its deliberate custom cover.
+    expect(section.data.products[1].image).toBe(CUSTOM);
+  });
+
+  it("follows a redirect stub so the card points at the live product", () => {
+    const sections = [
+      {
+        category: "BEST_SELLERS_SECTION",
+        data: {
+          _adminItems: [
+            { itemId: "old-handle", itemType: "product", originalImage: OLD, customImage: "", linkUrl: "/products/old-handle" },
+          ],
+          products: [{ productId: "old-handle", image: OLD, price: "700", linkUrl: "/products/old-handle" }],
+        },
+      },
+    ];
+
+    const [section] = enrichHomepageSections(sections, {
+      productsById: catalogue,
+      redirectMap: { "old-handle": "new-handle" },
+    });
+
+    const card = section.data.products[0];
+    expect(card.productId).toBe("new-handle");
+    expect(card.linkUrl).toBe("/products/new-handle");
+    expect(card.image).toBe(NEW);
+    expect(card.price).toBe(900);
+  });
+
+  it("handles a section that carries both cards and products without reusing an admin item", () => {
+    const sections = [
+      {
+        category: "BANNER_EDITORIAL_DESIGN",
+        data: {
+          _adminItems: [
+            { itemId: "p1", itemType: "product", originalImage: OLD, customImage: CUSTOM, linkUrl: "/products/p1" },
+            { itemId: "p2", itemType: "product", originalImage: OLD, customImage: "", linkUrl: "/products/p2" },
+          ],
+          cards: [{ productId: "p1", image: CUSTOM }],
+          products: [{ productId: "p2", image: OLD }],
+        },
+      },
+    ];
+
+    const [section] = enrichHomepageSections(sections, { productsById: catalogue });
+
+    expect(section.data.cards[0].image).toBe(CUSTOM);
+    expect(section.data.products[0].image).toBe(NEW);
+  });
+});

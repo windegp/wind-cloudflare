@@ -81,3 +81,31 @@ describe("GET /api/homepage manual-section image refresh", () => {
     expect(kvSet.mock.calls[0][0]).toBe("homepage_data_v2");
   });
 });
+
+describe("GET /api/homepage cache hit", () => {
+  it("returns the cached manual sections untouched, without Firestore or a rewrite", async () => {
+    const cached = {
+      layout: {
+        sections: [
+          {
+            category: "BANNER_PRODUCT_GRID_SECTION",
+            data: {
+              _adminItems: [{ itemId: "p1", itemType: "product", originalImage: OLD, customImage: "" }],
+              products: [{ productId: "p1", image: OLD, price: "1", linkUrl: "/products/p1" }],
+            },
+          },
+        ],
+      },
+      hero: { slides: [] },
+    };
+    kvGet.mockResolvedValueOnce(cached);
+
+    const body = await (await GET()).json();
+
+    expect(body.source).toBe("cache");
+    expect(body.data).toEqual(cached);
+    expect(getDoc).not.toHaveBeenCalled();
+    expect(getDocs).not.toHaveBeenCalled();
+    expect(kvSet).not.toHaveBeenCalled();
+  });
+});
