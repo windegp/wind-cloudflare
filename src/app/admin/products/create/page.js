@@ -10,6 +10,7 @@ import EmailRecommendationPicker from "@/components/admin/EmailRecommendationPic
 import ImageUploader from "@/components/ImageUploader";
 import { uploadStoreImage, deleteStoreImage } from "@/lib/storeMedia";
 import { buildVariantsFromOptions, validateVariants } from "@/lib/inventoryHelpers";
+import { loadProductFlags, buildHandleChangePayload } from "@/lib/productSavePayload";
 import { GENERIC_COLLECTIONS } from "@/lib/constants";
 import { Loader2, Save, Plus, Minus, Star, Info, Share2, Heart, ImageIcon, X, Truck, Eye, ShieldCheck, ChevronLeft, Search, ChevronRight, ShoppingBag, CreditCard, Banknote, Smartphone, Lock, Edit2, ExternalLink, CheckSquare, Square, FolderTree, CheckCircle2, Globe, Box, Settings, Tag, AlertCircle, Database, Layout, Trash2, Monitor, Archive, Layers, ChevronDown, ChevronUp, Menu, Target, Mail, Crown, UserMinus, MonitorSmartphone, LinkIcon, Paintbrush, ListFilter, PackageSearch, ArrowRight } from '@/components/icons-extra';
 
@@ -208,6 +209,14 @@ function CreateProductForm() {
            const finalSelected = [...new Set(combinedSlugs)];
 
           setExistingProductCollections(finalSelected);
+
+          // 🔥 الحقول التلاتة دي كانت بتتحفظ من الافتراضي في الـstate مش من
+          // المستند، فأول حفظ لمنتج مخالف للافتراضي كان بيصفّرها. القيمة
+          // المخزّنة هي اللي بتغلب دلوقتي (نفس الافتراضيات لو الحقل مش موجود).
+          const storedFlags = loadProductFlags(data);
+          setChargeTax(storedFlags.chargeTax);
+          setInventoryTracked(storedFlags.inventoryTracked);
+          setPhysicalProduct(storedFlags.physicalProduct);
 
           setProductData({
               title: data.title || "",
@@ -561,9 +570,21 @@ function CreateProductForm() {
       }
 
       const db = getDb();
+      // 🔥 تغيير الـhandle بينشئ مستند على الـid الجديد. الكتابة القديمة كانت
+      // full replace، فأي حقل مش بتكتبه الصفحة (showInOrderEmail، حقول بوسطا،
+      // redirectedTo…) كان بيضيع. دلوقتي بنبدأ من مستند المنتج القديم ونطبّق
+      // فوقه اللي الصفحة كتبته، فمفيش حقل بيتفقد.
+      let documentPayload = finalProduct;
+      if (isHandleChanged) {
+        const previousSnap = await getDoc(doc(db, "products", productId));
+        documentPayload = buildHandleChangePayload(
+          previousSnap.exists() ? previousSnap.data() : {},
+          finalProduct,
+        );
+      }
     await setDoc(
   doc(db, "products", documentId),
-  finalProduct,
+  documentPayload,
   { merge: !isHandleChanged }
 );
 
