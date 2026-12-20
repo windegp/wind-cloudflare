@@ -55,3 +55,22 @@ it("keeps available product links and does not cache a partial Firestore result"
   expect(entries.map(({ url }) => url)).toContain("https://windeg.com/products/available");
   expect(mocks.kvSet).not.toHaveBeenCalled();
 });
+
+it("keeps noindex collection pages out of the sitemap", async () => {
+  vi.clearAllMocks();
+  let cached;
+  mocks.kvGet.mockImplementation(async () => cached);
+  mocks.kvSet.mockImplementation(async (_, value) => { cached = JSON.parse(JSON.stringify(value)); });
+  mocks.getDocs.mockImplementation(async ({ name }) => ({
+    docs: name === "products" ? [] : [
+      doc("a", { slug: "/top-rated-all-time" }),
+      doc("b", { slug: "/most-liked-weekly" }),
+      doc("c", { slug: "/knitwear" }),
+    ],
+  }));
+
+  const paths = (await sitemap()).map(({ url }) => new URL(url).pathname);
+  expect(paths).toContain("/collections/knitwear");
+  expect(paths).not.toContain("/collections/top-rated-all-time");
+  expect(paths).not.toContain("/collections/most-liked-weekly");
+});

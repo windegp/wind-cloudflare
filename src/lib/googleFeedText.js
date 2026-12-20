@@ -13,6 +13,9 @@
 
 const MAX_TITLE_LENGTH = 150; // Google title limit
 const MAX_DESCRIPTION_LENGTH = 1000; // well under Google's 5000 cap
+// Room kept free for the variant facts (colour/size/available lists) so they
+// never get cut by the cap on a long product description.
+const VARIANT_FACTS_RESERVE = 160;
 
 function clean(value = "") {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -127,6 +130,20 @@ export function buildFeedDescription({
   const fabricFact = arabicMaterial(fabric) || arabicMaterial(material);
   if (fabricFact && !containsFact(joined, fabricFact)) push(`الخامة: ${fabricFact}`);
   if (fit && !containsFact(joined, fit)) push(`القصة: ${fit}`);
+
+  // The variant facts below are what make rows of one product different, so
+  // trim the base copy first and only then append them. Without this the 1000
+  // character cap eats them on long descriptions and every variant ends up
+  // with the same text.
+  const hasVariantFacts = Boolean(color || size || colors.length > 0 || sizes.length > 0);
+  if (hasVariantFacts) {
+    const baseLimit = MAX_DESCRIPTION_LENGTH - VARIANT_FACTS_RESERVE;
+    while (sentences.length > 1 && sentences.join(" ").length > baseLimit) sentences.pop();
+    const base = sentences.join(" ");
+    if (base.length > baseLimit) {
+      sentences[sentences.length - 1] = `${base.slice(0, baseLimit).trim()}…`;
+    }
+  }
 
   // Variant-specific facts so rows of one product are not identical.
   if (color) push(`اللون: ${color}`);

@@ -7,11 +7,12 @@ import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { getCachedCategoryFirstPage } from "@/lib/listingCache";
 import { buildBreadcrumbJsonLd, buildCollectionJsonLd } from "../../../lib/seo-helpers";
 import { buildSeoTitle } from "../../../lib/seoFields";
+import { encodePathSegment, NOINDEX_VIRTUAL_COLLECTIONS } from "@/lib/storefrontPaths";
 
 const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
 // صفحات ترتيب داخلية (الأعلى تقييماً/إعجاباً): نفس المنتجات بترتيب مختلف،
-// فهرستها = صفحات مكررة رفيعة. تفضل شغالة للعميلات لكن noindex.
-const NOINDEX_VIRTUAL = new Set(["top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
+// فهرستها = صفحات مكررة رفيعة. تفضل شغالة للعميلات لكن noindex،
+// ومش بتنزل في السايت ماب (NOINDEX_VIRTUAL_COLLECTIONS في storefrontPaths).
 
 // Use edge-compatible Firebase when running on edge runtime
 const isEdgeRuntime = typeof window === 'undefined' && process.env.NEXT_RUNTIME === 'edge';
@@ -99,12 +100,12 @@ export async function generateMetadata({ params }) {
   return {
     title: fullTitle,
     description: description,
-    ...(NOINDEX_VIRTUAL.has(slug) ? { robots: { index: false, follow: true } } : {}),
-    alternates: { canonical: `https://windeg.com/collections/${encodeURIComponent(slug)}` },
+    ...(NOINDEX_VIRTUAL_COLLECTIONS.has(slug) ? { robots: { index: false, follow: true } } : {}),
+    alternates: { canonical: `https://windeg.com/collections/${encodePathSegment(slug)}` },
     openGraph: {
       title: fullTitle,
       description: description,
-      url: `https://windeg.com/collections/${encodeURIComponent(slug)}`,
+      url: `https://windeg.com/collections/${encodePathSegment(slug)}`,
       siteName: 'WIND',
       images: [{ url: category?.image || "" }],
       type: 'website',

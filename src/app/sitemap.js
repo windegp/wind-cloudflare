@@ -4,15 +4,9 @@ import { kvGet, kvSet } from "@/lib/kv-cache";
 import { isProductVisible } from "@/lib/variantOptions";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
 import { getPublishedGuides } from "@/lib/guidesServer";
+import { encodePathSegment, NOINDEX_VIRTUAL_COLLECTIONS } from "@/lib/storefrontPaths";
 
 export const revalidate = 86400;
-
-// encodeURIComponent leaves a few reserved punctuation characters unchanged.
-function encodePathSegment(segment) {
-  return encodeURIComponent(segment).replace(/[!'()*]/g, (char) =>
-    `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-}
 
 function modifiedAt(value) {
   if (value == null) return undefined;
@@ -55,6 +49,8 @@ export default async function sitemap() {
   const collectionDates = new Map([["shop-all", undefined], ["sale", undefined]]);
   for (const { slug, updatedAt } of collections) {
     if (!slug) continue;
+    // الكولكشنز اللي عليها noindex مش بتتنشر في السايت ماب.
+    if (NOINDEX_VIRTUAL_COLLECTIONS.has(slug)) continue;
     const date = modifiedAt(updatedAt);
     const previous = collectionDates.get(slug);
     if (!previous || (date && date > previous)) collectionDates.set(slug, date);
