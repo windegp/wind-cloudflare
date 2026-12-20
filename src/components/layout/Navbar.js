@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCart } from "@/context/CartContext"; 
 import { useSettings } from "@/context/SettingsContext";
-import { X, ShoppingBag, ChevronLeft, ArrowRight, ChevronRight } from '@/components/icons-extra';
+import { X, ShoppingBasket, ChevronLeft, ArrowRight, ChevronRight } from '@/components/icons-extra';
 import logo from '@/../public/logo.png';
 
 
@@ -187,7 +187,7 @@ export default function Navbar() {
 
           <div className="flex items-center gap-6">
             <button onClick={toggleCart} className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
-              <ShoppingBag size={24} strokeWidth={1.5} />
+              <ShoppingBasket size={24} strokeWidth={1.5} />
               {cartDisplayCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-[#1A1A1A] text-white text-[9px] font-black w-5 h-5 flex items-center justify-center rounded-full border-2 border-white">
                   {cartDisplayCount}
