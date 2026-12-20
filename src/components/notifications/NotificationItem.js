@@ -49,7 +49,7 @@ export default function NotificationItem({
       aria-label={clickable ? notification.title : undefined}
       className={[
         "relative flex w-full gap-3 p-4 text-right transition-colors",
-        unread ? "bg-[#FAF7F1]" : "bg-white",
+        unread ? "bg-[#FCFAF6]" : "bg-white",
         clickable ? "cursor-pointer hover:bg-[#F7F3EC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1A1A]/30" : "",
       ].join(" ")}
       dir="rtl"
@@ -99,26 +99,29 @@ export default function NotificationItem({
           </div>
         ) : null}
 
-        {code ? (
-          <button
-            type="button"
-            onClick={copyCode}
-            aria-label={copied ? `تم نسخ الكود ${code}` : `نسخ الكود ${code}`}
-            title={copied ? "تم النسخ" : "نسخ الكود"}
-            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#E2E2E2] bg-white px-2.5 py-1.5 text-[#555] transition-colors hover:border-[#1A1A1A] hover:text-[#1A1A1A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1A1A]/30"
-          >
-            <bdi dir="ltr" className="text-[11.5px] font-black tracking-[0.18em]">{code}</bdi>
-            {copied
-              ? <Check size={13} strokeWidth={2.6} className="text-green-600" aria-hidden="true" />
-              : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
-          </button>
-        ) : null}
-
-        {hasLink && !preview ? (
-          <span className="mt-3 inline-block text-[11.5px] font-black text-[#E11D2E] underline">
-            {notification.ctaLabel}
-          </span>
-        ) : null}
+        {(code || (hasLink && !preview)) && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {code ? (
+              <button
+                type="button"
+                onClick={copyCode}
+                aria-label={copied ? `تم نسخ الكود ${code}` : `نسخ الكود ${code}`}
+                title={copied ? "تم النسخ" : "نسخ الكود"}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E2E2E2] bg-white px-2.5 py-1.5 text-[#555] transition-colors hover:border-[#1A1A1A] hover:text-[#1A1A1A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1A1A]/30"
+              >
+                <bdi dir="ltr" className="text-[11.5px] font-black tracking-[0.18em]">{code}</bdi>
+                {copied
+                  ? <Check size={13} strokeWidth={2.6} className="text-green-600" aria-hidden="true" />
+                  : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
+              </button>
+            ) : null}
+            {hasLink && !preview ? (
+              <span className="text-[11.5px] font-black text-[#E11D2E] underline">
+                {notification.ctaLabel}
+              </span>
+            ) : null}
+          </div>
+        )}
 
         <div className="mt-3 text-[10.5px] font-semibold text-[#A0A0A0]">
           {formatNotificationTime(notification.startsAt, now)}
