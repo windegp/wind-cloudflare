@@ -3,7 +3,7 @@ import { productImageAlt } from "@/lib/imageAlt";
 import { useEffect, useState, useRef } from "react";
 import { useCart } from "../../context/CartContext";
 import Link from "next/link";
-import { ShoppingBag, Trash2, X, Plus, ZoomIn, Loader2, Minus, Eye, Edit2, Tag } from '@/components/icons-extra';
+import { ShoppingBasket, Trash2, X, Plus, ZoomIn, Loader2, Minus, Eye, Edit2, Tag } from '@/components/icons-extra';
 import { getDb } from "../../lib/firebase";
 import { doc, getDoc, collection, query, where, getDocs, documentId } from "firebase/firestore/lite";
 import QuickViewModal from "@/components/QuickViewModal"; 
@@ -669,7 +669,7 @@ export default function CartDrawer() {
               <div className="flex items-center gap-3">
                 <div className="relative">
                   <div className="w-9 h-9 bg-[#1A1A1A]/10 rounded-xl flex items-center justify-center">
-                    <ShoppingBag className="w-5 h-5 text-[#1A1A1A]" />
+                    <ShoppingBasket className="w-5 h-5 text-[#1A1A1A]" />
                   </div>
                   {cartItems.length > 0 && (
                     <span className="absolute -top-1.5 -right-1.5 bg-[#1A1A1A] text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
@@ -691,7 +691,7 @@ export default function CartDrawer() {
               <div className="px-5 py-2">
                 {cartItems.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-5"><ShoppingBag className="w-10 h-10 text-gray-300" strokeWidth={1.5} /></div>
+                    <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-5"><ShoppingBasket className="w-10 h-10 text-gray-300" strokeWidth={1.5} /></div>
                     <p className="font-bold text-[#1A1A1A] text-base mb-1">حقيبتك فارغة</p>
                     <button onClick={toggleCart} className="bg-[#1A1A1A] text-white px-8 py-3 rounded-full font-bold text-sm mt-6">مواصلة التسوق</button>
                   </div>
