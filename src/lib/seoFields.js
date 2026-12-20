@@ -19,6 +19,30 @@ export function buildSeoTitle(storedTitle, fallbackName) {
   return /(?<![\p{L}\p{N}\p{M}_])wind(?![\p{L}\p{N}\p{M}_])/iu.test(title) ? title : `${title} | WIND`;
 }
 
+// عناوين معتمدة لستة أقسام اسمها المخزّن في الإدارة لسه إنجليزي (موافقة إسلام 2026-12-20):
+// فساتين / هوديز / جاكيتات / أطقم / شالات / كل المنتجات.
+// بتُستخدم كبديل فقط لما تكون خانة seoTitle فاضية — أي قيمة في الإدارة بتغلب عليها.
+export const COLLECTION_TITLE_FALLBACKS = {
+  dress: "فساتين نسائية",
+  hoodie: "هوديز نسائية",
+  jacket: "جاكيتات نسائية",
+  sets: "أطقم نسائية",
+  shawl: "شالات نسائية",
+  general: "كل المنتجات",
+};
+
+// الاسم المعروض للقسم (H1 والـbreadcrumb والـJSON-LD): seoTitle من الإدارة،
+// وإلا العنوان العربي المعتمد، وإلا الاسم المخزّن في Firestore.
+export function collectionDisplayName({ slug, seoTitle, name } = {}) {
+  const key = String(slug || "").trim().toLowerCase();
+  return String(seoTitle || "").trim() || COLLECTION_TITLE_FALLBACKS[key] || String(name || "").trim();
+}
+
+// عنوان صفحة قسم: نفس الاسم المعروض، مع اسم البراند مرة واحدة في الآخر.
+export function collectionSeoTitle({ slug, seoTitle, name } = {}) {
+  return buildSeoTitle(collectionDisplayName({ slug, seoTitle, name }), "");
+}
+
 function cleanItem(item, { idKey, descriptionMax }) {
   if (!item || typeof item !== "object") return null;
   const id = String(item[idKey] || "").trim();

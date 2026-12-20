@@ -6,7 +6,7 @@ import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { getCachedCategoryFirstPage } from "@/lib/listingCache";
 import { buildBreadcrumbJsonLd, buildCollectionJsonLd } from "../../../lib/seo-helpers";
-import { buildSeoTitle } from "../../../lib/seoFields";
+import { collectionSeoTitle, collectionDisplayName } from "../../../lib/seoFields";
 import { encodePathSegment, NOINDEX_VIRTUAL_COLLECTIONS } from "@/lib/storefrontPaths";
 
 const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
@@ -93,9 +93,10 @@ export async function generateMetadata({ params }) {
 
   // عنوان ووصف SEO من خانات الإدارة (seoTitle/seoDescription) — قرار إسلام:
   // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.
-  const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${category?.seoTitle || category?.name || fallbackTitle} في WIND. جودة وتصاميم عصرية.`;
+  const displayName = collectionDisplayName({ slug, seoTitle: category?.seoTitle, name: category?.name || fallbackTitle });
+  const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${displayName} في WIND. جودة وتصاميم عصرية.`;
   // العنوان المخزن ممكن يكون شامل اسم البراند، فما نضيفش | WIND تاني
-  const fullTitle = buildSeoTitle(category?.seoTitle, category?.name || fallbackTitle);
+  const fullTitle = collectionSeoTitle({ slug, seoTitle: category?.seoTitle, name: category?.name || fallbackTitle });
 
   return {
     title: fullTitle,
@@ -123,11 +124,17 @@ export default async function CategoryPageServer({ params }) {
   const formatSlugToName = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ');
   const fallbackTitle = slug === 'isdal' ? 'الإسدالات' : slug === 'shawls' ? 'الشيلان' : formatSlugToName(slug);
   
-  const finalCategoryData = serializeData(categoryData || { 
+  const storedCategoryData = serializeData(categoryData || { 
     name: fallbackTitle, 
     subtitle: "WIND ESSENTIALS", 
     description: "تشكيلة حصرية من WIND تناسب ذوقك." 
   });
+  // الاسم المعروض (H1 + breadcrumb + JSON-LD) عربي: seoTitle من الإدارة، وإلا العنوان المعتمد، وإلا المخزّن.
+  // Firestore نفسه مش بيتكتب فيه حاجة.
+  const finalCategoryData = {
+    ...storedCategoryData,
+    name: collectionDisplayName({ slug, seoTitle: storedCategoryData?.seoTitle, name: storedCategoryData?.name || fallbackTitle }),
+  };
 
   let firstPage = null;
   try {

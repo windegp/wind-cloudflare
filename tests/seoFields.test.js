@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSeoTitle,
+  COLLECTION_TITLE_FALLBACKS,
+  collectionSeoTitle,
+  collectionDisplayName,
   validateSeoFieldsPayload,
   productSeoFirestorePatch,
   collectionSeoFirestorePatch,
@@ -212,5 +215,50 @@ describe("mergeProductCategorySlugs — أكتر من قسم في طلب واح�
   it("منتج مربوط بكل الأقسام أصلاً = لا كتابة", () => {
     expect(mergeProductCategorySlugs(["sale", "/sale", "women-sale", "/women-sale"], ["sale", "women-sale"])).toBeNull();
     expect(mergeProductCategorySlugs(undefined, [])).toBeNull();
+  });
+});
+
+describe("عناوين الأقسام الستة المعتمدة", () => {
+  const approved = {
+    dress: "فساتين نسائية | WIND",
+    hoodie: "هوديز نسائية | WIND",
+    jacket: "جاكيتات نسائية | WIND",
+    sets: "أطقم نسائية | WIND",
+    shawl: "شالات نسائية | WIND",
+    general: "كل المنتجات | WIND",
+  };
+
+  it("gives each of the six slugs its approved Arabic title even while the stored name is English", () => {
+    expect(Object.keys(COLLECTION_TITLE_FALLBACKS).sort()).toEqual(Object.keys(approved).sort());
+    for (const [slug, expected] of Object.entries(approved)) {
+      expect(collectionSeoTitle({ slug, seoTitle: "", name: slug })).toBe(expected);
+      expect(collectionSeoTitle({ slug, seoTitle: "  ", name: "Hoodie" })).toBe(expected);
+      expect(collectionSeoTitle({ slug, name: "Hoodie" })).toBe(expected);
+    }
+  });
+
+  it("keeps an admin seoTitle ahead of the approved fallback", () => {
+    expect(collectionSeoTitle({ slug: "hoodie", seoTitle: "هوديز نسائية طويلة | WIND", name: "Hoodie" }))
+      .toBe("هوديز نسائية طويلة | WIND");
+    expect(collectionSeoTitle({ slug: "hoodie", seoTitle: "هوديز شتوية", name: "Hoodie" }))
+      .toBe("هوديز شتوية | WIND");
+  });
+
+  it("leaves every other collection slug on the stored name or the slug fallback", () => {
+    expect(collectionSeoTitle({ slug: "womens-shawls", seoTitle: "", name: "شالات نسائية" }))
+      .toBe("شالات نسائية | WIND");
+    expect(collectionSeoTitle({ slug: "bolero", seoTitle: "", name: "Bolero" })).toBe("Bolero | WIND");
+    expect(collectionSeoTitle({ slug: "dresses", seoTitle: "", name: "" })).toBe("WIND");
+    expect(collectionSeoTitle({ slug: "DRESS", seoTitle: "", name: "dress" })).toBe("فساتين نسائية | WIND");
+  });
+});
+
+describe("الاسم المعروض للقسم", () => {
+  it("puts an admin seoTitle first, then the approved Arabic name, then the stored name", () => {
+    expect(collectionDisplayName({ slug: "shawl", seoTitle: "شالات صيفية", name: "Shawl" })).toBe("شالات صيفية");
+    expect(collectionDisplayName({ slug: "shawl", seoTitle: "  ", name: "Shawl" })).toBe("شالات نسائية");
+    expect(collectionDisplayName({ slug: "knitwear", seoTitle: "", name: "Knitwear" })).toBe("Knitwear");
+    expect(collectionDisplayName({ slug: "knitwear", name: "Knitwear" })).toBe("Knitwear");
+    expect(collectionDisplayName({ slug: "unknown", seoTitle: "", name: "" })).toBe("");
   });
 });
