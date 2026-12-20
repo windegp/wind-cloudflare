@@ -877,19 +877,19 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
   setTimeout(() => setIsAddingToCart(false), 700);
 }}
               disabled={!canPurchase || isAddingToCart}
-              className="flex-1 text-[14px] font-medium py-3 flex items-center justify-center btn-shake border border-black/70 rounded-lg text-[#111] bg-white hover:bg-[#f5f5f5] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+              className="flex-1 text-[14px] font-medium py-3 flex items-center justify-center btn-shake rounded-lg text-white bg-black hover:bg-[#242424] active:bg-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
               style={{letterSpacing:'0.04em'}}
             >
               {isAddingToCart ? (
-                <svg className="animate-spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="2.5" strokeLinecap="round">
+                <svg className="animate-spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round">
                   <path d="M12 2a10 10 0 0 1 10 10" />
                 </svg>
               ) : (presentation.buttonText)}
             </button>
-            <div className="flex items-center justify-between bg-[#F2F2F2] border border-[#E0E0E0] px-1 w-[72px] shrink-0 rounded-lg">
-              <button onClick={() => setQuantity(q => q + 1)} className="text-[#888] hover:text-black p-1"><Plus size={13} /></button>
-              <span className="text-[#111] text-sm font-medium">{quantity}</span>
-              <button onClick={() => setQuantity(q => q > 1 ? q-1 : 1)} className="text-[#888] hover:text-black p-1"><Minus size={13} /></button>
+            <div className="grid grid-cols-3 items-stretch bg-white border border-[#E0E0E0] w-[72px] shrink-0 rounded-lg overflow-hidden">
+              <button onClick={() => setQuantity(q => q + 1)} aria-label="زيادة الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Plus size={13} /></button>
+              <span className="flex items-center justify-center text-[#111] text-sm font-medium border-x border-[#E0E0E0]">{quantity}</span>
+              <button onClick={() => setQuantity(q => q > 1 ? q-1 : 1)} aria-label="تقليل الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Minus size={13} /></button>
             </div>
           </div>
 
@@ -1309,10 +1309,10 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                   presentation.buttonText
                 )}
               </button>
-              <div className="flex items-center justify-between bg-white border border-[#E0E0E0] px-1 w-[84px] shrink-0">
-                <button onClick={() => setQuantity(q => q+1)} className="text-[#888] hover:text-black p-2"><Plus size={14} /></button>
-                <span className="text-[#111] text-sm font-medium">{quantity}</span>
-                <button onClick={() => setQuantity(q => q>1?q-1:1)} className="text-[#888] hover:text-black p-2"><Minus size={14} /></button>
+              <div className="grid grid-cols-3 items-stretch bg-white border border-[#E0E0E0] w-[84px] shrink-0 rounded-lg overflow-hidden">
+                <button onClick={() => setQuantity(q => q+1)} aria-label="زيادة الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Plus size={14} /></button>
+                <span className="flex items-center justify-center text-[#111] text-sm font-medium border-x border-[#E0E0E0]">{quantity}</span>
+                <button onClick={() => setQuantity(q => q>1?q-1:1)} aria-label="تقليل الكمية" className="flex items-center justify-center text-[#888] hover:text-black hover:bg-[#F5F5F5] transition-colors"><Minus size={14} /></button>
               </div>
             </div>
             <BundleWidget product={product} />
