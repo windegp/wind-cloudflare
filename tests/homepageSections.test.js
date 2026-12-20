@@ -259,10 +259,35 @@ describe("enrichHomepageSections edge cases", () => {
     // الرendered arrays drop the hidden product, both by productId and by linkUrl.
     expect(section.data.products.map((item) => item.productId)).toEqual(["visible-product"]);
     expect(section.data.cards).toEqual([]);
-    // _adminItems is returned whole: FloatingCollectionsSection renders it directly,
-    // so a hidden product there is refreshed but not removed.
-    expect(section.data._adminItems).toHaveLength(2);
+    // _adminItems is filtered too: FloatingCollectionsSection renders that
+    // array directly, so a hidden product must disappear there as well.
+    expect(section.data._adminItems.map((item) => item.itemId)).toEqual(["visible-product"]);
     expect(section.data._adminItems[0].originalImage).toBe(NEW);
+  });
+
+  it("drops a hidden product from _adminItems so the floating section stops rendering it", () => {
+    const sections = [
+      {
+        category: "FLOATING_COLLECTIONS_DESIGN",
+        data: {
+          _adminItems: [
+            { itemId: "hidden-product", itemType: "product", originalImage: OLD, customImage: "", linkUrl: "/products/hidden-product" },
+            { itemId: "visible-product", itemType: "product", originalImage: OLD, customImage: "", linkUrl: "/products/visible-product" },
+            { itemId: "col-1", itemType: "collection", originalImage: CUSTOM, customImage: CUSTOM, linkUrl: "collections/womens-shawls" },
+          ],
+        },
+      },
+    ];
+
+    const [section] = enrichHomepageSections(sections, {
+      productsById: catalogue,
+      hiddenIds: new Set(["hidden-product"]),
+    });
+
+    // The hidden product is gone; the visible product and the collection stay.
+    expect(section.data._adminItems.map((item) => item.itemId)).toEqual(["visible-product", "col-1"]);
+    expect(section.data._adminItems[0].originalImage).toBe(NEW);
+    expect(section.data._adminItems[1].customImage).toBe(CUSTOM);
   });
 
   it("pairs a repeated product in a tabbed section by tabIndex, not by order", () => {

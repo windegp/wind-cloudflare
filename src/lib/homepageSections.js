@@ -174,29 +174,36 @@ export function enrichHomepageSections(
         };
       });
 
-    // FloatingCollectionsSection renders _adminItems directly
-    // (customImage || originalImage), so refresh the snapshot there too.
+    // FloatingCollectionsSection renders _adminItems directly, so a hidden or
+    // seasonal product must be filtered out here too — otherwise the floating
+    // section keeps showing a product the rest of the homepage has dropped.
     // This only mutates the API response; the admin reads Firestore itself.
-    const enrichedAdminItems = adminItems.map((adminItem) => {
-      if (adminItem?.itemType !== "product" || !adminItem.itemId) return adminItem;
-      const finalId = redirectMap[adminItem.itemId] || adminItem.itemId;
-      const resolved = resolveHomepageProductImage({
-        storedImage: adminItem.customImage || adminItem.originalImage,
-        originalImage: adminItem.originalImage,
-        customImage: adminItem.customImage,
-        product: productsById[finalId],
+    const enrichedAdminItems = adminItems
+      .filter((adminItem) => {
+        if (adminItem?.itemType !== "product" || !adminItem.itemId) return true;
+        const finalId = redirectMap[adminItem.itemId] || adminItem.itemId;
+        return !hiddenIds.has(finalId);
+      })
+      .map((adminItem) => {
+        if (adminItem?.itemType !== "product" || !adminItem.itemId) return adminItem;
+        const finalId = redirectMap[adminItem.itemId] || adminItem.itemId;
+        const resolved = resolveHomepageProductImage({
+          storedImage: adminItem.customImage || adminItem.originalImage,
+          originalImage: adminItem.originalImage,
+          customImage: adminItem.customImage,
+          product: productsById[finalId],
+        });
+        if (adminItem.customImage && adminItem.customImage !== adminItem.originalImage) {
+          return adminItem; // deliberate override, preserved
+        }
+        return {
+          ...adminItem,
+          originalImage: resolved,
+          // Legacy parse copied the snapshot into customImage too; keep both
+          // in sync or the floating section would keep rendering the old one.
+          ...(adminItem.customImage ? { customImage: resolved } : {}),
+        };
       });
-      if (adminItem.customImage && adminItem.customImage !== adminItem.originalImage) {
-        return adminItem; // deliberate override, preserved
-      }
-      return {
-        ...adminItem,
-        originalImage: resolved,
-        // Legacy parse copied the snapshot into customImage too; keep both
-        // in sync or the floating section would keep rendering the old one.
-        ...(adminItem.customImage ? { customImage: resolved } : {}),
-      };
-    });
 
     const enrichedArrays = {};
     for (const { key, items } of itemArrays) enrichedArrays[key] = enrichItems(items);
