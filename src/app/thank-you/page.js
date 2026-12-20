@@ -19,6 +19,7 @@ import { gaPurchase } from "@/lib/gaTrack";
 import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { DISPLAY_RECORD_KEY, knownPaymentMethod, parseDisplayRecord, mergeDisplayOrder, formatMoney } from "@/lib/thankYouDisplay";
 import { markCompletedOrderExit } from "@/lib/completedOrderExit";
+import { saveCustomerIdentity } from "@/lib/customerIdentity";
 
 const PAYMENT_LABELS = {
   card:         { label: 'كارت / محفظة إلكترونية', icon: <CreditCard size={14} className="text-[#737373]" /> },
@@ -94,6 +95,12 @@ function SuccessContent() {
       setVerification(null);
       clearCart();
       localStorage.removeItem('pendingOrder');
+      // نحفظ رقم/إيميل العميل على جهازه بعد طلب مؤكد فقط — الـAPI بيستخدمه
+      // للتحقق من وجود أوردر حقيقي قبل إشعارات «عميل عنده أوردر».
+      saveCustomerIdentity({
+        phone: parsed.phone || parsed.formData?.phone || "",
+        email: parsed.customerEmail || parsed.formData?.email || "",
+      });
 
       // Include server-quoted automatic gifts as zero-value items in catalog
       // tracking, while keeping the purchase revenue equal to the amount paid.
