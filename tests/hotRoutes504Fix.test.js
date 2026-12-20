@@ -142,7 +142,7 @@ describe("GET /api/homepage (504 fix: lazy Firebase)", () => {
     expect(body.data).toEqual({ layout: { sections: [] }, hero: { slides: [] } });
     expect(getDoc).toHaveBeenCalledTimes(2);
     expect(getDocs).not.toHaveBeenCalled();
-    expect(kvSet).toHaveBeenCalledWith("homepage_data_v1", { layout: { sections: [] }, hero: { slides: [] } });
+    expect(kvSet).toHaveBeenCalledWith("homepage_data_v2", { layout: { sections: [] }, hero: { slides: [] } });
   });
 });
 

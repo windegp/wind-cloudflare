@@ -26,6 +26,7 @@ import { getGoogleAccessToken } from "@/lib/googleServiceAccount";
 import { firestoreAdminGet, firestoreAdminListAll } from "@/lib/firestoreAdmin";
 import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
+import { HOMEPAGE_CACHE_KEYS } from "@/lib/homepageSections";
 import {
   validateSeoFieldsPayload,
   requiredSeoPermissions,
@@ -111,7 +112,7 @@ export async function POST(request) {
     const assignedSlugs = new Map(); // productId -> [slug] لكل الأقسام اللي جت في الطلب
     const productDocs = new Map(); // productId -> مستند واحد مقروء مرة واحدة
     const written = { products: [], collections: [], createdCollections: [], assignedProducts: [] };
-    const cacheKeys = new Set([SITEMAP_KV_KEY, "homepage_data_v1"]);
+    const cacheKeys = new Set([SITEMAP_KV_KEY, ...HOMEPAGE_CACHE_KEYS]);
     const paths = [];
 
     const getProductDoc = async (productId) => {

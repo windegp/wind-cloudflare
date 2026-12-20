@@ -21,6 +21,7 @@ import { getGoogleAccessToken } from "@/lib/googleServiceAccount";
 import { firestoreAdminGet } from "@/lib/firestoreAdmin";
 import { kvDeleteManyReport } from "@/lib/kv-cache";
 import { SITEMAP_KV_KEY } from "@/lib/sitemapCache";
+import { HOMEPAGE_CACHE_KEYS } from "@/lib/homepageSections";
 import { listingKeysForCollections } from "@/lib/listingCache";
 import { validateProductImagesPayload, productImagesFirestorePatch } from "@/lib/productImages";
 
@@ -107,7 +108,7 @@ export async function POST(request) {
     const writes = [];
     const cacheKeys = new Set([
       SITEMAP_KV_KEY,
-      "homepage_data_v1",
+      ...HOMEPAGE_CACHE_KEYS,
       "fb_catalog_xml_v10",
       "google_catalog_xml_v3",
     ]);
