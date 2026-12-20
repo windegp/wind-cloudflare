@@ -12,6 +12,14 @@ vi.mock("@/app/products/[id]/ProductView", () => ({ default: () => null }));
 
 import ProductPage from "@/app/products/[id]/page";
 import ProductBreadcrumb from "@/app/products/[id]/ProductBreadcrumb.jsx";
+
+// الصفحة بترجّع <Suspense fallback={skeleton}><ProductPageContent/></Suspense>،
+// فبنفكّ الـSuspense عشان نفحص نفس شجرة المحتوى اللي بتترندر.
+const renderProductPage = async (args) => {
+  const page = await ProductPage(args);
+  const content = page.props.children;
+  return content.type(content.props);
+};
 import { CONTACT_INFO } from "@/lib/contactInfo";
 import { buildShippingDetailsJsonLd, buildCollectionJsonLd, buildMerchantReturnPolicyJsonLd, buildOrganizationJsonLd, buildProductJsonLd, buildWebSiteJsonLd, getProductBreadcrumbCategory } from "@/lib/seo-helpers";
 
@@ -33,7 +41,7 @@ it("puts the store-wide return policy and public contact details on OnlineStore"
 
 it("renders a Product with a SKU, the store return policy inside the Offer, and a three-item breadcrumb", async () => {
   mocks.kvGet.mockResolvedValueOnce({ id: "bolero", title: "Bolero", sku: "SKU-27", price: 845, collections: ["knitwear"] });
-  const page = await ProductPage({ params: Promise.resolve({ id: "bolero" }), searchParams: Promise.resolve({}) });
+  const page = await renderProductPage({ params: Promise.resolve({ id: "bolero" }), searchParams: Promise.resolve({}) });
   const [product, breadcrumb] = page.props.children.slice(0, 2).map((node) => JSON.parse(node.props.dangerouslySetInnerHTML.__html));
   expect(product.sku).toBe("SKU-27");
   expect(product.offers).toHaveProperty("shippingDetails");
@@ -48,7 +56,7 @@ it("renders a Product with a SKU, the store return policy inside the Offer, and 
 
 it("uses the same visible and JSON-LD crumb when the browsing category differs from the saved one", async () => {
   mocks.kvGet.mockResolvedValueOnce({ id: "knit-wide-pant", title: "Knit Wide Pant", collections: ["new-arrivals"] });
-  const page = await ProductPage({ params: Promise.resolve({ id: "knit-wide-pant" }), searchParams: Promise.resolve({ cat: "womens-pants" }) });
+  const page = await renderProductPage({ params: Promise.resolve({ id: "knit-wide-pant" }), searchParams: Promise.resolve({ cat: "womens-pants" }) });
   const [, script, view] = page.props.children;
   const middle = JSON.parse(script.props.dangerouslySetInnerHTML.__html).itemListElement[1];
   const visible = renderToStaticMarkup(createElement(ProductBreadcrumb, {
