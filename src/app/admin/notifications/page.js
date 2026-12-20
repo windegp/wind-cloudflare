@@ -333,7 +333,7 @@ export default function AdminNotificationsPage() {
                           {status.label}
                         </span>
                         {notification.pinned ? (
-                          <span className="rounded-full bg-[#1A1A1A] px-2 py-0.5 text-[10px] font-black text-white">
+                          <span className="rounded-full bg-[#EFEFEF] px-2 py-0.5 text-[10px] font-black text-[#5A5A5A]">
                             مثبّت
                           </span>
                         ) : null}
