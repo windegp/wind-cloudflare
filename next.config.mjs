@@ -73,6 +73,28 @@ const nextConfig = {
         destination: '/products/:path*',
         permanent: true, // مهم جداً للـ SEO
       },
+      {
+        // روابط متجر قديمة من نوع /collections/<أي قسم>/products/<handle>
+        // (نمط Shopify): بتتحول لصفحة المنتج نفسها. القاعدة عامة لأي قسم.
+        source: '/collections/:collection/products/:handle',
+        destination: '/products/:handle',
+        permanent: true,
+      },
+      {
+        // روابط أقسام قديمة كانت بترجع 404 (بدون /collections):
+        // /new-arrivals و/women's-winter-collection (مع أو بدون ترميز %27).
+        // القايمة في الرابط واحد، فأي قسم تاني يتضاف بنفس الشكل.
+        source: "/:slug(new-arrivals|women(?:%27|')?s-winter-collection)",
+        destination: '/collections/:slug',
+        permanent: true,
+      },
+      {
+        // صفحات قديمة بنمط /pages/<slug> → /policies/<slug>.
+        // محصورة في الـslug اللي له صفحة سياسة فعلية، مش كل /pages/*.
+        source: '/pages/:slug(terms-of-service)',
+        destination: '/policies/:slug',
+        permanent: true,
+      },
     ];
   },
 
