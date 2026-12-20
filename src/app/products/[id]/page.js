@@ -3,7 +3,8 @@ import { getDb } from "@/lib/firebase";
 import { getFirebaseEdge, getEdgeDb } from "@/lib/firebase-edge";
 import { doc, getDoc } from "firebase/firestore/lite";
 import ProductView from "./ProductView"; 
-import { cache } from 'react';
+import ProductPageSkeleton from "./ProductPageSkeleton.jsx";
+import { Suspense, cache } from 'react';
 import { redirect, notFound } from 'next/navigation';
 import { kvGet, kvSet } from "@/lib/kv-cache"; // 🔥 KV Cache
 import { getVariantBehavior } from "@/lib/inventoryHelpers";
@@ -81,9 +82,9 @@ export async function generateMetadata({ params }) {
   }
 
   // منتج غير موجود: notFound() هنا (مش جوّا الصفحة بس) عشان الحالة تتحدد قبل
-  // ما الرد يبدأ يتبعت. المسار فيه loading.js، فالصفحة بتتبعت 200 وهي بتعمل
-  // stream، والـnotFound() جوّاها بيغيّر الواجهة ويسيب الـstatus 200 — وده اللي
-  // كان بيخلّي /products/2 يرجّع 200 بعنوان "المنتج غير موجود".
+  // ما الرد يبدأ يتبعت. مفيش loading.js على المسار (اتشال في #223)، فالصفحة
+  // بتحل بياناتها قبل أي flush والـstatus بيطلع 404 صح. الـskeleton اللي جوّا
+  // الصفحة <Suspense> بيعرض بعد ما المنتج يتأكد إنه موجود، فمش بيأثر على الحالة.
   if (!product) notFound();
 
   // عنوان ووصف SEO من خانات الإدارة (seo.title/seo.description) — قرار إسلام:
@@ -143,6 +144,25 @@ export default async function Page({ params, searchParams }) {
 
   if (!product) notFound();
 
+  // المنتج اتأكد إنه موجود، والحالة (200/404/301) اتحددت خلاص قبل أي flush.
+  // من هنا بنبعت الهيكل + الـskeleton فورًا، والباقي (الإعدادات + الإحصائيات +
+  // JSON-LD + رندر ProductView) بيكمّل على نفس الرد جوّا <Suspense>.
+  // كده المستخدم بيشوف skeleton أثناء التحميل زي الأول، من غير ما نرجّع مشكلة
+  // «منتج مش موجود بيرجع 200» اللي كانت بسبب loading.js.
+  return (
+    <Suspense fallback={<ProductPageSkeleton />}>
+      <ProductPageContent
+        id={id}
+        product={product}
+        sourceCat={sourceCat}
+        requestedColor={requestedColor}
+      />
+    </Suspense>
+  );
+}
+
+// محتوى صفحة المنتج: كل اللي محتاج قراءات إضافية أو رندر تقيل، بعيد عن قرار الحالة.
+export async function ProductPageContent({ id, product, sourceCat, requestedColor }) {
   // البيانات المنظمة JSON-LD لمحركات البحث — البناء في seo-helpers (buildProductJsonLd)
   const availability = (() => {
     // Phase 6: availability من inventoryStatus — Golden Rule

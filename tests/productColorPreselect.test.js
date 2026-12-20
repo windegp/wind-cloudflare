@@ -123,10 +123,18 @@ describe("galleryIndexOfImage (active thumbnail)", () => {
   });
 });
 
+// الصفحة بترجّع <Suspense fallback={skeleton}><ProductPageContent/></Suspense>،
+// فبنفكّ الـSuspense عشان نفحص نفس شجرة المحتوى اللي بتترندر.
+const renderProductPage = async (args) => {
+  const page = await ProductPage(args);
+  const content = page.props.children;
+  return content.type(content.props);
+};
+
 describe("product page ?color= handling", () => {
   const renderPage = async (searchParams) => {
     mocks.kvGet.mockResolvedValueOnce(productWithSwatches);
-    return ProductPage({
+    return renderProductPage({
       params: Promise.resolve({ id: "half-zip" }),
       searchParams: Promise.resolve(searchParams),
     });
@@ -134,7 +142,7 @@ describe("product page ?color= handling", () => {
 
   it("passes ?color= to ProductView alongside the existing ?cat= breadcrumb", async () => {
     mocks.kvGet.mockResolvedValueOnce(product);
-    const page = await ProductPage({
+    const page = await renderProductPage({
       params: Promise.resolve({ id: "half-zip" }),
       searchParams: Promise.resolve({ cat: "womens-pants", color: "baby-blue" }),
     });
@@ -148,7 +156,7 @@ describe("product page ?color= handling", () => {
 
   it("passes an empty requestedColor when ?color= is absent", async () => {
     mocks.kvGet.mockResolvedValueOnce(product);
-    const page = await ProductPage({
+    const page = await renderProductPage({
       params: Promise.resolve({ id: "half-zip" }),
       searchParams: Promise.resolve({}),
     });

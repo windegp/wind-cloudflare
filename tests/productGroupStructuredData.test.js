@@ -12,6 +12,14 @@ import ProductPage from "@/app/products/[id]/page";
 import { buildMerchantReturnPolicyJsonLd, buildProductJsonLd, buildShippingDetailsJsonLd } from "@/lib/seo-helpers";
 import { extractProductVariants, resolveRequestedColor } from "@/lib/variantOptions";
 
+// الصفحة بترجّع <Suspense fallback={skeleton}><ProductPageContent/></Suspense>،
+// فبنفكّ الـSuspense عشان نفحص نفس شجرة المحتوى اللي بتترندر.
+const renderProductPage = async (args) => {
+  const page = await ProductPage(args);
+  const content = page.props.children;
+  return content.type(content.props);
+};
+
 const IN_STOCK = "https://schema.org/InStock";
 const OUT_OF_STOCK = "https://schema.org/OutOfStock";
 
@@ -344,7 +352,7 @@ it("falls back to the product's legacy stock only when a variant has no real sta
 
 it("renders the ProductGroup JSON-LD on the product page for a variant product", async () => {
   mocks.kvGet.mockResolvedValueOnce({ ...bolero, collections: ["knitwear"] });
-  const page = await ProductPage({
+  const page = await renderProductPage({
     params: Promise.resolve({ id: bolero.id }),
     searchParams: Promise.resolve({}),
   });
