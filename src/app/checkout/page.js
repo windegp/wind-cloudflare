@@ -10,6 +10,7 @@ import { usePathname } from 'next/navigation';
 import { resolveLiveSubscriberDisplay } from "@/lib/subscriberDiscount";
 import { cartMatchesRecoveryItems } from "@/lib/cartRecovery";
 import { countCheckoutDisplayPieces } from "@/lib/cartCalculations";
+import { buildPromoQuoteFingerprint } from "@/lib/promoQuotePreview";
 import { consumeCompletedOrderExit } from "@/lib/completedOrderExit";
 import { usePageReady, useGlobalLoader } from "../../context/GlobalLoaderContext";
 import { useRouter } from 'next/navigation';
@@ -153,6 +154,7 @@ export default function CheckoutPage() {
     discountError,
     setDiscountError,
     appliedPromo,
+    promoQuotePreview,
     promoLoading,
     isFirstOrder,
     setIsFirstOrder,
@@ -639,6 +641,29 @@ export default function CheckoutPage() {
   const currentLiveQuote = liveQuote?.inputKey === quoteInputKey ? liveQuote.quote : null;
   useEffect(() => {
     const seq = ++liveQuoteSeq.current;
+    // لو الكود اللي اتطبّق رجع معاه حساب جاهز لنفس المدخلات الحالية، بنعرضه
+    // على طول بدل نداء /api/checkout-quote تاني بنفس البيانات. النداء بيرجع
+    // يتعمل عادي أول ما أي حاجة تتغير، والتسعير النهائي عند التأكيد زي ما هو.
+    const promoPreviewFingerprint = appliedPromo?.code
+      ? buildPromoQuoteFingerprint({
+        code: appliedPromo.code,
+        cartItems,
+        customerEmail: liveEmail,
+        customerPhone: formData.phone,
+        governorate: formData.governorate,
+        customerChoiceGiftSelections,
+        offerGiftSelections,
+      })
+      : "";
+    const reusablePromoQuote = promoPreviewFingerprint
+      && promoQuotePreview?.fingerprint === promoPreviewFingerprint
+      && promoQuotePreview.quote
+      ? promoQuotePreview.quote
+      : null;
+    if (reusablePromoQuote) {
+      setLiveQuote({ inputKey: quoteInputKey, quote: reusablePromoQuote, quoteToken: "" });
+      return undefined;
+    }
     setLiveQuote(null);
     if (!liveEligibleInput || cartItems.length === 0) return undefined;
     const timer = setTimeout(async () => {
@@ -675,7 +700,7 @@ export default function CheckoutPage() {
       } catch (_) {
         // فشل صامت: العميل مايشوفش خطأ، والخصم هيتحسب عند التأكيد.
       }
-    }, 700);
+    }, 300);
     return () => { clearTimeout(timer); ++liveQuoteSeq.current; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteInputKey, liveEligibleInput]);

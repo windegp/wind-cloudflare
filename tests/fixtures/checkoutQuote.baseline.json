@@ -1,0 +1,1849 @@
+{
+ "01_single_line_no_code": {
+  "subtotal": 595,
+  "discount": 0,
+  "shipping": 70,
+  "total": 665,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "02_three_lines_no_code": {
+  "subtotal": 2095,
+  "discount": 120,
+  "shipping": 70,
+  "total": 2045,
+  "discountSource": "offer",
+  "appliedOffer": {
+   "id": "offer-nth",
+   "name": "خصم ٤٠٪ على القطعة الثانية",
+   "type": "nth_percent"
+  },
+  "appliedOffers": [
+   {
+    "id": "offer-nth",
+    "name": "خصم ٤٠٪ على القطعة الثانية",
+    "type": "nth_percent",
+    "config": {
+     "nth": 2,
+     "percent": 40
+    },
+    "discount": 120
+   }
+  ],
+  "offerBenefits": {
+   "offerId": "offer-nth",
+   "name": "خصم ٤٠٪ على القطعة الثانية",
+   "type": "nth_percent",
+   "config": {
+    "nth": 2,
+    "percent": 40
+   },
+   "discount": 120,
+   "lines": [
+    {
+     "cartIndex": 1,
+     "itemId": "p-cardigan",
+     "regularQty": 0,
+     "discountedUnits": [
+      {
+       "unitIndex": 0,
+       "originalPrice": 300,
+       "discount": 120,
+       "finalPrice": 180,
+       "free": false,
+       "autoAdded": false,
+       "benefits": [
+        {
+         "offerId": "offer-nth",
+         "offerName": "خصم ٤٠٪ على القطعة الثانية",
+         "offerType": "nth_percent",
+         "config": {
+          "nth": 2,
+          "percent": 40
+         },
+         "originalPrice": 300,
+         "discount": 120,
+         "finalPrice": 180,
+         "free": false
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "offerIds": [
+    "offer-nth"
+   ],
+   "offers": [
+    {
+     "id": "offer-nth",
+     "name": "خصم ٤٠٪ على القطعة الثانية",
+     "type": "nth_percent",
+     "config": {
+      "nth": 2,
+      "percent": 40
+     },
+     "discount": 120
+    }
+   ]
+  },
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "offer",
+    "label": "عرض: خصم ٤٠٪ على القطعة الثانية",
+    "amount": 120
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   },
+   {
+    "productId": "p-cardigan",
+    "productHandle": "cardigan",
+    "productTitle": "كارديجان",
+    "name": "كارديجان",
+    "compareAtPrice": null,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "price": 180,
+    "originalPrice": 300,
+    "unitDiscount": 120,
+    "quantity": 1,
+    "isOfferBenefit": true,
+    "isFree": false,
+    "offerId": "offer-nth",
+    "offerIds": [
+     "offer-nth"
+    ],
+    "offerType": "nth_percent",
+    "offerTypes": [
+     "nth_percent"
+    ],
+    "offerNames": [
+     "خصم ٤٠٪ على القطعة الثانية"
+    ]
+   },
+   {
+    "productId": "p-coat",
+    "productHandle": "coat",
+    "productTitle": "بالطو",
+    "name": "بالطو",
+    "compareAtPrice": 1500,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "price": 1200,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   },
+   {
+    "id": "p-cardigan",
+    "productId": "p-cardigan",
+    "handle": "cardigan",
+    "productHandle": "cardigan",
+    "title": "كارديجان",
+    "price": 300,
+    "compareAtPrice": null,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-cardigan"
+   },
+   {
+    "id": "p-coat",
+    "productId": "p-coat",
+    "handle": "coat",
+    "productHandle": "coat",
+    "title": "بالطو",
+    "price": 1200,
+    "compareAtPrice": 1500,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-coat"
+   }
+  ],
+  "originalSubtotal": 2600,
+  "productDiscountTotal": 505,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "03_single_line_coupon_offer_code": {
+  "subtotal": 595,
+  "discount": 50,
+  "shipping": 70,
+  "total": 615,
+  "discountSource": "promo",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": {
+   "valid": true,
+   "code": "WWF",
+   "type": "coupon_fixed",
+   "value": 50,
+   "usageType": "unlimited",
+   "firstOrderOnly": false,
+   "freeShipping": false,
+   "discountAmount": 50,
+   "scope": "all",
+   "excludedProductIds": [],
+   "excludeDiscounted": false,
+   "minCart": 0,
+   "maxDiscount": 0,
+   "message": "تم تفعيل قسيمة WWF بخصم 50 ج.م.",
+   "couponOfferId": "offer-coupon",
+   "couponOfferName": "قسيمة شراء خصم ٥٠ ج.م"
+  },
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "promo",
+    "label": "قسيمة شراء WWF",
+    "amount": 50
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 50,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "04_single_line_percent_code": {
+  "subtotal": 595,
+  "discount": 60,
+  "shipping": 70,
+  "total": 605,
+  "discountSource": "promo",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": {
+   "valid": true,
+   "code": "SAVE10",
+   "type": "percent",
+   "value": 10,
+   "scope": "all",
+   "usageType": "unlimited",
+   "firstOrderOnly": false,
+   "freeShipping": false,
+   "discountAmount": 60,
+   "message": "تم التحقق من كود الخصم SAVE10."
+  },
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "promo",
+    "label": "كود الخصم SAVE10",
+    "amount": 60
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 60,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "05_three_lines_percent_code": {
+  "subtotal": 2095,
+  "discount": 210,
+  "shipping": 70,
+  "total": 1955,
+  "discountSource": "promo",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": {
+   "valid": true,
+   "code": "SAVE10",
+   "type": "percent",
+   "value": 10,
+   "scope": "all",
+   "usageType": "unlimited",
+   "firstOrderOnly": false,
+   "freeShipping": false,
+   "discountAmount": 210,
+   "message": "تم التحقق من كود الخصم SAVE10."
+  },
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "promo",
+    "label": "كود الخصم SAVE10",
+    "amount": 210
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 210,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   },
+   {
+    "productId": "p-cardigan",
+    "productHandle": "cardigan",
+    "productTitle": "كارديجان",
+    "name": "كارديجان",
+    "compareAtPrice": null,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "price": 300,
+    "quantity": 1
+   },
+   {
+    "productId": "p-coat",
+    "productHandle": "coat",
+    "productTitle": "بالطو",
+    "name": "بالطو",
+    "compareAtPrice": 1500,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "price": 1200,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   },
+   {
+    "id": "p-cardigan",
+    "productId": "p-cardigan",
+    "handle": "cardigan",
+    "productHandle": "cardigan",
+    "title": "كارديجان",
+    "price": 300,
+    "compareAtPrice": null,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-cardigan"
+   },
+   {
+    "id": "p-coat",
+    "productId": "p-coat",
+    "handle": "coat",
+    "productHandle": "coat",
+    "title": "بالطو",
+    "price": 1200,
+    "compareAtPrice": 1500,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-coat"
+   }
+  ],
+  "originalSubtotal": 2600,
+  "productDiscountTotal": 505,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "06_first_order_enabled_new_customer": {
+  "subtotal": 595,
+  "discount": 119,
+  "shipping": 70,
+  "total": 546,
+  "discountSource": "first_order",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": true,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "first_order",
+    "label": "خصم الطلب الأول",
+    "amount": 119
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": {
+   "source": "first_order",
+   "amount": 119,
+   "label": "خصم الطلب الأول"
+  },
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 20
+ },
+ "07_first_order_enabled_returning_customer": {
+  "subtotal": 595,
+  "discount": 0,
+  "shipping": 70,
+  "total": 665,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 20
+ },
+ "08_subscriber_game_new_customer": {
+  "subtotal": 595,
+  "discount": 60,
+  "shipping": 70,
+  "total": 605,
+  "discountSource": "subscriber",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": true,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "subscriber",
+    "label": "خصم المشتركين",
+    "amount": 60
+   }
+  ],
+  "subscriberDiscount": {
+   "name": "خصم المشتركين",
+   "type": "percent",
+   "value": 10,
+   "firstOrderOnly": false,
+   "amount": 60
+  },
+  "stackedDiscount": {
+   "source": "subscriber",
+   "amount": 60,
+   "label": "خصم المشتركين"
+  },
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "09_subscriber_game_first_order_only_returning": {
+  "subtotal": 595,
+  "discount": 0,
+  "shipping": 70,
+  "total": 665,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "10_subscriber_discount_enabled": {
+  "subtotal": 595,
+  "discount": 89,
+  "shipping": 70,
+  "total": 576,
+  "discountSource": "subscriber",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": true,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "subscriber",
+    "label": "خصم المشتركين",
+    "amount": 89
+   }
+  ],
+  "subscriberDiscount": {
+   "name": "خصم المشتركين",
+   "type": "percent",
+   "value": 15,
+   "firstOrderOnly": false,
+   "amount": 89
+  },
+  "stackedDiscount": {
+   "source": "subscriber",
+   "amount": 89,
+   "label": "خصم المشتركين"
+  },
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "11_free_shipping_threshold": {
+  "subtotal": 3600,
+  "discount": 480,
+  "shipping": 0,
+  "total": 3120,
+  "discountSource": "offer",
+  "appliedOffer": {
+   "id": "offer-nth",
+   "name": "خصم ٤٠٪ على القطعة الثانية",
+   "type": "nth_percent"
+  },
+  "appliedOffers": [
+   {
+    "id": "offer-nth",
+    "name": "خصم ٤٠٪ على القطعة الثانية",
+    "type": "nth_percent",
+    "config": {
+     "nth": 2,
+     "percent": 40
+    },
+    "discount": 480
+   }
+  ],
+  "offerBenefits": {
+   "offerId": "offer-nth",
+   "name": "خصم ٤٠٪ على القطعة الثانية",
+   "type": "nth_percent",
+   "config": {
+    "nth": 2,
+    "percent": 40
+   },
+   "discount": 480,
+   "lines": [
+    {
+     "cartIndex": 0,
+     "itemId": "p-coat",
+     "regularQty": 2,
+     "discountedUnits": [
+      {
+       "unitIndex": 0,
+       "originalPrice": 1200,
+       "discount": 480,
+       "finalPrice": 720,
+       "free": false,
+       "autoAdded": false,
+       "benefits": [
+        {
+         "offerId": "offer-nth",
+         "offerName": "خصم ٤٠٪ على القطعة الثانية",
+         "offerType": "nth_percent",
+         "config": {
+          "nth": 2,
+          "percent": 40
+         },
+         "originalPrice": 1200,
+         "discount": 480,
+         "finalPrice": 720,
+         "free": false
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "offerIds": [
+    "offer-nth"
+   ],
+   "offers": [
+    {
+     "id": "offer-nth",
+     "name": "خصم ٤٠٪ على القطعة الثانية",
+     "type": "nth_percent",
+     "config": {
+      "nth": 2,
+      "percent": 40
+     },
+     "discount": 480
+    }
+   ]
+  },
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "offer",
+    "label": "عرض: خصم ٤٠٪ على القطعة الثانية",
+    "amount": 480
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-coat",
+    "productHandle": "coat",
+    "productTitle": "بالطو",
+    "name": "بالطو",
+    "compareAtPrice": 1500,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "price": 1200,
+    "quantity": 2
+   },
+   {
+    "productId": "p-coat",
+    "productHandle": "coat",
+    "productTitle": "بالطو",
+    "name": "بالطو",
+    "compareAtPrice": 1500,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "price": 720,
+    "originalPrice": 1200,
+    "unitDiscount": 480,
+    "quantity": 1,
+    "isOfferBenefit": true,
+    "isFree": false,
+    "offerId": "offer-nth",
+    "offerIds": [
+     "offer-nth"
+    ],
+    "offerType": "nth_percent",
+    "offerTypes": [
+     "nth_percent"
+    ],
+    "offerNames": [
+     "خصم ٤٠٪ على القطعة الثانية"
+    ]
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-coat",
+    "productId": "p-coat",
+    "handle": "coat",
+    "productHandle": "coat",
+    "title": "بالطو",
+    "price": 1200,
+    "compareAtPrice": 1500,
+    "qty": 3,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-coat"
+   }
+  ],
+  "originalSubtotal": 4500,
+  "productDiscountTotal": 900,
+  "freeShipping": true,
+  "freeShippingByThreshold": true,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "12_governorate_shipping": {
+  "subtotal": 300,
+  "discount": 0,
+  "shipping": 65,
+  "total": 365,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-cardigan",
+    "productHandle": "cardigan",
+    "productTitle": "كارديجان",
+    "name": "كارديجان",
+    "compareAtPrice": null,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "price": 300,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-cardigan",
+    "productId": "p-cardigan",
+    "handle": "cardigan",
+    "productHandle": "cardigan",
+    "title": "كارديجان",
+    "price": 300,
+    "compareAtPrice": null,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-cardigan"
+   }
+  ],
+  "originalSubtotal": 300,
+  "productDiscountTotal": 0,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "13_hidden_product": {
+  "subtotal": 250,
+  "discount": 0,
+  "shipping": 70,
+  "total": 320,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-hidden",
+    "productHandle": "hidden-item",
+    "productTitle": "منتج مخفي",
+    "name": "منتج مخفي",
+    "compareAtPrice": null,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "",
+    "category": "",
+    "categories": [],
+    "price": 250,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-hidden",
+    "productId": "p-hidden",
+    "handle": "hidden-item",
+    "productHandle": "hidden-item",
+    "title": "منتج مخفي",
+    "price": 250,
+    "compareAtPrice": null,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-hidden"
+   }
+  ],
+  "originalSubtotal": 250,
+  "productDiscountTotal": 0,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "14_redirected_product": {
+  "subtotal": 595,
+  "discount": 0,
+  "shipping": 70,
+  "total": 665,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-old"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "15_handle_lookup": {
+  "subtotal": 700,
+  "discount": 0,
+  "shipping": 70,
+  "total": 770,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-by-handle",
+    "productHandle": "summer-dress",
+    "productTitle": "فستان صيفي",
+    "name": "فستان صيفي",
+    "compareAtPrice": null,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "",
+    "category": "",
+    "categories": [],
+    "price": 700,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-by-handle",
+    "productId": "p-by-handle",
+    "handle": "summer-dress",
+    "productHandle": "summer-dress",
+    "title": "فستان صيفي",
+    "price": 700,
+    "compareAtPrice": null,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "summer-dress"
+   }
+  ],
+  "originalSubtotal": 700,
+  "productDiscountTotal": 0,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "16_unknown_code_error": {
+  "error": {
+   "name": "CheckoutQuoteError",
+   "status": 400,
+   "message": "كود الخصم غير معروف. تحقق من الكود وأدخله مرة أخرى."
+  }
+ },
+ "17_first_order_only_code_returning_customer": {
+  "error": {
+   "name": "CheckoutQuoteError",
+   "status": 400,
+   "message": "هذا الكود مخصص للطلب الأول فقط."
+  }
+ },
+ "18_missing_product_error": {
+  "error": {
+   "name": "CheckoutQuoteError",
+   "status": 409,
+   "message": "أحد المنتجات في السلة لم يعد متاحاً. احذفه من السلة ثم أضفه مرة أخرى."
+  }
+ },
+ "19_invalid_qty_error": {
+  "error": {
+   "name": "CheckoutQuoteError",
+   "status": 400,
+   "message": "كمية أحد المنتجات غير صالحة. راجع السلة."
+  }
+ },
+ "20_qty_error_before_missing_product": {
+  "error": {
+   "name": "CheckoutQuoteError",
+   "status": 400,
+   "message": "كمية أحد المنتجات غير صالحة. راجع السلة."
+  }
+ },
+ "21_missing_product_before_qty_error": {
+  "error": {
+   "name": "CheckoutQuoteError",
+   "status": 409,
+   "message": "أحد المنتجات في السلة لم يعد متاحاً. احذفه من السلة ثم أضفه مرة أخرى."
+  }
+ },
+ "22_variant_mismatch_error": {
+  "error": {
+   "name": "CheckoutQuoteError",
+   "status": 409,
+   "message": "أحد المقاسات أو الألوان المختارة لم يعد متاحاً. راجع خيارات المنتج."
+  }
+ },
+ "23_offer_wins_over_coupon_code": {
+  "subtotal": 2095,
+  "discount": 120,
+  "shipping": 70,
+  "total": 2045,
+  "discountSource": "offer",
+  "appliedOffer": {
+   "id": "offer-nth",
+   "name": "خصم ٤٠٪ على القطعة الثانية",
+   "type": "nth_percent"
+  },
+  "appliedOffers": [
+   {
+    "id": "offer-nth",
+    "name": "خصم ٤٠٪ على القطعة الثانية",
+    "type": "nth_percent",
+    "config": {
+     "nth": 2,
+     "percent": 40
+    },
+    "discount": 120
+   }
+  ],
+  "offerBenefits": {
+   "offerId": "offer-nth",
+   "name": "خصم ٤٠٪ على القطعة الثانية",
+   "type": "nth_percent",
+   "config": {
+    "nth": 2,
+    "percent": 40
+   },
+   "discount": 120,
+   "lines": [
+    {
+     "cartIndex": 1,
+     "itemId": "p-cardigan",
+     "regularQty": 0,
+     "discountedUnits": [
+      {
+       "unitIndex": 0,
+       "originalPrice": 300,
+       "discount": 120,
+       "finalPrice": 180,
+       "free": false,
+       "autoAdded": false,
+       "benefits": [
+        {
+         "offerId": "offer-nth",
+         "offerName": "خصم ٤٠٪ على القطعة الثانية",
+         "offerType": "nth_percent",
+         "config": {
+          "nth": 2,
+          "percent": 40
+         },
+         "originalPrice": 300,
+         "discount": 120,
+         "finalPrice": 180,
+         "free": false
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "offerIds": [
+    "offer-nth"
+   ],
+   "offers": [
+    {
+     "id": "offer-nth",
+     "name": "خصم ٤٠٪ على القطعة الثانية",
+     "type": "nth_percent",
+     "config": {
+      "nth": 2,
+      "percent": 40
+     },
+     "discount": 120
+    }
+   ]
+  },
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": true,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "offer",
+    "label": "عرض: خصم ٤٠٪ على القطعة الثانية",
+    "amount": 120
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   },
+   {
+    "productId": "p-cardigan",
+    "productHandle": "cardigan",
+    "productTitle": "كارديجان",
+    "name": "كارديجان",
+    "compareAtPrice": null,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "price": 180,
+    "originalPrice": 300,
+    "unitDiscount": 120,
+    "quantity": 1,
+    "isOfferBenefit": true,
+    "isFree": false,
+    "offerId": "offer-nth",
+    "offerIds": [
+     "offer-nth"
+    ],
+    "offerType": "nth_percent",
+    "offerTypes": [
+     "nth_percent"
+    ],
+    "offerNames": [
+     "خصم ٤٠٪ على القطعة الثانية"
+    ]
+   },
+   {
+    "productId": "p-coat",
+    "productHandle": "coat",
+    "productTitle": "بالطو",
+    "name": "بالطو",
+    "compareAtPrice": 1500,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "price": 1200,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   },
+   {
+    "id": "p-cardigan",
+    "productId": "p-cardigan",
+    "handle": "cardigan",
+    "productHandle": "cardigan",
+    "title": "كارديجان",
+    "price": 300,
+    "compareAtPrice": null,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000002.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-cardigan"
+   },
+   {
+    "id": "p-coat",
+    "productId": "p-coat",
+    "handle": "coat",
+    "productHandle": "coat",
+    "title": "بالطو",
+    "price": 1200,
+    "compareAtPrice": 1500,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000003.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-coat"
+   }
+  ],
+  "originalSubtotal": 2600,
+  "productDiscountTotal": 505,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "24_bundle_free_shipping": {
+  "subtotal": 1500,
+  "discount": 0,
+  "shipping": 70,
+  "total": 1570,
+  "discountSource": "none",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": null,
+  "isFirstOrder": false,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 0,
+  "lineItems": [
+   {
+    "productId": "p-bundle",
+    "productHandle": "bundle-set",
+    "productTitle": "طقم",
+    "name": "طقم",
+    "compareAtPrice": null,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "",
+    "category": "",
+    "categories": [],
+    "price": 1500,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-bundle",
+    "productId": "p-bundle",
+    "handle": "bundle-set",
+    "productHandle": "bundle-set",
+    "title": "طقم",
+    "price": 1500,
+    "compareAtPrice": null,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-bundle"
+   }
+  ],
+  "originalSubtotal": 1500,
+  "productDiscountTotal": 0,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ },
+ "25_no_first_order_check_needed_with_code_and_game_off": {
+  "subtotal": 595,
+  "discount": 60,
+  "shipping": 70,
+  "total": 605,
+  "discountSource": "promo",
+  "appliedOffer": null,
+  "appliedOffers": [],
+  "offerBenefits": null,
+  "customerChoiceGiftStatus": null,
+  "customerChoiceGiftSelections": [],
+  "appliedPromo": {
+   "valid": true,
+   "code": "SAVE10",
+   "type": "percent",
+   "value": 10,
+   "scope": "all",
+   "usageType": "unlimited",
+   "firstOrderOnly": false,
+   "freeShipping": false,
+   "discountAmount": 60,
+   "message": "تم التحقق من كود الخصم SAVE10."
+  },
+  "isFirstOrder": true,
+  "codeNotApplied": false,
+  "stackingEnabled": true,
+  "discountLines": [
+   {
+    "source": "promo",
+    "label": "كود الخصم SAVE10",
+    "amount": 60
+   }
+  ],
+  "subscriberDiscount": null,
+  "stackedDiscount": null,
+  "promoDiscountAmount": 60,
+  "lineItems": [
+   {
+    "productId": "p-shawl",
+    "productHandle": "shal-berry",
+    "productTitle": "شال بيري",
+    "name": "شال بيري",
+    "compareAtPrice": 800,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "price": 595,
+    "quantity": 1
+   }
+  ],
+  "cartItems": [
+   {
+    "id": "p-shawl",
+    "productId": "p-shawl",
+    "handle": "shal-berry",
+    "productHandle": "shal-berry",
+    "title": "شال بيري",
+    "price": 595,
+    "compareAtPrice": 800,
+    "qty": 1,
+    "selectedSize": "",
+    "selectedColor": "",
+    "image": "https://media.windeg.com/products/00000000-0000-0000-0000-000000000001.webp",
+    "category": "",
+    "categories": [],
+    "bundleFreeShipping": false,
+    "bundleGroupId": "",
+    "bundleParentId": "",
+    "bundleRole": "",
+    "requestedProductId": "p-shawl"
+   }
+  ],
+  "originalSubtotal": 800,
+  "productDiscountTotal": 205,
+  "freeShipping": false,
+  "freeShippingByThreshold": false,
+  "freeShippingByPromo": false,
+  "freeShippingByBundle": false,
+  "freeShippingByRule": false,
+  "firstOrderDiscount": 0
+ }
+}

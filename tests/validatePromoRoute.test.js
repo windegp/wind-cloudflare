@@ -43,6 +43,20 @@ describe("POST /api/validate-promo", () => {
     expect(pricingMocks.createServerCheckoutQuote).not.toHaveBeenCalled();
   });
 
+  it("returns the server calculation with the code result so the page does not re-quote", async () => {
+    const appliedPromo = { valid: true, code: "SAVE50", type: "percent", value: 10, discountAmount: 50, freeShipping: false, message: "ok" };
+    const quote = { subtotal: 500, discount: 50, shipping: 70, total: 520, discountSource: "promo", lineItems: [], appliedPromo };
+    pricingMocks.createServerCheckoutQuote.mockResolvedValue(quote);
+
+    const response = await POST(makeRequest({ code: "SAVE50", cartItems: [{ id: "A", qty: 1 }], governorate: "Cairo" }));
+    const result = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result.valid).toBe(true);
+    expect(result.code).toBe("SAVE50");
+    expect(result.quote).toEqual(quote);
+  });
+
   it("delegates validation to trusted pricing and forwards gifts, customer, cart and shipping data", async () => {
     const appliedPromo = {
       valid: true,
