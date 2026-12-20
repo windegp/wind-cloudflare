@@ -8,6 +8,7 @@ import { kvGet } from '@/lib/kv-cache';
 import { collectionsOf, listingKeysForCollections, readProductCollectionsFromFirestore } from '@/lib/listingCache';
 
 import { SITEMAP_KV_KEY } from '@/lib/sitemapCache';
+import { HOMEPAGE_CACHE_KEYS } from '@/lib/homepageSections';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,7 +68,7 @@ export async function POST(request) {
     }
     keysToDelete = keys;
   } else if (type === 'homepage') {
-    keysToDelete = ['homepage_data_v1'];
+    keysToDelete = [...HOMEPAGE_CACHE_KEYS];
     revalidatePath('/');
   } else if (type === 'sitemap') {
     keysToDelete.push(SITEMAP_KV_KEY);
@@ -77,7 +78,7 @@ export async function POST(request) {
     keysToDelete = Array.from(
   new Set([
     `product_${id}`,
-    'homepage_data_v1',
+    ...HOMEPAGE_CACHE_KEYS,
     SITEMAP_KV_KEY,
     'fb_catalog_xml_v10',
     'google_catalog_xml_v3',
@@ -97,18 +98,18 @@ export async function POST(request) {
     revalidatePath('/');
     if (handle) revalidatePath(`/products/${handle}`);
   } else if (type === 'product_stats' && handle) {
-    keysToDelete = [`product_stats_${handle}`, 'homepage_data_v1', 'homepage_reviews_v1'];
+    keysToDelete = [`product_stats_${handle}`, ...HOMEPAGE_CACHE_KEYS, 'homepage_reviews_v1'];
     if (id) keysToDelete.push(`product_${id}`);
     revalidatePath('/');
     revalidatePath(`/products/${handle}`);
   } else if (type === 'likes' && id) {
-    keysToDelete = [`product_${id}`, 'homepage_data_v1'];
+    keysToDelete = [`product_${id}`, ...HOMEPAGE_CACHE_KEYS];
     if (handle) keysToDelete.push(`product_stats_${handle}`);
     if (handle) revalidatePath(`/products/${handle}`);
     revalidatePath('/');
   }
   else if (type === 'collection' && slug) {
-    keysToDelete = [`collection_${slug}`, 'homepage_data_v1', SITEMAP_KV_KEY, ...listingKeysForCollections([slug])];
+    keysToDelete = [`collection_${slug}`, ...HOMEPAGE_CACHE_KEYS, SITEMAP_KV_KEY, ...listingKeysForCollections([slug])];
     revalidatePath('/');
     revalidatePath(`/collections/${slug}`);
   } else if (type === 'offers') {

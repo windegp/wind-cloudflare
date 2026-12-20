@@ -44,7 +44,7 @@ describe("POST /api/revalidate", () => {
   it("lets customer pages refresh one product after a like", async () => {
     const res = await call({ type: "likes", id: "123", handle: "my-product" }, { origin: "https://windeg.com" });
     expect(res.status).toBe(200);
-    expect(mocks.kvDeleteMany).toHaveBeenCalledWith(["product_123", "homepage_data_v1", "product_stats_my-product"]);
+    expect(mocks.kvDeleteMany).toHaveBeenCalledWith(["product_123", "homepage_data_v2", "homepage_data_v1", "product_stats_my-product"]);
   });
 
   it("rejects a public likes request from another origin or without one", async () => {

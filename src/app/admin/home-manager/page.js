@@ -8,6 +8,7 @@ import useSWR, { mutate } from 'swr';
 import { uploadStoreImage } from "@/lib/storeMedia";
 import { MAX_STORE_IMAGE_BYTES, STORE_IMAGE_MIME_TYPES } from "@/lib/media-utils";
 import { getHeroMobileImage } from "@/lib/heroSlides";
+import { HOMEPAGE_CACHE_KEYS } from "@/lib/homepageSections";
 
 export const dynamic = 'force-dynamic';
 
@@ -413,6 +414,7 @@ export default function HomeManagerPage() {
         if (!config.isDynamicAuto) {
           if (config.outputArray === 'cards') {
             payloadData.cards = items.map(item => ({
+              ...(item.itemType === 'product' ? { productId: item.itemId } : {}),
               image: item.customImage || item.originalImage || "",
               mainTitle: item.customName || item.originalName || "",
               linkUrl: item.linkUrl || "",
@@ -484,7 +486,7 @@ export default function HomeManagerPage() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            keys: ['homepage_data_v1']
+            keys: HOMEPAGE_CACHE_KEYS
           })
         });
         
