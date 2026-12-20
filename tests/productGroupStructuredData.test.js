@@ -381,6 +381,8 @@ it("repeats the store return policy inside every Offer, on variants and on a pla
     returnPolicyCountry: "EG",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: 14,
+    returnMethod: "https://schema.org/ReturnByMail",
+    returnFees: "https://schema.org/ReturnShippingFees",
     itemDefectReturnFees: "https://schema.org/FreeReturn",
     customerRemorseReturnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
   });
@@ -388,4 +390,20 @@ it("repeats the store return policy inside every Offer, on variants and on a pla
   // من غير تمرير السياسة، الـ offers تفضل زي ما كانت — مفيش حقل فاضي أو ناقص.
   const bare = buildProductJsonLd({ title: "بلوفر", price: 480 }, "pullover", { availability: IN_STOCK });
   expect(bare.offers).not.toHaveProperty("hasMerchantReturnPolicy");
+});
+
+it("gives every variant its own description from the product copy, not just the parent", () => {
+  const product = {
+    ...bolero,
+    description: "<p>بوليرو تريكو ناعم بقصة كلاسيكية وأزرار أمامية.</p>",
+    seo: { description: "" },
+  };
+  const jsonLd = buildProductJsonLd(product, product.id, { availability: IN_STOCK });
+
+  const descriptions = jsonLd.hasVariant.map((variant) => variant.description);
+  expect(descriptions.every(Boolean)).toBe(true);
+  // كل تركيبة وصف مختلف (اللون جوّاه) بدل نفس نص الأب على الكل.
+  expect(new Set(descriptions).size).toBe(3);
+  expect(descriptions[0]).toContain("purple");
+  expect(descriptions[1]).toContain("olive");
 });
