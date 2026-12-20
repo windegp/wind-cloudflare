@@ -6,7 +6,7 @@ import CategoryView from "./CategoryView";
 import { kvGet, kvSet } from "../../../lib/kv-cache"; // 🔥 KV Cache
 import { getCachedCategoryFirstPage } from "@/lib/listingCache";
 import { buildBreadcrumbJsonLd, buildCollectionJsonLd } from "../../../lib/seo-helpers";
-import { buildSeoTitle } from "../../../lib/seoFields";
+import { collectionSeoTitle } from "../../../lib/seoFields";
 import { encodePathSegment, NOINDEX_VIRTUAL_COLLECTIONS } from "@/lib/storefrontPaths";
 
 const VIRTUAL = new Set(["shop-all", "sale", "top-rated-all-time", "top-rated-weekly", "most-liked-all-time", "most-liked-weekly"]);
@@ -95,7 +95,7 @@ export async function generateMetadata({ params }) {
   // النصوص تعيش في لوحة التحكم لسهولة التغيير، مش في الكود.
   const description = category?.seoDescription || category?.description || `تسوق أحدث تشكيلة من ${category?.seoTitle || category?.name || fallbackTitle} في WIND. جودة وتصاميم عصرية.`;
   // العنوان المخزن ممكن يكون شامل اسم البراند، فما نضيفش | WIND تاني
-  const fullTitle = buildSeoTitle(category?.seoTitle, category?.name || fallbackTitle);
+  const fullTitle = collectionSeoTitle({ slug, seoTitle: category?.seoTitle, name: category?.name || fallbackTitle });
 
   return {
     title: fullTitle,

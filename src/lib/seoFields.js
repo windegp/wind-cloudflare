@@ -19,6 +19,24 @@ export function buildSeoTitle(storedTitle, fallbackName) {
   return /(?<![\p{L}\p{N}\p{M}_])wind(?![\p{L}\p{N}\p{M}_])/iu.test(title) ? title : `${title} | WIND`;
 }
 
+// عناوين معتمدة لستة أقسام اسمها المخزّن في الإدارة لسه إنجليزي (موافقة إسلام 2026-12-20):
+// فساتين / هوديز / جاكيتات / أطقم / شالات / كل المنتجات.
+// بتُستخدم كبديل فقط لما تكون خانة seoTitle فاضية — أي قيمة في الإدارة بتغلب عليها.
+export const COLLECTION_TITLE_FALLBACKS = {
+  dress: "فساتين نسائية",
+  hoodie: "هوديز نسائية",
+  jacket: "جاكيتات نسائية",
+  sets: "أطقم نسائية",
+  shawl: "شالات نسائية",
+  general: "كل المنتجات",
+};
+
+// عنوان صفحة قسم: seoTitle من الإدارة، وإلا العنوان المعتمد للـslug، وإلا الاسم المخزّن.
+export function collectionSeoTitle({ slug, seoTitle, name } = {}) {
+  const key = String(slug || "").trim().toLowerCase();
+  return buildSeoTitle(seoTitle, COLLECTION_TITLE_FALLBACKS[key] || name);
+}
+
 function cleanItem(item, { idKey, descriptionMax }) {
   if (!item || typeof item !== "object") return null;
   const id = String(item[idKey] || "").trim();
