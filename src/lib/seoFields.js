@@ -31,10 +31,16 @@ export const COLLECTION_TITLE_FALLBACKS = {
   general: "كل المنتجات",
 };
 
-// عنوان صفحة قسم: seoTitle من الإدارة، وإلا العنوان المعتمد للـslug، وإلا الاسم المخزّن.
-export function collectionSeoTitle({ slug, seoTitle, name } = {}) {
+// الاسم المعروض للقسم (H1 والـbreadcrumb والـJSON-LD): seoTitle من الإدارة،
+// وإلا العنوان العربي المعتمد، وإلا الاسم المخزّن في Firestore.
+export function collectionDisplayName({ slug, seoTitle, name } = {}) {
   const key = String(slug || "").trim().toLowerCase();
-  return buildSeoTitle(seoTitle, COLLECTION_TITLE_FALLBACKS[key] || name);
+  return String(seoTitle || "").trim() || COLLECTION_TITLE_FALLBACKS[key] || String(name || "").trim();
+}
+
+// عنوان صفحة قسم: نفس الاسم المعروض، مع اسم البراند مرة واحدة في الآخر.
+export function collectionSeoTitle({ slug, seoTitle, name } = {}) {
+  return buildSeoTitle(collectionDisplayName({ slug, seoTitle, name }), "");
 }
 
 function cleanItem(item, { idKey, descriptionMax }) {
