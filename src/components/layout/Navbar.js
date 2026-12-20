@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCart } from "@/context/CartContext"; 
 import { useSettings } from "@/context/SettingsContext";
-import { X, ShoppingBasket, ChevronLeft, ArrowRight, ChevronRight } from '@/components/icons-extra';
+import { X, ShoppingBasket, Bell, ChevronLeft, ArrowRight, ChevronRight } from '@/components/icons-extra';
 import logo from '@/../public/logo.png';
 
 
@@ -18,6 +18,8 @@ export default function Navbar() {
     0
   );
   const cartDisplayCount = cartItems.length + autoGiftCount;
+  // لا يوجد مصدر إشعارات للعميل بعد، فالشارة الحمراء لا تظهر حتى يُربط عدّاد حقيقي
+  const unreadNotifications = 0;
   
   const { settings: activeSettings } = useSettings();
 
@@ -186,10 +188,18 @@ export default function Navbar() {
           </div>
 
           <div className="flex items-center gap-6">
+            <Link href="/track-order" className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
+              <Bell size={24} strokeWidth={1.5} />
+              {unreadNotifications > 0 && (
+                <span className="absolute -top-1 -right-1 bg-[#E11D2E] text-white text-[9px] font-black min-w-5 h-5 px-1 tabular-nums flex items-center justify-center rounded-full border-2 border-white">
+                  {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                </span>
+              )}
+            </Link>
             <button onClick={toggleCart} className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
               <ShoppingBasket size={24} strokeWidth={1.5} />
               {cartDisplayCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-[#1A1A1A] text-white text-[9px] font-black w-5 h-5 flex items-center justify-center rounded-full border-2 border-white">
+                <span className="absolute -top-1 -right-1 bg-[#1A1A1A] text-white text-[9px] font-black min-w-5 h-5 px-1 tabular-nums flex items-center justify-center rounded-full border-2 border-white">
                   {cartDisplayCount}
                 </span>
               )}
