@@ -48,16 +48,28 @@ export default function NotificationItem({
       onKeyDown={handleKey}
       aria-label={clickable ? notification.title : undefined}
       className={[
-        "relative flex w-full gap-3 p-4 text-right transition-colors",
+        // group + الطبقة الشفافة تحت: تأثير الهوفر والضغط بقى أسود شفاف فوق
+        // لون الصف نفسه، مش لون بيج ثابت كان بيدّي نفس شكل خلفية «غير مقروء»
+        // فمكانش فيه أي فرق باين لما الإشعار يتقرأ والماوس لسه عليه.
+        "group relative flex w-full gap-3 p-4 text-right transition-colors duration-150",
         unread ? "bg-[#FCFAF6]" : "bg-white",
-        clickable ? "cursor-pointer hover:bg-[#F7F3EC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1A1A]/30" : "",
+        clickable ? "cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1A1A]/30" : "",
       ].join(" ")}
       dir="rtl"
     >
+      {clickable && (
+        <span
+          aria-hidden="true"
+          data-notif-hover
+          className="pointer-events-none absolute inset-0 bg-black opacity-0 transition-opacity duration-150 group-hover:opacity-[0.04] group-active:opacity-[0.08]"
+        />
+      )}
+
       {unread && (
         <span
           aria-hidden="true"
-          className="absolute left-3 top-4 h-2 w-2 rounded-full bg-[#E11D2E]"
+          data-notif-unread-dot
+          className="absolute left-3 top-4 h-2 w-2 rounded-full bg-[#E11D2E] transition-opacity duration-150"
         />
       )}
 

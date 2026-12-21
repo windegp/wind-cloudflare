@@ -26,7 +26,7 @@ async function mount(element) {
 }
 
 function dialogText() {
-  const dialog = container.querySelector('[role="dialog"]');
+  const dialog = document.querySelector('[role="dialog"]');
   return dialog ? dialog.textContent : "";
 }
 
@@ -142,32 +142,32 @@ describe("قفل بانل الإشعارات", () => {
     await act(async () => { window.dispatchEvent(new Event("scroll")); });
     await act(async () => {});
 
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     spy.mockRestore();
   });
 
   it("السكرول جوّه قايمة الإشعارات مايقفلش البانل", async () => {
     await openWithItems();
-    const list = container.querySelector("[data-notif-list]");
+    const list = document.querySelector("[data-notif-list]");
     expect(list).not.toBeNull();
     const spy = afterOpeningGrace();
 
     await act(async () => { list.dispatchEvent(new Event("scroll", { bubbles: true })); });
     await act(async () => {});
 
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     spy.mockRestore();
   });
 
   it("الضغط بره البانل بيقفله", async () => {
     await openWithItems();
-    const overlay = [...container.querySelectorAll("div")].find((el) => el.classList.contains("fixed") && el.classList.contains("inset-0"));
+    const overlay = [...document.querySelectorAll("div")].find((el) => el.classList.contains("fixed") && el.classList.contains("inset-0"));
     expect(overlay).toBeTruthy();
 
     await act(async () => { overlay.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     await act(async () => {});
 
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("Escape لسه بيقفل البانل", async () => {
@@ -176,6 +176,6 @@ describe("قفل بانل الإشعارات", () => {
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     await act(async () => {});
 
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
