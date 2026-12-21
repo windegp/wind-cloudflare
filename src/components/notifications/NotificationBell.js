@@ -281,16 +281,8 @@ export default function NotificationBell() {
             className="fixed z-[999] flex flex-col overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white shadow-2xl outline-none"
             style={anchor ? { top: anchor.top, left: anchor.left, width: anchor.width, maxHeight: anchor.maxHeight } : { top: 0, left: 0, visibility: "hidden" }}
           >
+            {/* زر الإغلاق أول عنصر في الـDOM عشان يقع على يمين رأس اللوحة في RTL، والعنوان على الشمال */}
             <div className="flex items-center justify-between border-b border-[#EFEFEF] px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Bell size={16} strokeWidth={1.8} />
-                <h3 className="text-[13px] font-black text-[#111]">الإشعارات</h3>
-                {unread > 0 && (
-                  <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 text-[9px] font-black text-white">
-                    {badge}
-                  </span>
-                )}
-              </div>
               <button
                 type="button"
                 data-notif-close
@@ -300,6 +292,15 @@ export default function NotificationBell() {
               >
                 <X size={16} strokeWidth={2} />
               </button>
+              <div className="flex items-center gap-2">
+                <Bell size={16} strokeWidth={1.8} />
+                <h3 className="text-[13px] font-black text-[#111]">الإشعارات</h3>
+                {unread > 0 && (
+                  <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 text-[9px] font-black text-white">
+                    {badge}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div data-notif-list className="min-h-0 flex-1 overflow-y-auto divide-y divide-[#F2F2F2]">

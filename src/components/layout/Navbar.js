@@ -229,11 +229,6 @@ export default function Navbar() {
                 badge={cartDisplayCount > 0 ? <IconBadge count={cartDisplayCount} /> : null}
               />
             </button>
-            {/* فراغ غير مرئي بعرض زر القائمة، في الطرف البرّاني، عشان مسافة اللوجو تبقى متساوية على الجناحين */}
-            <span aria-hidden="true" className="invisible flex h-[44px] items-center gap-3">
-              <span className="block h-[24px] w-[24px]"></span>
-              <span className="hidden md:block text-[10px] font-black tracking-widest uppercase">Menu</span>
-            </span>
           </div>
         </div>
         </nav>
