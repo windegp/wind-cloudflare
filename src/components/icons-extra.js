@@ -71,7 +71,7 @@ export const MapPin = (props) => <IconWrapper {...props}><path d="M21 10c0 7-9 1
 export const ShoppingBag = (props) => <IconWrapper {...props}><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></IconWrapper>;
 // أيقونة سلة التسوّق في الهيدر (مقترح 2 المعتمد): نفس الشبكة 24×24 ونفس سماكة
 // الخط والألوان — جسم مائل بمقبض علوي، أوضح دلالة من الحقيبة على 24px.
-export const ShoppingBasket = (props) => <IconWrapper {...props}><path d="M4.2 9h15.6l-1.4 9.3a2 2 0 0 1-2 1.7H7.6a2 2 0 0 1-2-1.7L4.2 9Z"/><path d="M8.6 9V7.2a3.4 3.4 0 0 1 6.8 0V9"/></IconWrapper>;
+export const ShoppingBasket = (props) => <IconWrapper {...props}><path d="M2.75 8.75h18.5l-1.9 10.6a2 2 0 0 1-2 1.9H6.65a2 2 0 0 1-2-1.9L2.75 8.75Z"/><path d="M8.8 8.75V5.95a3.2 3.2 0 0 1 6.4 0v2.8"/></IconWrapper>;
 export const ChevronRight = (props) => <IconWrapper {...props}><polyline points="9 18 15 12 9 6"/></IconWrapper>;
 export const ChevronLeft = (props) => <IconWrapper {...props}><polyline points="15 18 9 12 15 6"/></IconWrapper>;
 export const ChevronDown = (props) => <IconWrapper {...props}><polyline points="6 9 12 15 18 9"/></IconWrapper>;
@@ -115,7 +115,7 @@ export const Copy = (props) => <IconWrapper {...props}><rect x="9" y="9" width="
 export const Gift = (props) => <IconWrapper {...props}><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></IconWrapper>;
 export const Ticket = (props) => <IconWrapper {...props}><path d="M3 9a2 2 0 0 0 2-2V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1a2 2 0 0 0 2 2v6a2 2 0 0 0-2 2v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2Z"/><path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/></IconWrapper>;
 export const Gamepad = (props) => <IconWrapper {...props}><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4"/><path d="M8 10v4"/><path d="M15.5 12h.01"/><path d="M18 10h.01"/></IconWrapper>;
-export const Bell = (props) => <IconWrapper {...props}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></IconWrapper>;
+export const Bell = (props) => <IconWrapper {...props}><path d="M17.75 8.5A5.75 5.75 0 0 0 6.25 8.5c0 6.4-3.5 7.5-3.5 8.4h18.5c0-.9-3.5-2-3.5-8.4"/><path d="M13.85 19.4a1.85 1.85 0 0 1-3.7 0"/></IconWrapper>;
 export const BellRing = (props) => <IconWrapper {...props}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/><path d="M22 8c0-2.3-.8-4.3-2-6"/></IconWrapper>;
 export const BellOff = (props) => <IconWrapper {...props}><path d="M8.7 3A6 6 0 0 1 18 8c0 2.4.5 4.4 1.1 5.8"/><path d="M17 17H3s3-2 3-9c0-.7.1-1.4.3-2"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><line x1="1" y1="1" x2="23" y2="23"/></IconWrapper>;
 export const MessageCircle = (props) => <IconWrapper {...props}><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></IconWrapper>;
