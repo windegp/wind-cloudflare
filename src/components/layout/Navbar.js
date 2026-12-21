@@ -8,6 +8,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { X, ShoppingBasket, ChevronLeft, ArrowRight, ChevronRight } from '@/components/icons-extra';
 import NotificationBell from '@/components/notifications/NotificationBell';
 import IconHalo from '@/components/notifications/IconHalo';
+import IconBadge from '@/components/notifications/IconBadge';
 import logo from '@/../public/logo.png';
 
 
@@ -187,15 +188,13 @@ export default function Navbar() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-[10px]">
             <NotificationBell />
             <button onClick={toggleCart} className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
-              <IconHalo icon={ShoppingBasket} />
-              {cartDisplayCount > 0 && (
-                <span className="absolute left-[20px] top-0 z-0 bg-[#1A1A1A] text-white text-[9px] font-black min-w-5 h-5 px-1 tabular-nums flex items-center justify-center rounded-full border-2 border-white">
-                  {cartDisplayCount}
-                </span>
-              )}
+              <IconHalo
+                icon={ShoppingBasket}
+                badge={cartDisplayCount > 0 ? <IconBadge count={cartDisplayCount} /> : null}
+              />
             </button>
           </div>
           </div>

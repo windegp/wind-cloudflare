@@ -304,11 +304,18 @@ describe("schedule helpers", () => {
 });
 
 describe("formatNotificationTime", () => {
-  it("formats recent times in Arabic", () => {
-    expect(formatNotificationTime(new Date(NOW - 5 * 60000).toISOString(), NOW)).toBe("قبل 5 دقيقة");
-    expect(formatNotificationTime(new Date(NOW - HOUR).toISOString(), NOW)).toBe("قبل ساعة");
-    expect(formatNotificationTime(new Date(NOW - 3 * HOUR).toISOString(), NOW)).toBe("قبل 3 ساعات");
+  it("formats recent times in formal Arabic", () => {
+    expect(formatNotificationTime(new Date(NOW - 30000).toISOString(), NOW)).toBe("الآن");
+    expect(formatNotificationTime(new Date(NOW - 60000).toISOString(), NOW)).toBe("منذ دقيقة");
+    expect(formatNotificationTime(new Date(NOW - 2 * 60000).toISOString(), NOW)).toBe("منذ دقيقتين");
+    expect(formatNotificationTime(new Date(NOW - 5 * 60000).toISOString(), NOW)).toBe("منذ 5 دقائق");
+    expect(formatNotificationTime(new Date(NOW - 11 * 60000).toISOString(), NOW)).toBe("منذ 11 دقيقة");
+    expect(formatNotificationTime(new Date(NOW - HOUR).toISOString(), NOW)).toBe("منذ ساعة");
+    expect(formatNotificationTime(new Date(NOW - 2 * HOUR).toISOString(), NOW)).toBe("منذ ساعتين");
+    expect(formatNotificationTime(new Date(NOW - 3 * HOUR).toISOString(), NOW)).toBe("منذ 3 ساعات");
     expect(formatNotificationTime(new Date(NOW - DAY).toISOString(), NOW)).toBe("أمس");
+    expect(formatNotificationTime(new Date(NOW - 2 * DAY).toISOString(), NOW)).toBe("منذ يومين");
+    expect(formatNotificationTime(new Date(NOW - 4 * DAY).toISOString(), NOW)).toBe("منذ 4 أيام");
     expect(formatNotificationTime("", NOW)).toBe("");
   });
 });
