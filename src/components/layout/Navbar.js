@@ -194,7 +194,7 @@ export default function Navbar() {
               type="button"
               onClick={() => setIsSearchOpen(true)}
               aria-label="البحث في المنتجات"
-              className="relative group px-1 py-2 md:p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
+              className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
             >
               <IconHalo icon={Search} />
             </button>
@@ -219,11 +219,11 @@ export default function Navbar() {
               type="button"
               onClick={() => setIsAccountOpen(true)}
               aria-label="الحساب"
-              className="relative group px-1 py-2 md:p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
+              className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
             >
               <IconHalo icon={UserRound} />
             </button>
-            <button onClick={toggleCart} className="relative group px-1 py-2 md:p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
+            <button onClick={toggleCart} className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
               <IconHalo
                 icon={ShoppingBasket}
                 badge={cartDisplayCount > 0 ? <IconBadge count={cartDisplayCount} /> : null}
