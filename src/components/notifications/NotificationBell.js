@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { Bell, X } from "@/components/icons-extra";
 import NotificationItem from "@/components/notifications/NotificationItem";
 import IconHalo from "@/components/notifications/IconHalo";
@@ -44,6 +45,7 @@ function writeJSON(key, value) {
 export default function NotificationBell() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [items, setItems] = useState([]);
   const [readIds, setReadIds] = useState([]);
   const [clearedIds, setClearedIds] = useState([]);
@@ -163,6 +165,26 @@ export default function NotificationBell() {
     });
   }, [items]);
 
+  // البانل لازم يتقفل بأي ضغطة برّاه: على جسم الصفحة، على أيقونة تانية في
+  // الهيدر، على درج السلة، أو أي عنصر فوق البانل. الاعتماد على طبقة الخلفية
+  // وحدها مش كفاية: النافبار عنده transform (بينزل ويطلع مع السكرول)، وده
+  // بيخلّي أي عنصر fixed جوّاه يتموضع بالنسبة للنافبار مش للشاشة، فالطبقة
+  // كانت بتغطي شريط النافبار بس. عشان كده بنسمع على مستوى المستند نفسه.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      const target = event.target;
+      if (!target || typeof target.nodeType !== "number") return;
+      if (panelRef.current?.contains(target)) return;
+      if (buttonRef.current?.contains(target)) return;
+      close();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [open, close]);
+
+  useEffect(() => { setMounted(true); }, []);
+
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event) => {
@@ -214,10 +236,10 @@ export default function NotificationBell() {
         />
       </button>
 
-      {open && (
+      {open && mounted && createPortal(
         <>
           <div
-            className="fixed inset-0 z-[998] bg-black/10 md:bg-transparent"
+            className="fixed inset-0 z-[998] bg-black/10 md:pointer-events-none md:bg-transparent"
             onClick={close}
             aria-hidden="true"
           />
@@ -294,7 +316,8 @@ export default function NotificationBell() {
               </div>
             )}
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   );
