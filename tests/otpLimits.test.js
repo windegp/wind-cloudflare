@@ -121,15 +121,32 @@ describe("recordSend", () => {
     expect(docs.get(`WindAccountOtpCounters/${phoneId}`).data.count).toBe(2);
   });
 
-  it("raises the alert once when the threshold is crossed", async () => {
+  it("raises the alert once when the threshold is crossed and mails once", async () => {
     const id = dayCounterId(NOW);
     docs.set(`WindAccountOtpCounters/${id}`, {
       data: { count: OTP_LIMITS.DAILY_ALERT_THRESHOLD - 1 }, version: "v1",
     });
-    const first = await recordSend({ phone: PHONE, ip: IP, now: NOW, store });
+    const sendAlert = vi.fn(async () => ({ ok: true, id: "email_1" }));
+    const first = await recordSend({ phone: PHONE, ip: IP, now: NOW, store, sendAlert });
     expect(first.alert).toBe(true);
-    const second = await recordSend({ phone: PHONE, ip: IP, now: NOW, store });
+    const second = await recordSend({ phone: PHONE, ip: IP, now: NOW, store, sendAlert });
     expect(second.alert).toBe(false);
+    expect(sendAlert).toHaveBeenCalledTimes(1);
+    expect(sendAlert.mock.calls[0][0]).toMatchObject({
+      day: "2026-12-21",
+      count: OTP_LIMITS.DAILY_ALERT_THRESHOLD,
+      threshold: OTP_LIMITS.DAILY_ALERT_THRESHOLD,
+    });
+  });
+
+  it("keeps sending when the alert mail fails", async () => {
+    const id = dayCounterId(NOW);
+    docs.set(`WindAccountOtpCounters/${id}`, {
+      data: { count: OTP_LIMITS.DAILY_ALERT_THRESHOLD - 1 }, version: "v1",
+    });
+    const sendAlert = vi.fn(async () => { throw new Error("mail down"); });
+    const result = await recordSend({ phone: PHONE, ip: IP, now: NOW, store, sendAlert });
+    expect(result).toMatchObject({ alert: true, dailyCount: OTP_LIMITS.DAILY_ALERT_THRESHOLD });
   });
 });
 

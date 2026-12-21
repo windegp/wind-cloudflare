@@ -14,6 +14,7 @@
 // الساعة واليوم بتوقيت UTC (ثابت ومفهوم في اللوجات).
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
+import { sendOtpDailyAlertEmail } from "@/lib/accountAlertEmail";
 
 export const COUNTER_COLLECTION = "WindAccountOtpCounters";
 
@@ -143,6 +144,7 @@ export async function recordSend({
   now = Date.now(),
   env = process.env,
   store = serverOrderStore,
+  sendAlert = sendOtpDailyAlertEmail,
 } = {}) {
   if (phone) await bumpCounter(phoneCounterId(phone, now), { store });
   if (ip) await bumpCounter(ipCounterId(ip, now), { store });
@@ -151,16 +153,29 @@ export async function recordSend({
   const threshold = OTP_LIMITS.DAILY_ALERT_THRESHOLD;
   let alert = false;
   if (dailyCount >= threshold) {
+    // العلامة (CAS) هي الحاجز: يوم واحد = تنبيه واحد مهما حصل تزامن.
     alert = await markDailyAlerted(dayId, dailyCount, { store });
     if (alert) {
+      const ceiling = dailyCeiling(env);
       console.error(JSON.stringify({
         event: "account_otp",
         code: "DAILY_THRESHOLD_REACHED",
         day: dayKey(now),
         count: dailyCount,
         threshold,
-        ceiling: dailyCeiling(env),
+        ceiling,
       }));
+      // البريد بعد العلامة وبهدوء: فشل الإرسال مايوقفش طلب الكود أبدًا.
+      try {
+        const mailed = await sendAlert({ day: dayKey(now), count: dailyCount, threshold, ceiling, env });
+        console.error(JSON.stringify({
+          event: "account_otp",
+          code: mailed?.ok ? "DAILY_ALERT_EMAIL_SENT" : "DAILY_ALERT_EMAIL_FAILED",
+          error: mailed?.ok ? undefined : mailed?.error,
+        }));
+      } catch {
+        console.error(JSON.stringify({ event: "account_otp", code: "DAILY_ALERT_EMAIL_FAILED", error: "unexpected" }));
+      }
     }
   }
   return { dailyCount, alert };
