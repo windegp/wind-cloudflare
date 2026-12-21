@@ -15,9 +15,9 @@ import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { getClientIP } from "@/lib/rateLimit";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { hashOtpCode, normalizeOtpCode, timingSafeEqual } from "@/lib/otp";
-import { readOtpRecord, bumpOtpAttempts, deleteOtpRecord } from "@/lib/otpStore";
+import { readOtpRecord, incrementOtpAttempts, deleteOtpRecord } from "@/lib/otpStore";
 import { writeSession } from "@/lib/otpStore";
-import { attemptsRemaining, isLockedOut } from "@/lib/otpLimits";
+import { attemptsRemaining, isLockedOut, OTP_LIMITS } from "@/lib/otpLimits";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 
@@ -52,10 +52,19 @@ export async function POST(request) {
   const record = await readOtpRecord(phone);
   if (!record) return fail("code_expired", 400);
 
-  const attempts = Number(record.data?.attempts || 0);
+  // سجل تالف (محاولات مش رقم، أو تاريخ انتهاء مش رقم) = مرفوض، مش مفتوح.
+  const attempts = Number(record.data?.attempts ?? 0);
+  if (!Number.isFinite(attempts) || attempts < 0) return fail("too_many_attempts", 429);
   if (isLockedOut(attempts)) return fail("too_many_attempts", 429);
 
-  if (Number(record.data?.expiresAt || 0) <= now) {
+  const expiresAt = Number(record.data?.expiresAt);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) {
+    await deleteOtpRecord(phone).catch(() => {});
+    return fail("code_expired", 400);
+  }
+
+  const storedHash = String(record.data?.codeHash || "");
+  if (!/^[0-9a-f]{64}$/.test(storedHash)) {
     await deleteOtpRecord(phone).catch(() => {});
     return fail("code_expired", 400);
   }
@@ -63,26 +72,45 @@ export async function POST(request) {
   const candidate = await hashOtpCode({ code, phone, secret: process.env.OTP_HASH_SECRET });
   if (!candidate) return fail("otp_not_configured", 503);
 
-  if (!timingSafeEqual(candidate, String(record.data?.codeHash || ""))) {
-    const used = await bumpOtpAttempts(phone, { outcome: "wrong", now });
-    const remaining = attemptsRemaining(used ?? attempts + 1);
+  // الخطوة الذرّية: تزويد المحاولة قبل المقارنة. لو ما اتحفظتش، منرفضش
+  // الكود ولا بنكمّل — لأننا مش قادرين نضمن إن المحاولة اتسجلت.
+  const attemptsNow = await incrementOtpAttempts(phone, { now });
+  if (attemptsNow === null) {
+    console.error(JSON.stringify({
+      event: "account_otp",
+      code: "ATTEMPT_COUNTER_UNAVAILABLE",
+      ip: getClientIP(request) || null,
+    }));
+    return fail("verify_unavailable", 503);
+  }
+  if (attemptsNow > OTP_LIMITS.MAX_ATTEMPTS) {
+    console.error(JSON.stringify({
+      event: "account_otp",
+      code: "VERIFY_LOCKED",
+      attempts: attemptsNow,
+      ip: getClientIP(request) || null,
+    }));
+    return fail("too_many_attempts", 429);
+  }
+
+  if (!timingSafeEqual(candidate, storedHash)) {
     console.error(JSON.stringify({
       event: "account_otp",
       code: "VERIFY_FAILED",
-      remaining,
+      remaining: attemptsRemaining(attemptsNow),
       ip: getClientIP(request) || null,
     }));
-    return fail("invalid_code", 400, { attemptsRemaining: remaining });
+    return fail("invalid_code", 400, { attemptsRemaining: attemptsRemaining(attemptsNow) });
   }
 
   await deleteOtpRecord(phone).catch(() => {});
 
   const sessionId = newSessionId();
-  const expiresAt = now + SESSION_TTL_MS;
+  const sessionExpiresAt = now + SESSION_TTL_MS;
   const stored = await writeSession(sessionId, {
     phone,
     createdAt: now,
-    expiresAt,
+    expiresAt: sessionExpiresAt,
     ip: getClientIP(request) || "",
   });
   if (!stored) return fail("session_failed", 503);

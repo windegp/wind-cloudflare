@@ -53,28 +53,32 @@ export async function writeOtpRecord(phone, data, { store = serverOrderStore } =
 }
 
 /**
- * يزوّد عدد المحاولات ويسجّل آخر نتيجة. بيرجع العدد الجديد أو null لو
- * السجل اختفى أو التعارض تكرر.
+ * يزوّد عدد المحاولات **قبل** مقارنة الكود، وبنفس خطوة الـCAS.
+ * بيرجع العدد الجديد بعد الحفظ، أو null لو مقدرناش نحفظ (تعارض متكرر) —
+ * والنداء لازم يرفض التحقق في الحالة دي (fail closed)، لأن عدّاد
+ * ما اتسجلش = محاولات بلا حد.
  */
-export async function bumpOtpAttempts(
+export async function incrementOtpAttempts(
   phone,
-  { outcome = "wrong", now = Date.now(), store = serverOrderStore } = {},
+  { now = Date.now(), store = serverOrderStore, maxTries = 3 } = {},
 ) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < maxTries; attempt += 1) {
     const record = await store.get(OTP_COLLECTION, phone);
     if (!record) return null;
-    const attempts = Number(record.data?.attempts || 0) + 1;
+    const current = Number(record.data?.attempts ?? 0);
+    if (!Number.isFinite(current) || current < 0) return null;
+    const next = current + 1;
     try {
       await store.commit([{
         collection: OTP_COLLECTION,
         id: phone,
         version: record.version,
         merge: true,
-        data: { attempts, lastAttemptAt: now, lastOutcome: outcome },
+        data: { attempts: next, lastAttemptAt: now, lastOutcome: "verify" },
       }]);
-      return attempts;
+      return next;
     } catch (error) {
-      if (!isConflict(error)) throw error;
+      if (!isConflict(error)) return null;
     }
   }
   return null;

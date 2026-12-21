@@ -14,7 +14,7 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/apiGuards";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
-import { readSessionFromRequest } from "@/lib/customerSession";
+import { readSessionFromRequest, sessionIsValid } from "@/lib/customerSession";
 import { readSession, touchSession } from "@/lib/otpStore";
 import { SESSION_TTL_MS } from "@/lib/customerSession";
 import { resolveAccountTarget, attachAccountFields, normalizeAccountPhone } from "@/lib/customerAccount";
@@ -39,7 +39,7 @@ export async function POST(request) {
   if (!session) return fail("unauthorized", 401);
 
   const now = Date.now();
-  if (Number(session.data?.expiresAt || 0) <= now) return fail("session_expired", 401);
+  if (!sessionIsValid(session, now)) return fail("session_expired", 401);
 
   const phone = normalizeAccountPhone(session.data?.phone);
   if (!phone) return fail("invalid_phone", 400);

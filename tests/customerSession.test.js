@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
+  SESSION_CLOCK_SKEW_MS,
   buildSessionToken,
   verifySessionToken,
   sessionCookieHeader,
   clearSessionCookieHeader,
   newSessionId,
+  sessionIsValid,
 } from "@/lib/customerSession";
 
 const SECRET = "session-secret-for-tests";
@@ -71,5 +73,38 @@ describe("newSessionId", () => {
     const b = newSessionId();
     expect(a).toMatch(/^[0-9a-f]{64}$/);
     expect(a).not.toBe(b);
+  });
+});
+
+describe("future-dated cookies", () => {
+  it("rejects an issue time beyond the allowed clock skew", async () => {
+    const sessionId = newSessionId();
+    const token = await buildSessionToken({ sessionId, secret: SECRET, issuedAt: NOW + SESSION_CLOCK_SKEW_MS + 5000 });
+    expect(await verifySessionToken({ token, secret: SECRET, now: NOW })).toBeNull();
+  });
+
+  it("still accepts a small clock skew", async () => {
+    const sessionId = newSessionId();
+    const token = await buildSessionToken({ sessionId, secret: SECRET, issuedAt: NOW + 30_000 });
+    expect(await verifySessionToken({ token, secret: SECRET, now: NOW })).not.toBeNull();
+  });
+});
+
+describe("sessionIsValid", () => {
+  const NOW2 = Date.parse("2026-12-21T12:00:00Z");
+
+  it("accepts a live session", () => {
+    expect(sessionIsValid({ data: { createdAt: NOW2 - 1000, expiresAt: NOW2 + 60_000 } }, NOW2)).toBe(true);
+  });
+
+  it("rejects an expired or missing expiry", () => {
+    expect(sessionIsValid({ data: { expiresAt: NOW2 - 1 } }, NOW2)).toBe(false);
+    expect(sessionIsValid({ data: {} }, NOW2)).toBe(false);
+    expect(sessionIsValid({ data: { expiresAt: "soon" } }, NOW2)).toBe(false);
+    expect(sessionIsValid(null, NOW2)).toBe(false);
+  });
+
+  it("rejects a future-dated creation time", () => {
+    expect(sessionIsValid({ data: { createdAt: NOW2 + 5 * 60_000, expiresAt: NOW2 + 60_000 } }, NOW2)).toBe(false);
   });
 });

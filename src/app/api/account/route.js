@@ -11,6 +11,7 @@ import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import {
   readSessionFromRequest,
   clearSessionCookieHeader,
+  sessionIsValid,
 } from "@/lib/customerSession";
 import { readSession, deleteSession } from "@/lib/otpStore";
 
@@ -35,7 +36,7 @@ export async function GET(request) {
 
   const session = await readSession(token.sessionId);
   const now = Date.now();
-  if (!session || Number(session.data?.expiresAt || 0) <= now) {
+  if (!session || !sessionIsValid(session, now)) {
     return NextResponse.json(
       { success: true, signedIn: false },
       { headers: { ...HEADERS, "Set-Cookie": clearSessionCookieHeader() } },

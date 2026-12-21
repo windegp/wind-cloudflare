@@ -11,6 +11,8 @@ import { timingSafeEqual } from "@/lib/otp";
 
 export const SESSION_COOKIE = "wind_account";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// سماحية فرق ساعة الجهاز: تاريخ إصدار في المستقبل أبعد من كده = كوكي مرفوض.
+export const SESSION_CLOCK_SKEW_MS = 60 * 1000;
 
 const encoder = new TextEncoder();
 
@@ -60,6 +62,7 @@ export async function verifySessionToken({ token, secret, now = Date.now() }) {
   if (!Number.isSafeInteger(issuedAt) || issuedAt <= 0) return null;
   const expected = await sign(`${sessionId}.${issuedAtRaw}`, secret);
   if (!expected || !timingSafeEqual(expected, signature)) return null;
+  if (issuedAt > now + SESSION_CLOCK_SKEW_MS) return null; // تاريخ في المستقبل
   if (now - issuedAt > SESSION_TTL_MS) return null;
   return { sessionId, issuedAt };
 }
@@ -82,4 +85,17 @@ export async function readSessionFromRequest(request, secret, now = Date.now()) 
   const token = request?.cookies?.get?.(SESSION_COOKIE)?.value;
   if (!token) return null;
   return verifySessionToken({ token, secret, now });
+}
+
+/**
+ * صلاحية مستند الجلسة المخزّن (مش الكوكي):
+ * تاريخ انتهاء رقمي وفي المستقبل، وتاريخ إنشاء مش في المستقبل.
+ * أي قيمة ناقصة أو مش رقم = جلسة غير صالحة (fail closed).
+ */
+export function sessionIsValid(session, now = Date.now()) {
+  const expiresAt = Number(session?.data?.expiresAt);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) return false;
+  const createdAt = Number(session?.data?.createdAt);
+  if (Number.isFinite(createdAt) && createdAt > now + SESSION_CLOCK_SKEW_MS) return false;
+  return true;
 }
