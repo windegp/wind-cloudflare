@@ -23,7 +23,7 @@ const HEADERS = { "Cache-Control": "no-store, private" };
 const DURABLE_ORDER_ID = /^WIND-D-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // Same answer for "no such order" and "wrong phone", so the endpoint cannot be used
 // to find out which order numbers exist.
-const NOT_FOUND = { found: false, message: "مش لاقيين طلب بالبيانات دي. راجع رقم الطلب ورقم الموبايل." };
+const NOT_FOUND = { found: false, message: "لا يوجد طلب مطابق لهذه البيانات. يُرجى مراجعة رقم الطلب ورقم الهاتف." };
 
 export async function POST(request) {
   if (!isSameOrigin(request)) {

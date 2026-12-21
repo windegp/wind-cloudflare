@@ -138,7 +138,7 @@ describe("compareSavedSettings", () => {
     const message = describeSettingsSaveFailure(result.mismatches);
     expect(message).toContain("promotions.nextOrderEmail.enabled");
     expect(message).toContain("المتوقع: true");
-    expect(message).toContain("(مش موجود)");
+    expect(message).toContain("(غير موجود)");
   });
 });
 

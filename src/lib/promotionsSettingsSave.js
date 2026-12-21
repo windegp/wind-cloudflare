@@ -161,7 +161,7 @@ export function compareSavedSettings(expected, actual, path = "") {
 }
 
 function showValue(value) {
-  if (value === undefined) return "(مش موجود)";
+  if (value === undefined) return "(غير موجود)";
   if (value === null) return "null";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);

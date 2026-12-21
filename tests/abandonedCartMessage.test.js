@@ -48,7 +48,7 @@ describe('buildAbandonedCartMessage', () => {
   });
 
   it('includes the help line with the technical-issue addition and the cart link', () => {
-    expect(message).toContain('لو احتجت أي مساعدة في المقاس أو الطلب أو واجهت أي مشكلة تقنية، رد علينا هنا ويسعدنا نساعدك.');
+    expect(message).toContain('لأي مساعدة في المقاس أو الطلب أو أي مشكلة تقنية، راسلنا من هنا ويسعدنا مساعدتك.');
     expect(message).toContain('تقدر تكمل طلبك من هنا: https://windeg.com/?cart=xyz');
   });
 

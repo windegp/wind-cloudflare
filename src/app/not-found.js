@@ -10,7 +10,7 @@ export default function NotFound() {
     <div className="text-center px-4 py-24 max-w-xl mx-auto" dir="rtl">
       <p className="text-6xl font-black text-[#1A1A1A] mb-4">404</p>
       <h1 className="text-2xl font-bold mb-3" style={{ fontFamily: "'Cairo', sans-serif" }}>
-        الصفحة اللي بتدور عليها مش موجودة
+        الصفحة التي تبحث عنها غير موجودة
       </h1>
       <p className="text-gray-600 mb-8">
         ممكن الرابط اتغير أو الصفحة اتنقلت. تقدر ترجع للرئيسية أو تتصفح الأقسام.

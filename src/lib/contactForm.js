@@ -72,7 +72,7 @@ export function buildSubscriptionEmail(data) {
     : "";
   const sourceText = isGame
     ? `المصدر: لعبة كرة السلة (أحرز ${Number(data.gameScore) || 0} من 3).`
-    : "النوع: اشتراك خصم (مش استفسار).";
+    : "النوع: اشتراك خصم (وليس استفسارًا).";
   const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:600px;margin:auto">
 <h2 style="margin:0 0 12px">اشتراك جديد في الخصم</h2>
 <p>عميل جديد اشترك${isGame ? " من لعبة الخصم" : " من صفحة تواصل معانا"}:</p>

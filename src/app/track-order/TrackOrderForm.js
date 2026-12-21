@@ -111,9 +111,9 @@ export default function TrackOrderForm() {
           </p>
 
           {order.stage === 0 ? (
-            <p className="font-bold text-red-700 mb-5">الطلب ده اتلغى.</p>
+            <p className="font-bold text-red-700 mb-5">تم إلغاء هذا الطلب.</p>
           ) : order.stage === -1 ? (
-            <p className="font-bold text-orange-700 mb-5">الطلب ده اترجع.</p>
+            <p className="font-bold text-orange-700 mb-5">تم إرجاع هذا الطلب.</p>
           ) : (
             <ol className="flex items-start mb-6">
               {STEPS.map((label, i) => {
