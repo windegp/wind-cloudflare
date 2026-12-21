@@ -135,12 +135,12 @@ export function buildOrderConfirmationMessage({
   if (address) lines.push(`🏡 العنوان: ${address}`);
 
   if (trackUrl) {
-    lines.push('', `تقدر تزور ${trackUrl} علشان تتابع طلبك`);
+    lines.push('', `يمكنك متابعة طلبك من هنا: ${trackUrl}`);
   }
 
   lines.push(
     '',
-    'برجاء تأكيد الطلب عشان نجهزه لك.',
+    'يُرجى تأكيد الطلب حتى نتمكن من تجهيزه.',
     'رد بـ 1 للتأكيد',
     'رد بـ 2 للإلغاء',
     'رد بـ 3 لتغيير الموعد'

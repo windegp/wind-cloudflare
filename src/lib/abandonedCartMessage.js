@@ -80,10 +80,10 @@ export function buildAbandonedCartMessage({ name, items = [], total, cartUrl }) 
 
   lines.push(
     '',
-    'لو احتجت أي مساعدة في المقاس أو الطلب أو واجهت أي مشكلة تقنية، رد علينا هنا ويسعدنا نساعدك.'
+    'لأي مساعدة في المقاس أو الطلب أو أي مشكلة تقنية، راسلنا من هنا ويسعدنا مساعدتك.'
   );
 
-  if (cartUrl) lines.push(`تقدر تكمل طلبك من هنا: ${cartUrl}`);
+  if (cartUrl) lines.push(`يمكن إكمال طلبك من هنا: ${cartUrl}`);
 
   return lines.join('\n');
 }

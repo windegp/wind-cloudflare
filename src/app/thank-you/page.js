@@ -192,7 +192,7 @@ function SuccessContent() {
           const confirmed = result.status === "paid" || (parsed.paymentMethod !== "card" && result.status === "confirmed");
           if (!response.ok || !confirmed) {
             if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
-            setVerification("الطلب محفوظ وحالة الدفع لسه قيد التحقق. لو اتخصم المبلغ ما تدفعش تاني. تواصل معنا برقم الطلب.");
+            setVerification("الطلب محفوظ وحالة الدفع لا تزال قيد التحقق. إذا تم خصم المبلغ فلا تكرر الدفع. تواصل معنا برقم الطلب.");
             if (remaining > 0) timer = setTimeout(() => attempt(remaining - 1), 5000);
             return;
           }
@@ -234,7 +234,7 @@ function SuccessContent() {
         } else if (result.status === "email_failed") {
           setVerification("تم تأكيد الدفع، لكن تعذر إرسال تأكيد الطلب الآن. تواصل معنا برقم الطلب.");
         } else {
-          setVerification("الطلب محفوظ وحالة الدفع لسه قيد التحقق. لو اتخصم المبلغ ما تدفعش تاني. تواصل معنا برقم الطلب.");
+          setVerification("الطلب محفوظ وحالة الدفع لا تزال قيد التحقق. إذا تم خصم المبلغ فلا تكرر الدفع. تواصل معنا برقم الطلب.");
         }
       } else {
         // COD / InstaPay receipts are display-only on this page; their order and

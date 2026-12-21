@@ -48,13 +48,13 @@ describe('buildAbandonedCartMessage', () => {
   });
 
   it('includes the help line with the technical-issue addition and the cart link', () => {
-    expect(message).toContain('لو احتجت أي مساعدة في المقاس أو الطلب أو واجهت أي مشكلة تقنية، رد علينا هنا ويسعدنا نساعدك.');
-    expect(message).toContain('تقدر تكمل طلبك من هنا: https://windeg.com/?cart=xyz');
+    expect(message).toContain('لأي مساعدة في المقاس أو الطلب أو أي مشكلة تقنية، راسلنا من هنا ويسعدنا مساعدتك.');
+    expect(message).toContain('يمكن إكمال طلبك من هنا: https://windeg.com/?cart=xyz');
   });
 
   it('omits the cart line when there is no link', () => {
     const noLink = buildAbandonedCartMessage({ name: 'ياسمين', items: ITEMS, total: '100', cartUrl: null });
-    expect(noLink).not.toContain('تقدر تكمل طلبك من هنا');
+    expect(noLink).not.toContain('يمكن إكمال طلبك من هنا');
   });
 });
 
