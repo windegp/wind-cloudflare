@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, X } from "@/components/icons-extra";
 import NotificationItem from "@/components/notifications/NotificationItem";
+import IconHalo from "@/components/notifications/IconHalo";
 import { readCustomerIdentity } from "@/lib/customerIdentity";
 import {
   addReadId,
@@ -52,14 +53,11 @@ export default function NotificationBell() {
   const lastFetchRef = useRef(0);
   const inFlightRef = useRef(false);
 
-  const loadNotifications = useCallback(async (force = false) => {
+  // مفيش رجوع للكاش هنا: الكاش بيترسم فورًا عند التحميل في الـeffect تحت،
+  // والعدد بيتحسب دايمًا من رد الشبكة عشان إشعار جديد يبان من غير ما
+  // المستخدم يفتح البانل.
+  const loadNotifications = useCallback(async () => {
     if (inFlightRef.current) return;
-    const cached = readJSON(CACHE_KEY, null);
-    if (!force && cached && Array.isArray(cached.items) && Date.now() - cached.at < CACHE_TTL_MS) {
-      setItems(cached.items);
-      setLoading(false);
-      return;
-    }
 
     inFlightRef.current = true;
     try {
@@ -88,6 +86,11 @@ export default function NotificationBell() {
   }, []);
 
   useEffect(() => {
+    // رسم فوري من آخر كاش (لو موجود) عشان الشارة تظهر بسرعة، وبعدها
+    // طلب شبكة دايمًا عند تحميل الصفحة: عدد غير المقروء لازم يتحسب من
+    // رد الـAPI نفسه، مش من كاش ممكن يكون فاضي أو قديم قبل نشر إشعار.
+    const cached = readJSON(CACHE_KEY, null);
+    if (cached && Array.isArray(cached.items)) setItems(cached.items);
     setReadIds(readJSON(READ_KEY, []));
     setClearedIds(readJSON(CLEARED_KEY, []));
     loadNotifications();
@@ -129,7 +132,7 @@ export default function NotificationBell() {
 
   const openPanel = useCallback(() => {
     setOpen(true);
-    if (Date.now() - lastFetchRef.current > CACHE_TTL_MS) loadNotifications(true);
+    if (Date.now() - lastFetchRef.current > CACHE_TTL_MS) loadNotifications();
   }, [loadNotifications]);
 
   // تنظيف قوائم التخزين من إشعارات لم تبقَ موجودة
@@ -187,9 +190,12 @@ export default function NotificationBell() {
         aria-expanded={open}
         className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
       >
-        <Bell size={24} strokeWidth={1.5} className="translate-y-[3px]" />
+        <IconHalo icon={Bell} className="translate-y-[3px]" />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 bg-[#E11D2E] text-white text-[9px] font-black min-w-5 h-5 px-1 tabular-nums flex items-center justify-center rounded-full border-2 border-white">
+          <span
+            data-notif-badge
+            className="absolute left-[20px] top-0 z-0 bg-[#E11D2E] text-white text-[9px] font-black min-w-5 h-5 px-1 tabular-nums flex items-center justify-center rounded-full border-2 border-white"
+          >
             {badge}
           </span>
         )}
