@@ -5,16 +5,21 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCart } from "@/context/CartContext"; 
 import { useSettings } from "@/context/SettingsContext";
-import { X, ShoppingBasket, ChevronLeft, ArrowRight, ChevronRight } from '@/components/icons-extra';
+import { X, ShoppingBasket, ChevronLeft, ArrowRight, ChevronRight, Search, UserRound } from '@/components/icons-extra';
+import HeaderSearch from '@/components/layout/HeaderSearch';
+import AccountSheet from '@/components/layout/AccountSheet';
 import NotificationBell from '@/components/notifications/NotificationBell';
 import IconHalo from '@/components/notifications/IconHalo';
 import IconBadge from '@/components/notifications/IconBadge';
 import logo from '@/../public/logo.png';
+import logoMark from '@/../public/logo-mark.png';
 
 
 export default function Navbar() {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
   const { cartItems = [], offerBenefits, toggleCart } = useCart() || {};
   const autoGiftCount = (offerBenefits?.lines || []).reduce(
     (sum, line) => sum + line.discountedUnits.filter((unit) => unit.autoAdded === true).length,
@@ -23,6 +28,12 @@ export default function Navbar() {
   const cartDisplayCount = cartItems.length + autoGiftCount;
   
   const { settings: activeSettings } = useSettings();
+
+  // شعار الموقع الأصلي بييجي بـ600×200 وحواليه هامش شفاف كبير (العلامة نفسها 136×92).
+  // فبنستخدم نسخة مقصوصة على العلامة وبنحجمها بعرض العلامة الظاهرة، مش بعرض الصندوق.
+  const configuredLogo = activeSettings?.logoUrl;
+  const usesStockLogo = !configuredLogo || /\/logo\.png(\?.*)?$/.test(configuredLogo);
+  const logoSrc = usesStockLogo ? logoMark.src : configuredLogo;
 
   // Smart sticky: hide on scroll down, show on scroll up
   const [prevScrollY, setPrevScrollY] = useState(0);
@@ -167,29 +178,51 @@ export default function Navbar() {
         </div>
 
         {/* 2. النافبار الأساسي */}
-        <nav className="bg-white h-14 w-full">
-        <div className="max-w-[1600px] mx-auto px-6 h-full flex items-center justify-between">
-          <button onClick={() => setIsMenuOpen(true)} className="group flex items-center gap-3 text-black/70 hover:text-[#1A1A1A] transition-all">
-            <div className="flex flex-col gap-[5px] overflow-hidden">
-              <span className="w-[24px] h-[1.5px] bg-current transition-all group-hover:w-[16px]"></span>
-              <span className="w-[16px] h-[1.5px] bg-current transition-all group-hover:w-[24px]"></span>
-              <span className="w-[24px] h-[1.5px] bg-current"></span>
-            </div>
-            <span className="hidden md:block text-[10px] font-black tracking-widest uppercase">Menu</span>
-          </button>
+        <nav className="bg-white h-[56px] md:h-[64px] w-full">
+        <div className="max-w-[1600px] mx-auto px-2 min-[360px]:px-3 md:px-6 h-full flex items-center justify-between gap-2">
+          {/* مجموعة الأدوات: القائمة + الإشعارات + البحث — بعرض مساوي للمجموعة التانية عشان اللوجو يبقى في النص بالظبط */}
+          <div className="flex flex-1 items-center gap-[10px]">
+            <button onClick={() => setIsMenuOpen(true)} className="group flex items-center gap-3 text-black/70 hover:text-[#1A1A1A] transition-all">
+              <div className="flex flex-col gap-[5px] overflow-hidden">
+                <span className="w-[20px] h-[1.5px] bg-current transition-all group-hover:w-[14px]"></span>
+                <span className="w-[13px] h-[1.5px] bg-current transition-all group-hover:w-[20px]"></span>
+                <span className="w-[20px] h-[1.5px] bg-current"></span>
+              </div>
+              <span className="hidden md:block text-[10px] font-black tracking-widest uppercase">Menu</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen(true)}
+              aria-label="البحث في المنتجات"
+              className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
+            >
+              <IconHalo icon={Search} />
+            </button>
+            <NotificationBell />
+          </div>
 
-          <div className="absolute left-1/2 -translate-x-1/2">
+          <div className="shrink-0 flex justify-center">
             <Link href="/" className="block">
               <img 
-                src={activeSettings?.logoUrl || logo.src} 
+                src={logoSrc} 
                 alt={activeSettings?.brandName || "WIND Shopping"}
-                className="h-12 md:h-14 w-auto object-contain scale-[1.3] md:scale-[1.5] origin-center brightness-110 contrast-125 hover:scale-[1.4] md:hover:scale-[1.6] transition-all duration-700" 
+                className={usesStockLogo
+                  ? "w-[44px] min-[360px]:w-[52px] md:w-[56px] h-auto object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"
+                  : "h-10 md:h-14 w-auto max-w-[68px] min-[360px]:max-w-[88px] md:max-w-none object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"}
               />
             </Link>
           </div>
 
-          <div className="flex items-center gap-[10px]">
-            <NotificationBell />
+          {/* مجموعة التسوق: الحساب + السلة (السلة بره زي ما هي) */}
+          <div className="flex flex-1 items-center justify-end gap-[10px]">
+            <button
+              type="button"
+              onClick={() => setIsAccountOpen(true)}
+              aria-label="الحساب"
+              className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
+            >
+              <IconHalo icon={UserRound} />
+            </button>
             <button onClick={toggleCart} className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
               <IconHalo
                 icon={ShoppingBasket}
@@ -197,9 +230,12 @@ export default function Navbar() {
               />
             </button>
           </div>
-          </div>
+        </div>
         </nav>
       </div>
+
+      <HeaderSearch open={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
+      <AccountSheet open={isAccountOpen} onClose={() => setIsAccountOpen(false)} />
 
       {/* 3. المنيو الجانبي */}
       {isMenuOpen && (
