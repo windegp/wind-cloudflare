@@ -10,7 +10,7 @@
 // الموضع مربوط من الشمال (مش من اليمين) عشان الجزء المستخبي ورا الأيقونة
 // يفضل ثابت لو الرقم بقى خانتين: الشارة بتكبر لبرّه بعيد عن الأيقونة،
 // فمفيش رقم بيتغطى لما العدد يزيد.
-export const BADGE_POSITION = "-top-[1px] left-[19px]";
+export const BADGE_POSITION = "-top-[6px] left-[15px]";
 
 export default function IconBadge({ count, tone = "dark", ...rest }) {
   return (
