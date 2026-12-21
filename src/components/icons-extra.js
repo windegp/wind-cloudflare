@@ -22,7 +22,7 @@ export const ZoomIn = (props) => <IconWrapper {...props}><circle cx="11" cy="11"
 export const Link = (props) => <IconWrapper {...props}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></IconWrapper>;
 // أيقونتا الهيدر الجديدتان (بحث وحساب) بنفس صندوق الحبر ٢٠×٢٠ داخل إطار
 // ٢٤ اللي بيستخدمه السلة والجرس، عشان الأربعة يبقوا طقم واحد.
-export const UserRound = (props) => <IconWrapper {...props}><circle cx="12" cy="6.95" r="3.5"/><path d="M4.5 20.4v-.45a7.5 7.5 0 0 1 15 0v.45"/></IconWrapper>;
+export const UserRound = (props) => <IconWrapper {...props}><circle cx="12" cy="6" r="3.25"/><path d="M5 21.25v-2a7 7 0 0 1 14 0v2"/></IconWrapper>;
 export const User = (props) => <IconWrapper {...props}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></IconWrapper>;
 export const Edit = (props) => <IconWrapper {...props}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></IconWrapper>;
 export const Filter = (props) => <IconWrapper {...props}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></IconWrapper>;

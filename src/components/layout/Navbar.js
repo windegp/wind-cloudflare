@@ -183,7 +183,6 @@ export default function Navbar() {
               </div>
               <span className="hidden md:block text-[10px] font-black tracking-widest uppercase">Menu</span>
             </button>
-            <NotificationBell />
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
@@ -192,6 +191,7 @@ export default function Navbar() {
             >
               <IconHalo icon={Search} />
             </button>
+            <NotificationBell />
           </div>
 
           <div className="shrink-0 flex justify-center">
