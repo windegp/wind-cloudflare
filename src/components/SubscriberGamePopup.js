@@ -13,7 +13,9 @@ import { fbTrack } from "@/lib/fbTrack";
 import { ttTrack } from "@/lib/ttTrack";
 import {
   GAME_ATTEMPTS,
+  GAME_SHOW_DELAY_MS,
   GAME_STORAGE_KEY,
+  gameShowDecision,
   markerKind,
   normalizeEgyptPhone,
   normalizeGameSettings,
@@ -120,6 +122,32 @@ export default function SubscriberGamePopup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // فتح النافذة لا يقع تحت إصبع العميل. قبل كده كانت تُفتح بعد ٦ ثواني من
+  // التحميل مهما كان العميل بيعمل: لو كان بيدوس على كارت منتج في نفس
+  // اللحظة، الضغطة تقع على طبقة النافذة فلا يحصل شيء ويظن أن الموقع لا
+  // يستجيب. الآن الفتح ينتظر أول سكون (دوس/تمرير/كيبورد)، وبحد أقصى
+  // GAME_SHOW_MAX_DELAY_MS فالنافذة تظهر لكل زائر مهما كان نشطاً.
+  const showWhenQuiet = () => {
+    let lastInteractionAt = 0;
+    const markInteraction = () => { lastInteractionAt = Date.now(); };
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+    events.forEach((name) => window.addEventListener(name, markInteraction, { passive: true, capture: true }));
+    const armedAt = Date.now();
+    let timer = null;
+    const arm = (delay) => {
+      timer = setTimeout(() => {
+        const wait = gameShowDecision(Date.now(), armedAt, lastInteractionAt);
+        if (wait > 0) { arm(wait); return; }
+        setVisible(true);
+      }, delay);
+    };
+    arm(GAME_SHOW_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, markInteraction, { capture: true }));
+    };
+  };
+
   useEffect(() => {
     if (!game.enabled || subscribedElsewhere) return;
     if (pathname?.startsWith("/admin") || pathname?.startsWith("/checkout")) return;
@@ -135,21 +163,21 @@ export default function SubscriberGamePopup() {
         try { sessionStorage.removeItem(`${GAME_STORAGE_KEY}-dismissed`); } catch {}
         statusCheckedFor = null;
         setSubscribedElsewhere(false);
-        return setTimeout(() => setVisible(true), 6000);
+        return showWhenQuiet();
       };
       if (marker.kind === "legacy") {
         // علامة قديمة بلا بريد: لا يمكن التحقق من حذفها، فتُمسح مرة
         // واحدة وتظهر النافذة. من اشتراكه قائم وإدخال نفس بريده يرجع
         // alreadyRegistered بنتيجته الأولى (لا خصم ثانٍ) وتُرقّى علامته.
-        const t = clearMarkerAndShow();
-        return () => clearTimeout(t);
+        const stop = clearMarkerAndShow();
+        return () => stop();
       }
       const markerEmail = marker.email;
       // فحص واحد لكل تحميل صفحة، لا مع كل تنقّل — وإعادة تحميل الصفحة
       // بعد حذف الأدمن تعيد الفحص فترجع النافذة.
       if (statusCheckedFor === markerEmail) return;
       let cancelled = false;
-      let timer = null;
+      let stopShowing = null;
       fetch("/api/subscriber-game/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -161,10 +189,10 @@ export default function SubscriberGamePopup() {
           if (cancelled) return; // لا تُخزَّن نتيجة لم تُطبَّق
           statusCheckedFor = markerEmail;
           if (b.subscribed) return;
-          timer = clearMarkerAndShow();
+          stopShowing = clearMarkerAndShow();
         })
         .catch(() => {});
-      return () => { cancelled = true; if (timer) clearTimeout(timer); };
+      return () => { cancelled = true; if (stopShowing) stopShowing(); };
     }
     // أغلقها في هذه الزيارة دون تسجيل: لا تظهر مجدداً في نفس الزيارة،
     // وتظهر في الزيارة التالية على طول (لا فترة تهدئة بالأيام).
@@ -172,8 +200,7 @@ export default function SubscriberGamePopup() {
     let state = null;
     try { state = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null"); } catch {}
     if (!shouldShowGame(state)) return;
-    const t = setTimeout(() => setVisible(true), 6000);
-    return () => clearTimeout(t);
+    return showWhenQuiet();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.enabled, pathname, subscribedElsewhere]);
 

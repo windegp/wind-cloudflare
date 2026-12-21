@@ -9,6 +9,26 @@ export const DEFAULT_MISS_PERCENT = 5;
 export const GAME_DISMISS_COOLDOWN_MS = 0; // لا تهدئة: من لم يسجل تظهر له في الزيارة التالية
 export const GAME_STORAGE_KEY = "wind-subscriber-game";
 
+// توقيت فتح نافذة اللعبة: أول لحظة مرشحة للفتح، والسكون المطلوب قبلها،
+// وأقصى تأخير ممكن. الفتح على ضغطة العميل بيبلعها (الضغطة تقع على طبقة
+// النافذة فلا يحصل شيء)، فنؤجل الفتح لأول سكون بحد أقصى محدد.
+export const GAME_SHOW_DELAY_MS = 6000;
+export const GAME_QUIET_MS = 1500;
+export const GAME_SHOW_MAX_DELAY_MS = 12000;
+
+/**
+ * قرار فتح النافذة: 0 = افتح الآن، وأي رقم أكبر = استنى قد كده مللي ثانية.
+ * تُفتح بعد سكون كامل، أو عند بلوغ أقصى تأخير حتى لو العميل لسه بيتفاعل،
+ * فالنافذة تظهر لكل زائر مهما كان نشطاً.
+ */
+export function gameShowDecision(now, armedAt, lastInteractionAt, quietMs = GAME_QUIET_MS, maxDelayMs = GAME_SHOW_MAX_DELAY_MS) {
+  const sinceArmed = Math.max(0, now - armedAt);
+  if (sinceArmed >= maxDelayMs) return 0;
+  const sinceInteraction = now - (lastInteractionAt || 0);
+  if (sinceInteraction >= quietMs) return 0;
+  return Math.max(1, Math.min(quietMs - sinceInteraction, maxDelayMs - sinceArmed));
+}
+
 /** إعدادات اللعبة من إعدادات العروض — مستقلة عن تفعيل اشتراك الفوتر. */
 export function normalizeGameSettings(promotions) {
   const promos = promotions || {};
