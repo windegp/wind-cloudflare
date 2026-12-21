@@ -107,22 +107,23 @@ describe("إشارة النية والضمانة", () => {
 
   it("opens on 50% scroll with 40s dwell", () => {
     expect(gameIntentReached({ scrollPct: GAME_MIN_SCROLL_PCT, dwellMs: GAME_MIN_DWELL_MS, quietMs: 2000 })).toBe(true);
-    expect(gameIntentReached({ scrollPct: GAME_MIN_SCROLL_PCT - 1, dwellMs: GAME_MIN_DWELL_MS + 5000, quietMs: 2000 })).toBe(false);
-    expect(gameIntentReached({ scrollPct: 90, dwellMs: GAME_MIN_DWELL_MS - 1000, quietMs: 2000 })).toBe(false);
+    // قبل الضمانة (٢٠ ثانية سكون) التمرير لوحده مش كفاية
+    expect(gameIntentReached({ scrollPct: 90, dwellMs: GAME_FALLBACK_DWELL_MS - 1000, quietMs: 2000 })).toBe(false);
+    expect(gameIntentReached({ scrollPct: GAME_MIN_SCROLL_PCT - 1, dwellMs: GAME_FALLBACK_DWELL_MS - 1000, quietMs: 2000 })).toBe(false);
   });
 
   it("never opens while the visitor is interacting", () => {
-    expect(gameIntentReached({ scrollPct: 100, dwellMs: 50000, quietMs: GAME_QUIET_MS - 1 })).toBe(false);
-    expect(gameIntentReached({ scrollPct: 100, dwellMs: 50000, quietMs: GAME_QUIET_MS })).toBe(true);
+    expect(gameIntentReached({ scrollPct: 100, dwellMs: GAME_HARD_SHOW_MS - 5000, quietMs: GAME_QUIET_MS - 1 })).toBe(false);
+    expect(gameIntentReached({ scrollPct: 100, dwellMs: GAME_HARD_SHOW_MS - 5000, quietMs: GAME_QUIET_MS })).toBe(true);
   });
 
-  it("guarantees an impression: first quiet moment after 60s", () => {
+  it("guarantees an impression: first quiet moment after 20s", () => {
     expect(gameIntentReached({ scrollPct: 5, dwellMs: GAME_FALLBACK_DWELL_MS, quietMs: 2000 })).toBe(true);
     expect(gameIntentReached({ scrollPct: 5, dwellMs: GAME_FALLBACK_DWELL_MS - 1000, quietMs: 2000 })).toBe(false);
   });
 
   it("still opens for a visitor who never goes quiet and never leaves", () => {
-    // دوس وتمرير مستمر: السكون صفر، ومع ذلك تظهر عند ٩٠ ثانية
+    // دوس وتمرير مستمر: السكون صفر، ومع ذلك تظهر عند ٤٠ ثانية
     expect(gameIntentReached({ exitIntent: false, scrollPct: 10, dwellMs: GAME_HARD_SHOW_MS, quietMs: 0 })).toBe(true);
     expect(gameIntentReached({ exitIntent: false, scrollPct: 10, dwellMs: GAME_HARD_SHOW_MS - 1000, quietMs: 0 })).toBe(false);
   });

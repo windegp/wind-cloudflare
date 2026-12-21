@@ -20,8 +20,8 @@ export const GAME_BLOCK_MS = GAME_BLOCK_DAYS * 24 * 60 * 60 * 1000;
 export const GAME_MIN_SCROLL_PCT = 50;
 export const GAME_MIN_DWELL_MS = 40000;
 export const GAME_QUIET_MS = 1500;
-export const GAME_FALLBACK_DWELL_MS = 60000;
-export const GAME_HARD_SHOW_MS = 90000;
+export const GAME_FALLBACK_DWELL_MS = 20000;
+export const GAME_HARD_SHOW_MS = 40000;
 
 /** حالة الظهور محفوظة للزائر: أعداد صحيحة غير سالبة فقط. */
 export function normalizeGameViews(raw) {
@@ -84,7 +84,7 @@ export function recordGameDismissal(raw, now) {
 
 /**
  * إشارة النية: نية الخروج (ديسكتوب) تفتحها فوراً، أو عمق تمرير ٥٠٪ مع
- * ٤٠ ثانية بقاء، وإلا أول سكون بعد ٦٠ ثانية، وعند ٩٠ ثانية تظهر مهما
+ * ٤٠ ثانية بقاء، وإلا أول سكون بعد ٢٠ ثانية، وعند ٤٠ ثانية تظهر مهما
  * كان — فالضمانة أن كل زائر يشوفها في زيارته الأولى، والإشارات تختار
  * اللحظة لا تمنع الظهور.
  */
