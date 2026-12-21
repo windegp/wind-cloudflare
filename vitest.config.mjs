@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'next-page-jsx',
     enforce: 'pre',
     transform(source, id) {
-      if (/src\/(?:app\/(?:collections\/\[slug\]\/(?:page|CategoryView)|products\/\[id\]\/page|policies\/\[slug\]\/page|guides\/(?:page|\[slug\]\/page))|components\/(?:products\/ProductCard|guides\/(?:GuideCard|GuidesSection)))\.js$/.test(id)) {
+      if (/src\/(?:app\/(?:collections\/\[slug\]\/(?:page|CategoryView)|products\/\[id\]\/page|policies\/\[slug\]\/page|guides\/(?:page|\[slug\]\/page))|components\/(?:products\/ProductCard|guides\/(?:GuideCard|GuidesSection)|notifications\/(?:NotificationBell|NotificationItem|notificationIcons|IconHalo)|icons-extra))\.js$/.test(id)) {
         return transformWithEsbuild(source, id, { loader: 'jsx', jsx: 'automatic' });
       }
     },
