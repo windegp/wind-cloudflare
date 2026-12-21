@@ -53,6 +53,22 @@ export default function NotificationBell() {
   const [failed, setFailed] = useState(false);
   const panelRef = useRef(null);
   const buttonRef = useRef(null);
+  const [anchor, setAnchor] = useState(null);
+
+  // اللوحة بتتعلق بزرار الجرس نفسه (مش بحرف الشاشة)، وبتفتح لتحت وفي اتجاه بعيد
+  // عن حرف الصفحة، وبتبقى جوّه الشاشة على أي عرض.
+  const placePanel = useCallback(() => {
+    const btn = buttonRef.current;
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const cw = document.documentElement.clientWidth;
+    const ch = window.innerHeight;
+    const width = Math.min(390, cw - 16);
+    let left = r.right - width;
+    left = Math.max(8, Math.min(left, cw - 8 - width));
+    const top = r.bottom + 8;
+    setAnchor({ top, left, width, maxHeight: Math.max(160, ch - top - 12) });
+  }, []);
   const lastFetchRef = useRef(0);
   const inFlightRef = useRef(false);
 
@@ -87,6 +103,18 @@ export default function NotificationBell() {
       inFlightRef.current = false;
     }
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    placePanel();
+    const onMove = () => placePanel();
+    window.addEventListener("resize", onMove);
+    window.addEventListener("scroll", onMove, true);
+    return () => {
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", onMove, true);
+    };
+  }, [open, placePanel]);
 
   useEffect(() => {
     // رسم فوري من آخر كاش (لو موجود) عشان الشارة تظهر بسرعة، وبعدها
@@ -228,7 +256,7 @@ export default function NotificationBell() {
         aria-label="الإشعارات"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
+        className="relative group flex h-[44px] w-[38px] items-center justify-center text-black/70 hover:text-[#1A1A1A] transition-all"
       >
         <IconHalo
           icon={Bell}
@@ -250,7 +278,8 @@ export default function NotificationBell() {
             aria-label="الإشعارات"
             tabIndex={-1}
             dir="rtl"
-            className="fixed left-3 right-3 top-[104px] z-[999] flex max-h-[70vh] flex-col overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white shadow-2xl outline-none md:top-[76px] md:right-auto md:left-3 md:w-[390px]"
+            className="fixed z-[999] flex flex-col overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white shadow-2xl outline-none"
+            style={anchor ? { top: anchor.top, left: anchor.left, width: anchor.width, maxHeight: anchor.maxHeight } : { top: 0, left: 0, visibility: "hidden" }}
           >
             <div className="flex items-center justify-between border-b border-[#EFEFEF] px-4 py-3">
               <div className="flex items-center gap-2">
