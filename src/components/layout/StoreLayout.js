@@ -112,7 +112,7 @@ export default function StoreLayout({ children }) {
       {!isAdmin && !isCheckout && <CartDrawer />}
 
       {/* المحتوى الأساسي للصفحة (سواء أدمن أو متجر) */}
-      <main className={`${isGuidesIndex ? '' : 'min-h-screen'} ${!isAdmin && !isCheckout ? 'pt-[96px]' : ''}`}>
+      <main className={`${isGuidesIndex ? '' : 'min-h-screen'} ${!isAdmin && !isCheckout ? 'pt-[104px] md:pt-[112px]' : ''}`}>
         {children}
       </main>
 

@@ -12,6 +12,7 @@ import NotificationBell from '@/components/notifications/NotificationBell';
 import IconHalo from '@/components/notifications/IconHalo';
 import IconBadge from '@/components/notifications/IconBadge';
 import logo from '@/../public/logo.png';
+import logoMark from '@/../public/logo-mark.png';
 
 
 export default function Navbar() {
@@ -27,6 +28,12 @@ export default function Navbar() {
   const cartDisplayCount = cartItems.length + autoGiftCount;
   
   const { settings: activeSettings } = useSettings();
+
+  // شعار الموقع الأصلي بييجي بـ600×200 وحواليه هامش شفاف كبير (العلامة نفسها 136×92).
+  // فبنستخدم نسخة مقصوصة على العلامة وبنحجمها بعرض العلامة الظاهرة، مش بعرض الصندوق.
+  const configuredLogo = activeSettings?.logoUrl;
+  const usesStockLogo = !configuredLogo || /\/logo\.png(\?.*)?$/.test(configuredLogo);
+  const logoSrc = usesStockLogo ? logoMark.src : configuredLogo;
 
   // Smart sticky: hide on scroll down, show on scroll up
   const [prevScrollY, setPrevScrollY] = useState(0);
@@ -171,7 +178,7 @@ export default function Navbar() {
         </div>
 
         {/* 2. النافبار الأساسي */}
-        <nav className="bg-white h-14 w-full">
+        <nav className="bg-white h-[56px] md:h-[64px] w-full">
         <div className="max-w-[1600px] mx-auto px-2 min-[360px]:px-3 md:px-6 h-full flex items-center justify-between gap-2">
           {/* مجموعة الأدوات: القائمة + الإشعارات + البحث — بعرض مساوي للمجموعة التانية عشان اللوجو يبقى في النص بالظبط */}
           <div className="flex flex-1 items-center gap-[10px]">
@@ -197,9 +204,11 @@ export default function Navbar() {
           <div className="shrink-0 flex justify-center">
             <Link href="/" className="block">
               <img 
-                src={activeSettings?.logoUrl || logo.src} 
+                src={logoSrc} 
                 alt={activeSettings?.brandName || "WIND Shopping"}
-                className="h-10 md:h-14 w-auto max-w-[68px] min-[360px]:max-w-[88px] md:max-w-none object-contain scale-100 md:scale-[1.5] origin-center brightness-110 contrast-125 hover:scale-[1.4] md:hover:scale-[1.6] transition-all duration-700" 
+                className={usesStockLogo
+                  ? "w-[44px] min-[360px]:w-[52px] md:w-[56px] h-auto object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"
+                  : "h-10 md:h-14 w-auto max-w-[68px] min-[360px]:max-w-[88px] md:max-w-none object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"}
               />
             </Link>
           </div>
