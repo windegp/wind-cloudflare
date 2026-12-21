@@ -182,19 +182,19 @@ export default function Navbar() {
         <div className="max-w-[1600px] mx-auto px-2 min-[360px]:px-3 md:px-6 h-full flex items-center justify-between gap-2">
           {/* مجموعة الأدوات: القائمة + الإشعارات + البحث — بعرض مساوي للمجموعة التانية عشان اللوجو يبقى في النص بالظبط */}
           <div className="flex flex-1 items-center gap-[10px]">
-            <button onClick={() => setIsMenuOpen(true)} className="group flex items-center gap-3 text-black/70 hover:text-[#1A1A1A] transition-all">
-              <div className="flex flex-col gap-[5px] overflow-hidden">
+            <button onClick={() => setIsMenuOpen(true)} className="group flex h-[44px] items-center gap-3 text-black/70 hover:text-[#1A1A1A] transition-all">
+              <span className="flex h-[24px] w-[24px] flex-col items-center justify-between py-[2px]">
                 <span className="w-[20px] h-[1.5px] bg-current transition-all group-hover:w-[14px]"></span>
                 <span className="w-[13px] h-[1.5px] bg-current transition-all group-hover:w-[20px]"></span>
                 <span className="w-[20px] h-[1.5px] bg-current"></span>
-              </div>
+              </span>
               <span className="hidden md:block text-[10px] font-black tracking-widest uppercase">Menu</span>
             </button>
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
               aria-label="البحث في المنتجات"
-              className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
+              className="relative group flex h-[44px] w-[38px] items-center justify-center text-black/70 hover:text-[#1A1A1A] transition-all"
             >
               <IconHalo icon={Search} />
             </button>
@@ -207,7 +207,7 @@ export default function Navbar() {
                 src={logoSrc} 
                 alt={activeSettings?.brandName || "WIND Shopping"}
                 className={usesStockLogo
-                  ? "w-[44px] min-[360px]:w-[52px] md:w-[56px] h-auto object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"
+                  ? "w-[36px] min-[360px]:w-[40px] md:w-[44px] h-auto object-contain -translate-x-[17.6984%] translate-y-[14.4078%] brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"
                   : "h-10 md:h-14 w-auto max-w-[68px] min-[360px]:max-w-[88px] md:max-w-none object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"}
               />
             </Link>
@@ -219,11 +219,11 @@ export default function Navbar() {
               type="button"
               onClick={() => setIsAccountOpen(true)}
               aria-label="الحساب"
-              className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
+              className="relative group flex h-[44px] w-[38px] items-center justify-center text-black/70 hover:text-[#1A1A1A] transition-all"
             >
               <IconHalo icon={UserRound} />
             </button>
-            <button onClick={toggleCart} className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
+            <button onClick={toggleCart} className="relative group flex h-[44px] w-[38px] items-center justify-center text-black/70 hover:text-[#1A1A1A] transition-all">
               <IconHalo
                 icon={ShoppingBasket}
                 badge={cartDisplayCount > 0 ? <IconBadge count={cartDisplayCount} /> : null}
