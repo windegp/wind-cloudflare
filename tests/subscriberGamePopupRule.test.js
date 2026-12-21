@@ -123,8 +123,9 @@ describe("لحظة الظهور", () => {
     expect(GAME_CART_IDLE_MS).toBe(120000);
   });
 
-  it("with an item in the cart: exit intent does not shortcut the two minutes", () => {
-    expect(gameIntentReached({ cartHasItems: true, exitIntent: true, dwellMs: 8000, quietMs: 0 })).toBe(false);
+  it("with an item in the cart: exit intent opens it immediately", () => {
+    expect(gameIntentReached({ cartHasItems: true, exitIntent: true, dwellMs: 8000, quietMs: 0 })).toBe(true);
+    expect(gameIntentReached({ cartHasItems: true, exitIntent: true, dwellMs: 0, quietMs: 0 })).toBe(true);
   });
 });
 

@@ -87,12 +87,13 @@ export function recordGameDismissal(raw, now) {
  * لحظة الظهور:
  * - نية الخروج (ديسكتوب) فوراً.
  * - زائر عادي: بعد ٥ ثواني من التحميل، بشرط سكون نصف ثانية، وسقف ١٥ ثانية.
- * - في السلة منتج: بعد دقيقتين سكون بس.
+ * - في السلة منتج: بعد دقيقتين سكون (ونية الخروج تفتحها فوراً).
  * - صفحة الدفع: ما تظهرش خالص (المكوّن بيستثنيها قبل ما يوصل هنا).
  */
 export function gameIntentReached({ exitIntent = false, dwellMs = 0, quietMs = 0, cartHasItems = false }) {
-  if (cartHasItems) return quietMs >= GAME_CART_IDLE_MS;
+  // نية الخروج آخر شبكة قبل ما يسيب الموقع، وبتفتحها فوراً حتى لو في السلة حاجة.
   if (exitIntent) return true;
+  if (cartHasItems) return quietMs >= GAME_CART_IDLE_MS;
   if (dwellMs >= GAME_HARD_SHOW_MS) return true;
   return dwellMs >= GAME_SHOW_DELAY_MS && quietMs >= GAME_QUIET_MS;
 }
