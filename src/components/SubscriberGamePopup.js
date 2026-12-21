@@ -8,16 +8,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { useCart } from "@/context/CartContext";
 import { useSettings } from "@/context/SettingsContext";
 import { fbTrack } from "@/lib/fbTrack";
 import { ttTrack } from "@/lib/ttTrack";
 import {
   GAME_ATTEMPTS,
+  GAME_SHOWN_VISIT_KEY,
   GAME_STORAGE_KEY,
+  GAME_VIEWS_KEY,
+  gameIntentReached,
+  gameShowGate,
   markerKind,
   normalizeEgyptPhone,
   normalizeGameSettings,
   percentForScore,
+  recordGameDismissal,
+  recordGameImpression,
   shouldShowGame,
 } from "@/lib/subscriberGame";
 import { createShotRecorder } from "@/lib/subscriberGameShotSync";
@@ -34,6 +41,7 @@ const arNum = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 export default function SubscriberGamePopup() {
   const pathname = usePathname();
   const { settings } = useSettings();
+  const { cartItems, cartItemsLoaded } = useCart();
   const game = normalizeGameSettings(settings?.promotions);
 
   const [visible, setVisible] = useState(false);
@@ -105,6 +113,85 @@ export default function SubscriberGamePopup() {
     return Boolean(cookieMarker());
   };
 
+  // ظهور وأقفال النافذة محفوظة للزائر: تعيش بعد الريلود، والظهور يزيد مرة
+  // واحدة عند العرض الفعلي فلا يزيده الريلود، والقفل منفصل عنه في العدد.
+  const viewsRef = useRef(null);
+  const getViews = () => {
+    if (!viewsRef.current) {
+      try { viewsRef.current = JSON.parse(localStorage.getItem(GAME_VIEWS_KEY) || "null"); } catch {}
+      if (!viewsRef.current) viewsRef.current = {};
+    }
+    return viewsRef.current;
+  };
+  const saveViews = (next) => {
+    viewsRef.current = next;
+    try { localStorage.setItem(GAME_VIEWS_KEY, JSON.stringify(next)); } catch {}
+  };
+  const shownThisVisit = () => {
+    try { return sessionStorage.getItem(GAME_SHOWN_VISIT_KEY) === "1"; } catch { return false; }
+  };
+  const showGame = () => {
+    saveViews(recordGameImpression(getViews(), Date.now()));
+    try { sessionStorage.setItem(GAME_SHOWN_VISIT_KEY, "1"); } catch {}
+    setVisible(true);
+  };
+
+  // إشارات النية تختار اللحظة، والضمانة أن النافذة تظهر فعلاً: نية الخروج
+  // (ديسكتوب) تفتحها فوراً، أو عمق تمرير ٥٠٪ مع ٤٠ ثانية بقاء، وإلا أول
+  // سكون بعد ٦٠ ثانية، وعند ٩٠ ثانية تظهر مهما كان — فمن لا يسكن ولا
+  // يخرج بضغطة ما زال يراها.
+  const armForIntent = () => {
+    const startedAt = Date.now();
+    let lastInteractionAt = Date.now();
+    let exitIntent = false;
+    let stopped = false;
+    const mark = () => { lastInteractionAt = Date.now(); };
+    const onOut = (e) => { if (!e.relatedTarget && e.clientY <= 0) exitIntent = true; };
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+    events.forEach((name) => window.addEventListener(name, mark, { passive: true, capture: true }));
+    document.addEventListener("mouseout", onOut, { passive: true });
+    const scrollPct = () => {
+      const height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+      if (height <= window.innerHeight) return 100;
+      return ((window.scrollY + window.innerHeight) / height) * 100;
+    };
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(iv);
+      events.forEach((name) => window.removeEventListener(name, mark, { capture: true }));
+      document.removeEventListener("mouseout", onOut);
+    };
+    const iv = setInterval(() => {
+      const now = Date.now();
+      if (!gameIntentReached({
+        exitIntent,
+        scrollPct: scrollPct(),
+        dwellMs: now - startedAt,
+        quietMs: now - lastInteractionAt,
+      })) return;
+      stop();
+      showGame();
+    }, 1000);
+    return stop;
+  };
+
+  const startWhenEligible = () => {
+    const gate = gameShowGate({
+      views: getViews(),
+      now: Date.now(),
+      subscribed: hasSubscribedMarker(),
+      cartCount: cartItems.length,
+      cartReady: cartItemsLoaded,
+      shownThisVisit: shownThisVisit(),
+    });
+    // لازم ترجع undefined مش null: React بينادي أي قيمة غير undefined
+    // كأنها دالة تنظيف، فـnull بيقتل الشجرة كلها عند أول cleanup
+    // (react-dom commitHookEffectListUnmount).
+    if (!gate.allowed) return undefined;
+    return armForIntent();
+  };
+
   const finished = attempts >= GAME_ATTEMPTS;
   const percent = percentForScore(revealScore ?? score, game);
 
@@ -132,24 +219,24 @@ export default function SubscriberGamePopup() {
       const clearMarkerAndShow = () => {
         try { localStorage.removeItem(GAME_STORAGE_KEY); } catch {}
         try { document.cookie = `${GAME_STORAGE_KEY}=; max-age=0; path=/; SameSite=Lax`; } catch {}
-        try { sessionStorage.removeItem(`${GAME_STORAGE_KEY}-dismissed`); } catch {}
+        try { sessionStorage.removeItem(GAME_SHOWN_VISIT_KEY); } catch {}
         statusCheckedFor = null;
         setSubscribedElsewhere(false);
-        return setTimeout(() => setVisible(true), 6000);
+        return startWhenEligible();
       };
       if (marker.kind === "legacy") {
         // علامة قديمة بلا بريد: لا يمكن التحقق من حذفها، فتُمسح مرة
         // واحدة وتظهر النافذة. من اشتراكه قائم وإدخال نفس بريده يرجع
         // alreadyRegistered بنتيجته الأولى (لا خصم ثانٍ) وتُرقّى علامته.
-        const t = clearMarkerAndShow();
-        return () => clearTimeout(t);
+        const stop = clearMarkerAndShow();
+        return () => { if (stop) stop(); };
       }
       const markerEmail = marker.email;
       // فحص واحد لكل تحميل صفحة، لا مع كل تنقّل — وإعادة تحميل الصفحة
       // بعد حذف الأدمن تعيد الفحص فترجع النافذة.
       if (statusCheckedFor === markerEmail) return;
       let cancelled = false;
-      let timer = null;
+      let stopShowing = null;
       fetch("/api/subscriber-game/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -161,21 +248,17 @@ export default function SubscriberGamePopup() {
           if (cancelled) return; // لا تُخزَّن نتيجة لم تُطبَّق
           statusCheckedFor = markerEmail;
           if (b.subscribed) return;
-          timer = clearMarkerAndShow();
+          stopShowing = clearMarkerAndShow();
         })
         .catch(() => {});
-      return () => { cancelled = true; if (timer) clearTimeout(timer); };
+      return () => { cancelled = true; if (stopShowing) stopShowing(); };
     }
-    // أغلقها في هذه الزيارة دون تسجيل: لا تظهر مجدداً في نفس الزيارة،
-    // وتظهر في الزيارة التالية على طول (لا فترة تهدئة بالأيام).
-    try { if (sessionStorage.getItem(`${GAME_STORAGE_KEY}-dismissed`)) return; } catch {}
     let state = null;
     try { state = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || "null"); } catch {}
     if (!shouldShowGame(state)) return;
-    const t = setTimeout(() => setVisible(true), 6000);
-    return () => clearTimeout(t);
+    return startWhenEligible();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.enabled, pathname, subscribedElsewhere]);
+  }, [game.enabled, pathname, subscribedElsewhere, cartItems.length, cartItemsLoaded]);
 
   // جلسة لعب من السيرفر قبل اللعب، يتحقق منها عند الاشتراك.
   useEffect(() => {
@@ -468,9 +551,8 @@ export default function SubscriberGamePopup() {
   if (!visible) return null;
 
   const close = () => {
-    if (!done) {
-      try { sessionStorage.setItem(`${GAME_STORAGE_KEY}-dismissed`, "1"); } catch {}
-    }
+    // القفل من غير اشتراك يزيد عدده، وبعد ثالث قفل تختفي ٣٠ يوماً.
+    if (!done) saveViews(recordGameDismissal(getViews(), Date.now()));
     setVisible(false);
   };
   // زر الإغلاق يعرض تذكيراً رسمياً يختلف حسب المرحلة، إلا بعد تفعيل
