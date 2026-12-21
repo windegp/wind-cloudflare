@@ -22,7 +22,7 @@ export const ZoomIn = (props) => <IconWrapper {...props}><circle cx="11" cy="11"
 export const Link = (props) => <IconWrapper {...props}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></IconWrapper>;
 // أيقونتا الهيدر الجديدتان (بحث وحساب) بنفس صندوق الحبر ٢٠×٢٠ داخل إطار
 // ٢٤ اللي بيستخدمه السلة والجرس، عشان الأربعة يبقوا طقم واحد.
-export const UserRound = (props) => <IconWrapper {...props}><circle cx="12" cy="7.25" r="4.5"/><path d="M2.75 21.25v-1.5a9.25 9.25 0 0 1 18.5 0v1.5"/></IconWrapper>;
+export const UserRound = (props) => <IconWrapper {...props}><circle cx="12" cy="6.95" r="3.5"/><path d="M4.5 20.4v-.45a7.5 7.5 0 0 1 15 0v.45"/></IconWrapper>;
 export const User = (props) => <IconWrapper {...props}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></IconWrapper>;
 export const Edit = (props) => <IconWrapper {...props}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></IconWrapper>;
 export const Filter = (props) => <IconWrapper {...props}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></IconWrapper>;
@@ -74,7 +74,7 @@ export const MapPin = (props) => <IconWrapper {...props}><path d="M21 10c0 7-9 1
 export const ShoppingBag = (props) => <IconWrapper {...props}><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></IconWrapper>;
 // أيقونة سلة التسوّق في الهيدر (مقترح 2 المعتمد): نفس الشبكة 24×24 ونفس سماكة
 // الخط والألوان — جسم مائل بمقبض علوي، أوضح دلالة من الحقيبة على 24px.
-export const ShoppingBasket = (props) => <IconWrapper {...props}><path d="M2.75 8.75h18.5l-1.9 10.6a2 2 0 0 1-2 1.9H6.65a2 2 0 0 1-2-1.9L2.75 8.75Z"/><path d="M8.8 8.75V5.95a3.2 3.2 0 0 1 6.4 0v2.8"/></IconWrapper>;
+export const ShoppingBasket = (props) => <IconWrapper {...props}><path d="M3.25 8.75h17.5l-1.8 10.6a2 2 0 0 1-2 1.9H7.05a2 2 0 0 1-2-1.9L3.25 8.75Z"/><path d="M9 8.75V5.95a3 3 0 0 1 6 0v2.8"/></IconWrapper>;
 export const ChevronRight = (props) => <IconWrapper {...props}><polyline points="9 18 15 12 9 6"/></IconWrapper>;
 export const ChevronLeft = (props) => <IconWrapper {...props}><polyline points="15 18 9 12 15 6"/></IconWrapper>;
 export const ChevronDown = (props) => <IconWrapper {...props}><polyline points="6 9 12 15 18 9"/></IconWrapper>;
