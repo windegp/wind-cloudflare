@@ -207,7 +207,7 @@ export default function Navbar() {
                 src={logoSrc} 
                 alt={activeSettings?.brandName || "WIND Shopping"}
                 className={usesStockLogo
-                  ? "w-[44px] min-[360px]:w-[52px] md:w-[56px] h-auto object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"
+                  ? "w-[36px] min-[360px]:w-[40px] md:w-[44px] h-auto object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"
                   : "h-10 md:h-14 w-auto max-w-[68px] min-[360px]:max-w-[88px] md:max-w-none object-contain brightness-110 contrast-125 hover:scale-105 transition-transform duration-700"}
               />
             </Link>
