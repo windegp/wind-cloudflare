@@ -5,10 +5,42 @@ import { STORE_MEDIA_ORIGIN, IMAGEKIT_HOST } from "./media-utils.js";
 
 export const DELETE_CONFIRM = "DELETE_OLD_PRODUCT_IMAGES";
 export const MAX_DELETE_BATCH = 100;
+// Every collection that can hold its own copy of a product-image URL.
+// Orders lineItems store `image` at checkout (admin order detail, thank-you
+// page and order emails render it), Reviews/offers/notifications can carry
+// image URLs too — deleting a file still referenced there breaks those
+// surfaces, so they are scanned exactly like the product gallery.
 export const REFERENCE_COLLECTIONS = Object.freeze([
   "products", "collections", "categories", "homepage", "settings",
   "Policies", "policies", "guides",
+  "Orders", "Reviews", "offers", "notifications",
 ]);
+// Firestore list pages are 300 docs. The old default cap (10 pages = 3,000
+// docs) is already close to the Orders size and would fail closed once
+// Orders is scanned, so each collection gets an explicit page budget.
+// Truncation past the budget still aborts the whole request (fail-closed);
+// raising a budget only ever widens the scan, never skips part of it.
+export const REFERENCE_SCAN_MAX_PAGES = Object.freeze({
+  Orders: 100, // 30,000 orders
+  Reviews: 50, // 15,000 reviews
+  notifications: 50,
+  products: 20,
+  collections: 20,
+  categories: 20,
+  homepage: 20,
+  settings: 20,
+  Policies: 20,
+  policies: 20,
+  guides: 20,
+  offers: 20,
+});
+export const ARCHIVE_PREFIX = "archive/media-deletion";
+// Archive copies live outside products/, so this endpoint can never delete
+// them (classifyAllowlistedUrl only accepts products/ keys): a mistaken
+// deletion stays recoverable by copying the archive object back.
+export function archiveKeyFor(auditId, key) {
+  return `${ARCHIVE_PREFIX}/${auditId}/${key}`;
+}
 const IMAGE_KEY = /^(?:uploads\/)?products\/[^/]+\.(?:jpg|jpeg|png|webp|gif)$/i;
 
 export function classifyAllowlistedUrl(oldUrl) {
@@ -18,7 +50,7 @@ export function classifyAllowlistedUrl(oldUrl) {
   if (parsed.origin !== STORE_MEDIA_ORIGIN) return { ok: false, reason: "not_managed_r2_media" };
   let key;
   try { key = decodeURIComponent(parsed.pathname.slice(1)); } catch { return { ok: false, reason: "invalid_url_path" }; }
-  if (key.split("/").some((s) => /^(?:migrated|legacy)$/i.test(s) || s === ".." || s === ".")) {
+  if (key.split("/").some((s) => /^(?:migrated|legacy|archive)$/i.test(s) || s === ".." || s === ".")) {
     return { ok: false, reason: "migration_archive_is_immutable" };
   }
   if (!IMAGE_KEY.test(key)) return { ok: false, reason: "not_a_product_image_key" };

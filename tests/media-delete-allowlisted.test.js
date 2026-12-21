@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyAllowlistedUrl, validateDeletePayload, findBatchReferences, planEntry,
+  REFERENCE_COLLECTIONS, REFERENCE_SCAN_MAX_PAGES, archiveKeyFor,
 } from "../src/lib/mediaDeleteAllowlisted.js";
 
 const old = "https://media.windeg.com/products/old-name_abc.jpg";
@@ -28,5 +29,32 @@ describe("allowlisted media deletion", () => {
     expect(planEntry(entries[0], refs)).toMatchObject({ action: "skipped", reason: "media_still_referenced" });
     expect(planEntry(entries[1], refs)).toMatchObject({ action: "would_delete" });
     expect(planEntry(entries[1], new Map()).reason).toBe("reference_check_unavailable");
+  });
+  it("scans Orders/Reviews/offers/notifications with page budgets past 3,000 docs", () => {
+    for (const c of ["Orders", "Reviews", "offers", "notifications"]) {
+      expect(REFERENCE_COLLECTIONS).toContain(c);
+      // 300 docs/page: budget must clear the old 10-page/3,000-doc cap.
+      expect(REFERENCE_SCAN_MAX_PAGES[c] * 300).toBeGreaterThan(3000);
+    }
+    for (const c of REFERENCE_COLLECTIONS) {
+      expect(REFERENCE_SCAN_MAX_PAGES[c]).toBeGreaterThan(10);
+    }
+  });
+  it("finds a reference inside an old order's lineItems image", () => {
+    const entries = [{ productId: "p1", oldUrl: old }];
+    const docs = [{ collection: "Orders", id: "WIND-1",
+      fields: { lineItems: { arrayValue: { values: [
+        { mapValue: { fields: { image: { stringValue: old } } } },
+      ] } } } }];
+    const refs = findBatchReferences(entries, docs);
+    expect(planEntry(entries[0], refs)).toMatchObject({
+      action: "skipped", reason: "media_still_referenced",
+      referencedBy: ["Orders/WIND-1"],
+    });
+  });
+  it("archive copies live outside products/ and can never be deleted here", () => {
+    const key = archiveKeyFor("del-1", "products/old-name_abc.jpg");
+    expect(key).toBe("archive/media-deletion/del-1/products/old-name_abc.jpg");
+    expect(classifyAllowlistedUrl(`https://media.windeg.com/${key}`).ok).toBe(false);
   });
 });
