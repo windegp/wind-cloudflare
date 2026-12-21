@@ -17,11 +17,13 @@ export const GAME_SHOWN_VISIT_KEY = "wind-subscriber-game-shown";
 export const GAME_MAX_IMPRESSIONS = 3;
 export const GAME_BLOCK_DAYS = 30;
 export const GAME_BLOCK_MS = GAME_BLOCK_DAYS * 24 * 60 * 60 * 1000;
-export const GAME_MIN_SCROLL_PCT = 50;
-export const GAME_MIN_DWELL_MS = 40000;
-export const GAME_QUIET_MS = 1500;
-export const GAME_FALLBACK_DWELL_MS = 60000;
-export const GAME_HARD_SHOW_MS = 90000;
+// توقيت الظهور: أول محاولة بعد ٥ ثواني، بشرط سكون نصف ثانية (فمفيش ضغطة
+// بتتاكل)، وسقف ١٥ ثانية لو العميل ما سكنش خالص. وفي السلة منتج: دقيقتين
+// سكون. وصفحة الدفع مستثناة تماماً.
+export const GAME_SHOW_DELAY_MS = 5000;
+export const GAME_QUIET_MS = 500;
+export const GAME_HARD_SHOW_MS = 15000;
+export const GAME_CART_IDLE_MS = 120000;
 
 /** حالة الظهور محفوظة للزائر: أعداد صحيحة غير سالبة فقط. */
 export function normalizeGameViews(raw) {
@@ -53,9 +55,8 @@ export function gameViewCycle(raw, now) {
  * subscribed = مشترك فلا تظهر أبداً، cart = في السلة منتج فلا تظهر،
  * blocked = بعد ثالث قفل فلا تظهر قبل ٣٠ يوماً، visit = ظهرت في الزيارة.
  */
-export function gameShowGate({ views, now, subscribed = false, cartCount = 0, cartReady = true, shownThisVisit = false }) {
+export function gameShowGate({ views, now, subscribed = false, shownThisVisit = false }) {
   if (subscribed) return { allowed: false, reason: "subscribed" };
-  if (!cartReady || cartCount > 0) return { allowed: false, reason: "cart" };
   const v = gameViewCycle(views, now);
   if (v.blockedUntil > now) return { allowed: false, reason: "blocked", until: v.blockedUntil };
   if (v.dismissals >= GAME_MAX_IMPRESSIONS) return { allowed: false, reason: "blocked", until: v.blockedUntil };
@@ -83,17 +84,18 @@ export function recordGameDismissal(raw, now) {
 }
 
 /**
- * إشارة النية: نية الخروج (ديسكتوب) تفتحها فوراً، أو عمق تمرير ٥٠٪ مع
- * ٤٠ ثانية بقاء، وإلا أول سكون بعد ٦٠ ثانية، وعند ٩٠ ثانية تظهر مهما
- * كان — فالضمانة أن كل زائر يشوفها في زيارته الأولى، والإشارات تختار
- * اللحظة لا تمنع الظهور.
+ * لحظة الظهور:
+ * - نية الخروج (ديسكتوب) فوراً.
+ * - زائر عادي: بعد ٥ ثواني من التحميل، بشرط سكون نصف ثانية، وسقف ١٥ ثانية.
+ * - في السلة منتج: بعد دقيقتين سكون (ونية الخروج تفتحها فوراً).
+ * - صفحة الدفع: ما تظهرش خالص (المكوّن بيستثنيها قبل ما يوصل هنا).
  */
-export function gameIntentReached({ exitIntent = false, scrollPct = 0, dwellMs = 0, quietMs = 0 }) {
+export function gameIntentReached({ exitIntent = false, dwellMs = 0, quietMs = 0, cartHasItems = false }) {
+  // نية الخروج آخر شبكة قبل ما يسيب الموقع، وبتفتحها فوراً حتى لو في السلة حاجة.
   if (exitIntent) return true;
+  if (cartHasItems) return quietMs >= GAME_CART_IDLE_MS;
   if (dwellMs >= GAME_HARD_SHOW_MS) return true;
-  if (quietMs < GAME_QUIET_MS) return false;
-  if (scrollPct >= GAME_MIN_SCROLL_PCT && dwellMs >= GAME_MIN_DWELL_MS) return true;
-  return dwellMs >= GAME_FALLBACK_DWELL_MS;
+  return dwellMs >= GAME_SHOW_DELAY_MS && quietMs >= GAME_QUIET_MS;
 }
 
 /** إعدادات اللعبة من إعدادات العروض — مستقلة عن تفعيل اشتراك الفوتر. */

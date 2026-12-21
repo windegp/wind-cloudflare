@@ -136,25 +136,20 @@ export default function SubscriberGamePopup() {
     setVisible(true);
   };
 
-  // إشارات النية تختار اللحظة، والضمانة أن النافذة تظهر فعلاً: نية الخروج
-  // (ديسكتوب) تفتحها فوراً، أو عمق تمرير ٥٠٪ مع ٤٠ ثانية بقاء، وإلا أول
-  // سكون بعد ٦٠ ثانية، وعند ٩٠ ثانية تظهر مهما كان — فمن لا يسكن ولا
-  // يخرج بضغطة ما زال يراها.
+  // لحظة الظهور: نية الخروج فوراً، وإلا بعد ٥ ثواني من التحميل بشرط سكون
+  // نصف ثانية (فمفيش ضغطة بتتاكل)، وسقف ١٥ ثانية لو ما سكنش خالص. وفي
+  // السلة منتج: دقيقتين سكون. وصفحة الدفع مستثناة قبل كده.
   const armForIntent = () => {
     const startedAt = Date.now();
     let lastInteractionAt = Date.now();
     let exitIntent = false;
     let stopped = false;
+    const cartHasItems = cartItems.length > 0;
     const mark = () => { lastInteractionAt = Date.now(); };
     const onOut = (e) => { if (!e.relatedTarget && e.clientY <= 0) exitIntent = true; };
     const events = ["pointerdown", "keydown", "wheel", "touchstart"];
     events.forEach((name) => window.addEventListener(name, mark, { passive: true, capture: true }));
     document.addEventListener("mouseout", onOut, { passive: true });
-    const scrollPct = () => {
-      const height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-      if (height <= window.innerHeight) return 100;
-      return ((window.scrollY + window.innerHeight) / height) * 100;
-    };
     const stop = () => {
       if (stopped) return;
       stopped = true;
@@ -166,9 +161,9 @@ export default function SubscriberGamePopup() {
       const now = Date.now();
       if (!gameIntentReached({
         exitIntent,
-        scrollPct: scrollPct(),
         dwellMs: now - startedAt,
         quietMs: now - lastInteractionAt,
+        cartHasItems,
       })) return;
       stop();
       showGame();
@@ -181,8 +176,6 @@ export default function SubscriberGamePopup() {
       views: getViews(),
       now: Date.now(),
       subscribed: hasSubscribedMarker(),
-      cartCount: cartItems.length,
-      cartReady: cartItemsLoaded,
       shownThisVisit: shownThisVisit(),
     });
     // لازم ترجع undefined مش null: React بينادي أي قيمة غير undefined

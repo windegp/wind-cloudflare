@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   GAME_BLOCK_DAYS,
   GAME_BLOCK_MS,
-  GAME_FALLBACK_DWELL_MS,
+  GAME_CART_IDLE_MS,
   GAME_HARD_SHOW_MS,
   GAME_MAX_IMPRESSIONS,
-  GAME_MIN_DWELL_MS,
-  GAME_MIN_SCROLL_PCT,
   GAME_QUIET_MS,
+  GAME_SHOW_DELAY_MS,
   gameIntentReached,
   gameShowGate,
   gameViewCycle,
@@ -71,19 +70,10 @@ describe("ثلاث مرات ظهور ثم حجب ٣٠ يوماً", () => {
   });
 });
 
-describe("لا تظهر أبداً للمشترك ولا وفي السلة منتج", () => {
+describe("لا تظهر أبداً للمشترك", () => {
   it("never for a subscriber", () => {
     expect(gate({}, { subscribed: true })).toMatchObject({ allowed: false, reason: "subscribed" });
     expect(gate({ impressions: 1, dismissals: 1 }, { subscribed: true }).allowed).toBe(false);
-  });
-
-  it("never with an item in the cart", () => {
-    expect(gate({}, { cartCount: 1 })).toMatchObject({ allowed: false, reason: "cart" });
-    expect(gate({}, { cartCount: 3, shownThisVisit: false }).allowed).toBe(false);
-  });
-
-  it("waits for the cart to load instead of guessing it is empty", () => {
-    expect(gate({}, { cartReady: false }).allowed).toBe(false);
   });
 });
 
@@ -100,31 +90,42 @@ describe("الريلود لا يستهلك ظهوراً", () => {
   });
 });
 
-describe("إشارة النية والضمانة", () => {
+describe("لحظة الظهور", () => {
   it("opens on exit intent immediately", () => {
-    expect(gameIntentReached({ exitIntent: true, dwellMs: 3000, quietMs: 0 })).toBe(true);
+    expect(gameIntentReached({ exitIntent: true, dwellMs: 0, quietMs: 0 })).toBe(true);
+    expect(gameIntentReached({ exitIntent: true, dwellMs: 1000, quietMs: 0 })).toBe(true);
   });
 
-  it("opens on 50% scroll with 40s dwell", () => {
-    expect(gameIntentReached({ scrollPct: GAME_MIN_SCROLL_PCT, dwellMs: GAME_MIN_DWELL_MS, quietMs: 2000 })).toBe(true);
-    expect(gameIntentReached({ scrollPct: GAME_MIN_SCROLL_PCT - 1, dwellMs: GAME_MIN_DWELL_MS + 5000, quietMs: 2000 })).toBe(false);
-    expect(gameIntentReached({ scrollPct: 90, dwellMs: GAME_MIN_DWELL_MS - 1000, quietMs: 2000 })).toBe(false);
+  it("opens after 5 seconds once the visitor has been quiet for half a second", () => {
+    expect(gameIntentReached({ dwellMs: GAME_SHOW_DELAY_MS, quietMs: GAME_QUIET_MS })).toBe(true);
+    expect(GAME_SHOW_DELAY_MS).toBe(5000);
+    expect(GAME_QUIET_MS).toBe(500);
   });
 
-  it("never opens while the visitor is interacting", () => {
-    expect(gameIntentReached({ scrollPct: 100, dwellMs: 50000, quietMs: GAME_QUIET_MS - 1 })).toBe(false);
-    expect(gameIntentReached({ scrollPct: 100, dwellMs: 50000, quietMs: GAME_QUIET_MS })).toBe(true);
+  it("never opens before 5 seconds, however quiet the visitor is", () => {
+    expect(gameIntentReached({ dwellMs: GAME_SHOW_DELAY_MS - 1, quietMs: 10000 })).toBe(false);
   });
 
-  it("guarantees an impression: first quiet moment after 60s", () => {
-    expect(gameIntentReached({ scrollPct: 5, dwellMs: GAME_FALLBACK_DWELL_MS, quietMs: 2000 })).toBe(true);
-    expect(gameIntentReached({ scrollPct: 5, dwellMs: GAME_FALLBACK_DWELL_MS - 1000, quietMs: 2000 })).toBe(false);
+  it("never opens under a click: a 5s attempt waits for half a second of quiet", () => {
+    expect(gameIntentReached({ dwellMs: GAME_SHOW_DELAY_MS, quietMs: GAME_QUIET_MS - 1 })).toBe(false);
+    expect(gameIntentReached({ dwellMs: GAME_SHOW_DELAY_MS + 200, quietMs: GAME_QUIET_MS })).toBe(true);
   });
 
-  it("still opens for a visitor who never goes quiet and never leaves", () => {
-    // دوس وتمرير مستمر: السكون صفر، ومع ذلك تظهر عند ٩٠ ثانية
-    expect(gameIntentReached({ exitIntent: false, scrollPct: 10, dwellMs: GAME_HARD_SHOW_MS, quietMs: 0 })).toBe(true);
-    expect(gameIntentReached({ exitIntent: false, scrollPct: 10, dwellMs: GAME_HARD_SHOW_MS - 1000, quietMs: 0 })).toBe(false);
+  it("still opens at 15s for a visitor who never goes quiet", () => {
+    expect(gameIntentReached({ dwellMs: GAME_HARD_SHOW_MS, quietMs: 0 })).toBe(true);
+    expect(gameIntentReached({ dwellMs: GAME_HARD_SHOW_MS - 1, quietMs: 0 })).toBe(false);
+    expect(GAME_HARD_SHOW_MS).toBe(15000);
+  });
+
+  it("with an item in the cart: only after two minutes of idleness", () => {
+    expect(gameIntentReached({ cartHasItems: true, dwellMs: 60000, quietMs: GAME_CART_IDLE_MS - 1 })).toBe(false);
+    expect(gameIntentReached({ cartHasItems: true, dwellMs: 60000, quietMs: GAME_CART_IDLE_MS })).toBe(true);
+    expect(GAME_CART_IDLE_MS).toBe(120000);
+  });
+
+  it("with an item in the cart: exit intent opens it immediately", () => {
+    expect(gameIntentReached({ cartHasItems: true, exitIntent: true, dwellMs: 8000, quietMs: 0 })).toBe(true);
+    expect(gameIntentReached({ cartHasItems: true, exitIntent: true, dwellMs: 0, quietMs: 0 })).toBe(true);
   });
 });
 
@@ -142,10 +143,11 @@ describe("المكوّن يطبّق القاعدة", () => {
     expect(popup).toContain("if (!done) saveViews(recordGameDismissal(getViews(), Date.now()))");
   });
 
-  it("gates on subscription, cart and per-visit state before arming", () => {
+  it("gates on subscription and per-visit state, and passes the cart into the timing", () => {
     expect(popup).toContain("gameShowGate({");
-    expect(popup).toContain("cartCount: cartItems.length");
     expect(popup).toContain("subscribed: hasSubscribedMarker()");
+    expect(popup).toContain("cartHasItems");
+    expect(popup).toContain('pathname?.startsWith("/checkout")');
   });
 
   it("has no fixed 6s timer left", () => {
