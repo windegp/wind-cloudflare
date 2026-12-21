@@ -130,7 +130,7 @@ describe('buildOrderConfirmationMessage', () => {
   });
 
   it('ends with the visit-to-track line and the numbered confirm replies', () => {
-    expect(message).toContain('تقدر تزور https://windeg.com/track-order?order=1042#p=01012345678 علشان تتابع طلبك');
+    expect(message).toContain('يمكنك متابعة طلبك من هنا: https://windeg.com/track-order?order=1042#p=01012345678');
     expect(message).not.toContain('ادفع اونلاين');
     expect(message).toContain('رد بـ 1 للتأكيد');
     expect(message).toContain('رد بـ 2 للإلغاء');

@@ -135,7 +135,7 @@ export function buildOrderConfirmationMessage({
   if (address) lines.push(`🏡 العنوان: ${address}`);
 
   if (trackUrl) {
-    lines.push('', `تقدر تزور ${trackUrl} علشان تتابع طلبك`);
+    lines.push('', `يمكنك متابعة طلبك من هنا: ${trackUrl}`);
   }
 
   lines.push(
