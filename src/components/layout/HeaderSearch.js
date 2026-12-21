@@ -85,12 +85,12 @@ export default function HeaderSearch({ open, onClose }) {
         </div>
 
         <div className="overflow-y-auto overscroll-contain">
-          {loading && <p className="px-4 py-6 text-sm text-black/50">بندور…</p>}
+          {loading && <p className="px-4 py-6 text-sm text-black/50">جارٍ البحث…</p>}
           {!loading && term.trim().length < 2 && (
             <p className="px-4 py-6 text-sm text-black/50">اكتب حرفين على الأقل للبحث.</p>
           )}
           {!loading && touched && results.length === 0 && term.trim().length >= 2 && (
-            <p className="px-4 py-6 text-sm text-black/50">مفيش نتائج لـ «{term.trim()}».</p>
+            <p className="px-4 py-6 text-sm text-black/50">لا توجد نتائج لـ «{term.trim()}».</p>
           )}
           <ul className="divide-y divide-[#F2F2F2]">
             {results.map((item) => (

@@ -26,7 +26,7 @@ export default function AccountSheet({ open, onClose }) {
   const rows = [
     { key: "login", label: "تسجيل الدخول", hint: "قريباً" },
     { key: "signup", label: "إنشاء حساب", hint: "قريباً" },
-    { key: "orders", label: "طلباتي", hint: "بعد تفعيل الحسابات" },
+    { key: "orders", label: "طلباتي", hint: "بعد إتاحة الحسابات" },
   ];
 
   return createPortal((
@@ -51,7 +51,7 @@ export default function AccountSheet({ open, onClose }) {
           </span>
           <div>
             <p className="text-[15px] font-semibold text-[#1A1A1A]">حسابك في ويند</p>
-            <p className="text-[12px] text-black/50 mt-0.5">بيوصل طلباتك وعنوانك وسلتك في مكان واحد</p>
+            <p className="text-[12px] text-black/50 mt-0.5">يجمع طلباتك وعنوانك وسلتك في مكان واحد</p>
           </div>
         </div>
 
@@ -72,7 +72,7 @@ export default function AccountSheet({ open, onClose }) {
         </ul>
 
         <p className="px-5 pb-6 pt-1 text-[12px] leading-6 text-black/50">
-          الحسابات بتفتح في المرحلة الجاية. لحد ساعتها الشراء كضيف شغال زي ما هو، وطلبك بيوصل عادي.
+          الحسابات متاحة قريباً. وحتى ذلك الحين يمكنك الشراء كضيف، وسيصل طلبك كالمعتاد.
         </p>
       </div>
     </div>

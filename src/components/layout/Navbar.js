@@ -173,26 +173,17 @@ export default function Navbar() {
         {/* 2. النافبار الأساسي */}
         <nav className="bg-white h-14 w-full">
         <div className="max-w-[1600px] mx-auto px-3 md:px-6 h-full flex items-center justify-between gap-2">
-          <button onClick={() => setIsMenuOpen(true)} className="group flex items-center gap-3 text-black/70 hover:text-[#1A1A1A] transition-all">
-            <div className="flex flex-col gap-[5px] overflow-hidden">
-              <span className="w-[24px] h-[1.5px] bg-current transition-all group-hover:w-[16px]"></span>
-              <span className="w-[16px] h-[1.5px] bg-current transition-all group-hover:w-[24px]"></span>
-              <span className="w-[24px] h-[1.5px] bg-current"></span>
-            </div>
-            <span className="hidden md:block text-[10px] font-black tracking-widest uppercase">Menu</span>
-          </button>
-
-          <div className="flex-1 min-w-0 flex justify-center md:flex-none md:absolute md:left-1/2 md:-translate-x-1/2">
-            <Link href="/" className="block">
-              <img 
-                src={activeSettings?.logoUrl || logo.src} 
-                alt={activeSettings?.brandName || "WIND Shopping"}
-                className="h-10 md:h-14 w-auto max-w-[88px] md:max-w-none object-contain scale-100 md:scale-[1.5] origin-center brightness-110 contrast-125 hover:scale-[1.4] md:hover:scale-[1.6] transition-all duration-700" 
-              />
-            </Link>
-          </div>
-
+          {/* مجموعة الأدوات: القائمة + الإشعارات + البحث (نفس ترتيب الأيقونات القديم من جوه) */}
           <div className="flex items-center gap-[10px]">
+            <button onClick={() => setIsMenuOpen(true)} className="group flex items-center gap-3 text-black/70 hover:text-[#1A1A1A] transition-all">
+              <div className="flex flex-col gap-[5px] overflow-hidden">
+                <span className="w-[24px] h-[1.5px] bg-current transition-all group-hover:w-[16px]"></span>
+                <span className="w-[16px] h-[1.5px] bg-current transition-all group-hover:w-[24px]"></span>
+                <span className="w-[24px] h-[1.5px] bg-current"></span>
+              </div>
+              <span className="hidden md:block text-[10px] font-black tracking-widest uppercase">Menu</span>
+            </button>
+            <NotificationBell />
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
@@ -201,6 +192,20 @@ export default function Navbar() {
             >
               <IconHalo icon={Search} />
             </button>
+          </div>
+
+          <div className="flex-1 min-w-0 flex justify-center md:flex-none md:absolute md:left-1/2 md:-translate-x-1/2">
+            <Link href="/" className="block">
+              <img 
+                src={activeSettings?.logoUrl || logo.src} 
+                alt={activeSettings?.brandName || "WIND Shopping"}
+                className="h-10 md:h-14 w-auto max-w-[68px] min-[360px]:max-w-[88px] md:max-w-none object-contain scale-100 md:scale-[1.5] origin-center brightness-110 contrast-125 hover:scale-[1.4] md:hover:scale-[1.6] transition-all duration-700" 
+              />
+            </Link>
+          </div>
+
+          {/* مجموعة التسوق: الحساب + السلة (السلة بره زي ما هي) */}
+          <div className="flex items-center gap-[10px]">
             <button
               type="button"
               onClick={() => setIsAccountOpen(true)}
@@ -209,7 +214,6 @@ export default function Navbar() {
             >
               <IconHalo icon={UserRound} />
             </button>
-            <NotificationBell />
             <button onClick={toggleCart} className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all">
               <IconHalo
                 icon={ShoppingBasket}
@@ -217,7 +221,7 @@ export default function Navbar() {
               />
             </button>
           </div>
-          </div>
+        </div>
         </nav>
       </div>
 
