@@ -315,13 +315,21 @@ export function formatNotificationTime(iso, now = Date.now()) {
   if (diff < 0) return "الآن";
   const minutes = Math.floor(diff / 60000);
   if (minutes < 1) return "الآن";
-  if (minutes < 60) return `قبل ${minutes} دقيقة`;
+  if (minutes < 60) return `منذ ${arabicUnit(minutes, "دقيقة", "دقيقتين", "دقائق", "دقيقة")}`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return hours === 1 ? "قبل ساعة" : `قبل ${hours} ساعات`;
+  if (hours < 24) return `منذ ${arabicUnit(hours, "ساعة", "ساعتين", "ساعات", "ساعة")}`;
   const days = Math.floor(hours / 24);
   if (days === 1) return "أمس";
-  if (days < 7) return `قبل ${days} أيام`;
+  if (days < 7) return `منذ ${arabicUnit(days, "يوم", "يومين", "أيام", "يوم")}`;
   const date = new Date(time);
   const months = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
   return `${date.getDate()} ${months[date.getMonth()]}`;
+}
+
+// صيغة عربية فصحى للعدد مع المعدود: مفرد، مثنى، جمع (٣-١٠)، ثم تمييز مفرد.
+function arabicUnit(count, one, two, few, many) {
+  if (count === 1) return one;
+  if (count === 2) return two;
+  if (count <= 10) return `${count} ${few}`;
+  return `${count} ${many}`;
 }

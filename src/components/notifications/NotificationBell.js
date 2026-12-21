@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell, X } from "@/components/icons-extra";
 import NotificationItem from "@/components/notifications/NotificationItem";
 import IconHalo from "@/components/notifications/IconHalo";
+import IconBadge from "@/components/notifications/IconBadge";
 import { readCustomerIdentity } from "@/lib/customerIdentity";
 import {
   addReadId,
@@ -135,6 +136,23 @@ export default function NotificationBell() {
     if (Date.now() - lastFetchRef.current > CACHE_TTL_MS) loadNotifications();
   }, [loadNotifications]);
 
+  // البانل بيتقفل مع أي سكرول في الصفحة، لكن السكرول جوّه قايمة الإشعارات
+  // نفسه مايقفلوش. بنستمع في مرحلة الالتقاط لأن حدث السكرول مايطلعش (bubble)
+  // من العناصر، والاستماع على window لوحده بيلقط سكرول أي عنصر جوّه الصفحة.
+  useEffect(() => {
+    if (!open) return undefined;
+    const openedAt = Date.now();
+    const onScroll = (event) => {
+      // التركيز على البانل عند الفتح ممكن يعمل سكرول تلقائي في أول لحظة
+      if (Date.now() - openedAt < 250) return;
+      const target = event.target;
+      if (target && target.nodeType === 1 && panelRef.current?.contains(target)) return;
+      close();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, [open, close]);
+
   // تنظيف قوائم التخزين من إشعارات لم تبقَ موجودة
   useEffect(() => {
     if (!items.length) return;
@@ -190,15 +208,10 @@ export default function NotificationBell() {
         aria-expanded={open}
         className="relative group p-2 text-black/70 hover:text-[#1A1A1A] transition-all"
       >
-        <IconHalo icon={Bell} className="translate-y-[3px]" />
-        {unread > 0 && (
-          <span
-            data-notif-badge
-            className="absolute left-[20px] top-0 z-0 bg-[#E11D2E] text-white text-[9px] font-black min-w-5 h-5 px-1 tabular-nums flex items-center justify-center rounded-full border-2 border-white"
-          >
-            {badge}
-          </span>
-        )}
+        <IconHalo
+          icon={Bell}
+          badge={unread > 0 ? <IconBadge data-notif-badge count={badge} tone="alert" /> : null}
+        />
       </button>
 
       {open && (
@@ -238,9 +251,9 @@ export default function NotificationBell() {
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-[#F2F2F2]">
+            <div data-notif-list className="min-h-0 flex-1 overflow-y-auto divide-y divide-[#F2F2F2]">
               {loading && !liveItems.length ? (
-                <div className="p-6 text-center text-[12px] font-semibold text-[#999]">جاري التحميل…</div>
+                <div className="p-6 text-center text-[12px] font-semibold text-[#999]">جارٍ التحميل…</div>
               ) : liveItems.length ? (
                 liveItems.map((notification) => (
                   <NotificationItem
@@ -253,7 +266,9 @@ export default function NotificationBell() {
               ) : (
                 <div className="p-8 text-center">
                   <p className="text-[12.5px] font-bold text-[#777]">
-                    {failed ? "مش قادرين نجيب الإشعارات دلوقتي. جرّب تاني بعد شوية." : "مفيش إشعارات جديدة."}
+                    {failed
+                      ? "تعذّر تحميل الإشعارات الآن. يُرجى المحاولة مرة أخرى بعد قليل."
+                      : "لا توجد إشعارات جديدة."}
                   </p>
                 </div>
               )}
@@ -274,7 +289,7 @@ export default function NotificationBell() {
                   onClick={clearAll}
                   className="rounded-lg px-2.5 py-1.5 text-[11px] font-black text-[#B23B3B] transition-colors hover:bg-[#FBEDED]"
                 >
-                  مسح
+                  مسح الكل
                 </button>
               </div>
             )}
