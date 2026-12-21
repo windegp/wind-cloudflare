@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { ShoppingBag, Eye, Heart, Star, X } from '@/components/icons-extra';
+import { ShoppingBasket, Eye, Heart, Star, X } from '@/components/icons-extra';
 import { getDb } from "../../lib/firebase";
 import { doc, updateDoc, increment, getDoc } from "firebase/firestore/lite";
 import { mutate } from 'swr';
@@ -308,7 +308,7 @@ mergedProduct;
             </div>
           </Link>
           <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-10" dir="ltr">
-            <button onClick={handleOpenQuickView} className="w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white transition-colors"><ShoppingBag size={15} strokeWidth={1.5} /></button>
+            <button onClick={handleOpenQuickView} className="w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white transition-colors"><ShoppingBasket size={15} strokeWidth={1.5} /></button>
             <button onClick={handleWishlistToggle} disabled={isLikeProcessing} className={`w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md transition-colors ${isWishlisted ? 'text-red-500' : 'text-[#1A1A1A] hover:bg-red-500 hover:text-white'}`}><Heart size={15} strokeWidth={1.5} fill={isWishlisted ? "currentColor" : "none"} /></button>
             <button onClick={handleOpenQuickView} className="w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white transition-colors"><Eye size={15} strokeWidth={1.5} /></button>
           </div>

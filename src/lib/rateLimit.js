@@ -149,6 +149,16 @@ const RATE_LIMITS = {
     blockDuration: 900
   },
 
+  // Public customer notifications panel (POST /api/notifications).
+  // Panel opens are user-driven and repeat on every visit; the budget is
+  // generous but still stops someone enumerating phone numbers to learn
+  // whether a stranger has an order.
+  NOTIFICATIONS: {
+    requests: 60,
+    window: 600,
+    blockDuration: 600
+  },
+
   // Relaxed for read-only endpoints
   READ: {
     requests: 100,    // 100 requests
@@ -194,7 +204,7 @@ function getRateLimitKey(ip, endpointType = 'DEFAULT') {
 // Endpoints that protect against guessing, spam or abuse. If KV errors out (for example the
 // daily write quota is used up) these keep a per-isolate counter instead of switching protection
 // off. Tracking relays are NOT listed: they stay open so no conversion event is ever dropped.
-const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER', 'SUBSCRIBER_STATUS', 'SUBSCRIBER_GAME_SHOT', 'SUBSCRIBER_GAME_START']);
+const MEMORY_FALLBACK_TYPES = new Set(['TRACK_ORDER', 'CONTACT', 'CREATE_ORDER', 'CART_RECOVERY', 'ADMIN_TOKEN_REGISTER', 'SUBSCRIBER_STATUS', 'SUBSCRIBER_GAME_SHOT', 'SUBSCRIBER_GAME_START', 'NOTIFICATIONS']);
 const memoryCounters = new Map();
 const MEMORY_MAX_ENTRIES = 5000;
 

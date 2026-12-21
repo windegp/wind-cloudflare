@@ -44,6 +44,9 @@ export const PERMISSIONS = {
   // 2026-11-28، عُدّل في نفس اليوم ليشمل المشاهدة فقط) — المنتجات
   // والمحتوى مستبعدون. انظر docs/admin-notifications-by-role.md.
   NOTIFICATIONS_RECEIVE: "notifications.receive",
+  // إدارة إشعارات العملاء (صفحة /admin/notifications و/api/admin/notifications):
+  // إنشاء/تعديل/حذف/تفعيل الإشعارات التي تظهر في جرس الموقع.
+  NOTIFICATIONS_MANAGE: "notifications.manage",
 };
 
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS);
@@ -125,6 +128,7 @@ export const ROLE_PERMISSIONS = {
     PERMISSIONS.REVIEWS_EDIT,
     PERMISSIONS.OFFERS_EDIT,
     PERMISSIONS.PROMOTIONS_EDIT,
+    PERMISSIONS.NOTIFICATIONS_MANAGE,
   ],
   [ROLES.VIEWER]: [
     PERMISSIONS.DASHBOARD_VIEW,
@@ -196,6 +200,7 @@ export const ROUTE_PERMISSIONS = [
   ["/admin/guides", PERMISSIONS.CONTENT_EDIT],
   ["/admin/promotions", PERMISSIONS.PROMOTIONS_EDIT],
   ["/admin/offers", PERMISSIONS.OFFERS_EDIT],
+  ["/admin/notifications", PERMISSIONS.NOTIFICATIONS_MANAGE],
   ["/admin/live", PERMISSIONS.ORDERS_VIEW],
   ["/admin/whatsapp", PERMISSIONS.ORDERS_VIEW],
   ["/admin", PERMISSIONS.DASHBOARD_VIEW],

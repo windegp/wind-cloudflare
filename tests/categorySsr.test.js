@@ -14,7 +14,7 @@ vi.mock("next/link", async () => {
 });
 vi.mock("@/components/QuickViewModal", () => ({ default: () => null }));
 vi.mock("@/components/products/ProductReviews", () => ({ default: () => null }));
-vi.mock("@/components/icons-extra", () => Object.fromEntries(["ChevronDown", "Layout", "ShoppingBag", "Eye", "Heart", "Star", "X"].map(k => [k, () => null])));
+vi.mock("@/components/icons-extra", () => Object.fromEntries(["ChevronDown", "Layout", "ShoppingBag", "ShoppingBasket", "Eye", "Heart", "Star", "X"].map(k => [k, () => null])));
 vi.mock("@/lib/firebase", () => ({ getDb: () => ({}) }));
 vi.mock("@/lib/firebase-edge", () => ({ getEdgeDb: () => ({}) }));
 vi.mock("@/lib/kv-cache", () => ({ kvGet: async () => ({ name: "Knitwear", description: "Winter collection" }), kvSet: vi.fn() }));
