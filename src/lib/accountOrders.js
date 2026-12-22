@@ -58,6 +58,23 @@ export async function readAccountCreatedAt(phone, { store = serverOrderStore } =
  * طلبات الحساب: مطابقة الهاتف + بعد تاريخ إنشاء الحساب.
  * بترجع حقول العرض فقط، وبلا أي بيانات اتصال أو عنوان.
  */
+/** صفّ عرض واحد — نفس القاعدة في المسارين: المرتّب والاحتياطي. */
+function mapOrderRow(row, accountMs) {
+  const createdAtMs = parseOrderTime(row.data?.["Created at"]);
+  const orderNumber = Number.isSafeInteger(Number(row.data?.["Order Number"])) ? Number(row.data["Order Number"]) : null;
+  // طلب سبق إنشاء الحساب: يبقى مرئيًا داخل النافذة، لكن بلا رقم وبلا حالة.
+  const masked = accountMs !== null && createdAtMs !== null && createdAtMs < accountMs;
+  return {
+    id: row.id,
+    orderNumber: masked ? null : orderNumber,
+    createdAtMs,
+    status: masked ? "" : String(row.data?.["Financial Status"] || ""),
+    total: Number(row.data?.Total || 0),
+    currency: String(row.data?.Currency || "EGP"),
+    masked,
+  };
+}
+
 /**
  * صفحة واحدة من طلبات الحساب، مرتّبة من الأحدث، بمؤشّر (cursor) للسطر التالي.
  * المؤشّر = { value: "Created at" للسطر الأخير, id: معرّفه }، ويُمرَّر كما هو
@@ -75,28 +92,33 @@ export async function listAccountOrders({
   const accountMs = parseOrderTime(accountCreatedAt);
   const size = Math.min(Math.max(Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE, 1), ACCOUNT_ORDERS_MAX_PAGE_SIZE);
   const hidden = hiddenIds instanceof Set ? hiddenIds : new Set();
-  const rows = await store.query("Orders", {
-    filters: [{ field: "Phone", op: "EQUAL", value: phone }],
-    orderBy: { field: "Created at", direction: "DESCENDING" },
-    limit: size,
-    ...(cursor && cursor.value && cursor.id ? { startAfter: { value: cursor.value, id: cursor.id } } : {}),
-  });
+  // الاستعلام المرتّب يحتاج فهرسًا مركّبًا (Phone + Created at). إن غاب الفهرس
+  // أو رفض Firestore شكل الاستعلام، لا يجوز أن تسقط الصفحة كلها: نعود لقراءة
+  // بالهاتف وحدها ونرتّب في الذاكرة. أسوأ حال: صفحة أولى بلا مؤشّر، لا خطأ ٥٠٠.
+  let rows;
+  try {
+    rows = await store.query("Orders", {
+      filters: [{ field: "Phone", op: "EQUAL", value: phone }],
+      orderBy: { field: "Created at", direction: "DESCENDING" },
+      limit: size,
+      ...(cursor && cursor.value && cursor.id ? { startAfter: { value: cursor.value, id: cursor.id } } : {}),
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "account_orders_query_fallback", code: error?.code || "UNEXPECTED" }));
+    const fallback = await store.query("Orders", {
+      filters: [{ field: "Phone", op: "EQUAL", value: phone }],
+      limit: 100,
+    });
+    const ordered = fallback
+      .map((row) => ({ row, at: parseOrderTime(row.data?.["Created at"]) }))
+      .filter((entry) => entry.at !== null && entry.at >= windowStart && !hidden.has(entry.row.id))
+      .sort((a, b) => b.at - a.at)
+      .slice(0, size)
+      .map((entry) => entry.row);
+    return { orders: ordered.map((row) => mapOrderRow(row, accountMs)), nextCursor: null, fallback: true };
+  }
   const mapped = rows
-    .map((row) => {
-      const createdAtMs = parseOrderTime(row.data?.["Created at"]);
-      const orderNumber = Number.isSafeInteger(Number(row.data?.["Order Number"])) ? Number(row.data["Order Number"]) : null;
-      // طلب سبق إنشاء الحساب: يبقى مرئيًا داخل النافذة، لكن بلا رقم وبلا حالة.
-      const masked = accountMs !== null && createdAtMs !== null && createdAtMs < accountMs;
-      return {
-        id: row.id,
-        orderNumber: masked ? null : orderNumber,
-        createdAtMs,
-        status: masked ? "" : String(row.data?.["Financial Status"] || ""),
-        total: Number(row.data?.Total || 0),
-        currency: String(row.data?.Currency || "EGP"),
-        masked,
-      };
-    })
+    .map((row) => mapOrderRow(row, accountMs))
     .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
     .filter((row) => !hidden.has(row.id))
     .sort((a, b) => b.createdAtMs - a.createdAtMs);

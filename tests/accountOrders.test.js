@@ -181,3 +181,27 @@ describe("الترقيم (pagination) والمؤشّر", () => {
     expect(orders.map((o) => o.id)).toEqual(["EDGE"]);
   });
 });
+
+describe("الاحتياطي: الصفحة لا تسقط إن فشل الاستعلام المرتّب", () => {
+  it("يعود لقراءة بالهاتف وحدها، ويرتّب في الذاكرة، ويعطي أول صفحة بلا مؤشّر", async () => {
+    const rows = [row("OLD", "2026-12-19 09:00:00"), row("A", "2026-12-21 09:00:00"), row("B", "2026-12-22 09:00:00")];
+    const store = {
+      query: vi.fn(async (collection, options) => {
+        if (options?.orderBy) throw Object.assign(new Error("failed precondition"), { code: "ORDER_WRITE_CONFLICT" });
+        return rows;
+      }),
+    };
+    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    expect(result.fallback).toBe(true);
+    expect(result.nextCursor).toBeNull();
+    expect(result.orders.map((o) => o.id)).toEqual(["B", "A", "OLD"]);
+    expect(result.orders.find((o) => o.id === "OLD").masked).toBe(true);
+    expect(store.query).toHaveBeenCalledTimes(2);
+    expect(store.query.mock.calls[1][1].orderBy).toBeUndefined();
+  });
+
+  it("إن فشل الاستعلامان معًا، يرمي — والصفحة تلتقطه وتعرض تنبيهًا", async () => {
+    const store = { query: vi.fn(async () => { throw Object.assign(new Error("down"), { code: "ORDER_STORAGE_UNAVAILABLE" }); }) };
+    await expect(listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store })).rejects.toBeTruthy();
+  });
+});
