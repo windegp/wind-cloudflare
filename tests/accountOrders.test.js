@@ -12,6 +12,8 @@ import {
   listAccountOrders,
   parseOrderTime,
   phoneVariants,
+  describeError,
+  readAccountCreatedAtDetailed,
   readAccountCreatedAt,
 } from "@/lib/accountOrders";
 
@@ -235,5 +237,77 @@ describe("الاحتياطي: الصفحة لا تسقط إن فشل الاست�
     const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(result.fallback).toBe(true);
     expect(result.error).toBe("UNEXPECTED");
+  });
+});
+
+describe("خطأ عادي بلا رمز: يُوصف ولا يضيع", () => {
+  it("يرجع الاسم والرسالة مع رمز UNEXPECTED بدل أن يرمي", async () => {
+    const store = {
+      query: vi.fn(async () => { throw new TypeError("rows.map is not a function"); }),
+    };
+    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    expect(result.orders).toEqual([]);
+    expect(result.error).toBe("UNEXPECTED");
+    expect(result.detail).toContain("TypeError");
+    expect(result.detail).toContain("rows.map is not a function");
+  });
+
+  it("إن فشل الاستعلام المرتّب بخطأ عادي ونجح الاحتياطي، القائمة تُعرض ويبقى التفصيل للتشخيص", async () => {
+    // مستند بشكل طلب حقيقي: مصفوفة maps، حقول اختيارية غائبة، إجمالي عشري.
+    const real = {
+      id: "WIND-1841",
+      data: {
+        Phone: PHONE,
+        "Created at": "2026-12-21 09:00:00",
+        "Financial Status": "paid",
+        Total: 1249.5,
+        Currency: "EGP",
+        lineItems: [{ name: "قميص", qty: 2, price: 624.75 }],
+        "Shipping Address1": "شارع ٩",
+      },
+    };
+    const store = {
+      query: vi.fn(async (collection, options) => {
+        if (options?.orderBy) throw new TypeError("boom in the ordered query");
+        return [real];
+      }),
+    };
+    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    expect(result.orders).toHaveLength(1);
+    expect(result.orders[0]).toMatchObject({ id: "WIND-1841", total: 1249.5, currency: "EGP", status: "paid", masked: false, orderNumber: null });
+    expect(result.fallback).toBe(true);
+    expect(result.error).toBe("UNEXPECTED");
+    expect(result.detail).toContain("boom in the ordered query");
+  });
+
+  it("طلب بلا رقم وبلا حالة لا يكسر الصف", async () => {
+    const store = {
+      query: vi.fn(async (collection, options) => {
+        if (options?.orderBy) throw new TypeError("ordered path down");
+        return [{ id: "X", data: { Phone: PHONE, "Created at": "2026-12-21 09:00:00" } }];
+      }),
+    };
+    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
+    expect(result.orders[0]).toMatchObject({ id: "X", total: 0, currency: "EGP", status: "", orderNumber: null });
+  });
+
+  it("describeError يقصّ الرسالة ويضغطها في سطر واحد", () => {
+    const long = Object.assign(new Error(`سطر أول\nسطر ثانٍ ${"x".repeat(300)}`), { name: "TypeError" });
+    const text = describeError(long);
+    expect(text.startsWith("TypeError: ")).toBe(true);
+    expect(text).not.toContain("\n");
+    expect(text.length).toBeLessThanOrEqual(120);
+    expect(describeError(null)).toBe("");
+  });
+
+  it("readAccountCreatedAtDetailed يشرح سبب فشل قراءة التاريخ", async () => {
+    const store = {
+      get: vi.fn(async () => null),
+      query: vi.fn(async () => { throw new TypeError("query exploded"); }),
+    };
+    const read = await readAccountCreatedAtDetailed(PHONE, { store });
+    expect(read.value).toBeNull();
+    expect(read.error).toBe("UNEXPECTED");
+    expect(read.detail).toContain("query exploded");
   });
 });

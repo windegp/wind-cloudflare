@@ -46,7 +46,6 @@ export function parseOrderTime(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** تاريخ إنشاء الحساب لمستند العميل المرتبط بالهاتف، أو null. */
 /**
  * تاريخ إنشاء الحساب لهذا الهاتف.
  *
@@ -56,22 +55,39 @@ export function parseOrderTime(value) {
  * خالية. الترتيب الآن: مستند بالهاتف، ثم استعلام بالحقل `Phone`، ثم
  * `accountPhone` — كلها مساواة واحدة على فهرس تلقائي.
  */
-export async function readAccountCreatedAt(phone, { store = serverOrderStore } = {}) {
-  if (!phone) return null;
+/**
+ * وصف مختصر للخطأ كما يُعرض على الشاشة: الاسم وأول ١٢٠ حرفًا من الرسالة.
+ * بلا stack وبلا مسارات: رسالة الخطأ فقط، مضغوطة في سطر واحد.
+ */
+export function describeError(error) {
+  if (!error) return "";
+  const name = typeof error.name === "string" && error.name ? error.name : "Error";
+  const message = typeof error.message === "string" ? error.message : String(error);
+  return `${name}: ${message}`.replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+/** تقرأ التاريخ وترجع سبب الفشل أيضًا — للتشخيص على الشاشة. */
+export async function readAccountCreatedAtDetailed(phone, { store = serverOrderStore } = {}) {
+  if (!phone) return { value: null, error: "", detail: "" };
   const pick = (data) => (typeof data?.accountCreatedAt === "string" && data.accountCreatedAt ? data.accountCreatedAt : null);
-
-  const byId = await store.get(CUSTOMERS_COLLECTION, phone).catch(() => null);
-  const direct = pick(byId?.data);
-  if (direct) return direct;
-
-  for (const field of ["Phone", "accountPhone"]) {
-    const rows = await store
-      .query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value: phone }], limit: 1 })
-      .catch(() => []);
-    const found = pick(rows?.[0]?.data);
-    if (found) return found;
+  try {
+    const byId = await store.get(CUSTOMERS_COLLECTION, phone);
+    const direct = pick(byId?.data);
+    if (direct) return { value: direct, error: "", detail: "" };
+    for (const field of ["Phone", "accountPhone"]) {
+      const rows = await store.query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value: phone }], limit: 1 });
+      const found = pick(rows?.[0]?.data);
+      if (found) return { value: found, error: "", detail: "" };
+    }
+    return { value: null, error: "", detail: "" };
+  } catch (error) {
+    return { value: null, error: error?.code || "UNEXPECTED", detail: describeError(error) };
   }
-  return null;
+}
+
+export async function readAccountCreatedAt(phone, { store = serverOrderStore } = {}) {
+  const { value } = await readAccountCreatedAtDetailed(phone, { store });
+  return value;
 }
 
 /**
@@ -125,7 +141,19 @@ export function phoneVariants(phone, rawPhone = "") {
   return list;
 }
 
-export async function listAccountOrders({
+export async function listAccountOrders(options = {}) {
+  try {
+    return await listAccountOrdersInner(options);
+  } catch (error) {
+    // شبكة أمان أخيرة: أي رمي خارج المعالجات الداخلية يرجع نتيجة، لا استثناء.
+    const code = error?.code || "UNEXPECTED";
+    const detail = describeError(error);
+    console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_UNCAUGHT", code, detail }));
+    return { orders: [], nextCursor: null, error: code, detail };
+  }
+}
+
+async function listAccountOrdersInner({
   phone, rawPhone = "", accountCreatedAt, now = Date.now(), cursor = null,
   pageSize = ACCOUNT_ORDERS_PAGE_SIZE, hiddenIds = null, store = serverOrderStore,
 } = {}) {
@@ -145,6 +173,7 @@ export async function listAccountOrders({
 
   let rows;
   let failure = null;
+  let failureDetail = "";
   try {
     for (const variant of variants) {
       rows = await store.query("Orders", {
@@ -159,7 +188,8 @@ export async function listAccountOrders({
   } catch (error) {
     rows = undefined;
     failure = error?.code || "UNEXPECTED";
-    console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_ORDERED_QUERY_FAILED", code: failure }));
+    failureDetail = describeError(error);
+    console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_ORDERED_QUERY_FAILED", code: failure, detail: failureDetail }));
   }
 
   if (rows === undefined) {
@@ -183,11 +213,12 @@ export async function listAccountOrders({
         .sort((a, b) => b.at - a.at)
         .slice(0, size)
         .map((entry) => entry.row);
-      return { orders: ordered.map((row) => mapOrderRow(row, accountMs)), nextCursor: null, fallback: true, error: failure };
+      return { orders: ordered.map((row) => mapOrderRow(row, accountMs)), nextCursor: null, fallback: true, error: failure, detail: failureDetail };
     } catch (error) {
       const code = error?.code || "UNEXPECTED";
-      console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_READ_FAILED", ordered: failure, fallback: code }));
-      return { orders: [], nextCursor: null, error: code };
+      const detail = describeError(error);
+      console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_READ_FAILED", ordered: failure, fallback: code, detail }));
+      return { orders: [], nextCursor: null, error: code, detail };
     }
   }
   const mapped = rows

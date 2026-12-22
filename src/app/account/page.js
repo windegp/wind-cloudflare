@@ -15,7 +15,7 @@ import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { listAccountOrders, readAccountCreatedAt } from "@/lib/accountOrders";
+import { describeError, listAccountOrders, readAccountCreatedAtDetailed } from "@/lib/accountOrders";
 import LogoutButton from "@/components/account/LogoutButton";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +72,11 @@ function encodeCursor(cursor) {
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
 }
 
+// تشخيص مؤقت: يعرض رمز فشل القراءة واسم الخطأ ورسالته على الشاشة، لأن سجلات
+// Cloudflare غير متاحة لنا. الحذف بعد معرفة السبب: هذا الثابت وحده، مع سطري
+// العرض في قسم «طلباتي» وسطر «عضو منذ».
+const ACCOUNT_READ_DIAGNOSTICS = true;
+
 export default async function AccountPage({ searchParams }) {
   const session = await readAccountSession();
   if (!session) redirect("/account/login");
@@ -86,19 +91,29 @@ export default async function AccountPage({ searchParams }) {
   let orders = [];
   let nextCursor = null;
   let ordersError = "";
+  let ordersDetail = "";
+  let dateError = "";
   try {
-    accountCreatedAt = await readAccountCreatedAt(phone);
+    const dateRead = await readAccountCreatedAtDetailed(phone);
+    accountCreatedAt = dateRead.value;
+    dateError = dateRead.error || "";
     hiddenIds = await readHiddenOrderIds(phone);
     const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, cursor, hiddenIds });
     orders = page.orders;
     nextCursor = page.nextCursor;
     ordersError = page.error || "";
+    ordersDetail = page.detail || "";
   } catch (error) {
     // لا ينبغي أن يصل إلى هنا (الدالة لا ترمي)، لكن الصفحة لا تسقط في كل حال.
     ordersError = error?.code || "UNEXPECTED";
-    console.error(JSON.stringify({ event: "ACCOUNT_PAGE_READ_FAILED", code: ordersError }));
+    ordersDetail = describeError(error);
+    console.error(JSON.stringify({ event: "ACCOUNT_PAGE_READ_FAILED", code: ordersError, detail: ordersDetail }));
   }
-  if (ordersError) console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_VISIBLE_ERROR", code: ordersError }));
+  // رمز التشخيص يُعرض فقط عندما لا توجد قائمة تُعرض. إن نجح الاحتياطي، القائمة أولى.
+  const showReadError = Boolean(ordersError) && orders.length === 0;
+  if (ordersError) {
+    console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_VISIBLE_ERROR", code: ordersError, detail: ordersDetail, dateError }));
+  }
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
@@ -112,7 +127,10 @@ export default async function AccountPage({ searchParams }) {
           </div>
           <div>
             <dt className="text-[#8A8078]">عضو منذ</dt>
-            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(accountCreatedAt ? Date.parse(accountCreatedAt) : null) || "—"}</dd>
+            <dd className="mt-1 font-semibold text-[#1A1A1A]">
+              {formatDate(accountCreatedAt ? Date.parse(accountCreatedAt) : null) || "—"}
+              {ACCOUNT_READ_DIAGNOSTICS && dateError ? <span className="ms-1 block text-[11px] font-normal text-[#A79E96]">({dateError})</span> : null}
+            </dd>
           </div>
         </dl>
         <div className="mt-5">
@@ -122,10 +140,11 @@ export default async function AccountPage({ searchParams }) {
 
       <section className="mt-8">
         <h2 className="text-lg font-bold text-[#1A1A1A]">طلباتي</h2>
-        {ordersError ? (
+        {showReadError ? (
           <p className="mt-3 rounded-2xl border border-[#E8E4DF] bg-white p-6 text-center text-[14px] text-[#6B625B]">
             تعذر تحميل الطلبات الآن. حدّث الصفحة بعد قليل.
-            <span className="mt-1 block text-[11px] text-[#A79E96]">({ordersError})</span>
+            {ACCOUNT_READ_DIAGNOSTICS ? <span className="mt-1 block text-[11px] text-[#A79E96]" dir="ltr">({ordersError})</span> : null}
+            {ACCOUNT_READ_DIAGNOSTICS && ordersDetail ? <span className="mt-1 block text-[11px] text-[#A79E96]" dir="ltr">{ordersDetail}</span> : null}
           </p>
         ) : orders.length === 0 ? (
           <p className="mt-3 rounded-2xl border border-dashed border-[#E8E4DF] p-6 text-center text-[14px] text-[#6B625B]">
