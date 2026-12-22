@@ -74,10 +74,15 @@ export async function readAccountCreatedAtDetailed(phone, { store = serverOrderS
     const byId = await store.get(CUSTOMERS_COLLECTION, phone);
     const direct = pick(byId?.data);
     if (direct) return { value: direct, error: "", detail: "" };
-    for (const field of ["Phone", "accountPhone"]) {
-      const rows = await store.query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value: phone }], limit: 1 });
-      const found = pick(rows?.[0]?.data);
-      if (found) return { value: found, error: "", detail: "" };
+    // `accountPhone` هو الحقل الذي يكتبه مسار الحساب نفسه بالقيمة المطبَّعة
+    // (customerAccount.js:19-24)، فهو أول ما يُجرَّب. ثم `Phone` بكل صيغه،
+    // لأن مستند العميل قد يحمل الرقم كما كتبه في الطلب (‎+20…‎، 0020…).
+    for (const field of ["accountPhone", "Phone"]) {
+      for (const value of phoneVariants(phone)) {
+        const rows = await store.query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value }], limit: 1 });
+        const found = pick(rows?.[0]?.data);
+        if (found) return { value: found, error: "", detail: "" };
+      }
     }
     return { value: null, error: "", detail: "" };
   } catch (error) {

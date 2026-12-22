@@ -16,7 +16,9 @@ import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
 import { describeError, listAccountOrders, readAccountCreatedAtDetailed } from "@/lib/accountOrders";
+import { readHiddenOrderIds } from "@/lib/accountOrderHides";
 import LogoutButton from "@/components/account/LogoutButton";
+import HideOrderButton from "@/app/account/HideOrderButton";
 
 export const dynamic = "force-dynamic";
 
