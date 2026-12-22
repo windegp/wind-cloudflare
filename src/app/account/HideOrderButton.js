@@ -37,7 +37,7 @@ export default function HideOrderButton({ orderId }) {
       <button
         type="button"
         onClick={() => setConfirming(true)}
-        className="text-[12px] text-[#8A8078] underline underline-offset-4 hover:text-[#1A1A1A]"
+        className="inline-flex min-h-[32px] items-center whitespace-nowrap px-1 text-[12px] text-[#8A8078] underline underline-offset-4 hover:text-[#1A1A1A]"
       >
         إخفاء من قائمتي
       </button>
