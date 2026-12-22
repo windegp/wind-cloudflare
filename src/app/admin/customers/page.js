@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { Users, Target, Search, Trash2, AlertTriangle, X, ChevronLeft, ChevronRight, Mail, ShoppingCart, Download, Crown, UserMinus, Monitor, Archive, Layers } from '@/components/icons-extra';
 // 🔥 1. استدعاء SWR
 import useSWR from 'swr';
+import CustomerOrderLinks from '@/components/admin/CustomerOrderLinks';
 
 export const dynamic = 'force-dynamic';
 
@@ -568,6 +569,9 @@ export default function CustomersPage() {
             )}
           </div>
         </div>
+
+        {/* المرحلة ٢: ربط طلب بحساب. يعمل على أول عميل محدَّد في الجدول. */}
+        <CustomerOrderLinks customerId={(selectedCustomers && selectedCustomers[0]) || ''} />
 
         <div className="flex gap-2 sm:gap-6 mb-6 border-b border-gray-200 overflow-x-auto scrollbar-hide">
           <button onClick={() => handleTabChange('wind')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'wind' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>

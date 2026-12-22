@@ -31,6 +31,10 @@ export const PERMISSIONS = {
   INVENTORY_VIEW: "inventory.view",
   INVENTORY_EDIT: "inventory.edit",
   CUSTOMERS_VIEW: "customers.view",
+  // ربط/فكّ ربط طلب بحساب عميل (WindOrderLinks + سجل التدقيق).
+  // مالك وأدمن فقط: تغيير الرابط يغيّر من يرى تاريخ الطلب، فهو كتابة على
+  // بيانات العميل لا عرض لها. `orders` و`viewer` يرون ولا يربطون.
+  CUSTOMERS_EDIT: "customers.edit",
   CONTENT_VIEW: "content.view",
   CONTENT_EDIT: "content.edit",
   REVIEWS_VIEW: "reviews.view",
