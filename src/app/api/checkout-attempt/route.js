@@ -4,7 +4,30 @@ import { persistVerifiedCheckout, CheckoutPersistenceError } from "@/lib/durable
 import { assertCheckoutPaymentConfiguration, checkoutIframeData } from "@/lib/checkoutPaymentSetup";
 import { assertOrderStoreConfiguration } from "@/lib/serverOrderStore";
 import { resolveCheckoutBostaArea } from "@/lib/bostaCheckoutArea";
+import { isAccountOtpEnabled } from "@/lib/accountFlags";
+import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
+import { readSession } from "@/lib/otpStore";
+import { normalizeAccountPhone } from "@/lib/customerAccount";
 export const dynamic = "force-dynamic";
+
+// رقم الحساب للطلب الجديد: من كوكي الجلسة الموقّع، ثم مستند الجلسة المخزَّن.
+// أي شك = "" (زائر). الربط راحة لا شرط بيع، فلا يوقف فشلُ قراءة الجلسة طلبًا
+// أبدًا: الفشل هنا يعني طلبًا بلا رابط، لا خطأ في الشيب أوت.
+async function readAccountPhone(request) {
+  try {
+    if (!isAccountOtpEnabled()) return "";
+    const parsed = await verifySessionToken({
+      token: request.cookies?.get?.(SESSION_COOKIE)?.value,
+      secret: process.env.ACCOUNT_SESSION_SECRET,
+    });
+    if (!parsed) return "";
+    const record = await readSession(parsed.sessionId);
+    if (!record || !sessionIsValid(record, Date.now())) return "";
+    return normalizeAccountPhone(record.data?.phone) || "";
+  } catch (_) {
+    return "";
+  }
+}
 export async function POST(request) {
   const headers = { "Cache-Control": "no-store, private" };
   if (process.env.CHECKOUT_DURABLE_ENABLED !== "true") return NextResponse.json({ error: "NOT_ENABLED" }, { status: 503, headers });
@@ -21,7 +44,12 @@ export async function POST(request) {
     assertCheckoutPaymentConfiguration(body?.paymentMethod);
     // كود منطقة بوسطة بيتحدد هنا على السيرفر، وأي قيمة جاية من المتصفح بتتجاهل.
     const bostaAreaFields = await resolveCheckoutBostaArea({ city: body?.formData?.city, governorate: body?.formData?.governorate });
-    const result = await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined });
+    // الزائر: نفس النداء حرفًا بحرف، بلا أي حقل جديد.
+    // المسجَّل: نفس الحقول + accountPhone، فيُضاف الرابط والأثر في نفس الـcommit.
+    const accountPhone = await readAccountPhone(request);
+    const result = accountPhone
+      ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, accountPhone })
+      : await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined });
     const iframeData = result.paymentMethod === "card" && result.status === "pending_payment"
       ? await checkoutIframeData(result.orderId, result.financials.total) : undefined;
     return NextResponse.json({ success: true, orderId: result.orderId, ...(result.orderNumber ? { orderNumber: result.orderNumber } : {}), status: result.status, replay: result.replay, iframeData }, { headers });

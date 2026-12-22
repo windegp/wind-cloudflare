@@ -3,6 +3,8 @@ import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
 import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
+import { normalizeAccountPhone } from "@/lib/customerAccount";
+import { buildNewOrderLinkWrites } from "@/lib/orderLinks";
 
 export const CHECKOUT_ATTEMPTS = "WindCheckoutAttempts";
 export const CHECKOUT_OUTBOX = "WindCheckoutOutbox";
@@ -150,6 +152,21 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         ...jobs.map(type => ({ collection: CHECKOUT_OUTBOX, id: `${orderId}.${type}`, create: true,
           data: { schemaVersion: 1, orderId, type, state: "pending", attempts: 0, createdAt: timestamp, nextAttemptAt: timestamp } })),
       ];
+      // ── ربط الطلب بالحساب (التصميم ٤.١) ──
+      // العميل المسجَّل فقط: رقم الحساب يصل من الراوت بعد التحقق من كوكي
+      // الجلسة. الزائر لا يمرّ من هنا ولا تُضاف له كتابة واحدة، والطلبات
+      // التجريبية اليدوية لا تُربط.
+      // الكتابة تُضاف إلى نفس الـcommit: فشلها يفشل الطلب كله، فلا يبقى رابط
+      // بلا طلب ولا طلب بلا رابط. لا شيء كُتب، فإعادة المحاولة بنفس المعرّف
+      // آمنة، وهي المسار الذي يعالجه الـcatch أدناه أصلًا.
+      const accountPhone = testOrder ? "" : normalizeAccountPhone(input.accountPhone);
+      if (accountPhone) {
+        const link = await buildNewOrderLinkWrites({
+          orderId, accountPhone, customerId: accountPhone,
+          orderNumber, orderCreatedAt: timestamp, at: timestamp,
+        });
+        writes.push(...link.writes);
+      }
       try { await store.commit(writes); }
       catch (error) {
         // Commit response may be lost after a successful atomic write. Always resolve by key.
