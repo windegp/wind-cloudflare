@@ -11,6 +11,7 @@ import {
   accountOrdersWindowStart,
   listAccountOrders,
   parseOrderTime,
+  phoneVariants,
   readAccountCreatedAt,
 } from "@/lib/accountOrders";
 
@@ -196,12 +197,43 @@ describe("الاحتياطي: الصفحة لا تسقط إن فشل الاست�
     expect(result.nextCursor).toBeNull();
     expect(result.orders.map((o) => o.id)).toEqual(["B", "A", "OLD"]);
     expect(result.orders.find((o) => o.id === "OLD").masked).toBe(true);
-    expect(store.query).toHaveBeenCalledTimes(2);
+    // استعلام مرتّب واحد فشل، ثم قراءة بالهاتف وحدها لكل صيغة من صيغ الرقم.
     expect(store.query.mock.calls[1][1].orderBy).toBeUndefined();
+    expect(store.query.mock.calls.filter(([, options]) => options?.orderBy).length).toBe(1);
+    expect(result.error).toBe("ORDER_WRITE_CONFLICT");
   });
 
-  it("إن فشل الاستعلامان معًا، يرمي — والصفحة تلتقطه وتعرض تنبيهًا", async () => {
+  it("إن فشل الاستعلامان معًا، يرجع برمز الخطأ ولا يرمي — فتُعرض الصفحة مع الرمز", async () => {
     const store = { query: vi.fn(async () => { throw Object.assign(new Error("down"), { code: "ORDER_STORAGE_UNAVAILABLE" }); }) };
-    await expect(listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store })).rejects.toBeTruthy();
+    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    expect(result.orders).toEqual([]);
+    expect(result.error).toBe("ORDER_STORAGE_UNAVAILABLE");
+  });
+
+  it("أي رمز خطأ آخر يعود للاحتياطي أيضًا، لا رمز بعينه", async () => {
+    for (const code of ["ORDER_STORAGE_AUTH_FAILED", "ORDER_STORAGE_NOT_CONFIGURED", "INVALID_ORDER_QUERY", "UNEXPECTED"]) {
+      const rows = [row("A", "2026-12-21 09:00:00")];
+      const store = {
+        query: vi.fn(async (collection, options) => {
+          if (options?.orderBy) throw Object.assign(new Error(code), { code });
+          return rows;
+        }),
+      };
+      const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+      expect(result.fallback).toBe(true);
+      expect(result.orders.map((o) => o.id)).toEqual(["A"]);
+    }
+  });
+
+  it("خطأ بلا رمز (رمي عادي) يعود للاحتياطي كذلك", async () => {
+    const store = {
+      query: vi.fn(async (collection, options) => {
+        if (options?.orderBy) throw new Error("boom");
+        return [row("A", "2026-12-21 09:00:00")];
+      }),
+    };
+    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    expect(result.fallback).toBe(true);
+    expect(result.error).toBe("UNEXPECTED");
   });
 });
