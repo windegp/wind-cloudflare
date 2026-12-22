@@ -83,6 +83,25 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     expect(html).toContain("\u00a0ج.م");
   });
 
+  it("سطور الفاتورة تظهر فقط حين تجمع الإجمالي المعروض", async () => {
+    listAccountOrders.mockResolvedValueOnce({ orders: [order()], hiddenOrders: [], nextCursor: null });
+    const ok = renderToStaticMarkup(await AccountPage(params));
+    expect(ok).toContain("المجموع الفرعي");
+    expect(ok).toContain("الخصم — كود الخصم WIND10");
+    expect(ok).toContain("الشحن");
+
+    // مستند ناقص «Discount Amount»: 1300 + 60 = 1360 ≠ 1249.50 ← الإجمالي وحده.
+    listAccountOrders.mockResolvedValueOnce({
+      orders: [order({ discount: 0, discountLabel: "", subtotal: 1300, shipping: 60, total: 1249.5 })],
+      hiddenOrders: [], nextCursor: null,
+    });
+    const mismatch = renderToStaticMarkup(await AccountPage(params));
+    expect(mismatch).not.toContain("المجموع الفرعي");
+    expect(mismatch).not.toContain("الشحن");
+    expect(mismatch).toContain("الإجمالي");
+    expect(mismatch).toContain("١٬٢٤٩٫٥٠");
+  });
+
   it("الطلبات المخفية في قسمها، مع الإظهار داخل الفتح", async () => {
     listAccountOrders.mockResolvedValueOnce({ orders: [], hiddenOrders: [order({ id: "WIND-HIDDEN1234567" })], nextCursor: null });
     const html = renderToStaticMarkup(await AccountPage(params));

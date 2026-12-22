@@ -17,6 +17,16 @@ export default function OrderDetails({ order, hidden = false }) {
     : order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب";
   const status = order.masked ? "بانتظار تأكيد رقم الطلب" : (STATUS_LABELS[order.status] || "غير محدد");
 
+  // حارس التطابق: لا نعرض سطور المجموع الفرعي/الخصم/الشحن إلا إذا جمعت
+  // الإجمالي المعروض (بهامش سنت واحد). مستند ناقص حقلًا قد يُنتج سطورًا لا
+  // تُفسّر الإجمالي، فحينها يُعرض الإجمالي وحده — وهو المرجع دائمًا.
+  const subtotal = Number(order.subtotal) || 0;
+  const shipping = Number(order.shipping) || 0;
+  const discount = Number(order.discount) || 0;
+  const total = Number(order.total) || 0;
+  const hasBreakdown = subtotal > 0 || shipping > 0 || discount > 0;
+  const linesReconcile = hasBreakdown && Math.abs(subtotal + shipping - discount - total) <= 0.01;
+
   return (
     <li className="text-[14px]">
       <details className="group">
@@ -53,27 +63,27 @@ export default function OrderDetails({ order, hidden = false }) {
           ) : null}
 
           <dl className="mt-3 space-y-1 border-t border-[#F0ECE7] pt-3 text-[13px]">
-            {order.subtotal > 0 ? (
+            {linesReconcile && subtotal > 0 ? (
               <div className="flex flex-wrap justify-between gap-x-3">
                 <dt className="text-[#6B625B]">المجموع الفرعي</dt>
-                <dd className="whitespace-nowrap tabular-nums text-[#3A332E]">{formatMoney(order.subtotal, order.currency)}</dd>
+                <dd className="whitespace-nowrap tabular-nums text-[#3A332E]">{formatMoney(subtotal, order.currency)}</dd>
               </div>
             ) : null}
-            {order.discount > 0 ? (
+            {linesReconcile && discount > 0 ? (
               <div className="flex flex-wrap justify-between gap-x-3">
                 <dt className="min-w-0 text-[#6B625B]">{order.discountLabel ? `الخصم — ${order.discountLabel}` : "الخصم"}</dt>
-                <dd className="whitespace-nowrap tabular-nums text-[#3A332E]">{formatMoney(order.discount, order.currency)}</dd>
+                <dd className="whitespace-nowrap tabular-nums text-[#3A332E]">{formatMoney(discount, order.currency)}</dd>
               </div>
             ) : null}
-            {order.shipping > 0 ? (
+            {linesReconcile && shipping > 0 ? (
               <div className="flex flex-wrap justify-between gap-x-3">
                 <dt className="text-[#6B625B]">الشحن</dt>
-                <dd className="whitespace-nowrap tabular-nums text-[#3A332E]">{formatMoney(order.shipping, order.currency)}</dd>
+                <dd className="whitespace-nowrap tabular-nums text-[#3A332E]">{formatMoney(shipping, order.currency)}</dd>
               </div>
             ) : null}
             <div className="flex flex-wrap justify-between gap-x-3 pt-1">
               <dt className="font-semibold text-[#1A1A1A]">الإجمالي</dt>
-              <dd className="whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</dd>
+              <dd className="whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{formatMoney(total, order.currency)}</dd>
             </div>
           </dl>
 
