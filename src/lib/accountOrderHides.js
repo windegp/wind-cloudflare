@@ -132,3 +132,38 @@ export function isHideAction(action) {
 }
 
 export { parseOrderTime };
+
+/**
+ * الطلبات المخفية نفسها، للعرض في قسم «الطلبات المخفية» كي يستطيع العميل
+ * إرجاعها. قراءة واحدة لكل طلب مخفي (بحدّ أقصى ١٠)، ولا تُقرأ إلا عند فتح
+ * القسم — أي أن الصفحة العادية لا تدفع شيئًا مقابلها.
+ * تُرجع حقول العرض وحدها، وبنفس قاعدة التعتيم: الطلب الأسبق من الحساب يبقى
+ * بلا رقم وبلا حالة.
+ */
+export async function listHiddenOrders(
+  { phone, accountCreatedAt, limit = 10, store = serverOrderStore } = {},
+) {
+  const accountPhone = normalizeAccountPhone(phone);
+  if (!accountPhone) return [];
+  const hiddenIds = await readHiddenOrderIds(accountPhone, { store });
+  const ids = [...hiddenIds].slice(0, Math.max(1, Math.min(Number(limit) || 10, 25)));
+  const accountMs = parseOrderTime(accountCreatedAt);
+  const rows = [];
+  for (const id of ids) {
+    const order = await store.getData(ORDERS_COLLECTION, id).catch(() => null);
+    if (!order) continue; // طلب محذوف أو معرّف قديم: لا نعرض صفًّا فارغًا
+    const createdAtMs = parseOrderTime(order["Created at"]);
+    const orderNumber = Number.isSafeInteger(Number(order["Order Number"])) ? Number(order["Order Number"]) : null;
+    const masked = accountMs !== null && createdAtMs !== null && createdAtMs < accountMs;
+    rows.push({
+      id,
+      orderNumber: masked ? null : orderNumber,
+      createdAtMs,
+      status: masked ? "" : String(order["Financial Status"] || ""),
+      total: Number(order.Total || 0),
+      currency: String(order.Currency || "EGP"),
+      masked,
+    });
+  }
+  return rows.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+}
