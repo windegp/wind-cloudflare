@@ -1,6 +1,7 @@
 // اختبار يرسم صفحة /account فعليًا بمخزن موقوف. الغرض: أي معرّف مستخدم في
 // الصفحة وغير معرّف أو غير مستورد يفشل هنا، لا في الإنتاج — وهو ما حدث مع
-// readHiddenOrderIds (ReferenceError) ولم يلتقطه next build.
+// readHiddenOrderIds و HideOrderButton (ReferenceError) ولم يلتقطه next build.
+// ويثبت أيضًا شكل صفّ الطلب القابل للفتح والنصوص المعتمدة.
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -23,12 +24,33 @@ vi.mock("@/lib/accountOrderHides", () => ({ readHiddenOrderIds: vi.fn(async () =
 vi.mock("@/lib/accountOrders", () => ({
   describeError: (error) => `${error?.name || "Error"}: ${error?.message || ""}`,
   readAccountCreatedAtDetailed: vi.fn(async () => ({ value: null, error: "", detail: "" })),
-  listAccountOrders: vi.fn(async () => ({ orders: [], nextCursor: null })),
+  readOldestOrderTime: vi.fn(async () => Date.parse("2026-06-01T12:00:00Z")),
+  listAccountOrders: vi.fn(async () => ({ orders: [], hiddenOrders: [], nextCursor: null })),
 }));
 
 const { default: AccountPage } = await import("@/app/account/page");
+const { listAccountOrders } = await import("@/lib/accountOrders");
 
 const params = { searchParams: Promise.resolve({}) };
+
+const order = (overrides = {}) => ({
+  id: "WIND-1862ABCDEF12",
+  orderNumber: 1862,
+  createdAtMs: Date.parse("2026-12-21T09:00:00Z"),
+  status: "paid",
+  total: 1249.5,
+  currency: "EGP",
+  masked: false,
+  subtotal: 1300,
+  shipping: 60,
+  discount: 110.5,
+  discountLabel: "كود الخصم WIND10",
+  items: [
+    { title: "قميص كتان", quantity: 2, price: 650, size: "M", color: "" },
+    { title: "بنطلون", quantity: 1, price: 550, size: "", color: "" },
+  ],
+  ...overrides,
+});
 
 describe("صفحة /account ترسم بلا معرّف مفقود", () => {
   it("ترسم وتظهر «طلباتي» حين لا توجد طلبات", async () => {
@@ -36,32 +58,50 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     expect(html).toContain("طلباتي");
     expect(html).toContain("لا توجد طلبات مرتبطة بحسابك بعد.");
     expect(html).toContain("عضو منذ");
+    // التاريخ بصيغة ar-EG بأرقام عربية-هندية: ٠١‏/٠٦‏/٢٠٢٦ — أي أن السطر لم يبقَ «—».
+    expect(html).toContain("٢٠٢٦");
+    expect(html).not.toContain(">—<");
   });
 
-  it("تعرض الطلبات حين يعود الاحتياطي بقائمة", async () => {
-    const { listAccountOrders } = await import("@/lib/accountOrders");
-    listAccountOrders.mockResolvedValueOnce({
-      orders: [{ id: "WIND-1", orderNumber: 1852, createdAtMs: Date.parse("2026-12-21T09:00:00Z"), status: "paid", total: 1249.5, currency: "EGP", masked: false }],
-      nextCursor: null,
-      fallback: true,
-      error: "UNEXPECTED",
-      detail: "TypeError: boom",
-    });
+  it("صفّ مختصر قابل للفتح، والفاتورة داخله، والإخفاء داخل الفتح", async () => {
+    listAccountOrders.mockResolvedValueOnce({ orders: [order()], hiddenOrders: [], nextCursor: null });
     const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("1852");
-    expect(html).not.toContain("تعذر تحميل الطلبات الآن");
-    // الإجمالي والعملة وحدة واحدة: مسافة غير قابلة للكسر بينهما، فلا تنزل «ج.م»
-    // وحدها إلى سطر ثانٍ داخل صف بارتفاع سطر واحد (وهو ما كان يقصّها).
-    expect(html).toContain("\u00a0ج.م");
+    expect(html).toContain("<details");
+    expect(html).toContain("<summary");
+    expect(html).toContain("تفاصيل الطلب رقم 1862");
+    expect(html).toContain("طلب رقم 1862");
+    expect(html).toContain("مدفوع");
+    expect(html).toContain("المنتجات");
+    expect(html).toContain("قميص كتان");
+    expect(html).toContain("الكمية: 2");
+    expect(html).toContain("المجموع الفرعي");
+    expect(html).toContain("الخصم — كود الخصم WIND10");
+    expect(html).toContain("الشحن");
+    expect(html).toContain("الإجمالي");
+    expect(html).toContain("إخفاء من قائمتي");
     expect(html).toContain("whitespace-nowrap font-semibold tabular-nums");
+    expect(html).toContain("\u00a0ج.م");
+  });
+
+  it("الطلبات المخفية في قسمها، مع الإظهار داخل الفتح", async () => {
+    listAccountOrders.mockResolvedValueOnce({ orders: [], hiddenOrders: [order({ id: "WIND-HIDDEN1234567" })], nextCursor: null });
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(html).toContain("طلبات مخفية");
+    expect(html).toContain("إظهار في قائمتي");
+    expect(html).not.toContain("إخفاء من قائمتي");
+  });
+
+  it("الطلب المُعتَّم لا يعرض منتجاته", async () => {
+    listAccountOrders.mockResolvedValueOnce({ orders: [order({ masked: true, orderNumber: null, status: "", items: [], discount: 0, shipping: 0, subtotal: 0 })], hiddenOrders: [], nextCursor: null });
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(html).toContain("طلب سابق على حسابك");
+    expect(html).not.toContain("المنتجات");
   });
 
   it("تعرض رسالة الفشل اللطيفة وحدها، بلا رمز تشخيصي على الشاشة", async () => {
-    const { listAccountOrders } = await import("@/lib/accountOrders");
-    listAccountOrders.mockResolvedValueOnce({ orders: [], nextCursor: null, error: "UNEXPECTED", detail: "ReferenceError: x is not defined" });
+    listAccountOrders.mockResolvedValueOnce({ orders: [], hiddenOrders: [], nextCursor: null, error: "UNEXPECTED", detail: "ReferenceError: x is not defined" });
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(html).toContain("تعذر تحميل الطلبات الآن");
-    // سطر التشخيص المؤقت حُذف: لا رمز ولا رسالة خطأ خامة للعميل.
     expect(html).not.toContain("UNEXPECTED");
     expect(html).not.toContain("ReferenceError");
   });
