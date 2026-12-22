@@ -16,9 +16,12 @@ import {
   attemptsRemaining,
   isLockedOut,
   phoneCounterId,
+  ipCounterId,
   dayCounterId,
   dailyCeiling,
+  COUNTER_COLLECTION,
 } from "@/lib/otpLimits";
+import { encodeCommitWrites } from "@/lib/serverOrderStore";
 
 let docs;
 let store;
@@ -95,8 +98,7 @@ describe("checkRequestAllowed", () => {
   });
 
   it("blocks the eleventh request from one IP in the same hour", async () => {
-    const hour = new Date(NOW).toISOString().slice(0, 13).replace(/[-:T]/g, "");
-    docs.set(`WindAccountOtpCounters/ip:${IP}:${hour}`, { data: { count: OTP_LIMITS.IP_PER_HOUR }, version: "v1" });
+    docs.set(`${COUNTER_COLLECTION}/${ipCounterId(IP, NOW)}`, { data: { count: OTP_LIMITS.IP_PER_HOUR }, version: "v1" });
     const result = await checkRequestAllowed({ phone: PHONE, ip: IP, now: NOW, store });
     expect(result).toMatchObject({ ok: false, reason: "ip_hourly" });
   });
@@ -108,6 +110,27 @@ describe("checkRequestAllowed", () => {
       .toMatchObject({ ok: false, reason: "daily_ceiling" });
     expect(await checkRequestAllowed({ phone: PHONE, ip: IP, now: NOW, store, env: { ACCOUNT_OTP_DAILY_CEILING: "6" } }))
       .toEqual({ ok: true });
+  });
+
+  // انحدار: المخزن الوهمي فوق بيتخطّى مدقّق serverOrderStore، فمعرّف فيه
+  // نقطتين رأسيتين عدّى الاختبارات وضرب 500 في الإنتاج. هنا بنمرّر المعرّفات
+  // الحقيقية على المدقّق الحقيقي عبر encodeCommitWrites.
+  it("generated counter ids pass the real document-id validator", () => {
+    const ids = [
+      phoneCounterId(PHONE, NOW),
+      ipCounterId(IP, NOW),
+      ipCounterId("2001:db8::1", NOW),
+      ipCounterId("::ffff:10.0.0.1", NOW),
+      dayCounterId(NOW),
+    ];
+    for (const id of ids) {
+      expect(id).toMatch(/^[A-Za-z0-9_.@+-]{1,200}$/);
+      expect(() => encodeCommitWrites([{
+        collection: COUNTER_COLLECTION,
+        id,
+        transform: [{ fieldPath: "count", increment: 1 }],
+      }])).not.toThrow();
+    }
   });
 });
 
