@@ -60,7 +60,7 @@ export default async function AccountPage() {
 
   const phone = String(session.data?.phone || "");
   const accountCreatedAt = await readAccountCreatedAt(phone);
-  const orders = await listAccountOrders({ phone, since: accountCreatedAt });
+  const orders = await listAccountOrders({ phone, accountCreatedAt });
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
@@ -93,10 +93,12 @@ export default async function AccountPage() {
             {orders.map((order) => (
               <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-[14px]">
                 <span className="font-semibold text-[#1A1A1A]">
-                  {order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب"}
+                  {order.masked
+                    ? "طلب سابق على حسابك"
+                    : order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب"}
                 </span>
                 <span className="text-[#6B625B]">{formatDate(order.createdAtMs)}</span>
-                <span className="text-[#6B625B]">{STATUS_LABELS[order.status] || "غير محدد"}</span>
+                <span className="text-[#6B625B]">{order.masked ? "بانتظار تأكيد رقم الطلب" : (STATUS_LABELS[order.status] || "غير محدد")}</span>
                 <span className="font-semibold text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</span>
               </li>
             ))}
