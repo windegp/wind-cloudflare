@@ -54,13 +54,32 @@ async function readAccountSession() {
   return record;
 }
 
-export default async function AccountPage() {
+// المؤشّر يُنقل في الرابط بترميز base64url، فلا يظهر معرّف طلب في العنوان
+// ولا يمكن للعميل تزوير قيمة تُقرأ كسطر آخر.
+function decodeCursor(raw) {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    if (parsed && typeof parsed.value === "string" && typeof parsed.id === "string") return parsed;
+  } catch (_) { /* مؤشّر تالف = الصفحة الأولى، لا خطأ */ }
+  return null;
+}
+
+function encodeCursor(cursor) {
+  if (!cursor) return "";
+  return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
+}
+
+export default async function AccountPage({ searchParams }) {
   const session = await readAccountSession();
   if (!session) redirect("/account/login");
 
   const phone = String(session.data?.phone || "");
+  const params = (await searchParams) || {};
+  const cursor = decodeCursor(params.cursor);
   const accountCreatedAt = await readAccountCreatedAt(phone);
-  const orders = await listAccountOrders({ phone, since: accountCreatedAt });
+  const hiddenIds = await readHiddenOrderIds(phone);
+  const { orders, nextCursor } = await listAccountOrders({ phone, accountCreatedAt, cursor, hiddenIds });
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
@@ -93,15 +112,28 @@ export default async function AccountPage() {
             {orders.map((order) => (
               <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-[14px]">
                 <span className="font-semibold text-[#1A1A1A]">
-                  {order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب"}
+                  {order.masked
+                    ? "طلب سابق على حسابك"
+                    : order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب"}
                 </span>
                 <span className="text-[#6B625B]">{formatDate(order.createdAtMs)}</span>
-                <span className="text-[#6B625B]">{STATUS_LABELS[order.status] || "غير محدد"}</span>
+                <span className="text-[#6B625B]">{order.masked ? "بانتظار تأكيد رقم الطلب" : (STATUS_LABELS[order.status] || "غير محدد")}</span>
                 <span className="font-semibold text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</span>
+                <HideOrderButton orderId={order.id} />
               </li>
             ))}
           </ul>
         )}
+        {nextCursor ? (
+          <div className="mt-4 text-center">
+            <a
+              href={`/account?cursor=${encodeCursor(nextCursor)}`}
+              className="inline-block rounded-xl border border-[#E8E4DF] bg-white px-5 py-2 text-[13px] font-semibold text-[#1A1A1A] hover:bg-[#FAF9F6]"
+            >
+              عرض المزيد من الطلبات
+            </a>
+          </div>
+        ) : null}
       </section>
     </main>
   );

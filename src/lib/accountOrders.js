@@ -3,12 +3,17 @@
 // ============================================
 //
 // المرحلة الأولى: لا مجموعات جديدة ولا أي كتابة. الطلبات تُقرأ من `Orders`
-// بمطابقة الهاتف، ومقيّدة بحدّ زمني هو تاريخ إنشاء الحساب.
+// بمطابقة الهاتف، داخل نافذة زمنية واحدة: **آخر ستة أشهر**، ولا شيء أقدم.
 //
-// الحدّ الزمني مقصود وليس احتياطًا: الهاتف يثبت السيطرة عليه الآن، لا ملكية
-// طلبات قديمة. رقم أُعيد استخدامه كان لشخص آخر، فربط كل الطلبات القديمة به
-// يعرض اسمه وعنوانه وإجمالياته لصاحب الرقم الجديد. الطلبات الأقدم من إنشاء
-// الحساب تُطالَب برقم الطلب في مرحلة لاحقة، وهذا قرار إسلام (ب).
+// لماذا نافذة ولا تاريخ إنشاء حساب: قرار إسلام في ٢٠٢٦-١٢-٢٢ — يرى العميل
+// طلباته الستة أشهر الأخيرة، وما قبلها لا يظهر إطلاقًا. النافذة تحدّ التعرّض،
+// والتعتيم يحدّ ما يُرى داخل النافذة.
+//
+// التعتيم: الطلب الأقدم من إنشاء الحساب (أي طلب سبق الحساب ولم يُطالَب به)
+// يظهر **بلا رقم طلب وبلا حالة**: تاريخ وإجمالي فقط، لأنهما لا يعرّفان أحدًا
+// ولا يُتيحان فعلًا. رقم الطلب هو مفتاح التتبع، فإخفاؤه يمنع صاحب رقم مُعاد
+// استخدامه من الوصول إلى تفاصيل طلب ليس له. يُظهَر الرقم بعد إدخاله من
+// بريد العميل (القرار «ب»).
 //
 // لا نستعلم بترتيب على `Created at` كي لا نعتمد على فهرس مركّب جديد؛ نقرأ
 // بمطابقة الهاتف وحدها (فهرس حقل واحد، مستخدم أصلًا في الكود) ثم نرتّب في
@@ -16,7 +21,21 @@
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
 
+// صفحة صغيرة عن قصد: كل صفحة تقرأ ١٠ مستندات فقط من `Orders`، لا كل طلبات
+// العميل. الحساب الذي له ٦٠ طلبًا يكلّف ١٠ قراءات ليرى الأولى، و١٠ لكل صفحة
+// بعدها — بدل ١٠٠ قراءة في كل زيارة.
+export const ACCOUNT_ORDERS_PAGE_SIZE = 10;
+// الحدّ الأعلى للصفحة الواحدة إن طلبت الواجهة أكبر (لا يزيد عن ٢٥).
+export const ACCOUNT_ORDERS_MAX_PAGE_SIZE = 25;
 export const ACCOUNT_ORDERS_LIMIT = 20;
+// ١٨٢ يومًا = ستة أشهر بالسنة الميلادية المتوسطة (٣٦٥.٢٥ / ٢).
+export const ACCOUNT_ORDERS_WINDOW_DAYS = 182;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** بداية النافذة: ستة أشهر قبل الآن. */
+export function accountOrdersWindowStart(now = Date.now()) {
+  return now - ACCOUNT_ORDERS_WINDOW_DAYS * DAY_MS;
+}
 export const CUSTOMERS_COLLECTION = "Customers";
 
 /** يحوّل "YYYY-MM-DD HH:MM:SS" أو ISO إلى ميلي ثانية، أو null. */
@@ -39,27 +58,54 @@ export async function readAccountCreatedAt(phone, { store = serverOrderStore } =
  * طلبات الحساب: مطابقة الهاتف + بعد تاريخ إنشاء الحساب.
  * بترجع حقول العرض فقط، وبلا أي بيانات اتصال أو عنوان.
  */
-export async function listAccountOrders({ phone, since, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIMIT } = {}) {
-  if (!phone) return [];
-  const sinceMs = parseOrderTime(since);
-  if (sinceMs === null) return [];
+/**
+ * صفحة واحدة من طلبات الحساب، مرتّبة من الأحدث، بمؤشّر (cursor) للسطر التالي.
+ * المؤشّر = { value: "Created at" للسطر الأخير, id: معرّفه }، ويُمرَّر كما هو
+ * إلى `startAfter` في الاستعلام، فلا تُقرأ الصفحات السابقة ولا تُحتسب.
+ *
+ * يحتاج فهرسًا مركّبًا على (Phone ASC, Created at DESC) — مُعرَّف في
+ * `firestore.indexes.json`. بدونه يفشل الاستعلام، لا يرجع نتائج ناقصة.
+ */
+export async function listAccountOrders({
+  phone, accountCreatedAt, now = Date.now(), cursor = null,
+  pageSize = ACCOUNT_ORDERS_PAGE_SIZE, hiddenIds = null, store = serverOrderStore,
+} = {}) {
+  if (!phone) return { orders: [], nextCursor: null };
+  const windowStart = accountOrdersWindowStart(now);
+  const accountMs = parseOrderTime(accountCreatedAt);
+  const size = Math.min(Math.max(Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE, 1), ACCOUNT_ORDERS_MAX_PAGE_SIZE);
+  const hidden = hiddenIds instanceof Set ? hiddenIds : new Set();
   const rows = await store.query("Orders", {
     filters: [{ field: "Phone", op: "EQUAL", value: phone }],
-    limit: 100,
+    orderBy: { field: "Created at", direction: "DESCENDING" },
+    limit: size,
+    ...(cursor && cursor.value && cursor.id ? { startAfter: { value: cursor.value, id: cursor.id } } : {}),
   });
-  return rows
+  const mapped = rows
     .map((row) => {
       const createdAtMs = parseOrderTime(row.data?.["Created at"]);
+      const orderNumber = Number.isSafeInteger(Number(row.data?.["Order Number"])) ? Number(row.data["Order Number"]) : null;
+      // طلب سبق إنشاء الحساب: يبقى مرئيًا داخل النافذة، لكن بلا رقم وبلا حالة.
+      const masked = accountMs !== null && createdAtMs !== null && createdAtMs < accountMs;
       return {
         id: row.id,
-        orderNumber: Number.isSafeInteger(Number(row.data?.["Order Number"])) ? Number(row.data["Order Number"]) : null,
+        orderNumber: masked ? null : orderNumber,
         createdAtMs,
-        status: String(row.data?.["Financial Status"] || ""),
+        status: masked ? "" : String(row.data?.["Financial Status"] || ""),
         total: Number(row.data?.Total || 0),
         currency: String(row.data?.Currency || "EGP"),
+        masked,
       };
     })
-    .filter((row) => row.createdAtMs !== null && row.createdAtMs >= sinceMs)
-    .sort((a, b) => b.createdAtMs - a.createdAtMs)
-    .slice(0, limit);
+    .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
+    .filter((row) => !hidden.has(row.id))
+    .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  // المؤشّر من آخر سطر **قرأناه** لا آخر سطر عرضناه: الإخفاء يُسقط سطورًا من
+  // الصفحة، فلو أخذنا المؤشّر من المعروض لتكرّرت سطور عند الصفحة التالية.
+  const lastRead = rows[rows.length - 1];
+  const lastReadMs = parseOrderTime(lastRead?.data?.["Created at"]);
+  const nextCursor = rows.length === size && lastRead && lastReadMs !== null && lastReadMs > windowStart
+    ? { value: String(lastRead.data["Created at"]), id: lastRead.id }
+    : null;
+  return { orders: mapped, nextCursor };
 }

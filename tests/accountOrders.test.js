@@ -1,13 +1,22 @@
-// اختبارات قراءة طلبات الحساب: مطابقة الهاتف، حدّ تاريخ إنشاء الحساب،
-// الترتيب، الحدّ الأقصى، وأن الحقول الراجعة للعرض فقط.
+// اختبارات قراءة طلبات الحساب: مطابقة الهاتف، نافذة الستة أشهر، تعتيم ما سبق
+// إنشاء الحساب، الترتيب، الحدّ الأقصى، وأن الحقول الراجعة للعرض فقط.
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }));
 
-import { ACCOUNT_ORDERS_LIMIT, listAccountOrders, parseOrderTime, readAccountCreatedAt } from "@/lib/accountOrders";
+import {
+  ACCOUNT_ORDERS_MAX_PAGE_SIZE,
+  ACCOUNT_ORDERS_PAGE_SIZE,
+  ACCOUNT_ORDERS_WINDOW_DAYS,
+  accountOrdersWindowStart,
+  listAccountOrders,
+  parseOrderTime,
+  readAccountCreatedAt,
+} from "@/lib/accountOrders";
 
 const PHONE = "01026628476";
 const SINCE = "2026-12-20T10:00:00.000Z";
+const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 
 function makeStore(rows, customer = null) {
   return {
@@ -48,31 +57,63 @@ describe("readAccountCreatedAt", () => {
   });
 });
 
+describe("نافذة الستة أشهر", () => {
+  it("١٨٢ يومًا، وتُحسب من الآن", () => {
+    expect(ACCOUNT_ORDERS_WINDOW_DAYS).toBe(182);
+    expect(accountOrdersWindowStart(NOW)).toBe(NOW - 182 * 24 * 60 * 60 * 1000);
+  });
+});
+
 describe("listAccountOrders", () => {
-  it("returns nothing without a phone or without an account creation date", async () => {
+  it("returns nothing without a phone", async () => {
     const store = makeStore([row("WIND-1", "2026-12-21 10:00:00")]);
-    expect(await listAccountOrders({ phone: "", since: SINCE, store })).toEqual([]);
-    expect(await listAccountOrders({ phone: PHONE, since: null, store })).toEqual([]);
+    expect(await listAccountOrders({ phone: "", accountCreatedAt: SINCE, now: NOW, store })).toEqual({ orders: [], nextCursor: null });
     expect(store.query).not.toHaveBeenCalled();
   });
 
   it("queries Orders by phone only, with no orderBy that would need a composite index", async () => {
     const store = makeStore([]);
-    await listAccountOrders({ phone: PHONE, since: SINCE, store });
+    await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(store.query).toHaveBeenCalledWith("Orders", {
       filters: [{ field: "Phone", op: "EQUAL", value: PHONE }],
-      limit: 100,
+      orderBy: { field: "Created at", direction: "DESCENDING" },
+      limit: ACCOUNT_ORDERS_PAGE_SIZE,
     });
   });
 
-  it("drops orders created before the account and keeps the rest, newest first", async () => {
+  it("keeps only the last six months, newest first", async () => {
     const store = makeStore([
-      row("OLD", "2026-12-19 09:00:00"),
+      row("TOO-OLD", "2026-01-05 09:00:00"), // خارج النافذة
       row("A", "2026-12-21 09:00:00"),
       row("B", "2026-12-22 09:00:00"),
     ]);
-    const orders = await listAccountOrders({ phone: PHONE, since: SINCE, store });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(orders.map((o) => o.id)).toEqual(["B", "A"]);
+  });
+
+  it("يعتّم الطلب الأسبق من إنشاء الحساب: بلا رقم وبلا حالة", async () => {
+    const store = makeStore([
+      row("BEFORE", "2026-12-19 09:00:00", { "Order Number": 1500 }),
+      row("AFTER", "2026-12-21 09:00:00", { "Order Number": 1852 }),
+    ]);
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    const before = orders.find((o) => o.id === "BEFORE");
+    const after = orders.find((o) => o.id === "AFTER");
+    expect(before.masked).toBe(true);
+    expect(before.orderNumber).toBeNull();
+    expect(before.status).toBe("");
+    expect(before.total).toBe(100); // الإجمالي يبقى: لا يعرّف أحدًا
+    expect(after.masked).toBe(false);
+    expect(after.orderNumber).toBe(1852);
+    expect(after.status).toBe("paid");
+  });
+
+  it("بلا تاريخ إنشاء حساب لا يُعتَّم شيء، والنافذة وحدها تحكم", async () => {
+    const store = makeStore([row("A", "2026-12-21 09:00:00")]);
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
+    expect(orders).toHaveLength(1);
+    expect(orders[0].masked).toBe(false);
+    expect(orders[0].orderNumber).toBe(1852);
   });
 
   it("caps the list at the limit and returns display fields only", async () => {
@@ -81,10 +122,10 @@ describe("listAccountOrders", () => {
       Phone: PHONE,
       "Shipping Address1": "شارع ما",
     }));
-    const orders = await listAccountOrders({ phone: PHONE, since: SINCE, store: makeStore(rows) });
-    expect(orders).toHaveLength(ACCOUNT_ORDERS_LIMIT);
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows.slice(0, ACCOUNT_ORDERS_PAGE_SIZE)) });
+    expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE);
     for (const order of orders) {
-      expect(Object.keys(order).sort()).toEqual(["createdAtMs", "currency", "id", "orderNumber", "status", "total"]);
+      expect(Object.keys(order).sort()).toEqual(["createdAtMs", "currency", "id", "masked", "orderNumber", "status", "total"]);
       expect(JSON.stringify(order)).not.toContain("someone@example.com");
       expect(JSON.stringify(order)).not.toContain("شارع ما");
     }
@@ -92,7 +133,51 @@ describe("listAccountOrders", () => {
 
   it("skips rows with an unusable creation time", async () => {
     const store = makeStore([row("BAD", ""), row("OK", "2026-12-21 09:00:00")]);
-    const orders = await listAccountOrders({ phone: PHONE, since: SINCE, store });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(orders.map((o) => o.id)).toEqual(["OK"]);
+  });
+});
+
+describe("الترقيم (pagination) والمؤشّر", () => {
+  const page = (n) => Array.from({ length: n }, (_, i) => row(`P${i}`, `2026-12-21 09:${String(i).padStart(2, "0")}:00`));
+
+  it("صفحة كاملة تعطي مؤشّرًا من آخر سطر قُرئ، وصفحة ناقصة لا تعطي مؤشّرًا", async () => {
+    const full = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(page(ACCOUNT_ORDERS_PAGE_SIZE)) });
+    expect(full.orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE);
+    expect(full.nextCursor).toEqual({ value: "2026-12-21 09:09:00", id: "P9" });
+
+    const partial = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(page(3)) });
+    expect(partial.nextCursor).toBeNull();
+  });
+
+  it("المؤشّر يُمرَّر إلى startAfter كما هو، فلا تُقرأ الصفحة السابقة", async () => {
+    const store = makeStore([]);
+    await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store, cursor: { value: "2026-12-21 09:09:00", id: "P9" } });
+    expect(store.query.mock.calls[0][1].startAfter).toEqual({ value: "2026-12-21 09:09:00", id: "P9" });
+  });
+
+  it("حجم الصفحة محدود: لا يتجاوز الحدّ الأعلى ولو طلبت الواجهة أكثر", async () => {
+    const store = makeStore([]);
+    await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store, pageSize: 500 });
+    expect(store.query.mock.calls[0][1].limit).toBe(ACCOUNT_ORDERS_MAX_PAGE_SIZE);
+  });
+
+  it("الطلبات المخفية تُسقط، والمؤشّر يبقى من آخر سطر قُرئ لا آخر سطر عُرض", async () => {
+    const rows = page(ACCOUNT_ORDERS_PAGE_SIZE);
+    const { orders, nextCursor } = await listAccountOrders({
+      phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows), hiddenIds: new Set(["P9", "P8"]),
+    });
+    expect(orders.map((o) => o.id)).not.toContain("P9");
+    expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE - 2);
+    expect(nextCursor).toEqual({ value: "2026-12-21 09:09:00", id: "P9" });
+  });
+
+  it("حدّ النافذة: عند البداية بالضبط يظهر، وأقدم بميلي ثانية لا يظهر", async () => {
+    const start = accountOrdersWindowStart(NOW);
+    const { orders } = await listAccountOrders({
+      phone: PHONE, accountCreatedAt: SINCE, now: NOW,
+      store: makeStore([row("EDGE", new Date(start).toISOString()), row("OLD", new Date(start - 1).toISOString())]),
+    });
+    expect(orders.map((o) => o.id)).toEqual(["EDGE"]);
   });
 });
