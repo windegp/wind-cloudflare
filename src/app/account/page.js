@@ -80,6 +80,8 @@ export default async function AccountPage({ searchParams }) {
   const accountCreatedAt = await readAccountCreatedAt(phone);
   const hiddenIds = await readHiddenOrderIds(phone);
   const { orders, nextCursor } = await listAccountOrders({ phone, accountCreatedAt, cursor, hiddenIds });
+  // تُقرأ الطلبات المخفية فقط إن كان هناك ما هو مخفي، فلا قراءة إضافية لمن لا شيء له.
+  const hiddenOrders = hiddenIds.size ? await listHiddenOrders({ phone, accountCreatedAt }) : [];
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
@@ -135,6 +137,31 @@ export default async function AccountPage({ searchParams }) {
           </div>
         ) : null}
       </section>
+
+      {hiddenOrders.length ? (
+        <section className="mt-8">
+          <details className="rounded-2xl border border-[#E8E4DF] bg-white p-5">
+            <summary className="cursor-pointer text-[14px] font-semibold text-[#1A1A1A]">
+              الطلبات المخفية ({hiddenOrders.length})
+            </summary>
+            <p className="mt-2 text-[12px] text-[#6B625B]">
+              طلبات أخفيتها من قائمتك. لا تُحذف من المتجر، ويمكنك إرجاعها في أي وقت.
+            </p>
+            <ul className="mt-3 divide-y divide-[#F0ECE7]">
+              {hiddenOrders.map((order) => (
+                <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-[14px]">
+                  <span className="font-semibold text-[#1A1A1A]">
+                    {order.masked ? "طلب سابق على حسابك" : order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب"}
+                  </span>
+                  <span className="text-[#6B625B]">{formatDate(order.createdAtMs)}</span>
+                  <span className="font-semibold text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</span>
+                  <HideOrderButton orderId={order.id} mode="unhide" />
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      ) : null}
     </main>
   );
 }

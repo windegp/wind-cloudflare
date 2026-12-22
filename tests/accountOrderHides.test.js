@@ -8,7 +8,7 @@
 //   ٣) الإخفاء والإظهار يكتبان صفّ تدقيق في نفس الـcommit، فلا إخفاء صامت.
 //   ٤) الإخفاء قابل للتراجع: الإظهار يحذف المفتاح من الخريطة ويعود الطلب للقائمة.
 import { describe, expect, it } from "vitest";
-import { ORDER_HIDES_COLLECTION, readHiddenOrderIds, setOrderHidden } from "../src/lib/accountOrderHides.js";
+import { ORDER_HIDES_COLLECTION, listHiddenOrders, readHiddenOrderIds, setOrderHidden } from "../src/lib/accountOrderHides.js";
 import { LINK_AUDIT_COLLECTION } from "../src/lib/linkAudit.js";
 
 const PHONE = "01026628476";
@@ -108,5 +108,41 @@ describe("قراءة المخفي", () => {
     expect([...(await readHiddenOrderIds(PHONE, { store: withHides }))].sort()).toEqual(["A", "B"]);
     expect((await readHiddenOrderIds(PHONE, { store: memoryStore() })).size).toBe(0);
     expect((await readHiddenOrderIds("", { store: withHides })).size).toBe(0);
+  });
+});
+
+describe("إظهار طلب مخفي (unhide)", () => {
+  it("يعيد الطلب إلى القائمة، ويكتب صفّ تدقيق unhide في نفس الـcommit", async () => {
+    const store = memoryStore({ hides: { schemaVersion: 1, accountPhone: PHONE, orderIds: { [ORDER_ID]: { at: "2026-12-22T19:00:00.000Z" } } } });
+    const result = await setOrderHidden({ phone: PHONE, orderId: ORDER_ID, hidden: false }, { store, now: NOW });
+    expect(result).toMatchObject({ hidden: false, replay: false, changed: true });
+    expect(store.commits).toHaveLength(1);
+    expect(store.commits[0][1].data).toMatchObject({ action: "unhide", accountPhone: PHONE, actorType: "customer" });
+    expect((await readHiddenOrderIds(PHONE, { store })).size).toBe(0);
+  });
+
+  it("إظهار طلب لم يُخفَ قط: لا كتابة، ونتيجة replay", async () => {
+    const store = memoryStore();
+    const result = await setOrderHidden({ phone: PHONE, orderId: ORDER_ID, hidden: false }, { store, now: NOW });
+    expect(result).toMatchObject({ hidden: false, replay: true, changed: false });
+    expect(store.commits).toHaveLength(0);
+  });
+
+  it("إظهار طلب ليس لهذا الحساب يُرفض بلا كتابة", async () => {
+    const store = memoryStore({
+      order: { Phone: "01111111111", "Created at": "2026-12-20 10:00:00" },
+      hides: { schemaVersion: 1, accountPhone: PHONE, orderIds: { [ORDER_ID]: { at: "x" } } },
+    });
+    await expect(setOrderHidden({ phone: PHONE, orderId: ORDER_ID, hidden: false }, { store, now: NOW }))
+      .rejects.toMatchObject({ code: "ORDER_NOT_YOURS", status: 403 });
+    expect(store.commits).toHaveLength(0);
+  });
+
+  it("قسم الطلبات المخفية: يعتّم الأقدم من الحساب ويتخطى المعرّفات المفقودة", async () => {
+    const store = memoryStore({ hides: { orderIds: { [ORDER_ID]: { at: "x" }, GONE: { at: "y" } } } });
+    const rows = await listHiddenOrders({ phone: PHONE, accountCreatedAt: "2026-12-21T00:00:00.000Z", store });
+    expect(rows.map((r) => r.id)).toEqual([ORDER_ID]);
+    expect(rows[0].masked).toBe(true);
+    expect(rows[0].orderNumber).toBeNull();
   });
 });
