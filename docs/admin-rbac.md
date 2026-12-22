@@ -7,8 +7,8 @@
 
 | الدور (role) | الصلاحيات | ما يراه في القائمة |
 |---|---|---|
-| `owner` — المالك | كل الصلاحيات، بما فيها `members.manage` | كل الأقسام + إدارة الأعضاء |
-| `admin` — أدمن | كل الصلاحيات ما عدا `members.manage` | كل الأقسام ما عدا إدارة الأعضاء |
+| `owner` — المالك | كل الصلاحيات، بما فيها `members.manage` و`customers.edit` | كل الأقسام + إدارة الأعضاء |
+| `admin` — أدمن | كل الصلاحيات ما عدا `members.manage` (ومعها `customers.edit`) | كل الأقسام ما عدا إدارة الأعضاء |
 | `orders` — موظف طلبات | `dashboard.view`, `orders.view`, `orders.edit`, `customers.view`, `notifications.receive` | الرئيسية، الطلبات، العملاء |
 | `products` — موظف منتجات | `dashboard.view`, `products.view`, `products.edit`, `collections.edit`, `inventory.view`, `inventory.edit`, `media.upload` | الرئيسية، المنتجات، إضافة منتج، الأقسام، المخزون |
 | `content` — موظف محتوى | `dashboard.view`, `content.view`, `content.edit`, `reviews.view`, `reviews.edit`, `offers.edit`, `promotions.edit` | الرئيسية، إدارة الواجهة، المنيو، الصفحات، الإعدادات، التقييمات، العروض، أكواد الخصم |
