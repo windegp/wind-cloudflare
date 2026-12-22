@@ -92,6 +92,21 @@ const RATE_LIMITS = {
     blockDuration: 60
   },
 
+  // أكواد حساب العميل (OTP): طبقة IP بس. السقوف الحقيقية (لكل هاتف،
+  // ولكل IP، ولليوم) في Firestore عبر src/lib/otpLimits.js — لأن KV
+  // غير ذرّي ومش صالح لعدّ محاولات.
+  ACCOUNT_OTP: {
+    requests: 5,
+    window: 600,
+    blockDuration: 600
+  },
+
+  ACCOUNT_OTP_VERIFY: {
+    requests: 15,
+    window: 600,
+    blockDuration: 600
+  },
+
   TRACK_ORDER: {
     requests: 8,
     window: 300,

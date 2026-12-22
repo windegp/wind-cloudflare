@@ -28,6 +28,7 @@ import { firestoreAdminSet } from "@/lib/firestoreAdmin";
 import { getKV } from "@/lib/kv-cache";
 import { orderDisplayLabel, validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { normalizeWhatsAppPhone } from "@/lib/whatsappConfirmation";
+import { normalizeOtpCode } from "@/lib/otp";
 import { normalizePhoneForMatch } from "@/lib/whatsappReplies";
 
 export const WHATSAPP_PHONE_NUMBER_ID = "1506822452515307";
@@ -129,6 +130,45 @@ export async function sendWhatsAppTemplate({ to, template, language, parameters 
         {
           type: "body",
           parameters: parameters.map((text) => ({ type: "text", text: String(text) })),
+        },
+      ],
+    },
+  });
+}
+
+// ---- قالب المصادقة (OTP) ----
+//
+// قالب authentication معتمد من المالك في WhatsApp Manager:
+//   الاسم: wind_account_otp_ar_v1 · المعرّف: 1143171848723867 · اللغة: ar
+//   نصّه ثابت من Meta: "{{1}} is your verification code" + جملة أمان
+//   + "ينتهي خلال 5 دقايق" + زرار «انسخ الكود».
+// الكود بيتبعت مرتين في نفس الطلب: باراميتر الجسم وباراميتر الزرار
+// (sub_type url، index 0) — ده شرط Meta، وأقصى طول للكود 15 حرف.
+// ممنوع يتكتب أي حاجة في whatsappSent هنا: الكولكشن ده بيخزّن نص الرسالة.
+export const WHATSAPP_AUTH_TEMPLATE_NAME = "wind_account_otp_ar_v1";
+export const WHATSAPP_AUTH_TEMPLATE_ID = "1143171848723867";
+export const WHATSAPP_AUTH_TEMPLATE_LANGUAGE = "ar";
+
+export async function sendWhatsAppAuthTemplate({ to, code }) {
+  const address = whatsAppAddress(to);
+  if (!address) return { ok: false, error: "invalid_phone" };
+  const normalized = normalizeOtpCode(code);
+  if (!normalized) return { ok: false, error: "invalid_code" };
+  return postToMeta({
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: address,
+    type: "template",
+    template: {
+      name: WHATSAPP_AUTH_TEMPLATE_NAME,
+      language: { code: WHATSAPP_AUTH_TEMPLATE_LANGUAGE },
+      components: [
+        { type: "body", parameters: [{ type: "text", text: normalized }] },
+        {
+          type: "button",
+          sub_type: "url",
+          index: "0",
+          parameters: [{ type: "text", text: normalized }],
         },
       ],
     },
