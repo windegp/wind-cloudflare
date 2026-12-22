@@ -283,3 +283,36 @@ export async function unlinkOrder(input = {}, { store = serverOrderStore, now = 
 
   return { linked: false, replay: false, link: { ...existing, ...writes[0].data }, audit };
 }
+
+/**
+ * كتابات رابط طلب **جديد** — تُضاف إلى نفس الـcommit الذي ينشئ الطلب.
+ * لا تقرأ ولا تكتب بنفسها: تُرجع الكتابات ليضمّها المُنادي إلى قائمته، فيبقى
+ * إنشاء الطلب ورابطه وأثر الربط في كتابة واحدة ذرّية (التصميم ٤.١).
+ *
+ * الصف الأول للطلب دائمًا (`seq: 1`, `prevHash: ""`)، لأن الطلب جديد ولم
+ * يكن له سجل قبل هذه اللحظة. أي رابط سابق بنفس المعرّف يفشل بشرط `create`.
+ */
+export async function buildNewOrderLinkWrites(input = {}) {
+  const orderId = requireOrderId(input.orderId);
+  const accountPhone = normalizeAccountPhone(input.accountPhone);
+  if (!accountPhone) fail("INVALID_ACCOUNT_PHONE", 400, "رقم الحساب غير صالح.");
+  const at = isoNow(input.now || (() => new Date()));
+  const orderCreatedAt = String(input.orderCreatedAt || at);
+  const customerId = String(input.customerId || accountPhone).trim().slice(0, 120);
+  const orderNumber = Number.isSafeInteger(Number(input.orderNumber)) ? Number(input.orderNumber) : null;
+
+  const writes = [{
+    collection: ORDER_LINKS_COLLECTION,
+    id: orderId,
+    create: true,
+    data: {
+      schemaVersion: 1, orderId, accountPhone, customerId, orderNumber, orderCreatedAt,
+      state: "linked", method: "checkout_session", linkedAt: at, updatedAt: at,
+    },
+  }];
+  const audit = await appendLinkAudit(writes, {
+    orderId, seq: 1, action: "link", method: "checkout_session", actorType: "customer",
+    actorId: "", accountPhone, customerId, at, orderCreatedAt, reason: "", prevHash: "",
+  });
+  return { writes, audit };
+}
