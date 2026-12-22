@@ -34,8 +34,10 @@ function maskPhone(phone) {
   return `${"•".repeat(digits.length - 3)}${digits.slice(-3)}`;
 }
 
+// Intl.DateTimeFormat.format(new Date(NaN)) يرمي RangeError، وهذا يحوّل
+// تاريخًا مشوّهًا إلى صفحة خطأ كاملة. القيمة غير الصالحة تُعرض فراغًا.
 function formatDate(ms) {
-  return ms === null ? "" : AR_DATE.format(new Date(ms));
+  return Number.isFinite(ms) ? AR_DATE.format(new Date(ms)) : "";
 }
 
 function formatMoney(value, currency) {
@@ -77,9 +79,20 @@ export default async function AccountPage({ searchParams }) {
   const phone = String(session.data?.phone || "");
   const params = (await searchParams) || {};
   const cursor = decodeCursor(params.cursor);
-  const accountCreatedAt = await readAccountCreatedAt(phone);
-  const hiddenIds = await readHiddenOrderIds(phone);
-  const { orders, nextCursor } = await listAccountOrders({ phone, accountCreatedAt, cursor, hiddenIds });
+  // صفحة الحساب لا تسقط بسبب قراءة: أي فشل في القائمة يُعرض كتنبيه، لا كخطأ ٥٠٠.
+  let accountCreatedAt = null;
+  let hiddenIds = new Set();
+  let orders = [];
+  let nextCursor = null;
+  let ordersFailed = false;
+  try {
+    accountCreatedAt = await readAccountCreatedAt(phone);
+    hiddenIds = await readHiddenOrderIds(phone);
+    ({ orders, nextCursor } = await listAccountOrders({ phone, accountCreatedAt, cursor, hiddenIds }));
+  } catch (error) {
+    ordersFailed = true;
+    console.error(JSON.stringify({ event: "account_orders_page_failed", code: error?.code || "UNEXPECTED" }));
+  }
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
@@ -103,7 +116,11 @@ export default async function AccountPage({ searchParams }) {
 
       <section className="mt-8">
         <h2 className="text-lg font-bold text-[#1A1A1A]">طلباتي</h2>
-        {orders.length === 0 ? (
+        {ordersFailed ? (
+          <p className="mt-3 rounded-2xl border border-[#E8E4DF] bg-white p-6 text-center text-[14px] text-[#6B625B]">
+            تعذر تحميل الطلبات الآن. حدّث الصفحة بعد قليل.
+          </p>
+        ) : orders.length === 0 ? (
           <p className="mt-3 rounded-2xl border border-dashed border-[#E8E4DF] p-6 text-center text-[14px] text-[#6B625B]">
             لا توجد طلبات مرتبطة بحسابك بعد.
           </p>
