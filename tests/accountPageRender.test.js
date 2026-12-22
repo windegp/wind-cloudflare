@@ -50,14 +50,19 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(html).toContain("1852");
     expect(html).not.toContain("تعذر تحميل الطلبات الآن");
+    // الإجمالي والعملة وحدة واحدة: مسافة غير قابلة للكسر بينهما، فلا تنزل «ج.م»
+    // وحدها إلى سطر ثانٍ داخل صف بارتفاع سطر واحد (وهو ما كان يقصّها).
+    expect(html).toContain("\u00a0ج.م");
+    expect(html).toContain("whitespace-nowrap font-semibold tabular-nums");
   });
 
-  it("تعرض رمز الفشل وتفصيله حين لا توجد قائمة", async () => {
+  it("تعرض رسالة الفشل اللطيفة وحدها، بلا رمز تشخيصي على الشاشة", async () => {
     const { listAccountOrders } = await import("@/lib/accountOrders");
     listAccountOrders.mockResolvedValueOnce({ orders: [], nextCursor: null, error: "UNEXPECTED", detail: "ReferenceError: x is not defined" });
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(html).toContain("تعذر تحميل الطلبات الآن");
-    expect(html).toContain("UNEXPECTED");
-    expect(html).toContain("ReferenceError: x is not defined");
+    // سطر التشخيص المؤقت حُذف: لا رمز ولا رسالة خطأ خامة للعميل.
+    expect(html).not.toContain("UNEXPECTED");
+    expect(html).not.toContain("ReferenceError");
   });
 });

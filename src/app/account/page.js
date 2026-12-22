@@ -15,7 +15,7 @@ import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { describeError, listAccountOrders, readAccountCreatedAtDetailed } from "@/lib/accountOrders";
+import { listAccountOrders, readAccountCreatedAtDetailed } from "@/lib/accountOrders";
 import { readHiddenOrderIds } from "@/lib/accountOrderHides";
 import LogoutButton from "@/components/account/LogoutButton";
 import HideOrderButton from "@/app/account/HideOrderButton";
@@ -42,9 +42,12 @@ function formatDate(ms) {
   return Number.isFinite(ms) ? AR_DATE.format(new Date(ms)) : "";
 }
 
+// المسافة بين الرقم والعملة غير قابلة للكسر (U+00A0): الرقم و«ج.م» وحدة واحدة،
+// فلا تنزل العملة وحدها إلى سطر ثانٍ داخل صندوق ضيق.
 function formatMoney(value, currency) {
   const amount = Number(value || 0);
-  return `${amount.toLocaleString("ar-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency === "EGP" ? "ج.م" : currency}`;
+  const label = currency === "EGP" ? "ج.م" : String(currency || "");
+  return `${amount.toLocaleString("ar-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00A0${label}`;
 }
 
 async function readAccountSession() {
@@ -74,11 +77,6 @@ function encodeCursor(cursor) {
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
 }
 
-// تشخيص مؤقت: يعرض رمز فشل القراءة واسم الخطأ ورسالته على الشاشة، لأن سجلات
-// Cloudflare غير متاحة لنا. الحذف بعد معرفة السبب: هذا الثابت وحده، مع سطري
-// العرض في قسم «طلباتي» وسطر «عضو منذ».
-const ACCOUNT_READ_DIAGNOSTICS = true;
-
 export default async function AccountPage({ searchParams }) {
   const session = await readAccountSession();
   if (!session) redirect("/account/login");
@@ -93,29 +91,21 @@ export default async function AccountPage({ searchParams }) {
   let orders = [];
   let nextCursor = null;
   let ordersError = "";
-  let ordersDetail = "";
-  let dateError = "";
   try {
     const dateRead = await readAccountCreatedAtDetailed(phone);
     accountCreatedAt = dateRead.value;
-    dateError = dateRead.error || "";
     hiddenIds = await readHiddenOrderIds(phone);
     const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, cursor, hiddenIds });
     orders = page.orders;
     nextCursor = page.nextCursor;
     ordersError = page.error || "";
-    ordersDetail = page.detail || "";
   } catch (error) {
     // لا ينبغي أن يصل إلى هنا (الدالة لا ترمي)، لكن الصفحة لا تسقط في كل حال.
     ordersError = error?.code || "UNEXPECTED";
-    ordersDetail = describeError(error);
-    console.error(JSON.stringify({ event: "ACCOUNT_PAGE_READ_FAILED", code: ordersError, detail: ordersDetail }));
   }
-  // رمز التشخيص يُعرض فقط عندما لا توجد قائمة تُعرض. إن نجح الاحتياطي، القائمة أولى.
+  // الرسالة تُعرض فقط عندما لا توجد قائمة: إن نجح الاحتياطي، القائمة أولى.
   const showReadError = Boolean(ordersError) && orders.length === 0;
-  if (ordersError) {
-    console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_VISIBLE_ERROR", code: ordersError, detail: ordersDetail, dateError }));
-  }
+  if (ordersError) console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_READ_ERROR", code: ordersError }));
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
@@ -129,10 +119,7 @@ export default async function AccountPage({ searchParams }) {
           </div>
           <div>
             <dt className="text-[#8A8078]">عضو منذ</dt>
-            <dd className="mt-1 font-semibold text-[#1A1A1A]">
-              {formatDate(accountCreatedAt ? Date.parse(accountCreatedAt) : null) || "—"}
-              {ACCOUNT_READ_DIAGNOSTICS && dateError ? <span className="ms-1 block text-[11px] font-normal text-[#A79E96]">({dateError})</span> : null}
-            </dd>
+            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(accountCreatedAt ? Date.parse(accountCreatedAt) : null) || "—"}</dd>
           </div>
         </dl>
         <div className="mt-5">
@@ -145,8 +132,6 @@ export default async function AccountPage({ searchParams }) {
         {showReadError ? (
           <p className="mt-3 rounded-2xl border border-[#E8E4DF] bg-white p-6 text-center text-[14px] text-[#6B625B]">
             تعذر تحميل الطلبات الآن. حدّث الصفحة بعد قليل.
-            {ACCOUNT_READ_DIAGNOSTICS ? <span className="mt-1 block text-[11px] text-[#A79E96]" dir="ltr">({ordersError})</span> : null}
-            {ACCOUNT_READ_DIAGNOSTICS && ordersDetail ? <span className="mt-1 block text-[11px] text-[#A79E96]" dir="ltr">{ordersDetail}</span> : null}
           </p>
         ) : orders.length === 0 ? (
           <p className="mt-3 rounded-2xl border border-dashed border-[#E8E4DF] p-6 text-center text-[14px] text-[#6B625B]">
@@ -155,15 +140,15 @@ export default async function AccountPage({ searchParams }) {
         ) : (
           <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
             {orders.map((order) => (
-              <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-[14px]">
-                <span className="font-semibold text-[#1A1A1A]">
+              <li key={order.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-4 text-[14px]">
+                <span className="min-w-0 font-semibold text-[#1A1A1A]">
                   {order.masked
                     ? "طلب سابق على حسابك"
                     : order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب"}
                 </span>
-                <span className="text-[#6B625B]">{formatDate(order.createdAtMs)}</span>
-                <span className="text-[#6B625B]">{order.masked ? "بانتظار تأكيد رقم الطلب" : (STATUS_LABELS[order.status] || "غير محدد")}</span>
-                <span className="font-semibold text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</span>
+                <span className="whitespace-nowrap text-[#6B625B]">{formatDate(order.createdAtMs)}</span>
+                <span className="whitespace-nowrap text-[#6B625B]">{order.masked ? "بانتظار تأكيد رقم الطلب" : (STATUS_LABELS[order.status] || "غير محدد")}</span>
+                <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</span>
                 <HideOrderButton orderId={order.id} />
               </li>
             ))}
