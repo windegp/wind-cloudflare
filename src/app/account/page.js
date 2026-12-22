@@ -15,40 +15,13 @@ import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { listAccountOrders, readAccountCreatedAtDetailed } from "@/lib/accountOrders";
+import { listAccountOrders, readAccountCreatedAtDetailed, readOldestOrderTime } from "@/lib/accountOrders";
 import { readHiddenOrderIds } from "@/lib/accountOrderHides";
 import LogoutButton from "@/components/account/LogoutButton";
-import HideOrderButton from "@/app/account/HideOrderButton";
+import OrderDetails from "@/app/account/OrderDetails";
+import { formatDate, maskPhone } from "@/app/account/accountFormat";
 
 export const dynamic = "force-dynamic";
-
-const AR_DATE = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeZone: "Africa/Cairo" });
-
-const STATUS_LABELS = {
-  paid: "مدفوع",
-  pending_payment: "بانتظار الدفع",
-  pending: "قيد التنفيذ",
-};
-
-function maskPhone(phone) {
-  const digits = String(phone || "");
-  if (digits.length < 4) return "";
-  return `${"•".repeat(digits.length - 3)}${digits.slice(-3)}`;
-}
-
-// Intl.DateTimeFormat.format(new Date(NaN)) يرمي RangeError، وهذا يحوّل
-// تاريخًا مشوّهًا إلى صفحة خطأ كاملة. القيمة غير الصالحة تُعرض فراغًا.
-function formatDate(ms) {
-  return Number.isFinite(ms) ? AR_DATE.format(new Date(ms)) : "";
-}
-
-// المسافة بين الرقم والعملة غير قابلة للكسر (U+00A0): الرقم و«ج.م» وحدة واحدة،
-// فلا تنزل العملة وحدها إلى سطر ثانٍ داخل صندوق ضيق.
-function formatMoney(value, currency) {
-  const amount = Number(value || 0);
-  const label = currency === "EGP" ? "ج.م" : String(currency || "");
-  return `${amount.toLocaleString("ar-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00A0${label}`;
-}
 
 async function readAccountSession() {
   if (!isAccountOtpEnabled()) return null;
@@ -89,14 +62,23 @@ export default async function AccountPage({ searchParams }) {
   let accountCreatedAt = null;
   let hiddenIds = new Set();
   let orders = [];
+  let hiddenOrders = [];
   let nextCursor = null;
   let ordersError = "";
+  // «عضو منذ»: تاريخ الحساب إن وُجد، وإلا أقدم طلب — قراءة واحدة إضافية،
+  // ولا تُطلب إطلاقًا إن كان التاريخ موجودًا.
+  let memberSinceMs = null;
   try {
     const dateRead = await readAccountCreatedAtDetailed(phone);
     accountCreatedAt = dateRead.value;
+    memberSinceMs = accountCreatedAt ? Date.parse(accountCreatedAt) : null;
+    if (!Number.isFinite(memberSinceMs)) {
+      memberSinceMs = await readOldestOrderTime(phone);
+    }
     hiddenIds = await readHiddenOrderIds(phone);
     const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, cursor, hiddenIds });
     orders = page.orders;
+    hiddenOrders = page.hiddenOrders || [];
     nextCursor = page.nextCursor;
     ordersError = page.error || "";
   } catch (error) {
@@ -119,7 +101,7 @@ export default async function AccountPage({ searchParams }) {
           </div>
           <div>
             <dt className="text-[#8A8078]">عضو منذ</dt>
-            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(accountCreatedAt ? Date.parse(accountCreatedAt) : null) || "—"}</dd>
+            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(memberSinceMs) || "—"}</dd>
           </div>
         </dl>
         <div className="mt-5">
@@ -140,20 +122,20 @@ export default async function AccountPage({ searchParams }) {
         ) : (
           <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
             {orders.map((order) => (
-              <li key={order.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-4 text-[14px]">
-                <span className="min-w-0 font-semibold text-[#1A1A1A]">
-                  {order.masked
-                    ? "طلب سابق على حسابك"
-                    : order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب"}
-                </span>
-                <span className="whitespace-nowrap text-[#6B625B]">{formatDate(order.createdAtMs)}</span>
-                <span className="whitespace-nowrap text-[#6B625B]">{order.masked ? "بانتظار تأكيد رقم الطلب" : (STATUS_LABELS[order.status] || "غير محدد")}</span>
-                <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</span>
-                <HideOrderButton orderId={order.id} />
-              </li>
+              <OrderDetails key={order.id} order={order} />
             ))}
           </ul>
         )}
+        {hiddenOrders.length ? (
+          <div className="mt-8">
+            <h2 className="text-lg font-bold text-[#1A1A1A]">طلبات مخفية</h2>
+            <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
+              {hiddenOrders.map((order) => (
+                <OrderDetails key={order.id} order={order} hidden />
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {nextCursor ? (
           <div className="mt-4 text-center">
             <a

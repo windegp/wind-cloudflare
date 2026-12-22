@@ -12,6 +12,7 @@ import {
   listAccountOrders,
   parseOrderTime,
   phoneVariants,
+  readOldestOrderTime,
   describeError,
   readAccountCreatedAtDetailed,
   readAccountCreatedAt,
@@ -128,7 +129,10 @@ describe("listAccountOrders", () => {
     const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows.slice(0, ACCOUNT_ORDERS_PAGE_SIZE)) });
     expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE);
     for (const order of orders) {
-      expect(Object.keys(order).sort()).toEqual(["createdAtMs", "currency", "id", "masked", "orderNumber", "status", "total"]);
+      expect(Object.keys(order).sort()).toEqual([
+        "createdAtMs", "currency", "discount", "discountLabel", "id", "items",
+        "masked", "orderNumber", "shipping", "status", "subtotal", "total",
+      ]);
       expect(JSON.stringify(order)).not.toContain("someone@example.com");
       expect(JSON.stringify(order)).not.toContain("شارع ما");
     }
@@ -309,5 +313,85 @@ describe("خطأ عادي بلا رمز: يُوصف ولا يضيع", () => {
     expect(read.value).toBeNull();
     expect(read.error).toBe("UNEXPECTED");
     expect(read.detail).toContain("query exploded");
+  });
+});
+
+describe("الطلبات المخفية تنتقل إلى قسمها ولا تُسقط", () => {
+  it("الصف المخفي يعود في hiddenOrders بنفس القراءة", async () => {
+    const rows = [row("A", "2026-12-21 09:00:00"), row("HIDDEN", "2026-12-20 09:00:00"), row("B", "2026-12-22 09:00:00")];
+    const store = makeStore(rows);
+    const result = await listAccountOrders({
+      phone: PHONE, accountCreatedAt: SINCE, now: NOW, store,
+      hiddenIds: new Set(["HIDDEN"]),
+    });
+    expect(result.orders.map((o) => o.id)).toEqual(["B", "A"]);
+    expect(result.hiddenOrders.map((o) => o.id)).toEqual(["HIDDEN"]);
+  });
+
+  it("الاحتياطي يقسّم بالمثل", async () => {
+    const rows = [row("A", "2026-12-21 09:00:00"), row("HIDDEN", "2026-12-20 09:00:00")];
+    const store = {
+      query: vi.fn(async (collection, options) => {
+        if (options?.orderBy) throw new TypeError("ordered down");
+        return rows;
+      }),
+    };
+    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store, hiddenIds: new Set(["HIDDEN"]) });
+    expect(result.orders.map((o) => o.id)).toEqual(["A"]);
+    expect(result.hiddenOrders.map((o) => o.id)).toEqual(["HIDDEN"]);
+  });
+});
+
+describe("الفاتورة تُقرأ من المستند نفسه", () => {
+  it("المنتجات والكميات والشحن والخصم والمجموع من حقول الطلب الحقيقية", async () => {
+    const real = row("WIND-1862", "2026-12-21 09:00:00", {
+      Subtotal: 1300,
+      Shipping: 60,
+      Total: 1249.5,
+      "Discount Amount": 110.5,
+      "Discount Label": "كود الخصم WIND10",
+      lineItems: [
+        { productTitle: "قميص كتان", price: 650, quantity: 2, selectedSize: "M" },
+        { name: "بنطلون", price: 550, quantity: 1 },
+        { productTitle: "", price: 10, quantity: 1 },
+      ],
+    });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore([real]) });
+    expect(orders[0].items).toEqual([
+      { title: "قميص كتان", quantity: 2, price: 650, size: "M", color: "" },
+      { title: "بنطلون", quantity: 1, price: 550, size: "", color: "" },
+    ]);
+    expect(orders[0]).toMatchObject({ subtotal: 1300, shipping: 60, discount: 110.5, discountLabel: "كود الخصم WIND10", total: 1249.5 });
+  });
+
+  it("طلب بلا lineItems يعطي مصفوفة فارغة، لا خطأ", async () => {
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore([row("X", "2026-12-21 09:00:00")]) });
+    expect(orders[0].items).toEqual([]);
+  });
+
+  it("الطلب المُعتَّم لا يكشف منتجاته", async () => {
+    const real = row("OLD", "2026-11-01 09:00:00", { lineItems: [{ productTitle: "قديم", price: 100, quantity: 1 }] });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore([real]) });
+    expect(orders[0].masked).toBe(true);
+    expect(orders[0].items).toEqual([]);
+  });
+});
+
+describe("«عضو منذ» من أقدم طلب", () => {
+  it("يقرأ أقدم طلب بترتيب تصاعدي وحد صف واحد", async () => {
+    const store = {
+      query: vi.fn(async (collection, options) => {
+        expect(options.orderBy).toEqual({ field: "Created at", direction: "ASCENDING" });
+        expect(options.limit).toBe(1);
+        return [{ id: "FIRST", data: { "Created at": "2026-06-01 12:00:00" } }];
+      }),
+    };
+    const at = await readOldestOrderTime(PHONE, { store });
+    expect(at).toBe(Date.parse("2026-06-01T12:00:00"));
+  });
+
+  it("يرجع null إن لم يوجد طلب", async () => {
+    const at = await readOldestOrderTime(PHONE, { store: { query: vi.fn(async () => []) } });
+    expect(at).toBeNull();
   });
 });

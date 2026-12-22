@@ -96,23 +96,60 @@ export async function readAccountCreatedAt(phone, { store = serverOrderStore } =
 }
 
 /**
+ * تاريخ أقدم طلب لهذا الهاتف — بديل «عضو منذ» حين يغيب `accountCreatedAt`
+ * (حساب قديم سُجّل قبل الميزة). قراءة واحدة فقط، وتُطلب عند الحاجة وحدها.
+ */
+export async function readOldestOrderTime(phone, { store = serverOrderStore } = {}) {
+  if (!phone) return null;
+  for (const value of phoneVariants(phone)) {
+    const rows = await store
+      .query("Orders", {
+        filters: [{ field: "Phone", op: "EQUAL", value }],
+        orderBy: { field: "Created at", direction: "ASCENDING" },
+        limit: 1,
+      })
+      .catch(() => []);
+    const at = parseOrderTime(rows?.[0]?.data?.["Created at"]);
+    if (at !== null) return at;
+  }
+  return null;
+}
+
+/**
  * طلبات الحساب: مطابقة الهاتف + بعد تاريخ إنشاء الحساب.
  * بترجع حقول العرض فقط، وبلا أي بيانات اتصال أو عنوان.
  */
 /** صفّ عرض واحد — نفس القاعدة في المسارين: المرتّب والاحتياطي. */
 function mapOrderRow(row, accountMs) {
-  const createdAtMs = parseOrderTime(row.data?.["Created at"]);
-  const orderNumber = Number.isSafeInteger(Number(row.data?.["Order Number"])) ? Number(row.data["Order Number"]) : null;
+  const data = row.data || {};
+  const createdAtMs = parseOrderTime(data["Created at"]);
+  const orderNumber = Number.isSafeInteger(Number(data["Order Number"])) ? Number(data["Order Number"]) : null;
   // طلب سبق إنشاء الحساب: يبقى مرئيًا داخل النافذة، لكن بلا رقم وبلا حالة.
   const masked = accountMs !== null && createdAtMs !== null && createdAtMs < accountMs;
+  // الفاتورة تأتي من المستند نفسه الذي قرأه الاستعلام: لا قراءة إضافية للفتح.
+  const items = masked || !Array.isArray(data.lineItems) ? [] : data.lineItems
+    .map((item) => ({
+      title: String(item?.productTitle || item?.name || "").trim(),
+      quantity: Number(item?.quantity || 0),
+      price: Number(item?.price || 0),
+      size: String(item?.selectedSize || ""),
+      color: String(item?.selectedColor || ""),
+    }))
+    .filter((item) => item.title);
+  const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
   return {
     id: row.id,
     orderNumber: masked ? null : orderNumber,
     createdAtMs,
-    status: masked ? "" : String(row.data?.["Financial Status"] || ""),
-    total: Number(row.data?.Total || 0),
-    currency: String(row.data?.Currency || "EGP"),
+    status: masked ? "" : String(data["Financial Status"] || ""),
+    total: number(data.Total),
+    currency: String(data.Currency || "EGP"),
     masked,
+    items,
+    subtotal: masked ? 0 : number(data.Subtotal),
+    shipping: masked ? 0 : number(data.Shipping),
+    discount: masked ? 0 : number(data["Discount Amount"]),
+    discountLabel: masked ? "" : String(data["Discount Label"] || ""),
   };
 }
 
@@ -214,11 +251,15 @@ async function listAccountOrdersInner({
       const ordered = collected
         .filter((row) => !seen.has(row.id) && seen.add(row.id))
         .map((row) => ({ row, at: parseOrderTime(row.data?.["Created at"]) }))
-        .filter((entry) => entry.at !== null && entry.at >= windowStart && !hidden.has(entry.row.id))
-        .sort((a, b) => b.at - a.at)
-        .slice(0, size)
-        .map((entry) => entry.row);
-      return { orders: ordered.map((row) => mapOrderRow(row, accountMs)), nextCursor: null, fallback: true, error: failure, detail: failureDetail };
+        .filter((entry) => entry.at !== null && entry.at >= windowStart)
+        .sort((a, b) => b.at - a.at);
+      const shown = ordered.filter((entry) => !hidden.has(entry.row.id)).slice(0, size).map((entry) => entry.row);
+      const kept = ordered.filter((entry) => hidden.has(entry.row.id)).map((entry) => entry.row);
+      return {
+        orders: shown.map((row) => mapOrderRow(row, accountMs)),
+        hiddenOrders: kept.map((row) => mapOrderRow(row, accountMs)),
+        nextCursor: null, fallback: true, error: failure, detail: failureDetail,
+      };
     } catch (error) {
       const code = error?.code || "UNEXPECTED";
       const detail = describeError(error);
@@ -226,11 +267,13 @@ async function listAccountOrdersInner({
       return { orders: [], nextCursor: null, error: code, detail };
     }
   }
-  const mapped = rows
+  const inWindow = rows
     .map((row) => mapOrderRow(row, accountMs))
     .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
-    .filter((row) => !hidden.has(row.id))
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  // الطلب المخفي لا يُسقط: ينتقل إلى قسمه. نفس القراءة، صفر قراءات إضافية.
+  const mapped = inWindow.filter((row) => !hidden.has(row.id));
+  const hiddenRows = inWindow.filter((row) => hidden.has(row.id));
   // المؤشّر من آخر سطر **قرأناه** لا آخر سطر عرضناه: الإخفاء يُسقط سطورًا من
   // الصفحة، فلو أخذنا المؤشّر من المعروض لتكرّرت سطور عند الصفحة التالية.
   const lastRead = rows[rows.length - 1];
@@ -238,5 +281,5 @@ async function listAccountOrdersInner({
   const nextCursor = rows.length === size && lastRead && lastReadMs !== null && lastReadMs > windowStart
     ? { value: String(lastRead.data["Created at"]), id: lastRead.id }
     : null;
-  return { orders: mapped, nextCursor };
+  return { orders: mapped, hiddenOrders: hiddenRows, nextCursor };
 }
