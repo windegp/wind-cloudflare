@@ -47,11 +47,31 @@ export function parseOrderTime(value) {
 }
 
 /** تاريخ إنشاء الحساب لمستند العميل المرتبط بالهاتف، أو null. */
+/**
+ * تاريخ إنشاء الحساب لهذا الهاتف.
+ *
+ * كان يقرأ `Customers/{phone}` مباشرة — وهذا خطأ: مفتاح مستند العميل تاريخيًا
+ * هو **الإيميل** لو وُجد، وإلا الهاتف (customerAccount.js:5-13). فعميل مسجَّل
+ * بإيميل لا مستند له تحت مفتاح الهاتف، فيعود التاريخ فارغًا وتظهر «عضو منذ»
+ * خالية. الترتيب الآن: مستند بالهاتف، ثم استعلام بالحقل `Phone`، ثم
+ * `accountPhone` — كلها مساواة واحدة على فهرس تلقائي.
+ */
 export async function readAccountCreatedAt(phone, { store = serverOrderStore } = {}) {
   if (!phone) return null;
-  const record = await store.get(CUSTOMERS_COLLECTION, phone).catch(() => null);
-  const value = record?.data?.accountCreatedAt;
-  return typeof value === "string" && value ? value : null;
+  const pick = (data) => (typeof data?.accountCreatedAt === "string" && data.accountCreatedAt ? data.accountCreatedAt : null);
+
+  const byId = await store.get(CUSTOMERS_COLLECTION, phone).catch(() => null);
+  const direct = pick(byId?.data);
+  if (direct) return direct;
+
+  for (const field of ["Phone", "accountPhone"]) {
+    const rows = await store
+      .query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value: phone }], limit: 1 })
+      .catch(() => []);
+    const found = pick(rows?.[0]?.data);
+    if (found) return found;
+  }
+  return null;
 }
 
 /**
@@ -83,8 +103,30 @@ function mapOrderRow(row, accountMs) {
  * يحتاج فهرسًا مركّبًا على (Phone ASC, Created at DESC) — مُعرَّف في
  * `firestore.indexes.json`. بدونه يفشل الاستعلام، لا يرجع نتائج ناقصة.
  */
+/**
+ * صيغ الرقم المحتملة في مستندات `Orders`: المحلي كما هو، ثم الدولي بثلاث
+ * كتابات شائعة. الترتيب مهم: المحلي أولًا لأن أغلب الطلبات كُتبت به.
+ */
+export function phoneVariants(phone, rawPhone = "") {
+  const list = [];
+  const push = (value) => {
+    const clean = String(value ?? "").trim();
+    if (clean && !list.includes(clean)) list.push(clean);
+  };
+  push(phone);
+  push(rawPhone);
+  const digits = String(phone ?? "").replace(/[^0-9]/g, "");
+  if (/^01[0-9]{9}$/.test(digits)) {
+    const rest = digits.slice(1);
+    push(`+20${rest}`);
+    push(`20${rest}`);
+    push(`0020${rest}`);
+  }
+  return list;
+}
+
 export async function listAccountOrders({
-  phone, accountCreatedAt, now = Date.now(), cursor = null,
+  phone, rawPhone = "", accountCreatedAt, now = Date.now(), cursor = null,
   pageSize = ACCOUNT_ORDERS_PAGE_SIZE, hiddenIds = null, store = serverOrderStore,
 } = {}) {
   if (!phone) return { orders: [], nextCursor: null };
@@ -95,27 +137,58 @@ export async function listAccountOrders({
   // الاستعلام المرتّب يحتاج فهرسًا مركّبًا (Phone + Created at). إن غاب الفهرس
   // أو رفض Firestore شكل الاستعلام، لا يجوز أن تسقط الصفحة كلها: نعود لقراءة
   // بالهاتف وحدها ونرتّب في الذاكرة. أسوأ حال: صفحة أولى بلا مؤشّر، لا خطأ ٥٠٠.
+  // المساواة في Firestore حرفية على النص: «01026628476» لا يساوي «+201026628476».
+  // والجلسة تحمل الرقم مُطبَّعًا بينما الطلب يحمل ما كتبه العميل كما هو
+  // (checkout/page.js:1268 يكتب formData.phone بلا تطبيع). فرقم بصيغة مختلفة
+  // يعني صفر نتائج لا خطأ — أسوأ من الخطأ لأنه يبدو كحساب بلا طلبات.
+  const variants = phoneVariants(phone, rawPhone);
+
   let rows;
+  let failure = null;
   try {
-    rows = await store.query("Orders", {
-      filters: [{ field: "Phone", op: "EQUAL", value: phone }],
-      orderBy: { field: "Created at", direction: "DESCENDING" },
-      limit: size,
-      ...(cursor && cursor.value && cursor.id ? { startAfter: { value: cursor.value, id: cursor.id } } : {}),
-    });
+    for (const variant of variants) {
+      rows = await store.query("Orders", {
+        filters: [{ field: "Phone", op: "EQUAL", value: variant }],
+        orderBy: { field: "Created at", direction: "DESCENDING" },
+        limit: size,
+        ...(cursor && cursor.value && cursor.id ? { startAfter: { value: cursor.value, id: cursor.id } } : {}),
+      });
+      // صفحة فارغة على صيغة أولى = غالبًا صيغة مختلفة في المستندات، لا حساب خالٍ.
+      if (rows.length) break;
+    }
   } catch (error) {
-    console.error(JSON.stringify({ event: "account_orders_query_fallback", code: error?.code || "UNEXPECTED" }));
-    const fallback = await store.query("Orders", {
-      filters: [{ field: "Phone", op: "EQUAL", value: phone }],
-      limit: 100,
-    });
-    const ordered = fallback
-      .map((row) => ({ row, at: parseOrderTime(row.data?.["Created at"]) }))
-      .filter((entry) => entry.at !== null && entry.at >= windowStart && !hidden.has(entry.row.id))
-      .sort((a, b) => b.at - a.at)
-      .slice(0, size)
-      .map((entry) => entry.row);
-    return { orders: ordered.map((row) => mapOrderRow(row, accountMs)), nextCursor: null, fallback: true };
+    rows = undefined;
+    failure = error?.code || "UNEXPECTED";
+    console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_ORDERED_QUERY_FAILED", code: failure }));
+  }
+
+  if (rows === undefined) {
+    // احتياطي واسع: أي فشل في الاستعلام المرتّب (أي رمز) يعود لقراءة بالهاتف
+    // وحدها. النسخة الأولى كانت تلتقط أي خطأ أيضًا لكنها **ترمي** إذا فشل
+    // الاحتياطي نفسه، فسقطت الصفحة إلى رسالة الخطأ العامة.
+    try {
+      const collected = [];
+      for (const variant of variants) {
+        const page = await store.query("Orders", {
+          filters: [{ field: "Phone", op: "EQUAL", value: variant }],
+          limit: 100,
+        });
+        collected.push(...page);
+      }
+      const seen = new Set();
+      const ordered = collected
+        .filter((row) => !seen.has(row.id) && seen.add(row.id))
+        .map((row) => ({ row, at: parseOrderTime(row.data?.["Created at"]) }))
+        .filter((entry) => entry.at !== null && entry.at >= windowStart && !hidden.has(entry.row.id))
+        .sort((a, b) => b.at - a.at)
+        .slice(0, size)
+        .map((entry) => entry.row);
+      return { orders: ordered.map((row) => mapOrderRow(row, accountMs)), nextCursor: null, fallback: true, error: failure };
+    } catch (error) {
+      const code = error?.code || "UNEXPECTED";
+      console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_READ_FAILED", ordered: failure, fallback: code }));
+      return { orders: [], nextCursor: null, error: code };
+    }
   }
   const mapped = rows
     .map((row) => mapOrderRow(row, accountMs))

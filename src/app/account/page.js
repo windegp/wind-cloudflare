@@ -80,19 +80,25 @@ export default async function AccountPage({ searchParams }) {
   const params = (await searchParams) || {};
   const cursor = decodeCursor(params.cursor);
   // صفحة الحساب لا تسقط بسبب قراءة: أي فشل في القائمة يُعرض كتنبيه، لا كخطأ ٥٠٠.
+  const rawPhone = String(session.data?.phone || "");
   let accountCreatedAt = null;
   let hiddenIds = new Set();
   let orders = [];
   let nextCursor = null;
-  let ordersFailed = false;
+  let ordersError = "";
   try {
     accountCreatedAt = await readAccountCreatedAt(phone);
     hiddenIds = await readHiddenOrderIds(phone);
-    ({ orders, nextCursor } = await listAccountOrders({ phone, accountCreatedAt, cursor, hiddenIds }));
+    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, cursor, hiddenIds });
+    orders = page.orders;
+    nextCursor = page.nextCursor;
+    ordersError = page.error || "";
   } catch (error) {
-    ordersFailed = true;
-    console.error(JSON.stringify({ event: "account_orders_page_failed", code: error?.code || "UNEXPECTED" }));
+    // لا ينبغي أن يصل إلى هنا (الدالة لا ترمي)، لكن الصفحة لا تسقط في كل حال.
+    ordersError = error?.code || "UNEXPECTED";
+    console.error(JSON.stringify({ event: "ACCOUNT_PAGE_READ_FAILED", code: ordersError }));
   }
+  if (ordersError) console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_VISIBLE_ERROR", code: ordersError }));
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
@@ -106,7 +112,7 @@ export default async function AccountPage({ searchParams }) {
           </div>
           <div>
             <dt className="text-[#8A8078]">عضو منذ</dt>
-            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(accountCreatedAt ? Date.parse(accountCreatedAt) : null)}</dd>
+            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(accountCreatedAt ? Date.parse(accountCreatedAt) : null) || "—"}</dd>
           </div>
         </dl>
         <div className="mt-5">
@@ -116,9 +122,10 @@ export default async function AccountPage({ searchParams }) {
 
       <section className="mt-8">
         <h2 className="text-lg font-bold text-[#1A1A1A]">طلباتي</h2>
-        {ordersFailed ? (
+        {ordersError ? (
           <p className="mt-3 rounded-2xl border border-[#E8E4DF] bg-white p-6 text-center text-[14px] text-[#6B625B]">
             تعذر تحميل الطلبات الآن. حدّث الصفحة بعد قليل.
+            <span className="mt-1 block text-[11px] text-[#A79E96]">({ordersError})</span>
           </p>
         ) : orders.length === 0 ? (
           <p className="mt-3 rounded-2xl border border-dashed border-[#E8E4DF] p-6 text-center text-[14px] text-[#6B625B]">
