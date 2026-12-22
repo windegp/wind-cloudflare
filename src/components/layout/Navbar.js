@@ -7,7 +7,6 @@ import { useCart } from "@/context/CartContext";
 import { useSettings } from "@/context/SettingsContext";
 import { X, ShoppingBasket, ChevronLeft, ArrowRight, ChevronRight, Search, UserRound } from '@/components/icons-extra';
 import HeaderSearch from '@/components/layout/HeaderSearch';
-import AccountSheet from '@/components/layout/AccountSheet';
 import NotificationBell from '@/components/notifications/NotificationBell';
 import IconHalo from '@/components/notifications/IconHalo';
 import IconBadge from '@/components/notifications/IconBadge';
@@ -19,7 +18,6 @@ export default function Navbar() {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
   const { cartItems = [], offerBenefits, toggleCart } = useCart() || {};
   const autoGiftCount = (offerBenefits?.lines || []).reduce(
     (sum, line) => sum + line.discountedUnits.filter((unit) => unit.autoAdded === true).length,
@@ -215,14 +213,14 @@ export default function Navbar() {
 
           {/* مجموعة التسوق: الحساب + السلة (السلة بره زي ما هي) */}
           <div className="flex flex-1 items-center justify-end gap-[10px]">
-            <button
-              type="button"
-              onClick={() => setIsAccountOpen(true)}
+            {/* مدخل الحساب في الهيدر: رابط حقيقي إلى /account، بنفس مقاس وأسلوب أيقونات الهيدر. */}
+            <Link
+              href="/account"
               aria-label="الحساب"
               className="relative group flex h-[44px] w-[38px] items-center justify-center text-black/70 hover:text-[#1A1A1A] transition-all"
             >
               <IconHalo icon={UserRound} />
-            </button>
+            </Link>
             <button onClick={toggleCart} className="relative group flex h-[44px] w-[38px] items-center justify-center text-black/70 hover:text-[#1A1A1A] transition-all">
               <IconHalo
                 icon={ShoppingBasket}
@@ -235,7 +233,6 @@ export default function Navbar() {
       </div>
 
       <HeaderSearch open={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
-      <AccountSheet open={isAccountOpen} onClose={() => setIsAccountOpen(false)} />
 
       {/* 3. المنيو الجانبي */}
       {isMenuOpen && (
