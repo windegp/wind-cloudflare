@@ -7,11 +7,15 @@
 // ذرّي (increment) على مستند واحد لكل مفتاح، فمحاولتين متوازيتين
 // بتتسجّلوا الاتنين.
 //
-//   WindAccountOtpCounters/phone:<أرقام>:<ساعة>   count
-//   WindAccountOtpCounters/ip:<ip>:<ساعة>          count
-//   WindAccountOtpCounters/day:<يوم>               count, alerted
+//   WindAccountOtpCounters/phone_<أرقام>_<ساعة>   count
+//   WindAccountOtpCounters/ip_<ip>_<ساعة>          count
+//   WindAccountOtpCounters/day_<يوم>               count, alerted
 //
 // الساعة واليوم بتوقيت UTC (ثابت ومفهوم في اللوجات).
+//
+// الفاصل «_» مقصود: مدقّق معرّفات المستندات في serverOrderStore بيرفض أي
+// حاجة خارج [A-Za-z0-9_.@+-]، والنقطتين الرأسيتين ممنوعة فيه — فأي معرّف
+// فيهم كان بيرمي INVALID_ORDER_DOCUMENT_ID قبل توليد الكود وقبل أي إرسال.
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { sendOtpDailyAlertEmail } from "@/lib/accountAlertEmail";
@@ -41,16 +45,21 @@ export function dayKey(now = Date.now()) {
   return new Date(now).toISOString().slice(0, 10);
 }
 
+/** جزء آمن للمعرّف: نفس سماحية مدقّق serverOrderStore، وIPv6 بيتحوّل لشرطات سفلية. */
+function idPart(value) {
+  return String(value ?? "").replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 64);
+}
+
 export function phoneCounterId(phone, now = Date.now()) {
-  return `phone:${phone}:${hourKey(now)}`;
+  return `phone_${idPart(phone)}_${hourKey(now)}`;
 }
 
 export function ipCounterId(ip, now = Date.now()) {
-  return `ip:${ip}:${hourKey(now)}`;
+  return `ip_${idPart(ip)}_${hourKey(now)}`;
 }
 
 export function dayCounterId(now = Date.now()) {
-  return `day:${dayKey(now)}`;
+  return `day_${dayKey(now)}`;
 }
 
 /** قراءة عدّاد: { count, alerted } — صفر لو مش موجود. */
