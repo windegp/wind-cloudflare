@@ -1,0 +1,128 @@
+rules_version = '2';
+
+// ============================================================================
+// WIND — قواعد Firestore، مبنية على النص المنشور حرفيًا
+//
+// الأساس: النص المنشور في مشروع wind-reviews (آخر إصدار Dec 20, 2026 9:14 pm)،
+// منسوخًا كما هو في tests/rules/deployed-baseline.rules، مع إعادة OWNER_UID
+// المحجوب من src/lib/constants.js:9 (ADMIN_UID).
+//
+// التغيير الوحيد في هذا الملف: إغلاق سبع مجموعات خاصة أمام كل عملاء المتصفح،
+// بمن فيهم المالك. كل قاعدة أخرى باقية كما هي حرفًا بحرف، بما فيها
+// Orders وCustomers `create, update: if true` — هذا ثقب معروف ومقصود تأجيله،
+// وإغلاقه قبل تشغيل مسار الدفع الجديد يوقف الدفع.
+//
+// لماذا لا يكفي إضافة كتلة منع: Firestore يسمح بالطلب إذا نجح أي allow مطابق،
+// والشبكة العامة في المنشور تمنح المالك سماحًا على كل المسارات. فكتلة منع
+// وحدها تحت شبكة تسمح للمالك لا أثر لها. لذلك استُبدلت الشبكة العامة بقائمة
+// صريحة: كل مجموعة كان المالك يصل إليها عبر الشبكة صار لها كتلة باسمها،
+// وأُضيف في النهاية منع افتراضي لكل ما ليس مذكورًا.
+//
+// لماذا القائمة بدل فحص المسار: جرّبتُ تقييد الشبكة بـ`request.path` (تقسيمه
+// وأخذ اسم المجموعة) فقياس المحاكي يُظهر أن `request.path` غير متاح فيه
+// (`request.path.size() > 0` يُرفض)، فاعتمدت التعداد الصريح: نتيجة متوقعة،
+// وقابلة للإثبات، ولا تعتمد على سلوك وقت التشغيل.
+//
+// القائمة مأخوذة من الكود: كل مجموعة تُقرأ أو تُكتب عبر serverOrderStore أو
+// firestoreAdmin أو عميل الويب. أي مجموعة جديدة تُضاف لاحقًا تحتاج كتلة
+// صريحة، وهذا مقصود: الافتراضي صار الرفض.
+//
+// لا يُنشر هذا الملف إلا بقرار إسلام.
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+    }
+
+    // ── بدل الشبكة العامة: المجموعات التي كان المالك يصل إليها عبرها فقط ──
+    // نفس الأثر تمامًا: قراءة وكتابة للمالك، ولا شيء لغيره.
+    match /Subscribers/{docId=**}            { allow read, write: if isOwner(); }
+    match /SubscriberGamePhones/{docId=**}   { allow read, write: if isOwner(); }
+    match /SubscriberGameSessions/{docId=**} { allow read, write: if isOwner(); }
+    match /System/{docId=**}                 { allow read, write: if isOwner(); }
+    match /Users/{docId=**}                  { allow read, write: if isOwner(); }
+    match /guides/{docId=**}                 { allow read, write: if isOwner(); }
+    match /mediaDeletionAudit/{docId=**}     { allow read, write: if isOwner(); }
+    match /visitor_days/{docId=**}           { allow read, write: if isOwner(); }
+    match /WindCartRecovery/{docId=**}       { allow read, write: if isOwner(); }
+    match /WindCartRecoveryOrders/{docId=**} { allow read, write: if isOwner(); }
+    match /WindTestMode/{docId=**}           { allow read, write: if isOwner(); }
+    match /whatsappConfirmations/{docId=**}  { allow read, write: if isOwner(); }
+    match /whatsappReads/{docId=**}          { allow read, write: if isOwner(); }
+    match /whatsappReplies/{docId=**}        { allow read, write: if isOwner(); }
+    match /whatsappSent/{docId=**}           { allow read, write: if isOwner(); }
+    match /whatsappStatuses/{docId=**}       { allow read, write: if isOwner(); }
+
+    // ── المجموعات السبعة: ممنوعة على كل عميل، بما فيهم المالك ──
+    // {docId=**} يغطي المستندات والمجموعات الفرعية تحتها.
+    match /WindCheckoutAttempts/{docId=**}   { allow read, write: if false; }
+    match /WindCheckoutOutbox/{docId=**}     { allow read, write: if false; }
+    match /WindPaymentReceipts/{docId=**}    { allow read, write: if false; }
+    match /WindCheckoutEffects/{docId=**}    { allow read, write: if false; }
+    match /WindAccountOtp/{docId=**}         { allow read, write: if false; }
+    match /WindAccountOtpCounters/{docId=**} { allow read, write: if false; }
+    match /WindAccountSessions/{docId=**}    { allow read, write: if false; }
+
+    // ── من هنا: النص المنشور كما هو، بلا أي تعديل ──
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+    }
+    // المنشور: deny-all هنا، لكن الشبكة العامة كانت تمنح المالك وصولًا فعليًا.
+    // السطر التالي يحفظ ذلك السلوك كما هو؛ ليس منحًا مقصودًا بل إبقاء للوضع القائم.
+    match /notifications/{id} {
+      allow read, write: if false;
+      allow read, write: if isOwner();
+    }
+    match /adminTokens/{tokenId} {
+      allow read, write: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow update: if request.auth != null && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+    match /Orders/{orderId} {
+      allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+      allow create, update: if true;
+    }
+    match /Customers/{customerId} {
+      allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+      allow create, update: if true;
+    }
+    match /products/{id}    { allow read: if true; }
+    match /collections/{id} { allow read: if true; }
+    match /Policies/{id}    { allow read: if true; }
+    match /homepage/{id}    { allow read: if true; }
+    match /offers/{id}      { allow read: if true; }
+    match /settings/offerShippingRules_production { allow read: if true; }
+    match /settings/offerShippingRules_preview    { allow read: if true; }
+    match /promoCodes/{codeId} {
+      allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+      allow update: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount', 'usedBy']);
+      // نفس السبب: الشبكة العامة كانت تسمح للمالك بكل الحقول والإنشاء والحذف.
+      allow write: if isOwner();
+    }
+    match /visitor_events/{eventId} {
+      allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+      allow create: if false;
+      allow update, delete: if false;
+      // نفس السبب: الشبكة العامة كانت تسمح للمالك بالكتابة رغم ما فوقه.
+      allow write: if isOwner();
+    }
+    match /Reviews/{reviewId} {
+      allow read: if true;
+      allow create: if true;
+      allow update, delete: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
+    }
+    match /ProductStats/{productId} { allow read: if true; allow write: if true; }
+    match /settings/siteSettings {
+      allow read: if true;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['counters']) && request.resource.data.counters.diff(resource.data.get('counters', {})).affectedKeys().hasOnly(['orders', 'sales', 'customers', 'products']);
+    }
+
+    // ── منع افتراضي: أي مجموعة أو مستند غير مذكور أعلاه مرفوض لكل عميل ──
+    match /{document=**} { allow read, write: if false; }
+  }
+}
