@@ -8,9 +8,9 @@ rules_version = '2';
 // المحجوب من src/lib/constants.js:9 (ADMIN_UID).
 //
 // التغيير في هذا الملف: إغلاق سبع مجموعات خاصة أمام كل عملاء المتصفح،
-// بمن فيهم المالك، وإغلاق مجموعتَي ربط الطلبات (`WindOrderLinks`،
-// `WindLinkAudit`) بالقاعدة نفسها: ممنوعتان على كل عميل متصفح. كل قاعدة أخرى باقية كما هي حرفًا بحرف، بما فيها
-// Orders وCustomers `create, update: if true` — هذا ثقب معروف ومقصود تأجيله،
+// بمن فيهم المالك، وإغلاق مجموعتَي ربط الطلبات (WindOrderLinks،
+// WindLinkAudit) بالقاعدة نفسها: ممنوعتان على كل عميل متصفح. كل قاعدة أخرى باقية كما هي حرفًا بحرف، بما فيها
+// Orders وCustomers create, update: if true — هذا ثقب معروف ومقصود تأجيله،
 // وإغلاقه قبل تشغيل مسار الدفع الجديد يوقف الدفع.
 //
 // لماذا لا يكفي إضافة كتلة منع: Firestore يسمح بالطلب إذا نجح أي allow مطابق،
@@ -19,15 +19,18 @@ rules_version = '2';
 // صريحة: كل مجموعة كان المالك يصل إليها عبر الشبكة صار لها كتلة باسمها،
 // وأُضيف في النهاية منع افتراضي لكل ما ليس مذكورًا.
 //
-// لماذا القائمة بدل فحص المسار: جرّبتُ تقييد الشبكة بـ`request.path` (تقسيمه
-// وأخذ اسم المجموعة) فقياس المحاكي يُظهر أن `request.path` غير متاح فيه
-// (`request.path.size() > 0` يُرفض)، فاعتمدت التعداد الصريح: نتيجة متوقعة،
+// لماذا القائمة بدل فحص المسار: جرّبتُ تقييد الشبكة بـrequest.path (تقسيمه
+// وأخذ اسم المجموعة) فقياس المحاكي يُظهر أن request.path غير متاح فيه
+// (request.path.size() > 0 يُرفض)، فاعتمدت التعداد الصريح: نتيجة متوقعة،
 // وقابلة للإثبات، ولا تعتمد على سلوك وقت التشغيل.
 //
 // القائمة مأخوذة من الكود: كل مجموعة تُقرأ أو تُكتب عبر serverOrderStore أو
 // firestoreAdmin أو عميل الويب. أي مجموعة جديدة تُضاف لاحقًا تحتاج كتلة
 // صريحة، وهذا مقصود: الافتراضي صار الرفض.
 //
+// v3 (2026-12-22): استعادة كتابة المالك التي كانت تأتي من الشبكة العامة على
+// products/collections/Policies/homepage/offers/settings وOrders/Customers،
+// بعد أن تبيّن أن v2 كسرت إضافة/حذف القسم والمنتج والمنيو حتى للمالك.
 // لا يُنشر هذا الملف إلا بقرار إسلام.
 // ============================================================================
 
@@ -61,15 +64,15 @@ service cloud.firestore {
     // {docId=**} يغطي المستندات والمجموعات الفرعية تحتها.
     match /WindCheckoutAttempts/{docId=**}   { allow read, write: if false; }
     match /WindCheckoutOutbox/{docId=**}     { allow read, write: if false; }
-    match /WindPaymentReceipts/{docId=**}    { allow read, write: if false; }
+match /WindPaymentReceipts/{docId=**}    { allow read, write: if false; }
     match /WindCheckoutEffects/{docId=**}    { allow read, write: if false; }
     match /WindAccountOtp/{docId=**}         { allow read, write: if false; }
     match /WindAccountOtpCounters/{docId=**} { allow read, write: if false; }
     match /WindAccountSessions/{docId=**}    { allow read, write: if false; }
 
     // ── ربط الطلبات: ممنوعتان على كل عميل متصفح، بما فيهم المالك ──
-    // المسارات التي تكتبهما خادمية بالكامل: `src/lib/orderLinks.js` يكتب عبر
-    // Service Account (serverOrderStore)، و`/api/admin/customers/[id]/links`
+    // المسارات التي تكتبهما خادمية بالكامل: src/lib/orderLinks.js يكتب عبر
+    // Service Account (serverOrderStore)، و/api/admin/customers/[id]/links
     // هو المدخل الوحيد. صفحة العملاء تقرأ الحالة من ذلك المسار لا من المتصفح،
     // فمنع المجموعتين لا يكسر شيئًا في الواجهة.
     //
@@ -98,16 +101,23 @@ service cloud.firestore {
     match /Orders/{orderId} {
       allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
       allow create, update: if true;
+      allow write: if isOwner();
     }
     match /Customers/{customerId} {
       allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
       allow create, update: if true;
+      allow write: if isOwner();
     }
-    match /products/{id}    { allow read: if true; }
-    match /collections/{id} { allow read: if true; }
-    match /Policies/{id}    { allow read: if true; }
-    match /homepage/{id}    { allow read: if true; }
-    match /offers/{id}      { allow read: if true; }
+    match /products/{id}    { allow read: if true; allow write: if isOwner(); }
+    match /products/{id}/{sub=**} { allow read, write: if isOwner(); }
+    match /collections/{id} { allow read: if true; allow write: if isOwner(); }
+    match /collections/{id}/{sub=**} { allow read, write: if isOwner(); }
+    match /Policies/{id}    { allow read: if true; allow write: if isOwner(); }
+    match /Policies/{id}/{sub=**} { allow read, write: if isOwner(); }
+    match /homepage/{id}    { allow read: if true; allow write: if isOwner(); }
+    match /homepage/{id}/{sub=**} { allow read, write: if isOwner(); }
+    match /offers/{id}      { allow read: if true; allow write: if isOwner(); }
+    match /offers/{id}/{sub=**} { allow read, write: if isOwner(); }
     match /settings/offerShippingRules_production { allow read: if true; }
     match /settings/offerShippingRules_preview    { allow read: if true; }
     match /promoCodes/{codeId} {
@@ -115,7 +125,7 @@ service cloud.firestore {
       allow update: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount', 'usedBy']);
       // نفس السبب: الشبكة العامة كانت تسمح للمالك بكل الحقول والإنشاء والحذف.
       allow write: if isOwner();
-    }
+}
     match /visitor_events/{eventId} {
       allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
       allow create: if false;
@@ -129,6 +139,7 @@ service cloud.firestore {
       allow update, delete: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
     }
     match /ProductStats/{productId} { allow read: if true; allow write: if true; }
+    match /settings/{docId=**} { allow read, write: if isOwner(); }
     match /settings/siteSettings {
       allow read: if true;
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['counters']) && request.resource.data.counters.diff(resource.data.get('counters', {})).affectedKeys().hasOnly(['orders', 'sales', 'customers', 'products']);
