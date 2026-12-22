@@ -7,8 +7,9 @@ rules_version = '2';
 // منسوخًا كما هو في tests/rules/deployed-baseline.rules، مع إعادة OWNER_UID
 // المحجوب من src/lib/constants.js:9 (ADMIN_UID).
 //
-// التغيير الوحيد في هذا الملف: إغلاق سبع مجموعات خاصة أمام كل عملاء المتصفح،
-// بمن فيهم المالك. كل قاعدة أخرى باقية كما هي حرفًا بحرف، بما فيها
+// التغيير في هذا الملف: إغلاق سبع مجموعات خاصة أمام كل عملاء المتصفح،
+// بمن فيهم المالك، وإغلاق مجموعتَي ربط الطلبات (`WindOrderLinks`،
+// `WindLinkAudit`) بالقاعدة نفسها: ممنوعتان على كل عميل متصفح. كل قاعدة أخرى باقية كما هي حرفًا بحرف، بما فيها
 // Orders وCustomers `create, update: if true` — هذا ثقب معروف ومقصود تأجيله،
 // وإغلاقه قبل تشغيل مسار الدفع الجديد يوقف الدفع.
 //
@@ -65,6 +66,17 @@ service cloud.firestore {
     match /WindAccountOtp/{docId=**}         { allow read, write: if false; }
     match /WindAccountOtpCounters/{docId=**} { allow read, write: if false; }
     match /WindAccountSessions/{docId=**}    { allow read, write: if false; }
+
+    // ── ربط الطلبات: ممنوعتان على كل عميل متصفح، بما فيهم المالك ──
+    // المسارات التي تكتبهما خادمية بالكامل: `src/lib/orderLinks.js` يكتب عبر
+    // Service Account (serverOrderStore)، و`/api/admin/customers/[id]/links`
+    // هو المدخل الوحيد. صفحة العملاء تقرأ الحالة من ذلك المسار لا من المتصفح،
+    // فمنع المجموعتين لا يكسر شيئًا في الواجهة.
+    //
+    // المنع صريح لا اعتمادًا على المنع الافتراضي في نهاية الملف: لو أُضيف
+    // لاحقًا سماح عام أو استُبدل المنع الافتراضي، يبقى السجل مغلقًا بنصّه.
+    match /WindOrderLinks/{docId=**}        { allow read, write: if false; }
+    match /WindLinkAudit/{docId=**}         { allow read, write: if false; }
 
     // ── من هنا: النص المنشور كما هو، بلا أي تعديل ──
     match /admins/{uid} {

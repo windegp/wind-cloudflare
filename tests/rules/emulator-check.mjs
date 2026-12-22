@@ -19,6 +19,9 @@ const CANDIDATE = process.env.RULES_CANDIDATE || resolve('firestore.rules');
 
 const OWNER = 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
 const OTHER = 'staff-uid-0001';
+// مجموعتا ربط الطلبات: ممنوعتان على كل عميل متصفح كذلك، لكنهما ليستا من
+// السبع (السبع شغّالة اليوم، وهاتان جديدتان تمامًا). تُفحصان بنفس القسوة.
+const LINK_DENY = ['WindOrderLinks', 'WindLinkAudit'];
 const PRIVATE = [
   'WindCheckoutAttempts',
   'WindCheckoutOutbox',
@@ -82,6 +85,17 @@ const CASES = [
 
   ['notifications read (owner)', 'owner', (db) => getDoc(doc(db, 'notifications', 'n1'))],
 
+  ...LINK_DENY.flatMap((col) => [
+    [`${col} get (anon)`, 'anon', (db) => getDoc(doc(db, col, 'probe'))],
+    [`${col} list (anon)`, 'anon', (db) => getDocs(collection(db, col))],
+    [`${col} create (anon)`, 'anon', (db) => setDoc(doc(db, col, 'anon-create'), { a: 1 })],
+    [`${col} update (anon)`, 'anon', (db) => setDoc(doc(db, col, 'probe'), { state: 'unlinked' }, { merge: true })],
+    [`${col} delete (anon)`, 'anon', (db) => deleteDoc(doc(db, col, 'probe'))],
+    [`${col} get (owner)`, 'owner', (db) => getDoc(doc(db, col, 'probe'))],
+    [`${col} create (owner)`, 'owner', (db) => setDoc(doc(db, col, 'owner-create'), { a: 1 })],
+    [`${col} get (other auth)`, 'other', (db) => getDoc(doc(db, col, 'probe'))],
+  ]),
+
   ...PRIVATE.flatMap((col) => [
     [`${col} get (anon)`, 'anon', (db) => getDoc(doc(db, col, 'probe'))],
     [`${col} list (anon)`, 'anon', (db) => getDocs(collection(db, col))],
@@ -105,6 +119,7 @@ async function seed(env) {
     await setDoc(doc(db, 'Policies', 'returns'), { a: 1 });
     await setDoc(doc(db, 'homepage', 'main-hero'), { a: 1 });
     for (const col of PRIVATE) await setDoc(doc(db, col, 'probe'), { a: 1 });
+    for (const col of LINK_DENY) await setDoc(doc(db, col, 'probe'), { a: 1 });
   });
 }
 
@@ -142,11 +157,20 @@ for (const [name] of CASES) {
 
 console.log(`\ncases: ${CASES.length}`);
 console.log(`changed rows: ${changed.length}`);
-const unexpected = changed.filter((n) => !PRIVATE.some((col) => n.startsWith(`${col} `)));
-console.log(`changed rows outside the seven private collections: ${unexpected.length}`);
+const expectedChange = (n) => PRIVATE.some((col) => n.startsWith(`${col} `)) || LINK_DENY.some((col) => n.startsWith(`${col} `));
+const unexpected = changed.filter((n) => !expectedChange(n));
+console.log(`changed rows outside the seven private collections and the two link collections: ${unexpected.length}`);
 if (unexpected.length) console.log('UNEXPECTED: ' + unexpected.join('; '));
 const privateAllDenied = PRIVATE.every((col) =>
   ['anon', 'owner'].every((who) =>
     ['get', 'create'].every((op) => candidate[`${col} ${op} (${who})`] === 'DENY')));
 console.log(`all seven private collections denied for anon and owner: ${privateAllDenied}`);
-process.exitCode = unexpected.length === 0 && privateAllDenied ? 0 : 1;
+const linkOps = ['get', 'list', 'create', 'update', 'delete'];
+const linkAllDenied = LINK_DENY.every((col) =>
+  ['anon', 'owner', 'other'].every((who) =>
+    linkOps.every((op) => {
+      const name = `${col} ${op} (${who})`;
+      return !(name in candidate) || candidate[name] === 'DENY';
+    })));
+console.log(`both link collections denied for anon, owner and other auth on every operation: ${linkAllDenied}`);
+process.exitCode = unexpected.length === 0 && privateAllDenied && linkAllDenied ? 0 : 1;
