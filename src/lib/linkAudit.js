@@ -15,7 +15,9 @@
 export const LINK_AUDIT_COLLECTION = "WindLinkAudit";
 export const ORDER_LINKS_COLLECTION = "WindOrderLinks";
 
-export const LINK_ACTIONS = ["link", "unlink", "relink", "correct"];
+// "hide"/"unhide" ليستا حركة على الرابط بل على عرضه للعميل: تُسجَّلان في نفس
+// السلسلة لأن السجل هو مكان كل ما يمسّ ظهور طلب لحساب، وأي إخفاء يجب أن يترك أثرًا.
+export const LINK_ACTIONS = ["link", "unlink", "relink", "correct", "hide", "unhide"];
 export const LINK_METHODS = [
   "checkout_session",
   "login_claim",

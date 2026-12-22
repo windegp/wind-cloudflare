@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }));
 
 import {
-  ACCOUNT_ORDERS_LIMIT,
+  ACCOUNT_ORDERS_MAX_PAGE_SIZE,
+  ACCOUNT_ORDERS_PAGE_SIZE,
   ACCOUNT_ORDERS_WINDOW_DAYS,
   accountOrdersWindowStart,
   listAccountOrders,
@@ -66,7 +67,7 @@ describe("نافذة الستة أشهر", () => {
 describe("listAccountOrders", () => {
   it("returns nothing without a phone", async () => {
     const store = makeStore([row("WIND-1", "2026-12-21 10:00:00")]);
-    expect(await listAccountOrders({ phone: "", accountCreatedAt: SINCE, now: NOW, store })).toEqual([]);
+    expect(await listAccountOrders({ phone: "", accountCreatedAt: SINCE, now: NOW, store })).toEqual({ orders: [], nextCursor: null });
     expect(store.query).not.toHaveBeenCalled();
   });
 
@@ -75,7 +76,8 @@ describe("listAccountOrders", () => {
     await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(store.query).toHaveBeenCalledWith("Orders", {
       filters: [{ field: "Phone", op: "EQUAL", value: PHONE }],
-      limit: 100,
+      orderBy: { field: "Created at", direction: "DESCENDING" },
+      limit: ACCOUNT_ORDERS_PAGE_SIZE,
     });
   });
 
@@ -85,7 +87,7 @@ describe("listAccountOrders", () => {
       row("A", "2026-12-21 09:00:00"),
       row("B", "2026-12-22 09:00:00"),
     ]);
-    const orders = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(orders.map((o) => o.id)).toEqual(["B", "A"]);
   });
 
@@ -94,7 +96,7 @@ describe("listAccountOrders", () => {
       row("BEFORE", "2026-12-19 09:00:00", { "Order Number": 1500 }),
       row("AFTER", "2026-12-21 09:00:00", { "Order Number": 1852 }),
     ]);
-    const orders = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     const before = orders.find((o) => o.id === "BEFORE");
     const after = orders.find((o) => o.id === "AFTER");
     expect(before.masked).toBe(true);
@@ -108,7 +110,7 @@ describe("listAccountOrders", () => {
 
   it("بلا تاريخ إنشاء حساب لا يُعتَّم شيء، والنافذة وحدها تحكم", async () => {
     const store = makeStore([row("A", "2026-12-21 09:00:00")]);
-    const orders = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
     expect(orders).toHaveLength(1);
     expect(orders[0].masked).toBe(false);
     expect(orders[0].orderNumber).toBe(1852);
@@ -120,8 +122,8 @@ describe("listAccountOrders", () => {
       Phone: PHONE,
       "Shipping Address1": "شارع ما",
     }));
-    const orders = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows) });
-    expect(orders).toHaveLength(ACCOUNT_ORDERS_LIMIT);
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows.slice(0, ACCOUNT_ORDERS_PAGE_SIZE)) });
+    expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE);
     for (const order of orders) {
       expect(Object.keys(order).sort()).toEqual(["createdAtMs", "currency", "id", "masked", "orderNumber", "status", "total"]);
       expect(JSON.stringify(order)).not.toContain("someone@example.com");
@@ -131,7 +133,51 @@ describe("listAccountOrders", () => {
 
   it("skips rows with an unusable creation time", async () => {
     const store = makeStore([row("BAD", ""), row("OK", "2026-12-21 09:00:00")]);
-    const orders = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(orders.map((o) => o.id)).toEqual(["OK"]);
+  });
+});
+
+describe("الترقيم (pagination) والمؤشّر", () => {
+  const page = (n) => Array.from({ length: n }, (_, i) => row(`P${i}`, `2026-12-21 09:${String(i).padStart(2, "0")}:00`));
+
+  it("صفحة كاملة تعطي مؤشّرًا من آخر سطر قُرئ، وصفحة ناقصة لا تعطي مؤشّرًا", async () => {
+    const full = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(page(ACCOUNT_ORDERS_PAGE_SIZE)) });
+    expect(full.orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE);
+    expect(full.nextCursor).toEqual({ value: "2026-12-21 09:09:00", id: "P9" });
+
+    const partial = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(page(3)) });
+    expect(partial.nextCursor).toBeNull();
+  });
+
+  it("المؤشّر يُمرَّر إلى startAfter كما هو، فلا تُقرأ الصفحة السابقة", async () => {
+    const store = makeStore([]);
+    await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store, cursor: { value: "2026-12-21 09:09:00", id: "P9" } });
+    expect(store.query.mock.calls[0][1].startAfter).toEqual({ value: "2026-12-21 09:09:00", id: "P9" });
+  });
+
+  it("حجم الصفحة محدود: لا يتجاوز الحدّ الأعلى ولو طلبت الواجهة أكثر", async () => {
+    const store = makeStore([]);
+    await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store, pageSize: 500 });
+    expect(store.query.mock.calls[0][1].limit).toBe(ACCOUNT_ORDERS_MAX_PAGE_SIZE);
+  });
+
+  it("الطلبات المخفية تُسقط، والمؤشّر يبقى من آخر سطر قُرئ لا آخر سطر عُرض", async () => {
+    const rows = page(ACCOUNT_ORDERS_PAGE_SIZE);
+    const { orders, nextCursor } = await listAccountOrders({
+      phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows), hiddenIds: new Set(["P9", "P8"]),
+    });
+    expect(orders.map((o) => o.id)).not.toContain("P9");
+    expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE - 2);
+    expect(nextCursor).toEqual({ value: "2026-12-21 09:09:00", id: "P9" });
+  });
+
+  it("حدّ النافذة: عند البداية بالضبط يظهر، وأقدم بميلي ثانية لا يظهر", async () => {
+    const start = accountOrdersWindowStart(NOW);
+    const { orders } = await listAccountOrders({
+      phone: PHONE, accountCreatedAt: SINCE, now: NOW,
+      store: makeStore([row("EDGE", new Date(start).toISOString()), row("OLD", new Date(start - 1).toISOString())]),
+    });
+    expect(orders.map((o) => o.id)).toEqual(["EDGE"]);
   });
 });
