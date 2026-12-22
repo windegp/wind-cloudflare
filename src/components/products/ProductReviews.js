@@ -7,6 +7,7 @@ import {
   orderBy, where, startAfter, addDoc, doc, getDoc, setDoc, increment 
 } from 'firebase/firestore/lite';
 import { X, CheckCircle, ImageIcon, ChevronDown, Star, Verified } from '@/components/icons-extra';
+import { showsVerifiedBadge } from '@/lib/reviewVerification';
 import { usePaginatedReviews } from "@/hooks/useFirestore";
 import ImageUploader from "@/components/ImageUploader";
 
@@ -279,7 +280,11 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
                           <h3 className="font-bold text-[15px] md:text-[18px] text-[#1A1A1A] font-cairo">
                             {rev.reviewerName}
                           </h3>
-                          <Verified size={14} className="text-[#1877F2] shrink-0" />
+                          {/* الشارة تعني «مشترٍ حقيقي»، فلا تُعرض إلا بحقل يكتبه الخادم.
+                              كانت تُعرض على كل تقييم بلا فحص، وهذا ما أوقفناه. */}
+                          {showsVerifiedBadge(rev) ? (
+                            <Verified size={14} className="text-[#1877F2] shrink-0" />
+                          ) : null}
                         </div>
                         <div className="flex items-center gap-[1.5px] mt-1">
                           {[...Array(5)].map((_, i) => (
