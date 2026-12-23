@@ -276,3 +276,42 @@ it("counter contention fails after bounded retries, without creating this attemp
   expect(docs.has(`${CHECKOUT_ATTEMPTS}/${input.orderId}`)).toBe(false);
   expect(docs.has(`Orders/${input.orderId}`)).toBe(false);
 });
+
+describe("تعليم مسودة السلة المؤجّلة بعد نجاح الطلب", () => {
+  const DRAFT_ID = "WIND-A-11111111-2222-4333-8444-555555555555";
+  const ATTEMPT_ID = "WIND-D-11111111-2222-4333-8444-555555555555";
+
+  it("المسودة تُعلَّم converted بعد نجاح الطلب", async () => {
+    docs.set(`Orders/${DRAFT_ID}`, { Name: DRAFT_ID, "Financial Status": "abandoned", attemptOrderId: ATTEMPT_ID });
+    versions.set(`Orders/${DRAFT_ID}`, "dv1");
+
+    const result = await persistVerifiedCheckout({ ...input, orderId: ATTEMPT_ID }, { store, verify, now: () => new Date("2026-11-23T14:00:00Z") });
+
+    expect(result).toMatchObject({ persisted: true, replay: false });
+    expect(docs.get(`Orders/${DRAFT_ID}`)).toMatchObject({ "Financial Status": "converted" });
+    expect(docs.get(`Orders/${ATTEMPT_ID}`)).toMatchObject({ Name: ATTEMPT_ID });
+  });
+
+  it("فشل التعليم لا يفشل الطلب ولا يرجعه", async () => {
+    docs.set(`Orders/${DRAFT_ID}`, { Name: DRAFT_ID, "Financial Status": "abandoned", attemptOrderId: ATTEMPT_ID });
+    versions.set(`Orders/${DRAFT_ID}`, "dv1");
+    const realCommit = store.commit.getMockImplementation();
+    store.commit = vi.fn(async (writes) => {
+      if (writes.some((w) => w.id === DRAFT_ID)) throw Object.assign(new Error("down"), { code: "ORDER_STORAGE_UNAVAILABLE" });
+      return realCommit(writes);
+    });
+
+    const result = await persistVerifiedCheckout({ ...input, orderId: ATTEMPT_ID }, { store, verify, now: () => new Date("2026-11-23T14:00:00Z") });
+
+    expect(result).toMatchObject({ persisted: true, status: "confirmed" });
+    expect(docs.get(`Orders/${ATTEMPT_ID}`)).toMatchObject({ Name: ATTEMPT_ID });
+    // المسودة بقيت كما هي — التعليم لم يقع، والطلب سليم.
+    expect(docs.get(`Orders/${DRAFT_ID}`)).toMatchObject({ "Financial Status": "abandoned" });
+  });
+
+  it("بلا مسودة: لا كتابة إضافية ولا خطأ", async () => {
+    const result = await persistVerifiedCheckout({ ...input, orderId: ATTEMPT_ID }, { store, verify, now: () => new Date("2026-11-23T14:00:00Z") });
+    expect(result.persisted).toBe(true);
+    expect(store.commit).toHaveBeenCalledTimes(1);
+  });
+});

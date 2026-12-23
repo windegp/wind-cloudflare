@@ -160,6 +160,43 @@ export async function saveCartRecovery({
   return token;
 }
 
+/**
+ * تعليم مسودة السلة المؤجّلة `converted` بعد نجاح الطلب.
+ *
+ * خطوة تجميلية منفصلة عن مسار الدفع: تُنادى بعد نجاح حفظ الطلب، وفشلها لا
+ * يفشل الطلب ولا يرجعه. تعمل فقط على المسودة المشتقة (`WIND-A-…`)؛ مسودة
+ * الواجهة القديمة هي مستند الطلب نفسه ولا تُلمس.
+ */
+export async function markAbandonedDraftConverted({ orderId, store = serverOrderStore, now = () => new Date() } = {}) {
+  const draftId = abandonedDraftId(orderId);
+  if (!draftId || draftId === orderId) return false;
+  const draft = await store.get("Orders", draftId);
+  if (!draft) return false;
+  const status = String(draft.data?.["Financial Status"] || "").toLowerCase();
+  if (status !== "abandoned") return false;
+  await store.commit([{
+    collection: "Orders",
+    id: draftId,
+    version: draft.version,
+    merge: true,
+    data: { "Financial Status": "converted", convertedAt: now().toISOString() },
+  }]);
+  return true;
+}
+
+/** نسخة لا ترمي: فشل التعليم يُسجَّل ولا يمسّ الطلب. */
+export async function markAbandonedDraftConvertedQuietly(options = {}) {
+  try {
+    return await markAbandonedDraftConverted(options);
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "abandoned_draft_convert_failed",
+      code: error instanceof OrderStoreError ? error.code : "UNEXPECTED",
+    }));
+    return false;
+  }
+}
+
 // يقرأ اللقطة بالتوكن. يرجّع null لو التوكن مشكوك أو اللقطة ناقصة.
 export async function getCartRecovery(token) {
   if (!isValidRecoveryToken(token)) return null;
