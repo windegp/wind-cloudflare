@@ -71,6 +71,12 @@ export default async function AccountPage({ searchParams }) {
     // المصدر واحد للعرض والتعتيم: المخزَّن، وإلا أقدم طلب — بلا كتابة.
     const accountDate = await resolveAccountDateMs(phone, { accountCreatedAt });
     memberSinceMs = accountDate.ms;
+    // أثر تشخيصي واحد بديل عن مسار /api/account/diagnose المحذوف: من أين جاء
+    // تاريخ الحساب. مطفأ افتراضيًا (المتغيّر غير مضبوط = لا سجل)، فلا ضجيج ولا
+    // بيانات عميل في السجل — المصدر فقط.
+    if (process.env.ACCOUNT_DIAGNOSTICS_ENABLED === "true") {
+      console.error(JSON.stringify({ event: "account_date_source", source: accountDate.source }));
+    }
     const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs: accountDate.ms, cursor });
     orders = page.orders;
     nextCursor = page.nextCursor;
