@@ -73,12 +73,16 @@ describe("stampAccountLogin", () => {
     expect(store.docs.has(`Customers/${PHONE}`)).toBe(false);
   });
 
-  it("إن كان التاريخ موجودًا على مستند الهاتف: لا كتابة ولا بحث", async () => {
-    const store = memoryStore({ [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-01-05T09:00:00.000Z" } });
+  it("تاريخ موجود وليس قبله طلب: لا كتابة، واستعلام واحد مقيَّد", async () => {
+    const store = memoryStore({ [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-12-23T07:55:40.000Z" } });
     const spy = vi.spyOn(store, "query");
     const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
     expect(result).toEqual({ stamped: false, reason: "already_set" });
-    expect(spy).not.toHaveBeenCalled();
+    // استعلام واحد لكل صيغة هاتف (حدّ صف واحد)، ولا احتياطي بطيء لأن النتيجة فارغة لا مرفوضة.
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(4);
+    const [, options] = spy.mock.calls[0];
+    expect(options.limit).toBe(1);
+    expect(options.filters[1]).toMatchObject({ field: "Created at", op: "LESS_THAN" });
     expect(store.commits).toEqual([]);
   });
 
@@ -132,12 +136,11 @@ describe("تاريخ الحساب من أقدم طلب", () => {
     expect(store.docs.get(`Customers/${PHONE}`).data.accountCreatedAt).toBe(new Date(NOW).toISOString());
   });
 
-  it("حساب مختموم مسبقًا لا يُلمس ولا يُبحث عن طلباته", async () => {
+  it("حساب مختموم مسبقًا بتاريخ صحيح لا يُكتب عليه", async () => {
     const store = memoryStore({ [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-01-05T09:00:00.000Z" } });
-    const spy = vi.spyOn(store, "query");
     const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
     expect(result.reason).toBe("already_set");
-    expect(spy).not.toHaveBeenCalled();
+    expect(store.commits).toEqual([]);
   });
 
   it("طلب سبق الحساب يصير غير معتَّم بعد الختم", async () => {
@@ -161,5 +164,51 @@ describe("تاريخ الحساب من أقدم طلب", () => {
     expect(after.orders.map((order) => order.id)).toEqual(["A", "B"]);
     expect(after.orders.every((order) => order.masked === false)).toBe(true);
     expect(after.orders[0].orderNumber).toBe(1862);
+  });
+});
+
+describe("تصحيح ذاتي: تاريخ مخزَّن أحدث من أقدم طلب", () => {
+  it("يُصحَّح إلى تاريخ أقدم طلب ويُكتب مرة واحدة", async () => {
+    const store = memoryStore({
+      [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-12-23T07:55:40.000Z" },
+      "Orders/OLD": { Phone: PHONE, "Created at": "2026-12-22 18:30:00" },
+    });
+    const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
+    expect(result).toMatchObject({ stamped: true, corrected: true, id: PHONE });
+    expect(result.accountCreatedAtMs).toBe(Date.parse("2026-12-22T18:30:00"));
+    expect(store.docs.get(`Customers/${PHONE}`).data.accountCreatedAt).toBe(new Date(Date.parse("2026-12-22T18:30:00")).toISOString());
+    expect(store.commits).toHaveLength(1);
+  });
+
+  it("تاريخ مخزَّن أقدم من كل الطلبات: لا يُلمس", async () => {
+    const store = memoryStore({
+      [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-01-01T00:00:00.000Z" },
+      "Orders/NEW": { Phone: PHONE, "Created at": "2026-12-22 18:30:00" },
+    });
+    const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
+    expect(result).toEqual({ stamped: false, reason: "already_set" });
+    expect(store.docs.get(`Customers/${PHONE}`).data.accountCreatedAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(store.commits).toEqual([]);
+  });
+
+  it("تاريخ مخزَّن يساوي أقدم طلب بالضبط: لا يُلمس", async () => {
+    const oldest = Date.parse("2026-12-22T18:30:00");
+    const store = memoryStore({
+      [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: new Date(oldest).toISOString() },
+      "Orders/SAME": { Phone: PHONE, "Created at": "2026-12-22 18:30:00" },
+    });
+    const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
+    expect(result.reason).toBe("already_set");
+    expect(store.commits).toEqual([]);
+  });
+
+  it("مستند مفتاحه إيميل بتاريخ متأخر يُصحَّح هو أيضًا", async () => {
+    const store = memoryStore({
+      "Customers/islam@example.com": { Phone: PHONE, accountCreatedAt: "2026-12-23T07:55:40.000Z" },
+      "Orders/OLD": { Phone: PHONE, "Created at": "2026-12-22 18:30:00" },
+    });
+    const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
+    expect(result).toMatchObject({ stamped: true, corrected: true, id: "islam@example.com" });
+    expect(store.docs.get("Customers/islam@example.com").data.accountCreatedAt).toBe(new Date(Date.parse("2026-12-22T18:30:00")).toISOString());
   });
 });
