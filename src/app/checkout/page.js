@@ -8,7 +8,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from "../../context/CartContext";
 import { usePathname } from 'next/navigation';
 import { resolveLiveSubscriberDisplay } from "@/lib/subscriberDiscount";
-import { cartMatchesRecoveryItems } from "@/lib/cartRecovery";
+import { cartMatchesRecoveryItems, shouldSaveCartRecovery } from "@/lib/cartRecovery";
 import { countCheckoutDisplayPieces } from "@/lib/cartCalculations";
 import { buildPromoQuoteFingerprint } from "@/lib/promoQuotePreview";
 import { consumeCompletedOrderExit } from "@/lib/completedOrderExit";
@@ -940,11 +940,17 @@ export default function CheckoutPage() {
     formData.governorate, formData.postalCode,
   ]);
   useEffect(() => {
-    if (durableCheckout) return; // نفس نطاق التقاط السلة المتروكة الحالي
-    if (activeRecovery) return; // جلسة مسترجعة: اللقطة الأصلية هي المرجع
-    if (!liveEligibleInput || cartItems.length === 0) return;
-    if (isOrderSubmittedRef.current) return;
-    if (!currentLiveQuote || !liveQuote?.quoteToken) return;
+    // المسار المؤجّل صار ينادي هذا الحفظ أيضًا: السيرفر يكتب اللقطة ومسودة
+    // `Orders` المشتقة (WIND-A-…) معًا، فلا يحتاج الشيك آوت المؤجّل أي كتابة
+    // من المتصفح على Orders.
+    const ready = shouldSaveCartRecovery({
+      activeRecovery,
+      liveEligible: liveEligibleInput,
+      cartCount: cartItems.length,
+      submitted: isOrderSubmittedRef.current,
+      hasQuoteToken: Boolean(currentLiveQuote && liveQuote?.quoteToken),
+    });
+    if (!ready) return;
     // إعادة الحفظ لو التسعير أو بيانات التواصل اتغيّرت (العنوان مثلاً
     // بيتكتب بعد الإيميل والموبايل، فلازم يتلحق في اللقطة). الحفظ متأخّر
     // 1.5 ثانية بعد آخر تغيير عشان الكتابة المتتالية ماتعملش حفظ لكل حرف.
@@ -978,9 +984,13 @@ export default function CheckoutPage() {
         const data = await res.json().catch(() => ({}));
         if (res.ok && data?.token) {
           recoveryTokenRef.current = data.token;
-          // المسار الأساسي: التوكن بينضاف لمسودة السلة المتروكة نفسها. الكتابة
-          // المنفصلة دي احتياطية لو المسودة اتحفظت قبل ما التوكن يوصل.
-          await setDoc(doc(getDb(), "Orders", activeOrderId), { recoveryToken: data.token }, { merge: true });
+          // الواجهة القديمة فقط: التوكن يُضاف لمسودة الطلب نفسها كاحتياط لو
+          // المسودة اتحفظت قبل ما يوصل. في المؤجّل السيرفر كتبه في مسودته
+          // المشتقة، والكتابة هنا كانت ستُنشئ مستندًا تحت رقم المحاولة وتُفشل
+          // إنشاء الطلب بـCHECKOUT_CONFLICT.
+          if (!durableCheckout) {
+            await setDoc(doc(getDb(), "Orders", activeOrderId), { recoveryToken: data.token }, { merge: true });
+          }
         }
       } catch (_) {
         // فشل صامت: الاسترجاع ميزة إضافية ومش لازم يأثر على الشيك آوت.

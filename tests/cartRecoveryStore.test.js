@@ -16,7 +16,8 @@ vi.mock("@/lib/serverOrderStore", () => ({
   },
 }));
 
-import { buildAbandonedDraft, getCartRecovery, saveCartRecovery } from "@/lib/cartRecoveryStore";
+import { abandonedDraftId, buildAbandonedDraft, getCartRecovery, saveCartRecovery } from "@/lib/cartRecoveryStore";
+import { getBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
 import { OrderStoreError } from "@/lib/serverOrderStore";
 import { RECOVERY_WINDOW_MS } from "@/lib/cartRecovery";
 
@@ -268,5 +269,79 @@ describe("buildAbandonedDraft", () => {
     expect(draft["Financial Status"]).toBe("abandoned");
     expect(draft.lineItems).toEqual([]);
     expect(draft["Order Number"]).toBeUndefined();
+  });
+});
+
+describe("الشيك آوت المؤجّل: مسودة مشتقة لا تلمس رقم المحاولة", () => {
+  const CONTACT = { firstName: "إسلام", phone: "01000000001" };
+  const QUOTE_FULL = { total: 500, subtotal: 460, shipping: 40, lineItems: [{ productTitle: "قميص", quantity: 1, price: 460 }] };
+  const NOW = () => new Date("2026-11-26T10:00:00.000Z");
+
+  function durableAttemptId() {
+    const store = new Map();
+    const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+    return getBrowserCheckoutAttempt(storage);
+  }
+
+  beforeEach(() => {
+    storeMocks.get.mockReset();
+    storeMocks.commit.mockReset();
+    storeMocks.commit.mockResolvedValue({});
+  });
+
+  it("رقم المسودة مشتق من رقم المحاولة ولا يساويه", () => {
+    const attemptId = durableAttemptId();
+    expect(attemptId).toMatch(/^WIND-D-/);
+    const draftId = abandonedDraftId(attemptId);
+    expect(draftId).toMatch(/^WIND-A-/);
+    expect(draftId).not.toBe(attemptId);
+    // والواجهة القديمة كما كانت: نفس رقم الطلب.
+    expect(abandonedDraftId("WIND-12345-AB")).toBe("WIND-12345-AB");
+    expect(abandonedDraftId("")).toBe("");
+  });
+
+  it("محاولة مؤجّلة: المسودة تحت WIND-A- ولا كتابة على مستند المحاولة", async () => {
+    const attemptId = durableAttemptId();
+    storeMocks.get.mockResolvedValue(null);
+
+    const token = await saveCartRecovery({ orderId: attemptId, quote: QUOTE_FULL, contact: CONTACT, now: NOW });
+
+    const writes = storeMocks.commit.mock.calls[0][0];
+    expect(writes).toHaveLength(3);
+    const draft = writes[2];
+    expect(draft.collection).toBe("Orders");
+    expect(draft.id).toBe(abandonedDraftId(attemptId));
+    expect(draft.create).toBe(true);
+    expect(draft.data.attemptOrderId).toBe(attemptId);
+    expect(draft.data.recoveryToken).toBe(token);
+    expect(draft.data["Financial Status"]).toBe("abandoned");
+    // لا كتابة إطلاقًا على رقم المحاولة نفسه — إنشاء الطلب يستخدم create: true.
+    expect(writes.some((write) => write.collection === "Orders" && write.id === attemptId)).toBe(false);
+    // والقراءة كانت من رقم المسودة لا رقم المحاولة.
+    expect(storeMocks.get).toHaveBeenCalledWith("Orders", abandonedDraftId(attemptId));
+    expect(storeMocks.get).not.toHaveBeenCalledWith("Orders", attemptId);
+  });
+
+  it("المسودة المؤجّلة القائمة تُحدَّث بالتوكن وحده كذلك", async () => {
+    const attemptId = durableAttemptId();
+    storeMocks.get
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ data: { "Financial Status": "abandoned" }, version: "v4" });
+
+    await saveCartRecovery({ orderId: attemptId, quote: QUOTE_FULL, contact: CONTACT, now: NOW });
+
+    const draft = storeMocks.commit.mock.calls[0][0][2];
+    expect(draft.id).toBe(abandonedDraftId(attemptId));
+    expect(draft.version).toBe("v4");
+    expect(draft.data).toEqual({ recoveryToken: expect.any(String) });
+  });
+
+  it("اللقطة نفسها تُحفظ لرقم المحاولة، فلينك الاسترجاع لا يتغير", async () => {
+    const attemptId = durableAttemptId();
+    storeMocks.get.mockResolvedValue(null);
+    const token = await saveCartRecovery({ orderId: attemptId, quote: QUOTE_FULL, contact: CONTACT, now: NOW });
+    const writes = storeMocks.commit.mock.calls[0][0];
+    expect(writes[0]).toMatchObject({ collection: "WindCartRecoveryOrders", id: attemptId, data: { token } });
+    expect(writes[1]).toMatchObject({ collection: "WindCartRecovery", id: token, data: { orderId: attemptId } });
   });
 });

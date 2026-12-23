@@ -172,3 +172,19 @@ export function toPublicRecoveryCart(recovery, now = Date.now()) {
     promoCode: quote.appliedPromo?.code ? String(quote.appliedPromo.code) : "",
   };
 }
+
+/**
+ * هل يُحفظ الآن؟ نفس شروط الالتقاط القديمة بلا أي استثناء للمسار المؤجّل.
+ *
+ * كان الشرط في الواجهة `if (durableCheckout) return;`، فالشيك آوت المؤجّل لا
+ * يُنتج لقطة استرجاع ولا مسودة. الآن الشرط لا يعرف نوع المسار: السيرفر يكتب
+ * اللقطة والمسودة معًا لكل من ينادي `/api/cart-recovery-save`.
+ */
+export function shouldSaveCartRecovery({ activeRecovery, liveEligible, cartCount, submitted, hasQuoteToken }) {
+  if (activeRecovery) return false;      // جلسة مسترجعة: اللقطة الأصلية هي المرجع
+  if (!liveEligible) return false;
+  if (!(Number(cartCount) > 0)) return false;
+  if (submitted) return false;           // بدأ الدفع: لا كتابة جديدة
+  if (!hasQuoteToken) return false;      // بلا تسعير موقّع لا لقطة
+  return true;
+}

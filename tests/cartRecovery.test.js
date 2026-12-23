@@ -8,6 +8,7 @@ import {
   isRecoveryLinkAlive,
   isValidRecoveryToken,
   sanitizeRecoveryContact,
+  shouldSaveCartRecovery,
   toPublicRecoveryCart,
 } from "@/lib/cartRecovery";
 
@@ -191,5 +192,29 @@ describe("toPublicRecoveryCart", () => {
       quote: { total: 100, cartItems: [] },
     };
     expect(toPublicRecoveryCart(recovery, now).honored).toBe(false);
+  });
+});
+
+describe("shouldSaveCartRecovery: شرط واحد للمسارين", () => {
+  const ready = { activeRecovery: null, liveEligible: true, cartCount: 2, submitted: false, hasQuoteToken: true };
+
+  it("يحفظ حين تكون كل الشروط قائمة — بلا شرط لنوع المسار", () => {
+    expect(shouldSaveCartRecovery(ready)).toBe(true);
+  });
+
+  it.each([
+    ["جلسة مسترجعة", { activeRecovery: { token: "t" } }],
+    ["سلة غير مؤهّلة للتسعير", { liveEligible: false }],
+    ["سلة فاضية", { cartCount: 0 }],
+    ["بدأ الدفع", { submitted: true }],
+    ["بلا توكن تسعير", { hasQuoteToken: false }],
+  ])("لا يحفظ: %s", (_label, override) => {
+    expect(shouldSaveCartRecovery({ ...ready, ...override })).toBe(false);
+  });
+
+  it("لا يعرف المسار المؤجّل: لا معامل لنوع المسار في الشرط", () => {
+    // العقد نفسه: تمرير أي شيء يشبه نوع المسار لا يغيّر النتيجة.
+    expect(shouldSaveCartRecovery({ ...ready, durableCheckout: true })).toBe(true);
+    expect(shouldSaveCartRecovery({ ...ready, durableCheckout: false })).toBe(true);
   });
 });
