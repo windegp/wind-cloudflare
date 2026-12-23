@@ -15,6 +15,25 @@ function generateToken() {
   return crypto.randomUUID();
 }
 
+// رقم المحاولة في الشيك آوت المؤجّل يبدأ بـ`WIND-D-` (checkoutAttemptBrowser)،
+// وهذا المسار ينشئ مستند الطلب بنفس الرقم بـ`create: true` ويرفض أي مستند
+// موجود تحته (CHECKOUT_CONFLICT). فمسودة السلة المؤجّلة تُكتب تحت رقم مشتق
+// `WIND-A-` ولا تلمس رقم المحاولة إطلاقًا.
+const DURABLE_ATTEMPT_PREFIX = "WIND-D-";
+const ABANDONED_DRAFT_PREFIX = "WIND-A-";
+
+/**
+ * رقم مستند مسودة السلة المتروكة.
+ * الواجهة القديمة: نفس رقم الطلب (استراتيجية المستند الواحد كما كانت).
+ * الشيك آوت المؤجّل: رقم مشتق، فلا يُقيّد المحاولة ولا يُفسد إنشاء الطلب.
+ */
+export function abandonedDraftId(orderId) {
+  const id = String(orderId || "");
+  if (!id.startsWith(DURABLE_ATTEMPT_PREFIX)) return id;
+  const draftId = ABANDONED_DRAFT_PREFIX + id.slice(DURABLE_ATTEMPT_PREFIX.length);
+  return draftId !== id && /^[A-Za-z0-9_.@+-]+$/.test(draftId) ? draftId : id;
+}
+
 /** «YYYY-MM-DD HH:MM:SS» بتوقيت القاهرة — نفس صيغة `"Created at"` على الطلبات. */
 function cairoTimestamp(date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -79,9 +98,10 @@ export async function saveCartRecovery({
 
   // مسودة السلة المتروكة في Orders — قراءة واحدة إضافية، والكتابة محروسة:
   // مستند صار طلبًا حقيقيًا لا يُلمس، ومسودة موجودة تُحدَّث بالتوكن وحده.
+  const draftId = abandonedDraftId(orderId);
   let existingDraft = null;
   try {
-    existingDraft = await store.get("Orders", orderId);
+    existingDraft = await store.get("Orders", draftId);
   } catch (_) {
     existingDraft = null;
   }
@@ -90,15 +110,16 @@ export async function saveCartRecovery({
   const draftWrite = draftIsRealOrder
     ? null
     : existingDraft
-      ? { collection: "Orders", id: orderId, version: existingDraft.version, merge: true, data: { recoveryToken: token } }
+      ? { collection: "Orders", id: draftId, version: existingDraft.version, merge: true, data: { recoveryToken: token } }
       : {
         collection: "Orders",
-        id: orderId,
+        id: draftId,
         create: true,
         data: {
           ...buildAbandonedDraft({
-            orderId, quote, contact: sanitizeRecoveryContact(contact), createdAt: cairoTimestamp(nowDate),
+            orderId: draftId, quote, contact: sanitizeRecoveryContact(contact), createdAt: cairoTimestamp(nowDate),
           }),
+          ...(draftId !== orderId ? { attemptOrderId: orderId } : {}),
           recoveryToken: token,
         },
       };
