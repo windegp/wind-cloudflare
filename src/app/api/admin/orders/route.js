@@ -39,6 +39,36 @@ function parseOffset(value) {
   return Math.min(n, 10000);
 }
 
+// عدد أقصى من القراءات لكل صفحة عند فحص المسودات المؤجّلة.
+const MAX_DRAFT_LOOKUPS = 20;
+
+/**
+ * السلة المتروكة المؤجّلة التي صار طلبها الحقيقي موجودًا لا تُعرض كسلة متروكة.
+ *
+ * المسودة تُكتب تحت رقم مشتق `WIND-A-…` وتحمل `attemptOrderId` لرقم المحاولة،
+ * والمحاولة تنشئ طلبها تحت رقمها بـ`create: true`. فوجود مستند المحاولة بحالة
+ * غير `abandoned` يعني أن العميل أكمل الشراء — والصفّ ليس سلة متروكة.
+ *
+ * قراءة فقط، وبلا مسّ مسار الدفع. أي فشل قراءة يُبقي الصف ظاهرًا: لا نخفي
+ * بلا دليل.
+ */
+async function hideConvertedDrafts(rows) {
+  const candidates = rows.filter((row) => typeof row.data?.attemptOrderId === "string"
+    && String(row.data?.["Financial Status"] || "").toLowerCase() === "abandoned");
+  if (!candidates.length) return rows;
+  const converted = new Set();
+  for (const row of candidates.slice(0, MAX_DRAFT_LOOKUPS)) {
+    try {
+      const attempt = await serverOrderStore.get("Orders", row.data.attemptOrderId);
+      const status = String(attempt?.data?.["Financial Status"] || "").toLowerCase();
+      if (attempt && status !== "abandoned") converted.add(row.id);
+    } catch (_) {
+      // قراءة فاشلة: نُبقي الصف
+    }
+  }
+  return converted.size ? rows.filter((row) => !converted.has(row.id)) : rows;
+}
+
 function authError(auth) {
   const status = auth.status === 403 ? 403 : 401;
   return NextResponse.json(
@@ -103,9 +133,12 @@ export async function GET(request) {
       ...(useCursor ? { startAfter: { value: afterCreated, id: afterId } } : { offset }),
     });
     const last = rows[rows.length - 1];
+    // الصفحة والمؤشّر من الصفوف الخام (فلا تتغيّر حدود الترقيم بالتصفية)،
+    // والقائمة المعروضة بلا السلات التي صارت طلبات.
+    const visible = await hideConvertedDrafts(rows);
     return NextResponse.json({
       success: true,
-      orders: rows.map((r) => ({ id: r.id, ...r.data })),
+      orders: visible.map((r) => ({ id: r.id, ...r.data })),
       hasMore: rows.length === limit,
       nextOffset: offset + rows.length,
       nextCursor: last && typeof last.data?.["Created at"] === "string"

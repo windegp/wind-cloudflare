@@ -2,6 +2,7 @@ import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
+import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
 import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
 import { buildNewOrderLinkWrites } from "@/lib/orderLinks";
@@ -46,6 +47,12 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   const { orderId, paymentMethod, quoteToken } = input || {};
   if (typeof orderId !== "string" || !/^WIND-[A-Za-z0-9-]{8,100}$/.test(orderId)) fail("INVALID_CHECKOUT_ID");
   if (!["card", "cod", "instapay"].includes(paymentMethod)) fail("INVALID_PAYMENT_METHOD");
+  // بعد نجاح حفظ الطلب: تعليم مسودة السلة المؤجّلة `converted` — خطوة منفصلة
+  // لا ترمي، فلا يمكن أن تفشل الطلب ولا ترجعه. (المسودة تحت رقم مشتق WIND-A-.)
+  const finish = async (result) => {
+    await markAbandonedDraftConvertedQuietly({ orderId, store });
+    return result;
+  };
   // معرّفات منطقة بوسطة: بتحددها الراوت على السيرفر (مش من المتصفح) وبتتكتب
   // على الطلب بس. مش داخلة في البصمة ولا التسعير ولا الدفع.
   const bostaArea = sanitizeBostaAreaFields(input.bostaAreaFields);
@@ -102,7 +109,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       if (projection?.data?.isTest !== true) rejectReplay();
       legacyTestReplay = true;
     }
-    return { persisted: true, replay: true, ...(legacyTestReplay ? { legacyTestReplay: true } : {}), orderId, ...(validDisplayNumber(data.orderNumber) ? { orderNumber: data.orderNumber } : {}), status: data.status, paymentMethod: data.paymentMethod, financials: data.financials };
+    return await finish({ persisted: true, replay: true, ...(legacyTestReplay ? { legacyTestReplay: true } : {}), orderId, ...(validDisplayNumber(data.orderNumber) ? { orderNumber: data.orderNumber } : {}), status: data.status, paymentMethod: data.paymentMethod, financials: data.financials });
   };
   try {
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);
@@ -172,7 +179,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         // Commit response may be lost after a successful atomic write. Always resolve by key.
         for (let attempt = 0; attempt < 2; attempt++) {
           const recovered = await store.get(CHECKOUT_ATTEMPTS, orderId);
-          if (recovered) return await receipt(recovered);
+          if (recovered) return await finish(await receipt(recovered));
         }
         if (error.code === "ORDER_WRITE_CONFLICT") {
           // A pre-existing projection or number mapping is not ours to overwrite.
@@ -184,7 +191,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         }
         throw error;
       }
-      return { persisted: true, replay: false, orderId, ...orderIdentity, status, paymentMethod, financials };
+      return await finish({ persisted: true, replay: false, orderId, ...orderIdentity, status, paymentMethod, financials });
     }
     fail("CHECKOUT_CONFLICT", 409, "الطلب قيد التحقق. أعد المحاولة بنفس رقم الطلب، ولا تبدأ دفعاً جديداً.");
   } catch (error) {

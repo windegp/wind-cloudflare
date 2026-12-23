@@ -6,13 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   verifyAdminPermission: vi.fn(),
   query: vi.fn(),
+  get: vi.fn(),
 }));
 
 vi.mock("@/lib/verifyAdminIdToken", () => ({
   verifyAdminPermission: mocks.verifyAdminPermission,
 }));
 vi.mock("@/lib/serverOrderStore", () => ({
-  serverOrderStore: { query: mocks.query },
+  serverOrderStore: { query: mocks.query, get: mocks.get },
 }));
 
 import { GET } from "@/app/api/admin/orders/route";
@@ -26,6 +27,8 @@ describe("GET /api/admin/orders", () => {
   beforeEach(() => {
     mocks.verifyAdminPermission.mockReset();
     mocks.query.mockReset();
+    mocks.get.mockReset();
+    mocks.get.mockResolvedValue(null);
     mocks.verifyAdminPermission.mockResolvedValue(ORDERS_AUTH);
     mocks.query.mockResolvedValue([
       { id: "o1", data: { Name: "#1001", "Created at": "2026-11-28 10:00:00", data_source: "WIND_Web" } },
@@ -138,5 +141,61 @@ describe("GET /api/admin/orders", () => {
     const res = await call("?tab=wind");
     expect(res.status).toBe(500);
     expect((await res.json()).error).toBe("orders_list_failed");
+  });
+});
+
+describe("السلات المتروكة المؤجّلة: ما صار طلبًا لا يُعرض كسلة متروكة", () => {
+  const DRAFT = (id, attemptOrderId) => ({
+    id, data: { Name: id, "Financial Status": "abandoned", attemptOrderId, "Created at": "2026-12-22 10:00:00", data_source: "WIND_Web" },
+  });
+
+  beforeEach(() => {
+    mocks.verifyAdminPermission.mockResolvedValue(ORDERS_AUTH);
+    mocks.get.mockReset();
+  });
+
+  it("مسودة صار طلبها الحقيقي موجودًا تُخفى", async () => {
+    mocks.query.mockResolvedValue([DRAFT("WIND-A-1", "WIND-D-1")]);
+    mocks.get.mockResolvedValue({ data: { "Financial Status": "confirmed" }, version: "v1" });
+    const body = await (await call("?tab=abandoned")).json();
+    expect(body.orders).toEqual([]);
+    expect(mocks.get).toHaveBeenCalledWith("Orders", "WIND-D-1");
+  });
+
+  it("مسودة بلا طلب حقيقي تبقى ظاهرة", async () => {
+    mocks.query.mockResolvedValue([DRAFT("WIND-A-1", "WIND-D-1")]);
+    mocks.get.mockResolvedValue(null);
+    const body = await (await call("?tab=abandoned")).json();
+    expect(body.orders.map((o) => o.id)).toEqual(["WIND-A-1"]);
+  });
+
+  it("محاولة ما زالت مسودة لا تُخفي شيئًا", async () => {
+    mocks.query.mockResolvedValue([DRAFT("WIND-A-1", "WIND-D-1")]);
+    mocks.get.mockResolvedValue({ data: { "Financial Status": "abandoned" }, version: "v1" });
+    const body = await (await call("?tab=abandoned")).json();
+    expect(body.orders.map((o) => o.id)).toEqual(["WIND-A-1"]);
+  });
+
+  it("فشل قراءة المحاولة يُبقي الصف ظاهرًا", async () => {
+    mocks.query.mockResolvedValue([DRAFT("WIND-A-1", "WIND-D-1")]);
+    mocks.get.mockRejectedValue(new Error("down"));
+    const body = await (await call("?tab=abandoned")).json();
+    expect(body.orders.map((o) => o.id)).toEqual(["WIND-A-1"]);
+  });
+
+  it("طلب عادي بلا attemptOrderId لا يُقرأ له شيء", async () => {
+    mocks.query.mockResolvedValue([{ id: "o1", data: { "Financial Status": "pending", "Created at": "2026-12-22 10:00:00" } }]);
+    const body = await (await call("?tab=wind")).json();
+    expect(body.orders.map((o) => o.id)).toEqual(["o1"]);
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it("حدود الترقيم تبقى من الصفوف الخام بعد التصفية", async () => {
+    mocks.query.mockResolvedValue([DRAFT("WIND-A-1", "WIND-D-1"), DRAFT("WIND-A-2", "WIND-D-2")]);
+    mocks.get.mockResolvedValue({ data: { "Financial Status": "confirmed" } });
+    const body = await (await call("?tab=abandoned&limit=2")).json();
+    expect(body.orders).toEqual([]);
+    expect(body.hasMore).toBe(true);
+    expect(body.nextCursor).toEqual({ afterCreated: "2026-12-22 10:00:00", afterId: "WIND-A-2" });
   });
 });

@@ -16,7 +16,7 @@ vi.mock("@/lib/serverOrderStore", () => ({
   },
 }));
 
-import { abandonedDraftId, buildAbandonedDraft, getCartRecovery, saveCartRecovery } from "@/lib/cartRecoveryStore";
+import { abandonedDraftId, buildAbandonedDraft, getCartRecovery, markAbandonedDraftConverted, markAbandonedDraftConvertedQuietly, saveCartRecovery } from "@/lib/cartRecoveryStore";
 import { getBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
 import { OrderStoreError } from "@/lib/serverOrderStore";
 import { RECOVERY_WINDOW_MS } from "@/lib/cartRecovery";
@@ -343,5 +343,50 @@ describe("الشيك آوت المؤجّل: مسودة مشتقة لا تلمس 
     const writes = storeMocks.commit.mock.calls[0][0];
     expect(writes[0]).toMatchObject({ collection: "WindCartRecoveryOrders", id: attemptId, data: { token } });
     expect(writes[1]).toMatchObject({ collection: "WindCartRecovery", id: token, data: { orderId: attemptId } });
+  });
+});
+
+describe("markAbandonedDraftConverted", () => {
+  const ATTEMPT = "WIND-D-11111111-2222-4333-8444-555555555555";
+  const DRAFT = "WIND-A-11111111-2222-4333-8444-555555555555";
+
+  beforeEach(() => {
+    storeMocks.get.mockReset();
+    storeMocks.commit.mockReset();
+    storeMocks.commit.mockResolvedValue({});
+  });
+
+  it("مسودة مؤجّلة قائمة تُعلَّم converted بشرط النسخة", async () => {
+    storeMocks.get.mockResolvedValue({ data: { "Financial Status": "abandoned" }, version: "dv9" });
+    const marked = await markAbandonedDraftConverted({ orderId: ATTEMPT, now: () => new Date("2026-11-26T10:00:00.000Z") });
+    expect(marked).toBe(true);
+    expect(storeMocks.get).toHaveBeenCalledWith("Orders", DRAFT);
+    expect(storeMocks.commit).toHaveBeenCalledWith([{
+      collection: "Orders", id: DRAFT, version: "dv9", merge: true,
+      data: { "Financial Status": "converted", convertedAt: "2026-11-26T10:00:00.000Z" },
+    }]);
+  });
+
+  it("لا مسودة: لا كتابة", async () => {
+    storeMocks.get.mockResolvedValue(null);
+    expect(await markAbandonedDraftConverted({ orderId: ATTEMPT })).toBe(false);
+    expect(storeMocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("معلَّمة سابقًا أو ليست مسودة: لا كتابة", async () => {
+    storeMocks.get.mockResolvedValue({ data: { "Financial Status": "converted" }, version: "v1" });
+    expect(await markAbandonedDraftConverted({ orderId: ATTEMPT })).toBe(false);
+    expect(storeMocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("الواجهة القديمة (نفس رقم الطلب): لا تلمس المستند", async () => {
+    expect(await markAbandonedDraftConverted({ orderId: "WIND-12345-AB" })).toBe(false);
+    expect(storeMocks.get).not.toHaveBeenCalled();
+    expect(storeMocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("النسخة الصامتة: الفشل يُبتلع ولا يرمي", async () => {
+    storeMocks.get.mockRejectedValue(new Error("down"));
+    await expect(markAbandonedDraftConvertedQuietly({ orderId: ATTEMPT })).resolves.toBe(false);
   });
 });
