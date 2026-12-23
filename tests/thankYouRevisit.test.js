@@ -95,6 +95,19 @@ describe("إعادة فتح صفحة الشكر لطلب مؤكَّد", () => {
     expect(text).not.toContain(ALARM);
   });
 
+  it("أول عودة من كاشير: لا شاشة تحقق في أول رسم إطلاقًا", async () => {
+    // إيصال المحاولة موجود (كما في العودة الحقيقية) وحالته pending_payment،
+    // وطلب الحالة لا يرد أبدًا: أول ما يُرسم يجب أن يكون الإيصال بحالته
+    // المنتظرة، لا شاشة «التحقق من الطلب» ولا زر إعادة الفحص.
+    sessionStorage.setItem("wind_durable_request_v1", JSON.stringify(paidReceipt({ paymentMethod: "card", status: "pending_payment", confirmedByServer: false })));
+    global.fetch = vi.fn(() => new Promise(() => {}));
+    const text = await render();
+    expect(text).not.toContain("التحقق من الطلب");
+    expect(text).not.toContain("تحقق مرة أخرى");
+    expect(text).not.toContain(ALARM);
+    expect(text).toContain("طلبك محفوظ وبانتظار تأكيد الدفع");
+  });
+
   it("تأكيد جديد يُحفظ محليًا فلا يعود الطلب مجهولًا بعد إغلاق التاب", async () => {
     sessionStorage.setItem("wind_durable_request_v1", JSON.stringify(paidReceipt()));
     global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ status: "confirmed", total: 1660, orderNumber: 1863 }) }));

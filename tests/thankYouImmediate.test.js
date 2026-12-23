@@ -63,9 +63,10 @@ describe("صفحة الشكر للطلب المؤكَّد", () => {
     expect(text).not.toContain("لا تعتمد على صفحة الشكر");
   });
 
-  it("البطاقة: شاشة التحقق تبقى ظاهرة", async () => {
+  it("البطاقة: الإيصال يبقى معروضًا بحالته المنتظرة بلا شاشة تحقق", async () => {
     sessionStorage.setItem("wind_durable_request_v1", receipt({ paymentMethod: "card", status: "pending_payment", confirmedByServer: false }));
     const text = await render();
-    expect(text).toContain("التحقق من الطلب");
+    expect(text).not.toContain("التحقق من الطلب");
+    expect(text).toContain("طلبك محفوظ وبانتظار تأكيد الدفع");
   });
 });
