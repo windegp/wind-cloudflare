@@ -31,7 +31,7 @@ const NO_RECEIPT_TEXT = "طلبك محفوظ. لعرض تفاصيل الطلب �
 const PENDING_PAYMENT_TEXT = "الطلب محفوظ وحالة الدفع لا تزال قيد التحقق. إذا تم خصم المبلغ فلا تكرر الدفع. تواصل معنا برقم الطلب.";
 const LAST_KNOWN_TEXT = "تعذر تحديث الحالة الآن. المعروض أدناه آخر حالة محفوظة لطلبك.";
 // أثناء تأكيد الدفع مع البنك: سطر هادئ تحت الإيصال، لا شاشة تحقق تحجب الطلب.
-const PENDING_NOTICE_TEXT = "جارٍ تأكيد الدفع مع البنك…";
+const PENDING_NOTICE_TEXT = "جارٍ تأكيد الدفع لدى البنك…";
 
 const PAYMENT_LABELS = {
   card:         { label: 'كارت / محفظة إلكترونية', icon: <CreditCard size={14} className="text-[#737373]" /> },
@@ -366,7 +366,7 @@ function SuccessContent() {
   // أول رسم: هيكل محايد فقط — لا عنوان تحقق، ولا زر إعادة فحص، ولا تحذير.
   if (!ready) return (
     <div className="w-full max-w-md m-5 rounded-2xl border border-[#d9d9d9] p-6 text-right" dir="rtl">
-      <p role="status" className="text-sm leading-7 text-[#545454]">جارٍ تجهيز طلبك…</p>
+      <p role="status" className="text-sm leading-7 text-[#545454]">جارٍ تحضير طلبك…</p>
     </div>
   );
   if (verification) return (
@@ -430,8 +430,8 @@ function SuccessContent() {
           <div className="rounded-lg border border-[#d9d9d9] p-4">
             {String(view?.status || "").toLowerCase() === "pending_payment" ? (
               <>
-                <h2 className="text-base font-bold text-[#333] mb-1">طلبك محفوظ وبانتظار تأكيد الدفع</h2>
-                <p className="text-sm text-[#545454] leading-7">بمجرد تأكيد الدفع من البنك هتوصلك رسالة تأكيد على بريدك الإلكتروني.</p>
+                <h2 className="text-base font-bold text-[#333] mb-1">تم حفظ طلبك، وهو بانتظار تأكيد الدفع</h2>
+                <p className="text-sm text-[#545454] leading-7">بمجرد تأكيد الدفع من البنك، ستصل إليك رسالة تأكيد على بريدك الإلكتروني.</p>
               </>
             ) : (
               <>
