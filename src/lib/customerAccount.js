@@ -14,7 +14,7 @@
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { digitsOnly } from "@/lib/otp";
-import { parseOrderTime, phoneVariants } from "@/lib/accountOrders";
+import { isCustomerVisibleOrder, parseOrderTime, phoneVariants } from "@/lib/accountOrders";
 
 export const CUSTOMERS_COLLECTION = "Customers";
 
@@ -130,12 +130,16 @@ async function readOldestOrderMs(phone, { store = serverOrderStore } = {}) {
       .query("Orders", {
         filters: [{ field: "Phone", op: "EQUAL", value }],
         orderBy: { field: "Created at", direction: "ASCENDING" },
-        limit: 1,
+        // عشر بدل واحدة: أول مستند قد يكون سلة متروكة، وتاريخ الحساب لا يُبنى عليها.
+        limit: 10,
       })
       .catch(() => null);
     if (ordered && ordered.length) {
-      const at = parseOrderTime(ordered[0]?.data?.["Created at"]);
-      if (at !== null) return at;
+      for (const row of ordered) {
+        if (!isCustomerVisibleOrder(row)) continue;
+        const at = parseOrderTime(row?.data?.["Created at"]);
+        if (at !== null) return at;
+      }
     }
     // الاحتياطي البطيء فقط إن رفض Firestore الاستعلام المرتّب (لا إن رجع فارغًا).
     if (ordered !== null) continue;
@@ -144,6 +148,7 @@ async function readOldestOrderMs(phone, { store = serverOrderStore } = {}) {
       .catch(() => []);
     let oldest = null;
     for (const row of page) {
+      if (!isCustomerVisibleOrder(row)) continue;
       const at = parseOrderTime(row?.data?.["Created at"]);
       if (at !== null && (oldest === null || at < oldest)) oldest = at;
     }
@@ -168,12 +173,15 @@ async function readOldestOrderBefore(phone, beforeMs, { store = serverOrderStore
           { field: "Created at", op: "LESS_THAN", value: before },
         ],
         orderBy: { field: "Created at", direction: "ASCENDING" },
-        limit: 1,
+        limit: 10,
       })
       .catch(() => null);
     if (rows && rows.length) {
-      const at = parseOrderTime(rows[0]?.data?.["Created at"]);
-      if (at !== null && at < beforeMs) return at;
+      for (const row of rows) {
+        if (!isCustomerVisibleOrder(row)) continue;
+        const at = parseOrderTime(row?.data?.["Created at"]);
+        if (at !== null && at < beforeMs) return at;
+      }
     }
     // الاحتياطي البطيء فقط إن رفض Firestore الاستعلام المرتّب.
     if (rows !== null) continue;
@@ -182,6 +190,7 @@ async function readOldestOrderBefore(phone, beforeMs, { store = serverOrderStore
       .catch(() => []);
     let oldest = null;
     for (const row of page) {
+      if (!isCustomerVisibleOrder(row)) continue;
       const at = parseOrderTime(row?.data?.["Created at"]);
       if (at !== null && at < beforeMs && (oldest === null || at < oldest)) oldest = at;
     }

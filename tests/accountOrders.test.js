@@ -354,12 +354,16 @@ describe("الفاتورة تُقرأ من المستند نفسه", () => {
 });
 
 describe("«عضو منذ» من أقدم طلب", () => {
-  it("يقرأ أقدم طلب بترتيب تصاعدي وحد صف واحد", async () => {
+  it("يقرأ أقدم طلب حقيقي بترتيب تصاعدي، ويتجاوز سلة متروكة في المقدمة", async () => {
     const store = {
       query: vi.fn(async (collection, options) => {
         expect(options.orderBy).toEqual({ field: "Created at", direction: "ASCENDING" });
-        expect(options.limit).toBe(1);
-        return [{ id: "FIRST", data: { "Created at": "2026-06-01 12:00:00" } }];
+        // عشر قراءات بدل واحدة: أول مستند قد يكون مسودة سلة لا طلبًا.
+        expect(options.limit).toBe(10);
+        return [
+          { id: "WIND-A-1", data: { "Created at": "2026-05-01 12:00:00", "Financial Status": "abandoned", Name: "WIND-A-1" } },
+          { id: "FIRST", data: { "Created at": "2026-06-01 12:00:00", "Financial Status": "paid" } },
+        ];
       }),
     };
     const at = await readOldestOrderTime(PHONE, { store });

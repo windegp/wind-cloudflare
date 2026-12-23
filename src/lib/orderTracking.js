@@ -1,3 +1,4 @@
+import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 // Logic for the public order tracking lookup.
 // A lookup only succeeds when the order number AND the phone on the order match.
@@ -51,7 +52,9 @@ const METHOD_LABELS = { card: "بطاقة ائتمان", cod: "الدفع عند
 export function isTrackableOrder(order) {
   if (!order || typeof order !== "object") return false;
   const fin = String(order["Financial Status"] || "").toLowerCase();
-  return fin !== "abandoned" && fin !== "";
+  if (fin === "") return false;
+  // نفس التصنيف الواحد (`orderKind`): لا سلة متروكة، ولا مسودة محوَّلة، ولا محذوف.
+  return orderKind(order) === ORDER_KINDS.ORDER;
 }
 
 /**

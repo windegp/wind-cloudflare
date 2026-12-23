@@ -20,6 +20,7 @@
 // الذاكرة على ٢٠ صفًّا كحد أقصى.
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
+import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
 
 // صفحة صغيرة عن قصد: كل صفحة تقرأ ١٠ مستندات فقط من `Orders`، لا كل طلبات
 // العميل. الحساب الذي له ٦٠ طلبًا يكلّف ١٠ قراءات ليرى الأولى، و١٠ لكل صفحة
@@ -37,6 +38,17 @@ export function accountOrdersWindowStart(now = Date.now()) {
   return now - ACCOUNT_ORDERS_WINDOW_DAYS * DAY_MS;
 }
 export const CUSTOMERS_COLLECTION = "Customers";
+
+/**
+ * مستند `Orders` هذا طلب حقيقي؟ نفس التصنيف الواحد الذي تستخدمه تبويبات الأدمن
+ * (`orderKind`)، فلا يتكرر تعريف «ما هو الطلب» في مكانين.
+ *
+ * كان الاستعلام يقرأ بفلتر الهاتف وحده، والسلة المتروكة تُكتب في `Orders` بنفس
+ * الهاتف وبنفس شكل الصف (`buildAbandonedDraft` في cartRecoveryStore.js:55-78)،
+ * فكانت تظهر في صفحة الحساب كطلب. وحالتها `abandoned`/`converted` غير موجودة في
+ * `STATUS_LABELS` (accountFormat.js:6-10) فتُعرض «غير محدد» (OrderDetails.js:17).
+ */
+export const isCustomerVisibleOrder = (row) => orderKind(row?.data || {}) === ORDER_KINDS.ORDER;
 
 /** يحوّل "YYYY-MM-DD HH:MM:SS" أو ISO إلى ميلي ثانية، أو null. */
 const CAIRO_TIME_ZONE = "Africa/Cairo";
@@ -151,15 +163,19 @@ export async function readAccountCreatedAt(phone, { store = serverOrderStore } =
 export async function readOldestOrderTime(phone, { store = serverOrderStore } = {}) {
   if (!phone) return null;
   for (const value of phoneVariants(phone)) {
+    // عشر قراءات بدل واحدة: أول مستند قد يكون مسودة سلة، وليست «أقدم طلب».
     const rows = await store
       .query("Orders", {
         filters: [{ field: "Phone", op: "EQUAL", value }],
         orderBy: { field: "Created at", direction: "ASCENDING" },
-        limit: 1,
+        limit: 10,
       })
       .catch(() => []);
-    const at = parseOrderTime(rows?.[0]?.data?.["Created at"]);
-    if (at !== null) return at;
+    for (const row of rows || []) {
+      if (!isCustomerVisibleOrder(row)) continue;
+      const at = parseOrderTime(row?.data?.["Created at"]);
+      if (at !== null) return at;
+    }
   }
   return null;
 }
@@ -324,6 +340,7 @@ async function listAccountOrdersInner({
       }
       const seen = new Set();
       const ordered = collected
+        .filter(isCustomerVisibleOrder)
         .filter((row) => !seen.has(row.id) && seen.add(row.id))
         .map((row) => ({ row, at: parseOrderTime(row.data?.["Created at"]) }))
         .filter((entry) => entry.at !== null && entry.at >= windowStart)
@@ -340,7 +357,9 @@ async function listAccountOrdersInner({
       return { orders: [], nextCursor: null, error: code, detail };
     }
   }
+  // مسودات السلة تُستبعد قبل العرض: لا سلة متروكة ولا مسودة محوَّلة في حساب العميل.
   const mapped = rows
+    .filter(isCustomerVisibleOrder)
     .map((row) => mapOrderRow(row, accountMs))
     .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
