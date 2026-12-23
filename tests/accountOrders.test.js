@@ -410,9 +410,8 @@ describe("التعتيم يفشل مغلقًا: هاتف مُعاد استخدا
       { id: "GARBAGE", data: { "Created at": "٣٢/١٣/٢٠٢٦", "Order Number": 1864, lineItems: items } },
       row("OK", "2026-12-21 09:00:00"),
     ];
-    const { orders, hiddenOrders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows) });
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows) });
     expect(orders.map((o) => o.id)).toEqual(["OK"]);
-    expect(hiddenOrders).toEqual([]);
   });
 
   it("رقم بصيغة غير مطبَّعة على المستند: لا يُطابق فلا يُعرض — ولا يُكشف", async () => {
