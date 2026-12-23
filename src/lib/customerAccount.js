@@ -14,6 +14,7 @@
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { digitsOnly } from "@/lib/otp";
+import { parseOrderTime, phoneVariants } from "@/lib/accountOrders";
 
 export const CUSTOMERS_COLLECTION = "Customers";
 
@@ -109,6 +110,39 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
  * إداريًا (‏`customerAccount.js:5-13`). إن لم نجد مستندًا واحدًا واضحًا، لا نكتب
  * شيئًا ونعيد السبب — والدخول لا يفشل بسبب ذلك.
  */
+/**
+ * أقدم طلب لهذا الهاتف — مصدر تاريخ الحساب للحسابات القائمة.
+ *
+ * الأولوية: استعلام مرتّب تصاعديًا بحدّ صف واحد (قراءة واحدة). إن رفضه
+ * Firestore (فهرس مركّب بالاتجاه الآخر) نعود لقراءة بلا ترتيب ونأخذ الأقدم
+ * في الذاكرة — حتى ١٠٠ قراءة، ولا يفشل الدخول في الحالتين.
+ */
+async function readOldestOrderMs(phone, { store = serverOrderStore } = {}) {
+  for (const value of phoneVariants(phone)) {
+    const ordered = await store
+      .query("Orders", {
+        filters: [{ field: "Phone", op: "EQUAL", value }],
+        orderBy: { field: "Created at", direction: "ASCENDING" },
+        limit: 1,
+      })
+      .catch(() => null);
+    if (ordered && ordered.length) {
+      const at = parseOrderTime(ordered[0]?.data?.["Created at"]);
+      if (at !== null) return at;
+    }
+    const page = await store
+      .query("Orders", { filters: [{ field: "Phone", op: "EQUAL", value }], limit: 100 })
+      .catch(() => []);
+    let oldest = null;
+    for (const row of page) {
+      const at = parseOrderTime(row?.data?.["Created at"]);
+      if (at !== null && (oldest === null || at < oldest)) oldest = at;
+    }
+    if (oldest !== null) return oldest;
+  }
+  return null;
+}
+
 export async function stampAccountLogin({ phone, now = Date.now(), store = serverOrderStore } = {}) {
   const normalizedPhone = normalizeAccountPhone(phone);
   if (!normalizedPhone) return { stamped: false, reason: "invalid_phone" };
@@ -122,8 +156,17 @@ export async function stampAccountLogin({ phone, now = Date.now(), store = serve
   if (target.status === "ambiguous") return { stamped: false, reason: "ambiguous_customer_documents" };
   if (target.status === "invalid") return { stamped: false, reason: "invalid_phone" };
   if (target.status === "new") return { stamped: false, reason: "no_customer_document" };
-  await attachAccountFields({ id: target.id, phone: normalizedPhone, now, store });
-  return { stamped: true, id: target.id };
+  // تاريخ الحساب = أقدم طلب لهذا الهاتف (بداية تاريخه في المتجر)، وإن لم
+  // يكن له طلبات فَلحظة الدخول. `lastLoginAt` يبقى لحظة الدخول في الحالتين.
+  const oldestMs = await readOldestOrderMs(normalizedPhone, { store });
+  await attachAccountFields({
+    id: target.id,
+    phone: normalizedPhone,
+    now,
+    accountCreatedAtMs: oldestMs,
+    store,
+  });
+  return { stamped: true, id: target.id, accountCreatedAtMs: oldestMs ?? now };
 }
 
 /**
@@ -135,13 +178,14 @@ export async function attachAccountFields({
   phone,
   marketingOptIn,
   now = Date.now(),
+  accountCreatedAtMs = null,
   store = serverOrderStore,
 } = {}) {
   if (!id) return false;
   const existing = await store.get(CUSTOMERS_COLLECTION, id).catch(() => null);
   const iso = new Date(now).toISOString();
   const data = {
-    accountCreatedAt: existing?.data?.accountCreatedAt || iso,
+    accountCreatedAt: existing?.data?.accountCreatedAt || new Date(accountCreatedAtMs ?? now).toISOString(),
     accountPhone: normalizeAccountPhone(phone) || existing?.data?.accountPhone || "",
     lastLoginAt: iso,
   };
