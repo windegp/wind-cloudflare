@@ -6,6 +6,7 @@ vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }))
 
 import {
   ACCOUNT_ORDERS_MAX_PAGE_SIZE,
+  resolveAccountDateMs,
   ACCOUNT_ORDERS_PAGE_SIZE,
   ACCOUNT_ORDERS_WINDOW_DAYS,
   accountOrdersWindowStart,
@@ -112,16 +113,14 @@ describe("listAccountOrders", () => {
     expect(after.status).toBe("paid");
   });
 
-  it("بلا تاريخ إنشاء حساب: يُعتَّم الطلب — فشل مغلق (تغيّرت السياسة)", async () => {
-    // كان الاختبار يتوقع العكس: بلا تاريخ حساب لا يُعتَّم شيء. هذا كان فشلًا
-    // مفتوحًا: هاتف مُعاد استخدامه كان يرى رقم الطلب وحالته وتفاصيله. الآن
-    // غياب التاريخ = عدم إثبات الملكية = تعتيم.
+  it("بلا تاريخ مخزَّن: التاريخ يُستمد من أقدم طلب فيظهر الصف كاملًا", async () => {
+    // سياسة القرار: التاريخ المخزَّن إن وُجد، وإلا أقدم طلب. الحماية تبقى حين
+    // يتعذّر إثبات تاريخ من المصدرين معًا — انظر اختبارات الفشل المغلق أدناه.
     const store = makeStore([row("A", "2026-12-21 09:00:00")]);
     const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
     expect(orders).toHaveLength(1);
-    expect(orders[0].masked).toBe(true);
-    expect(orders[0].orderNumber).toBeNull();
-    expect(orders[0].status).toBe("");
+    expect(orders[0].masked).toBe(false);
+    expect(orders[0].orderNumber).toBe(1852);
   });
 
   it("caps the list at the limit and returns display fields only", async () => {
@@ -387,21 +386,18 @@ describe("التعتيم يفشل مغلقًا: هاتف مُعاد استخدا
     expect(orders[0].total).toBe(100);
   });
 
-  it("accountCreatedAt غائب: كل الطلبات معتَّمة، لا مكشوفة", async () => {
-    const rows = [row("A", "2026-12-21 09:00:00", { lineItems: items, "Order Number": 1862 })];
-    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store: makeStore(rows) });
-    expect(orders[0].masked).toBe(true);
-    expect(orders[0].orderNumber).toBeNull();
-    expect(orders[0].status).toBe("");
-    expect(orders[0].items).toEqual([]);
+  it("accountCreatedAt غائب ولا طلبات لهذا الهاتف: لا تاريخ ولا صف يُكشف", async () => {
+    const store = makeStore([]);
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
+    expect(orders).toEqual([]);
+    expect(await resolveAccountDateMs(PHONE, { accountCreatedAt: null, store })).toEqual({ ms: null, source: "none" });
   });
 
-  it("accountCreatedAt غير قابل للقراءة: معتَّم كذلك", async () => {
-    const rows = [row("A", "2026-12-21 09:00:00", { lineItems: items, "Order Number": 1862 })];
-    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: "not a date", now: NOW, store: makeStore(rows) });
-    expect(orders[0].masked).toBe(true);
-    expect(orders[0].orderNumber).toBeNull();
-    expect(orders[0].items).toEqual([]);
+  it("accountCreatedAt غير قابل للقراءة ولا طلبات: لا تاريخ ولا صف يُكشف", async () => {
+    const store = makeStore([]);
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: "not a date", now: NOW, store });
+    expect(orders).toEqual([]);
+    expect(await resolveAccountDateMs(PHONE, { accountCreatedAt: "not a date", store })).toEqual({ ms: null, source: "none" });
   });
 
   it("تاريخ الطلب غائب أو مشوّه: الصف لا يُعرض إطلاقًا", async () => {
@@ -435,5 +431,53 @@ describe("التعتيم يفشل مغلقًا: هاتف مُعاد استخدا
     expect(orders.map((o) => o.id)).toEqual(["INTL"]);
     expect(orders[0].masked).toBe(false);
     expect(orders[0].orderNumber).toBe(1865);
+  });
+});
+
+describe("تاريخ الحساب من أقدم طلب عند غيابه (بلا كتابة)", () => {
+  const OLDEST = row("ord-1862", "2026-12-22 18:30:00", { "Order Number": 1862 });
+
+  it("لا تاريخ مخزَّن + طلب موجود: الصف يظهر كاملًا غير معتَّم", async () => {
+    const store = makeStore([OLDEST]);
+    const page = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
+    expect(page.orders).toHaveLength(1);
+    expect(page.orders[0].masked).toBe(false);
+    expect(page.orders[0].orderNumber).toBe(1862);
+    expect(page.orders[0].status).toBe("paid");
+  });
+
+  it("لا تاريخ مخزَّن ولا طلبات: يبقى معتَّمًا (فشل مغلق)", async () => {
+    const store = makeStore([]);
+    const page = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
+    expect(page.orders).toEqual([]);
+    const resolved = await resolveAccountDateMs(PHONE, { accountCreatedAt: null, store });
+    expect(resolved).toEqual({ ms: null, source: "none" });
+  });
+
+  it("التاريخ المخزَّن يسبق الطلب: غير معتَّم، وبلا استعلام إضافي", async () => {
+    const store = makeStore([OLDEST]);
+    const page = await listAccountOrders({
+      phone: PHONE, accountCreatedAt: "2026-12-22T00:00:00.000Z", now: NOW, store,
+    });
+    expect(page.orders[0].masked).toBe(false);
+    expect(store.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("التاريخ المخزَّن يلي الطلب: معتَّم — المخزَّن أولًا ولا يُستبدل بأقدم طلب", async () => {
+    const store = makeStore([OLDEST]);
+    const page = await listAccountOrders({
+      phone: PHONE, accountCreatedAt: "2026-12-23T00:00:00.000Z", now: NOW, store,
+    });
+    expect(page.orders[0].masked).toBe(true);
+    expect(page.orders[0].orderNumber).toBeNull();
+    expect(store.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolveAccountDateMs: المصدر صريح", async () => {
+    const store = makeStore([OLDEST]);
+    expect(await resolveAccountDateMs(PHONE, { accountCreatedAt: "2026-01-01T00:00:00.000Z", store }))
+      .toEqual({ ms: Date.parse("2026-01-01T00:00:00.000Z"), source: "stored" });
+    expect(await resolveAccountDateMs(PHONE, { accountCreatedAt: null, store }))
+      .toEqual({ ms: Date.parse("2026-12-22T16:30:00Z"), source: "oldest_order" });
   });
 });

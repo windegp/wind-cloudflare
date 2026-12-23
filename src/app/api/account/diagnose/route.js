@@ -3,7 +3,7 @@ import { readSession } from "@/lib/otpStore";
 import { readSessionFromRequest, sessionIsValid } from "@/lib/customerSession";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
 import {
-  cairoOffsetMs, describeError, parseOrderTime, phoneVariants, readAccountCreatedAtDetailed,
+  cairoOffsetMs, describeError, parseOrderTime, phoneVariants, readAccountCreatedAtDetailed, resolveAccountDateMs,
 } from "@/lib/accountOrders";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 
@@ -48,7 +48,9 @@ export async function GET(request) {
   const errors = [];
 
   const stored = await readAccountCreatedAtDetailed(phone, { store: serverOrderStore });
-  const accountMs = parseOrderTime(stored.value);
+  const resolved = await resolveAccountDateMs(phone, { accountCreatedAt: stored.value, store: serverOrderStore });
+  // القرار هنا يعكس ما تفعله الصفحة فعلًا: المخزَّن، وإلا أقدم طلب.
+  const accountMs = resolved.ms;
   if (stored.error) errors.push({ stage: "account_date", code: stored.error, detail: stored.detail });
 
   const probe = async (variant, direction) => {
@@ -119,7 +121,12 @@ export async function GET(request) {
     variants,
     matchedVariant,
     probedPerFormat: PROBE_LIMIT,
-    account: { storedValue: stored.value, storedMs: accountMs },
+    account: {
+      storedValue: stored.value,
+      storedMs: parseOrderTime(stored.value),
+      resolvedMs: resolved.ms,
+      source: resolved.source,
+    },
     oldestOrder: oldest,
     orders,
     decision: oldest
