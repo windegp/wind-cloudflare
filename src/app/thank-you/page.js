@@ -30,6 +30,8 @@ const STATUS_RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, 30000];
 const NO_RECEIPT_TEXT = "طلبك محفوظ. لعرض تفاصيل الطلب وتتبّعه استخدم رقم الهاتف من صفحة تتبّع الطلب.";
 const PENDING_PAYMENT_TEXT = "الطلب محفوظ وحالة الدفع لا تزال قيد التحقق. إذا تم خصم المبلغ فلا تكرر الدفع. تواصل معنا برقم الطلب.";
 const LAST_KNOWN_TEXT = "تعذر تحديث الحالة الآن. المعروض أدناه آخر حالة محفوظة لطلبك.";
+// أثناء تأكيد الدفع مع البنك: سطر هادئ تحت الإيصال، لا شاشة تحقق تحجب الطلب.
+const PENDING_NOTICE_TEXT = "جارٍ تأكيد الدفع لدى البنك…";
 
 const PAYMENT_LABELS = {
   card:         { label: 'كارت / محفظة إلكترونية', icon: <CreditCard size={14} className="text-[#737373]" /> },
@@ -52,15 +54,13 @@ function SuccessContent() {
   const orderId = resolveThankYouOrderId(searchParams.get('orderId'), searchParams.get('merchantOrderId'));
   const failedKashierRedirect = isKashierFailureRedirect(searchParams.get('paymentStatus'));
   const [orderData, setOrderData] = useState(null);
-  const [verification, setVerification] = useState(() => {
-    if (!orderId?.startsWith("WIND-D-")) return null;
-    // طلب مؤكَّد محفوظ: لا شاشة تحقق ولا ومضة انتظار عند إعادة فتح الرابط.
-    try {
-      const stored = typeof window === "undefined" ? null : readConfirmedReceipt(window.localStorage, orderId);
-      if (stored && rendersReceiptBeforeVerification({ ...stored, durable: true })) return null;
-    } catch (_) { /* التخزين ممنوع: نكمل بشاشة الانتظار العادية. */ }
-    return "جاري التحقق من بيانات الطلب.";
-  });
+  // لا شاشة تحقق في أول رسم أبدًا: الرسم الأول محايد، وشاشة التحقق لا تظهر إلا
+  // بعد أن يقول السيرفر فعلاً إن الطلب ما زال قيد الدفع. (كانت التهيئة السابقة
+  // ترسم شاشة «التحقق من الطلب» لأي رقم WIND-D- قبل وصول أي رد، فتظهر ومضة
+  // تحقق — ومعها زر إعادة الفحص — لعميل دفع للتوِّ.)
+  const [verification, setVerification] = useState(null);
+  // false حتى ينتهي أول مرور للـeffect: يُرسم هيكل محايد بلا ادعاء ولا تحذير.
+  const [ready, setReady] = useState(false);
   const [statusRefresh, setStatusRefresh] = useState(0);
   // رجوع كاشير الموقَّع قيد التحقق: نخفي زر «تحقق مرة أخرى» حتى ينتهي التحقق
   // الأول، فلا يرى العميل الذي دفع بنجاح زر إعادة تحقق في ومضة الانتظار.
@@ -103,6 +103,7 @@ function SuccessContent() {
       // لا نسخة محلية ولا توكن يقرأ الحالة: نص محايد ودلرلة لتتبّع الطلب،
       // ولا رسالة تطلب من العميل ألّا يعتمد على صفحة الشكر في طلب تم.
       if (state.durable) { setCanRetry(false); setVerification(NO_RECEIPT_TEXT); }
+      setReady(true);
       return;
     }
     // يحفظ الإيصال المؤكَّد محليًا مربوطًا برقمه، ثم يحدّث الجلسة للتوافق.
@@ -116,7 +117,7 @@ function SuccessContent() {
     // فورًا بلا شاشة «جارٍ التحقق»، والفحص يكمل في الخلفية. البطاقة تبقى على
     // حالها لأنها `pending_payment` حتى الويب هوك.
     const immediate = rendersReceiptBeforeVerification(parsed);
-    if (immediate) { setOrderData(parsed); setVerification(null); rememberConfirmed(parsed); }
+    if (immediate) { setOrderData(parsed); setVerification(null); rememberConfirmed(parsed); setReady(true); }
 
     // ── حماية مزدوجة من تكرار Purchase ──────────────────────────────
     // الطبقة ١: sessionStorage — تمنع إعادة الإرسال طوال جلسة التاب الحالية
@@ -130,10 +131,12 @@ function SuccessContent() {
       setOrderData(parsed);
       setVerification(null);
       rememberConfirmed(parsed);
+      setReady(true);
       return;
     }
 
     setOrderData(parsed);
+    setReady(true);
     let cancelled = false;
     let timer;
 
@@ -275,8 +278,9 @@ function SuccessContent() {
             return;
           }
         }
-        // مع الإيصال الفوري لا نعيد شاشة التحقق؛ تُعرَض فقط عند مخالفة السيرفر.
-        if (!immediate) { setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع."); setCanRetry(false); }
+        // الإيصال يبقى معروضًا دائمًا: لا شاشة تحقق تحجب طلبًا موجودًا، فقط
+        // سطر هادئ تحت الإيصال أثناء قراءة الحالة في الخلفية.
+        if (!immediate) { setStatusNotice(PENDING_NOTICE_TEXT); setCanRetry(false); }
         try {
           const response = await fetch("/api/checkout-status", { method: "POST", signal: AbortSignal.timeout(10000),
             headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken }) });
@@ -287,9 +291,10 @@ function SuccessContent() {
             if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
             // إيصال أكّده السيرفر سابقًا لا يُهدم بردّ قراءة مخالف: يبقى كما هو
             // مع سطر محايد، بدل شاشة تحذير على طلب تم.
-            if (immediate) { setOrderData(parsed); setVerification(null); setStatusNotice(LAST_KNOWN_TEXT); return; }
-            setVerification(PENDING_PAYMENT_TEXT);
-            setCanRetry(true);
+            setOrderData(parsed);
+            setVerification(null);
+            setStatusNotice(immediate ? LAST_KNOWN_TEXT : PENDING_PAYMENT_TEXT);
+            setCanRetry(!immediate);
             if (step < STATUS_RETRY_DELAYS_MS.length) timer = setTimeout(() => attempt(step + 1), STATUS_RETRY_DELAYS_MS[step]);
             return;
           }
@@ -314,8 +319,10 @@ function SuccessContent() {
           if (cancelled) return;
           // طلب مؤكَّد + تعذر تحديث الحالة: يبقى الإيصال كما هو مع سطر محايد،
           // بدل تحذير يطلب من العميل ألّا يثق في صفحة تؤكد طلبه.
-          if (immediate) { setOrderData(parsed); setVerification(null); setStatusNotice(LAST_KNOWN_TEXT); }
-          else { setVerification("تعذر التحقق من حالة الطلب الآن. سلتك محفوظة. لا تكرر الدفع قبل التواصل معنا."); setCanRetry(true); }
+          setOrderData(parsed);
+          setVerification(null);
+          setStatusNotice(LAST_KNOWN_TEXT);
+          setCanRetry(!immediate);
           return;
         }
       } else if (isLegacyCardReceipt(parsed)) {
@@ -356,6 +363,12 @@ function SuccessContent() {
     signalPageReady();
   }, [pathname, signalPageReady]);
 
+  // أول رسم: هيكل محايد فقط — لا عنوان تحقق، ولا زر إعادة فحص، ولا تحذير.
+  if (!ready) return (
+    <div className="w-full max-w-md m-5 rounded-2xl border border-[#d9d9d9] p-6 text-right" dir="rtl">
+      <p role="status" className="text-sm leading-7 text-[#545454]">جارٍ تحضير طلبك…</p>
+    </div>
+  );
   if (verification) return (
     <div className="w-full max-w-md m-5 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-right" dir="rtl">
       <h1 className="text-xl font-bold text-amber-950 mb-3">التحقق من الطلب</h1>
@@ -415,9 +428,19 @@ function SuccessContent() {
         {/* 2. Confirmed box */}
         <section dir="rtl" className="px-5 py-2 lg:col-start-1 lg:pl-8 lg:pr-12">
           <div className="rounded-lg border border-[#d9d9d9] p-4">
-            <h2 className="text-base font-bold text-[#333] mb-1">تم تأكيد طلبك</h2>
-            <p className="text-sm text-[#545454] leading-7">هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.</p>
+            {String(view?.status || "").toLowerCase() === "pending_payment" ? (
+              <>
+                <h2 className="text-base font-bold text-[#333] mb-1">تم حفظ طلبك، وهو بانتظار تأكيد الدفع</h2>
+                <p className="text-sm text-[#545454] leading-7">بمجرد تأكيد الدفع من البنك، ستصل إليك رسالة تأكيد على بريدك الإلكتروني.</p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-base font-bold text-[#333] mb-1">تم تأكيد طلبك</h2>
+                <p className="text-sm text-[#545454] leading-7">هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.</p>
+              </>
+            )}
             {statusNotice && <p className="mt-2 text-xs leading-6 text-[#737373]">{statusNotice}</p>}
+            {canRetry && !checkingReturn && <button type="button" onClick={() => setStatusRefresh(value => value + 1)} className="mt-3 rounded-lg border border-[#d9d9d9] px-3 py-2 text-xs font-bold text-[#333]">تحقق مرة أخرى</button>}
           </div>
         </section>
 

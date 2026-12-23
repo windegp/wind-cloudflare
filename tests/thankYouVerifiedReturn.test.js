@@ -79,9 +79,10 @@ describe("رجوع كاشير الموقَّع في صفحة الشكر", () => 
     const text = await render();
     expect(verifyCalls()).toHaveLength(1);
     expect(statusCalls()).toHaveLength(1);
-    expect(text).toContain("التحقق من الطلب");
-    expect(text).toContain("الطلب محفوظ وحالة الدفع لا تزال قيد التحقق");
-    expect(text).not.toContain("تم تأكيد طلبك");
+    // لا شاشة تحقق: الإيصال يبقى معروضًا بحالته المنتظرة مع سطر هادئ.
+    expect(text).not.toContain("التحقق من الطلب");
+    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
+    expect(text).toContain("حالة الدفع لا تزال قيد التحقق");
   });
 
   it("تعذّر التحقق (شبكة): يكمل بالاستطلاع ولا يدّعي دفعًا", async () => {
@@ -92,7 +93,8 @@ describe("رجوع كاشير الموقَّع في صفحة الشكر", () => 
       return { ok: true, json: async () => ({ status: "pending" }) };
     });
     const text = await render();
-    expect(text).toContain("التحقق من الطلب");
+    expect(text).not.toContain("التحقق من الطلب");
+    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
     expect(text).not.toContain("تم تأكيد طلبك");
   });
 
@@ -101,7 +103,8 @@ describe("رجوع كاشير الموقَّع في صفحة الشكر", () => 
     const text = await render();
     expect(verifyCalls()).toHaveLength(0);
     expect(statusCalls()).toHaveLength(1);
-    expect(text).toContain("التحقق من الطلب");
+    expect(text).not.toContain("التحقق من الطلب");
+    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
   });
 
   it("COD كما هو: الإيصال مباشرة ولا يُستدعى مسار التحقق", async () => {
