@@ -41,3 +41,28 @@ export function isLegacyCardReceipt(receipt) {
   const method = String(receipt?.paymentMethod || "").toLowerCase();
   return method === "card" || method === "card_success";
 }
+
+/**
+ * هل يُرسم الإيصال قبل التحقق؟ فقط حين يكون رد الإرسال نفسه قد أكّد الطلب:
+ * طلب غير بطاقة (الدفع عند الاستلام/إنستاباي) وحالته `confirmed`، وموسوم
+ * `confirmedByServer` من الشيك آوت. البطاقة تبقى `pending_payment` حتى الويب
+ * هوك، فلا تُستثنى.
+ */
+export function rendersReceiptBeforeVerification(receipt) {
+  if (!receipt || typeof receipt !== "object") return false;
+  if (receipt.durable !== true) return false;
+  if (receipt.confirmedByServer !== true) return false;
+  if (String(receipt.paymentMethod || "").toLowerCase() === "card") return false;
+  return String(receipt.status || "").toLowerCase() === "confirmed";
+}
+
+/**
+ * الحالة الابتدائية لشاشة التحقق في صفحة الشكر.
+ * `null` = اعرض الإيصال فورًا؛ نص = اعرض شاشة «التحقق من الطلب».
+ */
+export function initialThankYouVerification({ orderId, receipt } = {}) {
+  const durable = (typeof orderId === "string" && orderId.startsWith("WIND-D-")) || receipt?.durable === true;
+  if (!durable) return null;
+  if (rendersReceiptBeforeVerification(receipt)) return null;
+  return "جاري التحقق من بيانات الطلب.";
+}

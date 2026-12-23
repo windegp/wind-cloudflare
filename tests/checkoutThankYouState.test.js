@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { resolveThankYouState } from "@/lib/checkoutThankYouState";
+import { describe, expect, it } from "vitest";
+import { resolveThankYouState, rendersReceiptBeforeVerification, initialThankYouVerification } from "@/lib/checkoutThankYouState";
 const legacy = "WIND-92581-R7";
 const durable = "WIND-D-12345678-1234-4123-8123-123456789012";
 it("legacy COD/InstaPay redirect with removed pendingOrder never enters durable warning", () => {
@@ -52,4 +52,28 @@ it("only treats card receipts as legacy card confirmations", () => {
   expect(isLegacyCardReceipt({ paymentMethod: "cod" })).toBe(false);
   expect(isLegacyCardReceipt({ paymentMethod: "instapay" })).toBe(false);
   expect(isLegacyCardReceipt(null)).toBe(false);
+});
+
+describe("الإيصال الفوري للطلب المؤكَّد من رد الإرسال", () => {
+  const codReceipt = { orderId: "WIND-D-1", durable: true, paymentMethod: "cod", status: "confirmed", confirmedByServer: true };
+
+  it("COD مؤكَّد من السيرفر: يُرسم الإيصال بلا شاشة تحقق", () => {
+    expect(rendersReceiptBeforeVerification(codReceipt)).toBe(true);
+    expect(initialThankYouVerification({ orderId: "WIND-D-1", receipt: codReceipt })).toBeNull();
+  });
+
+  it("البطاقة: التحقق يبقى كما هو", () => {
+    const cardReceipt = { ...codReceipt, paymentMethod: "card", status: "pending_payment" };
+    expect(rendersReceiptBeforeVerification(cardReceipt)).toBe(false);
+    expect(initialThankYouVerification({ orderId: "WIND-D-1", receipt: cardReceipt })).toBe("جاري التحقق من بيانات الطلب.");
+  });
+
+  it("بلا وسم تأكيد السيرفر: لا إيصال فوري", () => {
+    expect(rendersReceiptBeforeVerification({ ...codReceipt, confirmedByServer: undefined })).toBe(false);
+    expect(initialThankYouVerification({ orderId: "WIND-D-1", receipt: { ...codReceipt, confirmedByServer: undefined } })).toBe("جاري التحقق من بيانات الطلب.");
+  });
+
+  it("طلب قديم (بلا WIND-D-): لا شاشة تحقق أصلًا", () => {
+    expect(initialThankYouVerification({ orderId: "WIND-12345-AB", receipt: null })).toBeNull();
+  });
 });

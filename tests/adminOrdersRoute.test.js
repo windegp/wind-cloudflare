@@ -199,3 +199,31 @@ describe("السلات المتروكة المؤجّلة: ما صار طلبًا
     expect(body.nextCursor).toEqual({ afterCreated: "2026-12-22 10:00:00", afterId: "WIND-A-2" });
   });
 });
+
+describe("تبويب طلبات الموقع: الطلبات الحقيقية فقط", () => {
+  beforeEach(() => {
+    mocks.verifyAdminPermission.mockResolvedValue(ORDERS_AUTH);
+    mocks.get.mockResolvedValue(null);
+  });
+
+  it("مسودة محوَّلة تُستبعَد من «wind» ويبقى الطلب الحقيقي", async () => {
+    mocks.query.mockResolvedValue([
+      { id: "WIND-D-1", data: { Name: "WIND-D-1", "Financial Status": "pending", data_source: "WIND_Web", "Order Number": 1863, Total: 1660, "Created at": "2026-12-23 17:00:00" } },
+      { id: "WIND-A-1", data: { Name: "WIND-A-c368037a", "Financial Status": "converted", data_source: "WIND_Web", attemptOrderId: "WIND-D-1", Total: 1660, "Created at": "2026-12-23 16:58:00" } },
+    ]);
+    const body = await (await call("?tab=wind")).json();
+    expect(body.orders.map((o) => o.id)).toEqual(["WIND-D-1"]);
+    expect(body.orders[0]["Order Number"]).toBe(1863);
+  });
+
+  it("مسودة متروكة تُستبعَد كذلك، وحدود الترقيم تبقى من الصفوف الخام", async () => {
+    mocks.query.mockResolvedValue([
+      { id: "WIND-A-1", data: { Name: "WIND-A-1", "Financial Status": "abandoned", data_source: "WIND_Web", "Created at": "2026-12-23 16:58:00" } },
+      { id: "WIND-D-2", data: { Name: "WIND-D-2", "Financial Status": "pending", data_source: "WIND_Web", "Created at": "2026-12-23 17:00:00" } },
+    ]);
+    const body = await (await call("?tab=wind&limit=2")).json();
+    expect(body.orders.map((o) => o.id)).toEqual(["WIND-D-2"]);
+    expect(body.hasMore).toBe(true);
+    expect(body.nextCursor).toEqual({ afterCreated: "2026-12-23 17:00:00", afterId: "WIND-D-2" });
+  });
+});

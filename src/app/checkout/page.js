@@ -1065,6 +1065,16 @@ export default function CheckoutPage() {
     if (result.status === "pending_payment" && result.iframeData) {
       setIframeData(result.iframeData); setLoading(false);
     } else if (["confirmed", "paid"].includes(result.status)) {
+      // السيرفر أكّد الطلب في هذا الرد نفسه: نحفظ الحالة مع الإيصال ليُرسم
+      // فورًا في صفحة الشكر بلا انتظار فحص إضافي (البطاقة لا تصل هنا مؤكَّدة).
+      const confirmedReceipt = {
+        ...saved,
+        ...(Number.isSafeInteger(result.orderNumber) && result.orderNumber >= 1001 ? { orderNumber: result.orderNumber } : {}),
+        status: result.status,
+        confirmedByServer: true,
+      };
+      sessionStorage.setItem("wind_durable_request_v1", JSON.stringify(confirmedReceipt));
+      localStorage.setItem("pendingOrder", JSON.stringify(confirmedReceipt));
       router.push(`/thank-you?orderId=${payload.orderId}`);
     } else {
       throw new Error("الطلب محفوظ وقيد التحقق. لا تبدأ دفعاً جديداً.");

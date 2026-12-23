@@ -57,10 +57,16 @@ export function compareOrdersDesc(a, b) {
   return ia < ib ? 1 : -1;
 }
 
+// مستند مسودة سلة، لا طلب: حالته `abandoned` (أو `converted` بعد أن صار طلبه
+// حقيقيًا)، أو اسمه `WIND-A-…`/`DRAFT-…`، أو يحمل `attemptOrderId` (مسودة
+// المسار المؤجّل). المسودة تبقى مسودة بعد التحويل — وهذا ما كان يُفلت من
+// التصفية فيظهر في تبويب طلبات الموقع.
 export const isAbandonedDraft = (o) =>
   o?.["Financial Status"] === "abandoned" ||
+  o?.["Financial Status"] === "converted" ||
   o?.["Financial Status"] === "pending_payment" ||
-  (typeof o?.Name === "string" && o.Name.startsWith("DRAFT-"));
+  (typeof o?.Name === "string" && (o.Name.startsWith("DRAFT-") || o.Name.startsWith("WIND-A-"))) ||
+  (typeof o?.attemptOrderId === "string" && o.attemptOrderId.length > 0);
 
 // Would this order be shown on this tab (before the status filter and search)?
 export function isVisibleInTab(o, tab) {

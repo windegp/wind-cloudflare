@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   mergeById, compareOrdersDesc, parseListUrl, buildListUrl,
   loadTabs, saveTabs, loadUi, saveUi, isRestorable, LIST_TTL_MS,
-  fillVisible, nextTarget, pageRows, isVisibleInTab, hasIsoStamp,
+  fillVisible, nextTarget, pageRows, isVisibleInTab, hasIsoStamp, isAbandonedDraft,
 } from "@/lib/ordersListState";
 
 const mem = () => {
@@ -140,5 +140,31 @@ describe("ordersListState", () => {
     expect(pageRows(rows, { hasMore: true, filtersActive: false })).toHaveLength(10);
     expect(pageRows(rows, { hasMore: true, filtersActive: true })).toHaveLength(14);
     expect(pageRows(rows, { hasMore: false, filtersActive: false })).toHaveLength(14);
+  });
+});
+
+describe("مسودة السلة لا تظهر في تبويب طلبات الموقع", () => {
+  const realOrder = { id: "WIND-D-1", Name: "WIND-D-1", "Financial Status": "pending", data_source: "WIND_Web", "Order Number": 1863 };
+  const convertedDraft = { id: "WIND-A-1", Name: "WIND-A-c368037a", "Financial Status": "converted", data_source: "WIND_Web", attemptOrderId: "WIND-D-1", Total: 1660 };
+  const abandonedDraft = { id: "WIND-A-2", Name: "WIND-A-2", "Financial Status": "abandoned", data_source: "WIND_Web", attemptOrderId: "WIND-D-2" };
+
+  it("الطلب الحقيقي يظهر في «wind»", () => {
+    expect(isVisibleInTab(realOrder, "wind")).toBe(true);
+  });
+
+  it("المسودة المحوَّلة لا تظهر في «wind» وتظهر في «abandoned»", () => {
+    expect(isVisibleInTab(convertedDraft, "wind")).toBe(false);
+    expect(isVisibleInTab(convertedDraft, "abandoned")).toBe(true);
+  });
+
+  it("المسودة المتروكة كذلك، والحالة «converted» وحدها تكفي للتصنيف", () => {
+    expect(isVisibleInTab(abandonedDraft, "wind")).toBe(false);
+    expect(isVisibleInTab(abandonedDraft, "abandoned")).toBe(true);
+    expect(isAbandonedDraft({ Name: "WIND-A-9", "Financial Status": "converted" })).toBe(true);
+    expect(isAbandonedDraft({ Name: "WIND-X", "Financial Status": "converted", attemptOrderId: "WIND-D-9" })).toBe(true);
+  });
+
+  it("الطلب الحقيقي لا يُصنَّف مسودة", () => {
+    expect(isAbandonedDraft(realOrder)).toBe(false);
   });
 });

@@ -42,6 +42,23 @@ function parseOffset(value) {
 // عدد أقصى من القراءات لكل صفحة عند فحص المسودات المؤجّلة.
 const MAX_DRAFT_LOOKUPS = 20;
 
+const DRAFT_STATUSES = new Set(["abandoned", "converted"]);
+
+/**
+ * هل هذا الصف مسودة سلة لا طلب؟ المسودة تعيش في `Orders` بنفس المجموعة، لكنها
+ * ليست طلبًا: حالتها `abandoned`/`converted`، أو اسمها `WIND-A-…`/`DRAFT-…`،
+ * أو تحمل `attemptOrderId`. تبويب طلبات الموقع يعرض الطلبات الحقيقية وحدها.
+ */
+function isDraftRow(row) {
+  const data = row?.data || {};
+  const status = String(data["Financial Status"] || "").toLowerCase();
+  const name = typeof data.Name === "string" ? data.Name : "";
+  return DRAFT_STATUSES.has(status)
+    || name.startsWith("WIND-A-")
+    || name.startsWith("DRAFT-")
+    || typeof data.attemptOrderId === "string";
+}
+
 /**
  * السلة المتروكة المؤجّلة التي صار طلبها الحقيقي موجودًا لا تُعرض كسلة متروكة.
  *
@@ -135,7 +152,9 @@ export async function GET(request) {
     const last = rows[rows.length - 1];
     // الصفحة والمؤشّر من الصفوف الخام (فلا تتغيّر حدود الترقيم بالتصفية)،
     // والقائمة المعروضة بلا السلات التي صارت طلبات.
-    const visible = await hideConvertedDrafts(rows);
+    // تبويب طلبات الموقع: الطلبات الحقيقية فقط. المسودات (ومنها المحوَّلة)
+    // مكانها تبويب السلات المتروكة، ولا تُحذف ولا تُعدَّل — تُستبعَد من العرض.
+    const visible = (tab === "wind" ? rows.filter((row) => !isDraftRow(row)) : await hideConvertedDrafts(rows));
     return NextResponse.json({
       success: true,
       orders: visible.map((r) => ({ id: r.id, ...r.data })),
