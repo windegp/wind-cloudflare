@@ -39,10 +39,59 @@ export function accountOrdersWindowStart(now = Date.now()) {
 export const CUSTOMERS_COLLECTION = "Customers";
 
 /** يحوّل "YYYY-MM-DD HH:MM:SS" أو ISO إلى ميلي ثانية، أو null. */
+const CAIRO_TIME_ZONE = "Africa/Cairo";
+const cairoPartsFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: CAIRO_TIME_ZONE, hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
+/** فرق القاهرة عن UTC عند لحظة معيّنة — ساعتان شتاءً وثلاث صيفًا. */
+export function cairoOffsetMs(utcMs) {
+  const parts = cairoPartsFormatter.formatToParts(new Date(utcMs));
+  const value = (type) => Number(parts.find((part) => part.type === type)?.value);
+  const wallAsUtc = Date.UTC(
+    value("year"), value("month") - 1, value("day"),
+    value("hour"), value("minute"), value("second"),
+  );
+  return wallAsUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+/**
+ * «YYYY-MM-DD HH:MM[:SS]» بتوقيت القاهرة → اللحظة الحقيقية.
+ *
+ * هذا هو توقيت كتابة `"Created at"` على الطلبات (`getCairoTimestamp` في
+ * `analytics-helpers.js`). قراءته بتوقيت المنطقة المحلية للتنفيذ — وهي UTC على
+ * Workers — تُزيح كل طلب ساعتين شتاءً وثلاثًا صيفًا.
+ */
+export function parseCairoWallClock(raw) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(raw);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second] = match;
+  const wallAsUtc = Date.UTC(
+    Number(year), Number(month) - 1, Number(day),
+    Number(hour), Number(minute), Number(second || 0),
+  );
+  // تقدير أولي بفرق القاهرة عند اللحظة نفسها، ثم تصحيح واحد يعبر حدود الصيفي.
+  let ms = wallAsUtc - cairoOffsetMs(wallAsUtc);
+  ms = wallAsUtc - cairoOffsetMs(ms);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * وقت الطلب بالميللي ثانية. قيمة بتوقيت صريح (`Z` أو `±HH:MM`) لحظة حقيقية
+ * كما هي (هكذا تُكتب `accountCreatedAt`)، وقيمة بلا منطقة تُقرأ كتوقيت القاهرة.
+ */
 export function parseOrderTime(value) {
   const raw = String(value ?? "").trim();
   if (!raw) return null;
-  const parsed = Date.parse(raw.includes("T") ? raw : raw.replace(" ", "T"));
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  const cairo = parseCairoWallClock(raw);
+  if (cairo !== null) return cairo;
+  const parsed = Date.parse(raw);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
