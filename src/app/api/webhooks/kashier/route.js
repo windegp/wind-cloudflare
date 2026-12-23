@@ -9,6 +9,9 @@ import { doc, setDoc, updateDoc, increment } from "firebase/firestore/lite";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { sendNewOrderNotification } from '@/lib/fcmAdmin';
 import { sendLegacyCardPaidEmails } from '@/lib/legacyCardPaidEmail';
+import { runOrderOutboxInline } from "@/lib/checkoutInlineOutbox";
+import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
+import { dispatchInBackground } from "@/lib/whatsappSend";
 
 // Helper: Cairo-local ISO timestamp matching dashboard query format "YYYY-MM-DD HH:MM:SS"
 
@@ -16,13 +19,37 @@ import { sendLegacyCardPaidEmails } from '@/lib/legacyCardPaidEmail';
 const requestCounts = new Map();
 const processedOrders = new Set();
 
+/**
+ * بعد تطبيق الدفع: نفّذ مهام هذا الطلب في نفس الطلب عبر `waitUntil` — نفس
+ * معالج COD ونفس ضمانات `processCheckoutJob` (حجز + شرط نسخة، فالمهمة المنتهية
+ * تُتجاوز ولا تُرسل مرتين ولو تكرر الويب هوك).
+ *
+ * لا يرمي أبدًا: فشل مهمة يُسجّل ويبقى في مستندها بحالة `retry` ليلتقطه
+ * المُشغّل، ولا يغيّر ردّ كاشير ولا يمسّ الدفع المطبَّق.
+ */
+async function runOrderJobsInline(orderId) {
+  if (typeof orderId !== "string" || !orderId) return;
+  try {
+    await dispatchInBackground(runOrderOutboxInline({ orderId, handlers: checkoutDeliveryHandlers() }));
+  } catch (error) {
+    console.error(JSON.stringify({ event: "kashier_inline_outbox_failed", orderId, code: error?.code || "UNEXPECTED" }));
+  }
+}
+
 export async function POST(request) {
     // Durable mode is opt-in. Once activated, keep this routing enabled while any
     // durable card order is outstanding, even if accepting new orders is paused.
     if (process.env.CHECKOUT_DURABLE_WEBHOOK_ENABLED === "true") {
       try {
-        const result = await durablePaymentWebhook(await request.clone().json(), request.headers.get("x-kashier-signature"));
-        if (result) return NextResponse.json({ code: result.code }, { status: result.status });
+        const body = await request.clone().json();
+        const result = await durablePaymentWebhook(body, request.headers.get("x-kashier-signature"));
+        if (result) {
+          // الدفع طُبِّق: إيميل العميل وإشعار الأدمن والعدّادات تُنفَّذ الآن،
+          // فلا تنتظر مُشغّلًا خارجيًا. أي حالة أخرى (review/awaiting_order/
+          // invalid) لا تُنشئ مهام أصلًا فلا شيء يُنفَّذ.
+          if (result.code === "applied") await runOrderJobsInline(body?.data?.merchantOrderId);
+          return NextResponse.json({ code: result.code }, { status: result.status });
+        }
       } catch (_) {
         console.error(JSON.stringify({ event: "durable_webhook_failed", code: "PAYMENT_RECEIPT_UNRESOLVED" }));
         return NextResponse.json({ error: "PAYMENT_RECEIPT_UNRESOLVED" }, { status: 503 });
