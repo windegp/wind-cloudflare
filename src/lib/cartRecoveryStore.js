@@ -2,7 +2,7 @@
 // من المتصفح). التوكن مفتاح عشوائي غير قابل للتخمين، واللقطة هي تسعير موقّع
 // من السيرفر نفسه وقت التخلي، فمفيش أي ثقة في بيانات جاية من المتصفح.
 
-import { serverOrderStore } from "@/lib/serverOrderStore";
+import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
 import {
   CART_RECOVERY_COLLECTION,
   CART_RECOVERY_ORDER_COLLECTION,
@@ -15,22 +15,95 @@ function generateToken() {
   return crypto.randomUUID();
 }
 
+/** «YYYY-MM-DD HH:MM:SS» بتوقيت القاهرة — نفس صيغة `"Created at"` على الطلبات. */
+function cairoTimestamp(date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
+}
+
+/**
+ * مسودة السلة المتروكة في `Orders` — نفس الحقول التي يقرأها جدول الأدمن
+ * وتكتبها الواجهة القديمة (`checkout/page.js`)، وبلا رقم طلب: المسودة ليست طلبًا.
+ *
+ * التسعير كله من الاقتباس الموقّع الذي حسبه السيرفر، وبيانات التواصل من
+ * المتصفح بعد التعقيم — للتعبئة فقط.
+ */
+export function buildAbandonedDraft({ orderId, quote, contact, createdAt }) {
+  const first = String(contact?.firstName || "").trim();
+  const last = String(contact?.lastName || "").trim();
+  const address = String(contact?.address || "").trim();
+  const landmark = String(contact?.landmark || "").trim();
+  return {
+    Name: orderId,
+    "Billing Name": `${first} ${last}`.trim() || "عميل محتمل",
+    Email: String(contact?.email || "").trim().toLowerCase(),
+    Phone: String(contact?.phone || "").trim(),
+    "Alternate Phone": String(contact?.altPhone || "").trim(),
+    "Shipping Address1": landmark ? `${address} - ${landmark}` : address,
+    "Shipping City": String(contact?.city || "").trim(),
+    "Shipping Province": String(contact?.governorate || "").trim(),
+    "Shipping Zip": String(contact?.postalCode || "").trim(),
+    Subtotal: Number(quote?.subtotal) || 0,
+    Shipping: Number(quote?.shipping) || 0,
+    Total: Number(quote?.total) || 0,
+    Currency: "EGP",
+    "Financial Status": "abandoned",
+    "Created at": createdAt,
+    data_source: "WIND_Web",
+    lineItems: Array.isArray(quote?.lineItems) ? quote.lineItems : [],
+  };
+}
+
 // يحفظ (أو يحدّث) لقطة السلة لنفس رقم الطلب ويرجّع التوكن الثابت ليها.
 // كل حفظ بيحدّث اللقطة والتوقيت، فشباك الـ ٧٢ ساعة يبدأ من آخر نشاط للعميل.
-export async function saveCartRecovery({ orderId, quote, contact, now = () => new Date() }) {
-  const existing = await serverOrderStore.get(CART_RECOVERY_ORDER_COLLECTION, orderId);
+export async function saveCartRecovery({
+  orderId, quote, contact, now = () => new Date(), store = serverOrderStore,
+}) {
+  const existing = await store.get(CART_RECOVERY_ORDER_COLLECTION, orderId);
   const existingToken = existing?.data?.token;
   const hasValidToken = isValidRecoveryToken(existingToken);
   const token = hasValidToken ? existingToken.trim() : generateToken();
-  const timestamp = now().toISOString();
+  const nowDate = now();
+  const timestamp = nowDate.toISOString();
 
   // commit يرفض أي كتابة بدون precondition: create لمستند جديد أو version
   // لمستند موجود (ORDER_PRECONDITION_REQUIRED).
   const existingRecovery = hasValidToken
-    ? await serverOrderStore.get(CART_RECOVERY_COLLECTION, token)
+    ? await store.get(CART_RECOVERY_COLLECTION, token)
     : null;
 
-  await serverOrderStore.commit([
+  // مسودة السلة المتروكة في Orders — قراءة واحدة إضافية، والكتابة محروسة:
+  // مستند صار طلبًا حقيقيًا لا يُلمس، ومسودة موجودة تُحدَّث بالتوكن وحده.
+  let existingDraft = null;
+  try {
+    existingDraft = await store.get("Orders", orderId);
+  } catch (_) {
+    existingDraft = null;
+  }
+  const draftIsRealOrder = Boolean(existingDraft)
+    && String(existingDraft.data?.["Financial Status"] || "").toLowerCase() !== "abandoned";
+  const draftWrite = draftIsRealOrder
+    ? null
+    : existingDraft
+      ? { collection: "Orders", id: orderId, version: existingDraft.version, merge: true, data: { recoveryToken: token } }
+      : {
+        collection: "Orders",
+        id: orderId,
+        create: true,
+        data: {
+          ...buildAbandonedDraft({
+            orderId, quote, contact: sanitizeRecoveryContact(contact), createdAt: cairoTimestamp(nowDate),
+          }),
+          recoveryToken: token,
+        },
+      };
+
+  const recoveryWrites = [
     {
       collection: CART_RECOVERY_ORDER_COLLECTION,
       id: orderId,
@@ -50,7 +123,18 @@ export async function saveCartRecovery({ orderId, quote, contact, now = () => ne
       },
       ...(existingRecovery ? { version: existingRecovery.version } : { create: true }),
     },
-  ]);
+  ];
+
+  try {
+    await store.commit(draftWrite ? [...recoveryWrites, draftWrite] : recoveryWrites);
+  } catch (error) {
+    // سباق: المستند صار طلبًا حقيقيًا بين القراءة والكتابة (ALREADY_EXISTS أو
+    // تعارض نسخة). اللقطة وحدها تُحفظ، فلا يضيع لينك الاسترجاع ولا يُمس الطلب.
+    const conflict = error instanceof OrderStoreError
+      && (error.code === "ORDER_WRITE_CONFLICT" || error.code === "ORDER_PRECONDITION_REQUIRED");
+    if (!draftWrite || !conflict) throw error;
+    await store.commit(recoveryWrites);
+  }
 
   return token;
 }

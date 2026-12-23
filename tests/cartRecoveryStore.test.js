@@ -16,7 +16,8 @@ vi.mock("@/lib/serverOrderStore", () => ({
   },
 }));
 
-import { getCartRecovery, saveCartRecovery } from "@/lib/cartRecoveryStore";
+import { buildAbandonedDraft, getCartRecovery, saveCartRecovery } from "@/lib/cartRecoveryStore";
+import { OrderStoreError } from "@/lib/serverOrderStore";
 import { RECOVERY_WINDOW_MS } from "@/lib/cartRecovery";
 
 const QUOTE = { total: 500, cartItems: [{ id: "P1", qty: 1 }] };
@@ -40,7 +41,7 @@ describe("saveCartRecovery", () => {
     expect(token).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     expect(storeMocks.commit).toHaveBeenCalledTimes(1);
     const writes = storeMocks.commit.mock.calls[0][0];
-    expect(writes).toHaveLength(2);
+    expect(writes).toHaveLength(3);
     const byToken = writes.find((write) => write.collection === "WindCartRecovery");
     expect(byToken.id).toBe(token);
     expect(byToken.data.quote).toEqual(QUOTE);
@@ -59,11 +60,13 @@ describe("saveCartRecovery", () => {
     storeMocks.commit.mockClear();
     storeMocks.get
       .mockResolvedValueOnce({ data: { token: "123e4567-e89b-42d3-a456-426614174000" }, version: "v1" })
-      .mockResolvedValueOnce({ data: { orderId: "WIND-12345-AB", quote: QUOTE }, version: "v2" });
+      .mockResolvedValueOnce({ data: { orderId: "WIND-12345-AB", quote: QUOTE }, version: "v2" })
+      .mockResolvedValueOnce({ data: { "Financial Status": "abandoned" }, version: "v3" });
     await saveCartRecovery({ orderId: "WIND-12345-AB", quote: QUOTE });
     const writes = storeMocks.commit.mock.calls[0][0];
     expect(writes[0].version).toBe("v1");
     expect(writes[1].version).toBe("v2");
+    expect(writes[2].version).toBe("v3");
     expect(writes.every((write) => !write.create)).toBe(true);
   });
 
@@ -145,5 +148,125 @@ describe("getCartRecovery", () => {
 
     storeMocks.get.mockResolvedValue({ data: { orderId: "WIND-1" } });
     expect(await getCartRecovery("123e4567-e89b-42d3-a456-426614174000")).toBeNull();
+  });
+});
+
+describe("مسودة السلة المتروكة في Orders", () => {
+  const ORDER_ID = "WIND-12345-AB";
+  const NOW = () => new Date("2026-11-26T10:00:00.000Z");
+  const QUOTE_FULL = {
+    total: 500, subtotal: 460, shipping: 40,
+    lineItems: [{ productTitle: "قميص", quantity: 1, price: 460, selectedSize: "M", selectedColor: "أسود" }],
+  };
+  const CONTACT = {
+    firstName: " إسلام ", lastName: "عبدالحكيم", email: "Islam@Example.com ",
+    phone: "01000000001", address: "١٢ شارع", landmark: "أمام المسجد",
+    city: "القاهرة", governorate: "القاهرة", postalCode: "11511",
+  };
+
+  beforeEach(() => {
+    storeMocks.get.mockReset();
+    storeMocks.commit.mockReset();
+    storeMocks.commit.mockResolvedValue({});
+  });
+
+  it("تُكتب مرة واحدة في نفس الـcommit مع الحقول التي يقرأها الأدمن", async () => {
+    storeMocks.get.mockResolvedValue(null);
+
+    const token = await saveCartRecovery({ orderId: ORDER_ID, quote: QUOTE_FULL, contact: CONTACT, now: NOW });
+
+    expect(storeMocks.commit).toHaveBeenCalledTimes(1);
+    const writes = storeMocks.commit.mock.calls[0][0];
+    expect(writes).toHaveLength(3);
+    const draft = writes[2];
+    expect(draft.collection).toBe("Orders");
+    expect(draft.id).toBe(ORDER_ID);
+    expect(draft.create).toBe(true);
+    expect(draft.data).toMatchObject({
+      Name: ORDER_ID,
+      "Billing Name": "إسلام عبدالحكيم",
+      Email: "islam@example.com",
+      Phone: "01000000001",
+      "Shipping Address1": "١٢ شارع - أمام المسجد",
+      "Shipping City": "القاهرة",
+      "Shipping Province": "القاهرة",
+      "Shipping Zip": "11511",
+      Subtotal: 460,
+      Shipping: 40,
+      Total: 500,
+      Currency: "EGP",
+      "Financial Status": "abandoned",
+      "Created at": "2026-11-26 12:00:00",
+      data_source: "WIND_Web",
+      recoveryToken: token,
+    });
+    expect(draft.data.lineItems).toEqual(QUOTE_FULL.lineItems);
+    // اللقطة كما كانت، بلا تغيير في شكلها.
+    const snapshot = writes.find((write) => write.collection === "WindCartRecovery");
+    expect(snapshot.data.quote).toEqual(QUOTE_FULL);
+    expect(snapshot.data.anchor).toBe("2026-11-26T10:00:00.000Z");
+  });
+
+  it("إعادة الحفظ لا تمسّ المسودة: التوكن وحده يُحدَّث", async () => {
+    const existingToken = "123e4567-e89b-42d3-a456-426614174000";
+    storeMocks.get
+      .mockResolvedValueOnce({ data: { token: existingToken }, version: "v1" })
+      .mockResolvedValueOnce({ data: { orderId: ORDER_ID, quote: QUOTE_FULL }, version: "v2" })
+      .mockResolvedValueOnce({ data: { "Financial Status": "abandoned", Total: 999, "Created at": "2026-11-20 09:00:00" }, version: "v9" });
+
+    await saveCartRecovery({ orderId: ORDER_ID, quote: QUOTE_FULL, contact: CONTACT, now: NOW });
+
+    const draft = storeMocks.commit.mock.calls[0][0][2];
+    expect(draft.version).toBe("v9");
+    expect(draft.merge).toBe(true);
+    expect(draft.data).toEqual({ recoveryToken: existingToken });
+  });
+
+  it("مستند صار طلبًا حقيقيًا لا يُلمس إطلاقًا", async () => {
+    storeMocks.get
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ data: { "Financial Status": "paid", Total: 500 }, version: "v5" });
+
+    await saveCartRecovery({ orderId: ORDER_ID, quote: QUOTE_FULL, contact: CONTACT, now: NOW });
+
+    const writes = storeMocks.commit.mock.calls[0][0];
+    expect(writes).toHaveLength(2);
+    expect(writes.some((write) => write.collection === "Orders")).toBe(false);
+  });
+
+  it("تعارض أثناء الكتابة: لا كتابة نصفية، واللقطة تُحفظ وحدها", async () => {
+    storeMocks.get.mockResolvedValue(null);
+    storeMocks.commit
+      .mockRejectedValueOnce(new OrderStoreError("ORDER_WRITE_CONFLICT", 409))
+      .mockResolvedValueOnce({});
+
+    const token = await saveCartRecovery({ orderId: ORDER_ID, quote: QUOTE_FULL, contact: CONTACT, now: NOW });
+
+    expect(token).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(storeMocks.commit).toHaveBeenCalledTimes(2);
+    const retry = storeMocks.commit.mock.calls[1][0];
+    expect(retry).toHaveLength(2);
+    expect(retry.some((write) => write.collection === "Orders")).toBe(false);
+  });
+
+  it("خطأ غير تعارض: يُرمى كما هو بلا إعادة محاولة", async () => {
+    storeMocks.get.mockResolvedValue(null);
+    storeMocks.commit.mockRejectedValueOnce(new OrderStoreError("ORDER_STORAGE_UNAVAILABLE", 503));
+
+    await expect(saveCartRecovery({ orderId: ORDER_ID, quote: QUOTE_FULL, contact: CONTACT, now: NOW }))
+      .rejects.toMatchObject({ code: "ORDER_STORAGE_UNAVAILABLE" });
+    expect(storeMocks.commit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("buildAbandonedDraft", () => {
+  it("بلا بيانات تواصل: اسم بديل وبلا رقم طلب", () => {
+    const draft = buildAbandonedDraft({
+      orderId: "WIND-1", quote: { total: 10 }, contact: {}, createdAt: "2026-11-26 12:00:00",
+    });
+    expect(draft["Billing Name"]).toBe("عميل محتمل");
+    expect(draft["Financial Status"]).toBe("abandoned");
+    expect(draft.lineItems).toEqual([]);
+    expect(draft["Order Number"]).toBeUndefined();
   });
 });
