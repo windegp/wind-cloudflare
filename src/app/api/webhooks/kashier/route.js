@@ -19,6 +19,10 @@ import { dispatchInBackground } from "@/lib/whatsappSend";
 const requestCounts = new Map();
 const processedOrders = new Set();
 
+// حقول لا يُقبل الويب هوك إلا إذا كان التوقيع يغطيها؛ غير الموقَّع منها يمكن تغييره.
+// كلها ضمن signatureKeys في توثيق كاشير.
+const REQUIRED_SIGNED_KEYS = ["merchantOrderId", "transactionId", "amount", "currency", "status", "transactionResponseCode"];
+
 /**
  * بعد تطبيق الدفع: نفّذ مهام هذا الطلب في نفس الطلب عبر `waitUntil` — نفس
  * معالج COD ونفس ضمانات `processCheckoutJob` (حجز + شرط نسخة، فالمهمة المنتهية
@@ -85,16 +89,19 @@ export async function POST(request) {
         }
 
         // التحقق من صحة التوقيع
-        const isValid = await verifyWebhookSignature(data, kashierSignature);
+        const coversRequired = Array.isArray(data?.signatureKeys) &&
+            REQUIRED_SIGNED_KEYS.every((key) => data.signatureKeys.includes(key));
+        const isValid = coversRequired && await verifyWebhookSignature(data, kashierSignature);
 
         if (!isValid) {
-            console.error(JSON.stringify({ event: "kashier_webhook_rejected", reason: "INVALID_SIGNATURE", orderId: orderId || null, kashierEvent: event || null, status: data?.status || null }));
+            console.error(JSON.stringify({ event: "kashier_webhook_rejected", reason: coversRequired ? "INVALID_SIGNATURE" : "REQUIRED_FIELDS_NOT_SIGNED", orderId: orderId || null, kashierEvent: event || null, status: data?.status || null }));
             const response = unauthorizedError('Invalid webhook signature');
             return NextResponse.json(response.body, { status: response.status });
         }
 
+        // الدفعة الناجحة وحدها تحجز الأوردر: حدث فاشل أو معلّق لا يحجب نجاحًا يأتي بعده.
         // 🛡️ إضافة الأوردر لقائمة "قيد التنفيذ" لمدة 5 دقائق لمنع التكرار
-        if (orderId) {
+        if (orderId && event === 'pay' && data.status === 'SUCCESS') {
             processedOrders.add(orderId);
             setTimeout(() => processedOrders.delete(orderId), 300000); 
         }

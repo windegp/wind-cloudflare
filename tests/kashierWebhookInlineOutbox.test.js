@@ -32,7 +32,7 @@ const seed = (collection, id, data) => h.docs.set(docKey(collection, id), { data
 
 const body = (orderId = ORDER) => ({
   event: "pay",
-  data: { merchantOrderId: orderId, transactionId: "TX-1", amount: "1660.00", currency: "EGP", status: "SUCCESS", transactionResponseCode: "00", signatureKeys: [] },
+  data: { merchantOrderId: orderId, transactionId: "TX-1", amount: "1660.00", currency: "EGP", status: "SUCCESS", transactionResponseCode: "00", signatureKeys: ["merchantOrderId", "transactionId", "amount", "currency", "status", "transactionResponseCode"] },
 });
 
 const call = () => POST(new Request("https://windeg.com/api/webhooks/kashier", {

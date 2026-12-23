@@ -32,7 +32,7 @@ const call = (data, sig = "ok", event = "pay") =>
   POST(new Request("https://windeg.com/api/webhooks/kashier", { method: "POST",
     headers: { "x-kashier-signature": sig, "cf-connecting-ip": `1.1.1.${++n}` },
     body: JSON.stringify({ event, data }) }));
-const pay = (id) => ({ merchantOrderId: id, status: "SUCCESS", amount: 100, currency: "EGP", transactionId: "tx1", signatureKeys: [] });
+const pay = (id) => ({ merchantOrderId: id, status: "SUCCESS", amount: 100, currency: "EGP", transactionId: "tx1", signatureKeys: ["merchantOrderId", "transactionId", "amount", "currency", "status", "transactionResponseCode"] });
 
 beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
@@ -95,4 +95,22 @@ it("still asks the email helper for an already-paid order so a missed email can 
 it("logs ORDER_NOT_FOUND for an unknown merchantOrderId", async () => {
   expect((await call(pay("NOPE"))).status).toBe(200);
   expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ORDER_NOT_FOUND"));
+});
+
+it.each(["FAILURE", "PENDING"])("a %s event does not block the successful payment that follows", async (status) => {
+  const id = `R-${status}`;
+  store[`Orders/${id}`] = { "Financial Status": "pending_payment", Total: 100, Currency: "EGP" };
+  await call({ ...pay(id), status });
+  expect(store[`Orders/${id}`]["Financial Status"]).toBe("pending_payment");
+  await call(pay(id));
+  expect(store[`Orders/${id}`]["Financial Status"]).toBe("paid");
+});
+
+it.each(["merchantOrderId", "transactionId", "amount", "currency", "status", "transactionResponseCode"])("rejects a webhook whose signature does not cover %s", async (field) => {
+  const id = `U-${field}`;
+  store[`Orders/${id}`] = { "Financial Status": "pending_payment", Total: 100, Currency: "EGP" };
+  const data = pay(id);
+  data.signatureKeys = data.signatureKeys.filter((key) => key !== field);
+  expect((await call(data)).status).toBe(401);
+  expect(store[`Orders/${id}`]["Financial Status"]).toBe("pending_payment");
 });
