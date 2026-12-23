@@ -38,6 +38,10 @@ vi.mock("@/lib/checkoutPaymentSetup", () => ({
   checkoutIframeData: mocks.checkoutIframeData,
 }));
 vi.mock("@/lib/serverOrderStore", () => ({ assertOrderStoreConfiguration: mocks.assertOrderStoreConfiguration }));
+// مهام الطلب تُنفَّذ داخل نفس الطلب بعد الحفظ — لا تُشغَّل هنا فعليًا.
+vi.mock("@/lib/checkoutDeliveryHandlers", () => ({ checkoutDeliveryHandlers: () => ({}) }));
+vi.mock("@/lib/checkoutInlineOutbox", () => ({ runOrderOutboxInline: vi.fn(async () => ({})) }));
+vi.mock("@/lib/whatsappSend", () => ({ dispatchInBackground: vi.fn(async (p) => { await p; return { background: false }; }) }));
 vi.mock("@/lib/bostaCheckoutArea", () => ({ resolveCheckoutBostaArea: mocks.resolveCheckoutBostaArea }));
 vi.mock("@/lib/accountFlags", () => ({ isAccountOtpEnabled: () => false }));
 vi.mock("@/lib/otpStore", () => ({ readSession: mocks.readSession }));

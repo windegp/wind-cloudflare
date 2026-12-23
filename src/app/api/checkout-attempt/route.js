@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/apiGuards";
 import { persistVerifiedCheckout, CheckoutPersistenceError } from "@/lib/durableCheckout";
 import { assertCheckoutPaymentConfiguration, checkoutIframeData } from "@/lib/checkoutPaymentSetup";
+import { dispatchInBackground } from "@/lib/whatsappSend";
+import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
+import { runOrderOutboxInline } from "@/lib/checkoutInlineOutbox";
 import { assertOrderStoreConfiguration } from "@/lib/serverOrderStore";
 import { resolveCheckoutBostaArea } from "@/lib/bostaCheckoutArea";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
@@ -65,6 +68,16 @@ export async function POST(request) {
     const result = accountPhone
       ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, accountPhone })
       : await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined });
+    // مهام الطلب (عدّادات العميل، إيميل الأدمن، إيميل العميل، إشعار الدفع) كانت
+    // تنتظر مُشغّلًا دوريًا. الآن تُنفَّذ في نفس الطلب بعد نجاح الـcommit عبر
+    // waitUntil: الإيميل والتأكيد في لحظتهما، والرد لا يتأخر، والمُشغّل يبقى
+    // شبكة أمان للفشل فقط. طلب البطاقة لا ينشئ مهام، فلا شيء يُنفَّذ هنا.
+    if (result.paymentMethod !== "card") {
+      await dispatchInBackground(runOrderOutboxInline({
+        orderId: result.orderId,
+        handlers: checkoutDeliveryHandlers(),
+      }));
+    }
     const iframeData = result.paymentMethod === "card" && result.status === "pending_payment"
       ? await checkoutIframeData(result.orderId, result.financials.total) : undefined;
     return NextResponse.json({ success: true, orderId: result.orderId, ...(result.orderNumber ? { orderNumber: result.orderNumber } : {}), status: result.status, replay: result.replay, iframeData }, { headers });
