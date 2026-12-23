@@ -78,10 +78,11 @@ describe("stampAccountLogin", () => {
     const spy = vi.spyOn(store, "query");
     const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
     expect(result).toEqual({ stamped: false, reason: "already_set" });
-    // استعلام واحد لكل صيغة هاتف (حدّ صف واحد)، ولا احتياطي بطيء لأن النتيجة فارغة لا مرفوضة.
+    // استعلام واحد لكل صيغة هاتف، ولا احتياطي بطيء لأن النتيجة فارغة لا مرفوضة.
     expect(spy.mock.calls.length).toBeLessThanOrEqual(4);
     const [, options] = spy.mock.calls[0];
-    expect(options.limit).toBe(1);
+    // عشر قراءات بدل واحدة: أول مستند قد يكون سلة متروكة، وتاريخ الحساب لا يُبنى عليها.
+    expect(options.limit).toBe(10);
     expect(options.filters[1]).toMatchObject({ field: "Created at", op: "LESS_THAN" });
     expect(store.commits).toEqual([]);
   });
