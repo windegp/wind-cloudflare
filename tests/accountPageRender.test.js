@@ -24,6 +24,7 @@ vi.mock("@/lib/accountOrders", () => ({
   describeError: (error) => `${error?.name || "Error"}: ${error?.message || ""}`,
   readAccountCreatedAtDetailed: vi.fn(async () => ({ value: null, error: "", detail: "" })),
   readOldestOrderTime: vi.fn(async () => Date.parse("2026-06-01T12:00:00Z")),
+  resolveAccountDateMs: vi.fn(async () => ({ ms: Date.parse("2026-06-01T12:00:00Z"), source: "oldest_order" })),
   listAccountOrders: vi.fn(async () => ({ orders: [], nextCursor: null })),
 }));
 

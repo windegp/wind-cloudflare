@@ -15,7 +15,7 @@ import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { listAccountOrders, readAccountCreatedAtDetailed, readOldestOrderTime } from "@/lib/accountOrders";
+import { listAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs } from "@/lib/accountOrders";
 import LogoutButton from "@/components/account/LogoutButton";
 import OrderDetails from "@/app/account/OrderDetails";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
@@ -68,11 +68,10 @@ export default async function AccountPage({ searchParams }) {
   try {
     const dateRead = await readAccountCreatedAtDetailed(phone);
     accountCreatedAt = dateRead.value;
-    memberSinceMs = accountCreatedAt ? Date.parse(accountCreatedAt) : null;
-    if (!Number.isFinite(memberSinceMs)) {
-      memberSinceMs = await readOldestOrderTime(phone);
-    }
-    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, cursor });
+    // المصدر واحد للعرض والتعتيم: المخزَّن، وإلا أقدم طلب — بلا كتابة.
+    const accountDate = await resolveAccountDateMs(phone, { accountCreatedAt });
+    memberSinceMs = accountDate.ms;
+    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs: accountDate.ms, cursor });
     orders = page.orders;
     nextCursor = page.nextCursor;
     ordersError = page.error || "";

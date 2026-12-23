@@ -51,6 +51,8 @@ describe("GET /api/account/diagnose", () => {
     expect(body.readOnly).toBe(true);
     expect(body.account.storedValue).toBe(STORED);
     expect(body.account.storedMs).toBe(Date.parse(STORED));
+    expect(body.account.source).toBe("stored");
+    expect(body.account.resolvedMs).toBe(Date.parse(STORED));
     expect(body.variants).toEqual([PHONE, "+201055351494", "201055351494", "00201055351494"]);
     expect(body.assumedOrderTimeZone).toBe("Africa/Cairo");
     expect(body.oldestOrder.orderNumber).toBe(1862);
@@ -80,6 +82,17 @@ describe("GET /api/account/diagnose", () => {
     const response = await call();
     expect(response.status).toBe(401);
     expect(mocks.store.query).not.toHaveBeenCalled();
+  });
+
+  it("لا تاريخ مخزَّن: المصدر أقدم طلب والقرار غير معتَّم", async () => {
+    mocks.store.get.mockResolvedValue({ data: {}, version: "v1" });
+    const response = await call();
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.account.storedValue).toBeNull();
+    expect(body.account.source).toBe("oldest_order");
+    expect(body.account.resolvedMs).toBe(Date.parse("2026-12-22T16:30:00Z"));
+    expect(body.decision).toEqual({ orderNumber: 1862, masked: false, reason: "order_at_or_after_account" });
   });
 
   it("فشل استعلام الطلبات يظهر كخطأ ولا يُسقط الرد", async () => {

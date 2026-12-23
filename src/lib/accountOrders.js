@@ -165,6 +165,23 @@ export async function readOldestOrderTime(phone, { store = serverOrderStore } = 
 }
 
 /**
+ * تاريخ الحساب الفعلي المستخدم في التعتيم والعرض: المخزَّن إن وُجد، وإلا أقدم
+ * طلب، وإلا لا شيء.
+ *
+ * لماذا القراءة وليست الكتابة: الختم عند الدخول لا ينشئ مستند عميل (قرار
+ * متعمَّد)، فحساب بلا مستند يبقى بلا `accountCreatedAt` مهما دخل. وقراءة أقدم
+ * طلب هنا تُصلح كل حساب في هذه الحالة بلا هجرة وبلا كتابة، وتكلف استعلامًا
+ * واحدًا **فقط** حين يكون الحقل غائبًا.
+ */
+export async function resolveAccountDateMs(phone, { accountCreatedAt = null, store = serverOrderStore } = {}) {
+  const storedMs = parseOrderTime(accountCreatedAt);
+  if (storedMs !== null) return { ms: storedMs, source: "stored" };
+  const oldestMs = await readOldestOrderTime(phone, { store }).catch(() => null);
+  if (oldestMs !== null) return { ms: oldestMs, source: "oldest_order" };
+  return { ms: null, source: "none" };
+}
+
+/**
  * طلبات الحساب: مطابقة الهاتف + بعد تاريخ إنشاء الحساب.
  * بترجع حقول العرض فقط، وبلا أي بيانات اتصال أو عنوان.
  */
@@ -251,12 +268,16 @@ export async function listAccountOrders(options = {}) {
 }
 
 async function listAccountOrdersInner({
-  phone, rawPhone = "", accountCreatedAt, now = Date.now(), cursor = null,
+  phone, rawPhone = "", accountCreatedAt, accountDateMs, now = Date.now(), cursor = null,
   pageSize = ACCOUNT_ORDERS_PAGE_SIZE, store = serverOrderStore,
 } = {}) {
   if (!phone) return { orders: [], nextCursor: null };
   const windowStart = accountOrdersWindowStart(now);
-  const accountMs = parseOrderTime(accountCreatedAt);
+  // تاريخ الحساب: المخزَّن، وإلا أقدم طلب (بلا كتابة). يُمرَّر محسوبًا من الصفحة
+  // حتى لا يتكرر الاستعلام نفسه مرتين في تحميل واحد.
+  const accountMs = Number.isFinite(accountDateMs)
+    ? accountDateMs
+    : (await resolveAccountDateMs(phone, { accountCreatedAt, store })).ms;
   const size = Math.min(Math.max(Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE, 1), ACCOUNT_ORDERS_MAX_PAGE_SIZE);
   // الاستعلام المرتّب يحتاج فهرسًا مركّبًا (Phone + Created at). إن غاب الفهرس
   // أو رفض Firestore شكل الاستعلام، لا يجوز أن تسقط الصفحة كلها: نعود لقراءة
