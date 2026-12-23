@@ -112,12 +112,16 @@ describe("listAccountOrders", () => {
     expect(after.status).toBe("paid");
   });
 
-  it("بلا تاريخ إنشاء حساب لا يُعتَّم شيء، والنافذة وحدها تحكم", async () => {
+  it("بلا تاريخ إنشاء حساب: يُعتَّم الطلب — فشل مغلق (تغيّرت السياسة)", async () => {
+    // كان الاختبار يتوقع العكس: بلا تاريخ حساب لا يُعتَّم شيء. هذا كان فشلًا
+    // مفتوحًا: هاتف مُعاد استخدامه كان يرى رقم الطلب وحالته وتفاصيله. الآن
+    // غياب التاريخ = عدم إثبات الملكية = تعتيم.
     const store = makeStore([row("A", "2026-12-21 09:00:00")]);
     const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
     expect(orders).toHaveLength(1);
-    expect(orders[0].masked).toBe(false);
-    expect(orders[0].orderNumber).toBe(1852);
+    expect(orders[0].masked).toBe(true);
+    expect(orders[0].orderNumber).toBeNull();
+    expect(orders[0].status).toBe("");
   });
 
   it("caps the list at the limit and returns display fields only", async () => {
@@ -393,5 +397,71 @@ describe("«عضو منذ» من أقدم طلب", () => {
   it("يرجع null إن لم يوجد طلب", async () => {
     const at = await readOldestOrderTime(PHONE, { store: { query: vi.fn(async () => []) } });
     expect(at).toBeNull();
+  });
+});
+
+describe("التعتيم يفشل مغلقًا: هاتف مُعاد استخدامه أو تاريخ مجهول", () => {
+  const items = [{ productTitle: "قميص", price: 100, quantity: 1 }];
+
+  it("طلب سبق إنشاء الحساب: معتَّم — بلا رقم ولا حالة ولا منتجات", async () => {
+    const rows = [row("OLD", "2026-11-01 09:00:00", { lineItems: items, "Order Number": 1850 })];
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows) });
+    expect(orders[0].masked).toBe(true);
+    expect(orders[0].orderNumber).toBeNull();
+    expect(orders[0].status).toBe("");
+    expect(orders[0].items).toEqual([]);
+    expect(orders[0].subtotal).toBe(0);
+    expect(orders[0].total).toBe(100);
+  });
+
+  it("accountCreatedAt غائب: كل الطلبات معتَّمة، لا مكشوفة", async () => {
+    const rows = [row("A", "2026-12-21 09:00:00", { lineItems: items, "Order Number": 1862 })];
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store: makeStore(rows) });
+    expect(orders[0].masked).toBe(true);
+    expect(orders[0].orderNumber).toBeNull();
+    expect(orders[0].status).toBe("");
+    expect(orders[0].items).toEqual([]);
+  });
+
+  it("accountCreatedAt غير قابل للقراءة: معتَّم كذلك", async () => {
+    const rows = [row("A", "2026-12-21 09:00:00", { lineItems: items, "Order Number": 1862 })];
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: "not a date", now: NOW, store: makeStore(rows) });
+    expect(orders[0].masked).toBe(true);
+    expect(orders[0].orderNumber).toBeNull();
+    expect(orders[0].items).toEqual([]);
+  });
+
+  it("تاريخ الطلب غائب أو مشوّه: الصف لا يُعرض إطلاقًا", async () => {
+    const rows = [
+      row("NO_DATE", "", { lineItems: items, "Order Number": 1863 }),
+      { id: "GARBAGE", data: { "Created at": "٣٢/١٣/٢٠٢٦", "Order Number": 1864, lineItems: items } },
+      row("OK", "2026-12-21 09:00:00"),
+    ];
+    const { orders, hiddenOrders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows) });
+    expect(orders.map((o) => o.id)).toEqual(["OK"]);
+    expect(hiddenOrders).toEqual([]);
+  });
+
+  it("رقم بصيغة غير مطبَّعة على المستند: لا يُطابق فلا يُعرض — ولا يُكشف", async () => {
+    const rows = [row("SPACED", "2026-12-21 09:00:00", { Phone: "0102 662 8476", lineItems: items })];
+    const store = {
+      query: vi.fn(async (collection, options) => {
+        // المستند لا يطابق أي صيغة نرسلها: الصيغ كلها بلا مسافات.
+        return options?.filters?.[0]?.value === "0102 662 8476" ? rows : [];
+      }),
+    };
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    expect(orders).toEqual([]);
+  });
+
+  it("صيغة دولية على المستند تُطابَق وتُعتَّم كالمعتاد", async () => {
+    const rows = [row("INTL", "2026-12-21 09:00:00", { Phone: "+201026628476", lineItems: items, "Order Number": 1865 })];
+    const store = {
+      query: vi.fn(async (collection, options) => (options?.filters?.[0]?.value === "+201026628476" ? rows : [])),
+    };
+    const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
+    expect(orders.map((o) => o.id)).toEqual(["INTL"]);
+    expect(orders[0].masked).toBe(false);
+    expect(orders[0].orderNumber).toBe(1865);
   });
 });

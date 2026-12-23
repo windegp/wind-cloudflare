@@ -125,7 +125,13 @@ function mapOrderRow(row, accountMs) {
   const createdAtMs = parseOrderTime(data["Created at"]);
   const orderNumber = Number.isSafeInteger(Number(data["Order Number"])) ? Number(data["Order Number"]) : null;
   // طلب سبق إنشاء الحساب: يبقى مرئيًا داخل النافذة، لكن بلا رقم وبلا حالة.
-  const masked = accountMs !== null && createdAtMs !== null && createdAtMs < accountMs;
+  // فشل مغلق: التعتيم يحتاج إثباتين — تاريخ إنشاء الحساب وتاريخ الطلب.
+  // إن غاب أحدهما أو تعذّر قراءته، لا نستطيع أن نقول إن الطلب لهذا الحساب،
+  // فنُخفِي رقم الطلب وحالته ومنتجاته (يبقى التاريخ والإجمالي فقط).
+  // النسخة السابقة كانت تفشل مفتوحة: `accountMs !== null && …` تعني أن غياب
+  // تاريخ الحساب يجعل كل الطلبات غير معتَّمة برقمها وحالتها وتفاصيلها.
+  const ownershipKnown = accountMs !== null && createdAtMs !== null;
+  const masked = !ownershipKnown || createdAtMs < accountMs;
   // الفاتورة تأتي من المستند نفسه الذي قرأه الاستعلام: لا قراءة إضافية للفتح.
   const items = masked || !Array.isArray(data.lineItems) ? [] : data.lineItems
     .map((item) => ({
