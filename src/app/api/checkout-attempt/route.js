@@ -36,9 +36,24 @@ export async function POST(request) {
   try {
     const body = await request.json(); orderId = body?.orderId;
     assertOrderStoreConfiguration();
-    if (process.env.FIREBASE_PROJECT_ID !== "wind-reviews" || process.env.CHECKOUT_RECOVERY_ENABLED !== "true" ||
-        process.env.CHECKOUT_DURABLE_WEBHOOK_ENABLED !== "true" || (process.env.CHECKOUT_RECOVERY_SECRET || "").length < 32) {
+    // ── بوابات مستقلة، لا شرط واحد ──
+    // كان المسار يرفض العمل إلا إذا كانت الاستعادة والويب هوك والسرّ كلها
+    // مضبوطة، فلم يكن ممكنًا تشغيل الربط وحده. الآن لكل مرحلة بوابتها:
+    //   • المسار المؤجّل: يحتاج المشروع الصحيح فقط.
+    //   • الاستعادة: تحتاج علمها + سرًّا بطول ٣٢ على الأقل.
+    //   • الويب هوك: يحتاجه **الدفع بالبطاقة** وحده، لأن إيصال كاشير لا يصل
+    //     بدونه فيبقى الطلب معلّقًا إلى الأبد. الدفع عند الاستلام لا يحتاجه.
+    const recoveryEnabled = process.env.CHECKOUT_RECOVERY_ENABLED === "true";
+    const webhookEnabled = process.env.CHECKOUT_DURABLE_WEBHOOK_ENABLED === "true";
+    if (process.env.FIREBASE_PROJECT_ID !== "wind-reviews") {
       throw new Error("DURABLE_CHECKOUT_PREREQUISITES_NOT_CONFIGURED");
+    }
+    if (recoveryEnabled && (process.env.CHECKOUT_RECOVERY_SECRET || "").length < 32) {
+      throw new Error("DURABLE_CHECKOUT_PREREQUISITES_NOT_CONFIGURED");
+    }
+    if (body?.paymentMethod === "card" && !webhookEnabled) {
+      throw new CheckoutPersistenceError("CARD_PAYMENTS_PAUSED", 503,
+        "الدفع بالبطاقة غير متاح مؤقتًا. اختر الدفع عند الاستلام، أو حاول لاحقًا.");
     }
     // Missing payment config must be detected before creating a pending card order.
     assertCheckoutPaymentConfiguration(body?.paymentMethod);
