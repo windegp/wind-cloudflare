@@ -1,7 +1,7 @@
 "use client";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
-import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
+import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
 import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
 import { confirmLegacyCardThankYou } from "@/lib/legacyCardThankYou";
 import { finishBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
@@ -71,6 +71,11 @@ function SuccessContent() {
     }
     // Namespace, not a stale local flag, determines whether canonical payment verification applies.
     parsed.durable = state.durable;
+    // رد الإرسال نفسه أكّد الطلب (الدفع عند الاستلام/إنستاباي): الإيصال يُرسم
+    // فورًا بلا شاشة «جارٍ التحقق»، والفحص يكمل في الخلفية. البطاقة تبقى على
+    // حالها لأنها `pending_payment` حتى الويب هوك.
+    const immediate = rendersReceiptBeforeVerification(parsed);
+    if (immediate) { setOrderData(parsed); setVerification(null); }
 
     // ── حماية مزدوجة من تكرار Purchase ──────────────────────────────
     // الطبقة ١: sessionStorage — تمنع إعادة الإرسال طوال جلسة التاب الحالية
@@ -183,7 +188,8 @@ function SuccessContent() {
 
     const attempt = async (remaining = 6) => {
       if (parsed.durable) {
-        setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع.");
+        // مع الإيصال الفوري لا نعيد شاشة التحقق؛ تُعرَض فقط عند مخالفة السيرفر.
+        if (!immediate) setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع.");
         try {
           const response = await fetch("/api/checkout-status", { method: "POST", signal: AbortSignal.timeout(10000),
             headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken }) });
