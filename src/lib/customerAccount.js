@@ -98,6 +98,35 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
 }
 
 /**
+ * يختم `accountCreatedAt` عند تسجيل دخول ناجح بـOTP — إن كان غائبًا.
+ *
+ * لماذا هنا: `attachAccountFields` كان يُنادى من `/api/account/register` وحده
+ * (‏`register/route.js:64`)، ولا شيء في الواجهة ينادي ذلك المسار — تسجيل الدخول
+ * يجري عبر `otp/request` + `otp/verify`، و`verify` كان يكتب الجلسة فقط. فكل
+ * حساب دخل بـOTP بقي بلا `accountCreatedAt`، ومنه حساب إسلام.
+ *
+ * ولا ننشئ مستند عميل عند الدخول: مستند جديد بلا سبب يخلق تكرارًا يحتاج دمجًا
+ * إداريًا (‏`customerAccount.js:5-13`). إن لم نجد مستندًا واحدًا واضحًا، لا نكتب
+ * شيئًا ونعيد السبب — والدخول لا يفشل بسبب ذلك.
+ */
+export async function stampAccountLogin({ phone, now = Date.now(), store = serverOrderStore } = {}) {
+  const normalizedPhone = normalizeAccountPhone(phone);
+  if (!normalizedPhone) return { stamped: false, reason: "invalid_phone" };
+  // قراءة واحدة أولًا: إن كان التاريخ موجودًا على مستند الهاتف فلا داعي
+  // لاستعلامات البحث (حتى ٤ استعلامات) في كل دخول.
+  const direct = await store.get(CUSTOMERS_COLLECTION, normalizedPhone).catch(() => null);
+  if (typeof direct?.data?.accountCreatedAt === "string" && direct.data.accountCreatedAt) {
+    return { stamped: false, reason: "already_set" };
+  }
+  const target = await resolveAccountTarget({ phone: normalizedPhone, email: "", store });
+  if (target.status === "ambiguous") return { stamped: false, reason: "ambiguous_customer_documents" };
+  if (target.status === "invalid") return { stamped: false, reason: "invalid_phone" };
+  if (target.status === "new") return { stamped: false, reason: "no_customer_document" };
+  await attachAccountFields({ id: target.id, phone: normalizedPhone, now, store });
+  return { stamped: true, id: target.id };
+}
+
+/**
  * كتابة الحقول الأربعة على المستند (merge). المستند الجديد بيتعمل
  * بمفتاح الحساب، وباقي حقول العميل بتتكمل زي ما هي من الـcheckout.
  */

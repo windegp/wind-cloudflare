@@ -18,6 +18,13 @@ vi.mock("@/lib/otpStore", () => ({
 
 vi.mock("@/lib/kv-cache", () => ({ getKV: vi.fn(async () => null) }));
 
+// نختم تاريخ الحساب عند الدخول، لكن الدخول لا يعتمد على نجاح الختم.
+const stampMock = vi.hoisted(() => vi.fn(async () => ({ stamped: true, id: "01026628476" })));
+vi.mock("@/lib/customerAccount", async (importOriginal) => ({
+  ...(await importOriginal()),
+  stampAccountLogin: stampMock,
+}));
+
 import { POST } from "@/app/api/account/otp/verify/route";
 import { hashOtpCode, OTP_TTL_MS } from "@/lib/otp";
 
@@ -118,6 +125,24 @@ describe("POST /api/account/otp/verify", () => {
     expect(response.headers.get("set-cookie")).toContain("HttpOnly");
     expect(mocks.deleteOtpRecord).toHaveBeenCalledWith(PHONE);
     expect(mocks.writeSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("stamps the account date on a successful verify", async () => {
+    stampMock.mockClear();
+    mocks.readOtpRecord.mockResolvedValue(await record());
+    const response = await post({ phone: PHONE, code: CODE });
+    expect(response.status).toBe(200);
+    expect(stampMock).toHaveBeenCalledTimes(1);
+    expect(stampMock.mock.calls[0][0].phone).toBe(PHONE);
+  });
+
+  it("still opens the session when the stamp fails", async () => {
+    stampMock.mockClear();
+    stampMock.mockRejectedValueOnce(new Error("customers down"));
+    mocks.readOtpRecord.mockResolvedValue(await record());
+    const response = await post({ phone: PHONE, code: CODE });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("wind_account=");
   });
 
   it("does not open a session when the store refuses the write", async () => {

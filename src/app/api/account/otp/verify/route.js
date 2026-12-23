@@ -18,7 +18,7 @@ import { hashOtpCode, normalizeOtpCode, timingSafeEqual } from "@/lib/otp";
 import { readOtpRecord, incrementOtpAttempts, deleteOtpRecord } from "@/lib/otpStore";
 import { writeSession } from "@/lib/otpStore";
 import { attemptsRemaining, isLockedOut, OTP_LIMITS } from "@/lib/otpLimits";
-import { normalizeAccountPhone } from "@/lib/customerAccount";
+import { normalizeAccountPhone, stampAccountLogin } from "@/lib/customerAccount";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
@@ -117,6 +117,16 @@ export async function POST(request) {
 
   const cookie = await sessionCookieHeader({ sessionId, secret: process.env.ACCOUNT_SESSION_SECRET });
   if (!cookie) return fail("session_not_configured", 503);
+
+  // ختم تاريخ إنشاء الحساب عند أول دخول ناجح — لا يفشل الدخول إن فشل الختم.
+  try {
+    const stamp = await stampAccountLogin({ phone, now });
+    console.error(JSON.stringify(stamp.stamped
+      ? { event: "account_otp", code: "ACCOUNT_DATE_STAMPED" }
+      : { event: "account_otp", code: "ACCOUNT_DATE_NOT_STAMPED", reason: stamp.reason }));
+  } catch (_) {
+    console.error(JSON.stringify({ event: "account_otp", code: "ACCOUNT_DATE_STAMP_FAILED" }));
+  }
 
   console.error(JSON.stringify({ event: "account_otp", code: "VERIFIED" }));
 
