@@ -93,8 +93,9 @@ export async function POST(request) {
             return NextResponse.json(response.body, { status: response.status });
         }
 
+        // الدفعة الناجحة وحدها تحجز الأوردر: حدث فاشل أو معلّق لا يحجب نجاحًا يأتي بعده.
         // 🛡️ إضافة الأوردر لقائمة "قيد التنفيذ" لمدة 5 دقائق لمنع التكرار
-        if (orderId) {
+        if (orderId && event === 'pay' && data.status === 'SUCCESS') {
             processedOrders.add(orderId);
             setTimeout(() => processedOrders.delete(orderId), 300000); 
         }

@@ -96,3 +96,12 @@ it("logs ORDER_NOT_FOUND for an unknown merchantOrderId", async () => {
   expect((await call(pay("NOPE"))).status).toBe(200);
   expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ORDER_NOT_FOUND"));
 });
+
+it.each(["FAILURE", "PENDING"])("a %s event does not block the successful payment that follows", async (status) => {
+  const id = `R-${status}`;
+  store[`Orders/${id}`] = { "Financial Status": "pending_payment", Total: 100, Currency: "EGP" };
+  await call({ ...pay(id), status });
+  expect(store[`Orders/${id}`]["Financial Status"]).toBe("pending_payment");
+  await call(pay(id));
+  expect(store[`Orders/${id}`]["Financial Status"]).toBe("paid");
+});
