@@ -3,6 +3,7 @@ import {
   mergeById, compareOrdersDesc, parseListUrl, buildListUrl,
   loadTabs, saveTabs, loadUi, saveUi, isRestorable, LIST_TTL_MS,
   fillVisible, nextTarget, pageRows, isVisibleInTab, hasIsoStamp, isAbandonedDraft,
+  orderKind, ORDER_KINDS,
 } from "@/lib/ordersListState";
 
 const mem = () => {
@@ -152,19 +153,55 @@ describe("مسودة السلة لا تظهر في تبويب طلبات الم�
     expect(isVisibleInTab(realOrder, "wind")).toBe(true);
   });
 
-  it("المسودة المحوَّلة لا تظهر في «wind» وتظهر في «abandoned»", () => {
-    expect(isVisibleInTab(convertedDraft, "wind")).toBe(false);
-    expect(isVisibleInTab(convertedDraft, "abandoned")).toBe(true);
+  it("المسودة المحوَّلة لا تظهر في أي تبويب بعد أن صار لها طلب حقيقي", () => {
+    for (const tab of ["wind", "shopify", "all", "abandoned"]) {
+      expect(isVisibleInTab(convertedDraft, tab)).toBe(false);
+    }
   });
 
-  it("المسودة المتروكة كذلك، والحالة «converted» وحدها تكفي للتصنيف", () => {
+  it("المسودة المتروكة في تبويب السلات وحده", () => {
     expect(isVisibleInTab(abandonedDraft, "wind")).toBe(false);
     expect(isVisibleInTab(abandonedDraft, "abandoned")).toBe(true);
-    expect(isAbandonedDraft({ Name: "WIND-A-9", "Financial Status": "converted" })).toBe(true);
-    expect(isAbandonedDraft({ Name: "WIND-X", "Financial Status": "converted", attemptOrderId: "WIND-D-9" })).toBe(true);
+    expect(isVisibleInTab(abandonedDraft, "all")).toBe(false);
+    // «converted» ليست سلة متروكة بعد التحويل.
+    expect(isAbandonedDraft({ Name: "WIND-A-9", "Financial Status": "converted" })).toBe(false);
+    expect(isAbandonedDraft({ Name: "WIND-X", "Financial Status": "converted", attemptOrderId: "WIND-D-9" })).toBe(false);
   });
 
   it("الطلب الحقيقي لا يُصنَّف مسودة", () => {
     expect(isAbandonedDraft(realOrder)).toBe(false);
+  });
+});
+
+describe("تصنيف واحد لكل مستند: طلب، سلة، مسودة محوَّلة، محذوف", () => {
+  const real = (over = {}) => ({ Name: "WIND-D-1", "Financial Status": "confirmed", data_source: "WIND_Web", ...over });
+  const cardPending = () => ({ Name: "WIND-D-2", "Financial Status": "pending_payment", "Payment Method": "card", data_source: "WIND_Web" });
+  const cart = (over = {}) => ({ Name: "WIND-A-3", "Financial Status": "abandoned", attemptOrderId: "WIND-D-3", data_source: "WIND_Web", ...over });
+  const converted = (over = {}) => ({ Name: "WIND-A-4", "Financial Status": "converted", attemptOrderId: "WIND-D-4", data_source: "WIND_Web", ...over });
+
+  it("الأنواع الأربعة", () => {
+    expect(orderKind(real())).toBe(ORDER_KINDS.ORDER);
+    expect(orderKind(cart())).toBe(ORDER_KINDS.ABANDONED);
+    expect(orderKind(converted())).toBe(ORDER_KINDS.CONVERTED);
+    expect(orderKind({ "Financial Status": "deleted" })).toBe(ORDER_KINDS.DELETED);
+  });
+
+  it("طلب البطاقة المنتظر للدفع طلبٌ حقيقي لا سلة متروكة", () => {
+    expect(orderKind(cardPending())).toBe(ORDER_KINDS.ORDER);
+    expect(isVisibleInTab(cardPending(), "wind")).toBe(true);
+    expect(isVisibleInTab(cardPending(), "abandoned")).toBe(false);
+  });
+
+  it("المحذوف لا يظهر في أي تبويب", () => {
+    const deleted = { Name: "WIND-D-5", "Financial Status": "deleted", data_source: "WIND_Web" };
+    for (const tab of ["wind", "shopify", "all", "abandoned"]) {
+      expect(isVisibleInTab(deleted, tab)).toBe(false);
+    }
+  });
+
+  it("مسودة بعلامة مسودة وبلا حالة صريحة تُحسب سلة متروكة", () => {
+    expect(orderKind({ Name: "DRAFT-9" })).toBe(ORDER_KINDS.ABANDONED);
+    expect(orderKind({ Name: "WIND-A-9" })).toBe(ORDER_KINDS.ABANDONED);
+    expect(orderKind({ Name: "WIND-D-9", attemptOrderId: "WIND-D-9" })).toBe(ORDER_KINDS.ABANDONED);
   });
 });

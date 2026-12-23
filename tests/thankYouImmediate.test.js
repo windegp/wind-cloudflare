@@ -54,11 +54,13 @@ describe("صفحة الشكر للطلب المؤكَّد", () => {
     expect(global.fetch).toHaveBeenCalled();
   });
 
-  it("COD: لو خالف السيرفر يظهر التحذير بدل الإيصال", async () => {
+  it("COD: ردّ قراءة مخالف لا يهدم إيصالًا أكّده السيرفر سابقًا", async () => {
     sessionStorage.setItem("wind_durable_request_v1", receipt());
     global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ status: "pending" }) }));
     const text = await render();
-    expect(text).toContain("الطلب محفوظ وحالة الدفع لا تزال قيد التحقق");
+    expect(text).toContain("تم تأكيد طلبك");
+    expect(text).toContain("آخر حالة محفوظة");
+    expect(text).not.toContain("لا تعتمد على صفحة الشكر");
   });
 
   it("البطاقة: شاشة التحقق تبقى ظاهرة", async () => {

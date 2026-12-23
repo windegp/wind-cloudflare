@@ -43,17 +43,20 @@ export function isLegacyCardReceipt(receipt) {
 }
 
 /**
- * هل يُرسم الإيصال قبل التحقق؟ فقط حين يكون رد الإرسال نفسه قد أكّد الطلب:
- * طلب غير بطاقة (الدفع عند الاستلام/إنستاباي) وحالته `confirmed`، وموسوم
- * `confirmedByServer` من الشيك آوت. البطاقة تبقى `pending_payment` حتى الويب
- * هوك، فلا تُستثنى.
+ * هل يُرسم الإيصال قبل التحقق؟ حين تكون الحالة المحفوظة نفسها قد أكّدها السيرفر:
+ * طلب غير بطاقة أكّده رد الإرسال (`confirmed`)، أو طلب بطاقة تأكّد بعد ذلك
+ * (ويب هوك أو رجوع موقَّع) وحُفظ بحالة `paid`. الحالة `pending_payment` وحدها
+ * تبقى على شاشة الانتظار، لأنها لم تُؤكَّد بعد.
+ * الحالة لا تُكتب `confirmed`/`paid` إلا من رد سيرفر، فلا تُبنى على علم محلي.
  */
+export const CONFIRMED_RECEIPT_STATUSES = ["confirmed", "paid"];
+
 export function rendersReceiptBeforeVerification(receipt) {
   if (!receipt || typeof receipt !== "object") return false;
   if (receipt.durable !== true) return false;
+  // الوسم يُكتب فقط حين أكّد السيرفر الطلب (رد الإرسال أو قراءة الحالة أو رجوع كاشير الموقَّع).
   if (receipt.confirmedByServer !== true) return false;
-  if (String(receipt.paymentMethod || "").toLowerCase() === "card") return false;
-  return String(receipt.status || "").toLowerCase() === "confirmed";
+  return CONFIRMED_RECEIPT_STATUSES.includes(String(receipt.status || "").toLowerCase());
 }
 
 /**

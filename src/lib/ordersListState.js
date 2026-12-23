@@ -57,22 +57,50 @@ export function compareOrdersDesc(a, b) {
   return ia < ib ? 1 : -1;
 }
 
-// مستند مسودة سلة، لا طلب: حالته `abandoned` (أو `converted` بعد أن صار طلبه
-// حقيقيًا)، أو اسمه `WIND-A-…`/`DRAFT-…`، أو يحمل `attemptOrderId` (مسودة
-// المسار المؤجّل). المسودة تبقى مسودة بعد التحويل — وهذا ما كان يُفلت من
-// التصفية فيظهر في تبويب طلبات الموقع.
-export const isAbandonedDraft = (o) =>
-  o?.["Financial Status"] === "abandoned" ||
-  o?.["Financial Status"] === "converted" ||
-  o?.["Financial Status"] === "pending_payment" ||
-  (typeof o?.Name === "string" && (o.Name.startsWith("DRAFT-") || o.Name.startsWith("WIND-A-"))) ||
-  (typeof o?.attemptOrderId === "string" && o.attemptOrderId.length > 0);
+// كل مستند في `Orders` ينتمي لنوع واحد بالضبط، وهذا النوع وحده يقرر أين يظهر:
+//   order      طلب حقيقي (بما فيه طلب البطاقة المنتظر للدفع) → تبويبات الطلبات
+//   abandoned  سلة متروكة لم يكتمل لها طلب           → تبويب السلات المتروكة
+//   converted  مسودة صار لها طلب حقيقي               → لا تُعرض في أي تبويب
+//   deleted    محذوف                                → لا يُعرض
+// قبل ذلك كان التصنيف بوليان واحد يخلط الحالات: `pending_payment` كانت تُحسب
+// مسودة (فطلب بطاقة حقيقي يختفي من الطلبات ويظهر في السلات)، و`converted`
+// كانت تُحسب مسودة (فتبقى المسودة المحوَّلة في السلات بعد أن صار لها طلب).
+export const ORDER_KINDS = {
+  ORDER: "order",
+  ABANDONED: "abandoned",
+  CONVERTED: "converted",
+  DELETED: "deleted",
+};
 
-// Would this order be shown on this tab (before the status filter and search)?
+const DRAFT_NAME_PREFIXES = ["DRAFT-", "WIND-A-"];
+
+// علامة المستند المسودة: اسم مشتق أو `attemptOrderId`. الطلب الحقيقي لا يحمل أيًّا منهما.
+export const isDraftDocument = (o) => {
+  const name = typeof o?.Name === "string" ? o.Name : "";
+  if (DRAFT_NAME_PREFIXES.some((prefix) => name.startsWith(prefix))) return true;
+  return typeof o?.attemptOrderId === "string" && o.attemptOrderId.length > 0;
+};
+
+export function orderKind(o) {
+  if (!o || typeof o !== "object") return ORDER_KINDS.ORDER;
+  const status = String(o["Financial Status"] || "").toLowerCase();
+  if (status === "deleted") return ORDER_KINDS.DELETED;
+  if (status === "converted") return ORDER_KINDS.CONVERTED;
+  if (status === "abandoned") return ORDER_KINDS.ABANDONED;
+  // مستند بعلامة مسودة وبلا حالة مسودة صريحة: مسودة لم تُكتب حالتها بعد.
+  if (isDraftDocument(o)) return ORDER_KINDS.ABANDONED;
+  return ORDER_KINDS.ORDER;
+}
+
+/** مسودة سلة متروكة فعلًا (لا محوَّلة، ولا طلب حقيقي). */
+export const isAbandonedDraft = (o) => orderKind(o) === ORDER_KINDS.ABANDONED;
+
+// Would this document be shown on this tab (before the status filter and search)?
 export function isVisibleInTab(o, tab) {
-  if (!o || o["Financial Status"] === "deleted") return false;
-  if (tab === "abandoned") return isAbandonedDraft(o);
-  if (isAbandonedDraft(o)) return false;
+  const kind = orderKind(o);
+  if (kind === ORDER_KINDS.DELETED || kind === ORDER_KINDS.CONVERTED) return false;
+  if (tab === "abandoned") return kind === ORDER_KINDS.ABANDONED;
+  if (kind === ORDER_KINDS.ABANDONED) return false;
   if (tab === "shopify") return o.data_source === "Shopify_Import" || !o.data_source;
   if (tab === "wind") return o.data_source === "WIND_Web";
   return true;

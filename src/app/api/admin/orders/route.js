@@ -22,6 +22,7 @@
 import { NextResponse } from "next/server";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
+import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
 
 export const dynamic = "force-dynamic";
 
@@ -42,21 +43,16 @@ function parseOffset(value) {
 // عدد أقصى من القراءات لكل صفحة عند فحص المسودات المؤجّلة.
 const MAX_DRAFT_LOOKUPS = 20;
 
-const DRAFT_STATUSES = new Set(["abandoned", "converted"]);
-
 /**
- * هل هذا الصف مسودة سلة لا طلب؟ المسودة تعيش في `Orders` بنفس المجموعة، لكنها
- * ليست طلبًا: حالتها `abandoned`/`converted`، أو اسمها `WIND-A-…`/`DRAFT-…`،
- * أو تحمل `attemptOrderId`. تبويب طلبات الموقع يعرض الطلبات الحقيقية وحدها.
+ * تصنيف واحد يشاركه الخادم والصفحة (`orderKind`): طلب حقيقي، سلة متروكة،
+ * مسودة محوَّلة، أو محذوف. `tab=abandoned` يُظهر السلات وحدها، وتبويبات
+ * الطلبات تُظهر الطلبات وحدها، والمسودة المحوَّلة لا تُعرض في أي منهما.
  */
-function isDraftRow(row) {
-  const data = row?.data || {};
-  const status = String(data["Financial Status"] || "").toLowerCase();
-  const name = typeof data.Name === "string" ? data.Name : "";
-  return DRAFT_STATUSES.has(status)
-    || name.startsWith("WIND-A-")
-    || name.startsWith("DRAFT-")
-    || typeof data.attemptOrderId === "string";
+function keepsRow(row, tab) {
+  const kind = orderKind(row?.data || {});
+  if (kind === ORDER_KINDS.DELETED || kind === ORDER_KINDS.CONVERTED) return false;
+  if (tab === "abandoned") return kind === ORDER_KINDS.ABANDONED;
+  return kind === ORDER_KINDS.ORDER;
 }
 
 /**
@@ -151,10 +147,10 @@ export async function GET(request) {
     });
     const last = rows[rows.length - 1];
     // الصفحة والمؤشّر من الصفوف الخام (فلا تتغيّر حدود الترقيم بالتصفية)،
-    // والقائمة المعروضة بلا السلات التي صارت طلبات.
-    // تبويب طلبات الموقع: الطلبات الحقيقية فقط. المسودات (ومنها المحوَّلة)
-    // مكانها تبويب السلات المتروكة، ولا تُحذف ولا تُعدَّل — تُستبعَد من العرض.
-    const visible = (tab === "wind" ? rows.filter((row) => !isDraftRow(row)) : await hideConvertedDrafts(rows));
+    // والقائمة المعروضة بعد التصنيف: كل مستند في مكان واحد.
+    // السلات المتروكة: المسودة التي صار لها طلب حقيقي تُستبعد بقراءة المحاولة.
+    const kept = rows.filter((row) => keepsRow(row, tab));
+    const visible = tab === "abandoned" ? await hideConvertedDrafts(kept) : kept;
     return NextResponse.json({
       success: true,
       orders: visible.map((r) => ({ id: r.id, ...r.data })),
