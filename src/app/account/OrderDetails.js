@@ -7,10 +7,9 @@
 // (lineItems, Subtotal, Shipping, "Discount Amount", Total).
 // أي سطر لا يوجد له حقل يُحذف، ولا يُعرض صفر ولا بديل.
 
-import HideOrderButton from "@/app/account/HideOrderButton";
 import { formatDate, formatMoney, STATUS_LABELS } from "@/app/account/accountFormat";
 
-export default function OrderDetails({ order, hidden = false }) {
+export default function OrderDetails({ order }) {
   const items = Array.isArray(order.items) ? order.items : [];
   const title = order.masked
     ? "طلب سابق على حسابك"
@@ -86,10 +85,6 @@ export default function OrderDetails({ order, hidden = false }) {
               <dd className="whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{formatMoney(total, order.currency)}</dd>
             </div>
           </dl>
-
-          <div className="mt-3">
-            <HideOrderButton orderId={order.id} hidden={hidden} />
-          </div>
         </div>
       </details>
     </li>
