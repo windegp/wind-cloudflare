@@ -3,6 +3,7 @@ import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
 import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
 import { KASHIER_RETURN_FIELDS } from "@/lib/kashierReturn";
+import { readConfirmedReceipt, saveConfirmedReceipt } from "@/lib/thankYouReceiptStore";
 import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
 import { confirmLegacyCardThankYou } from "@/lib/legacyCardThankYou";
 import { finishBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
@@ -21,6 +22,14 @@ import { buildCheckoutMetaUserData } from "@/lib/metaEventData";
 import { DISPLAY_RECORD_KEY, knownPaymentMethod, parseDisplayRecord, mergeDisplayOrder, formatMoney } from "@/lib/thankYouDisplay";
 import { markCompletedOrderExit } from "@/lib/completedOrderExit";
 import { saveCustomerIdentity } from "@/lib/customerIdentity";
+
+// قراءة الحالة في الخلفية بتباعد متزايد ثم توقف: لا سؤال متكرر بلا نهاية،
+// ولا شاشة انتظار تبقى مفتوحة على طلب انتهى.
+const STATUS_RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, 30000];
+// حالة محايدة حين لا توجد أي نسخة محلية من الطلب: لا تدّعي دفعًا ولا تشكّك فيه.
+const NO_RECEIPT_TEXT = "طلبك محفوظ. لعرض تفاصيل الطلب وتتبّعه استخدم رقم الهاتف من صفحة تتبّع الطلب.";
+const PENDING_PAYMENT_TEXT = "الطلب محفوظ وحالة الدفع لا تزال قيد التحقق. إذا تم خصم المبلغ فلا تكرر الدفع. تواصل معنا برقم الطلب.";
+const LAST_KNOWN_TEXT = "تعذر تحديث الحالة الآن. المعروض أدناه آخر حالة محفوظة لطلبك.";
 
 const PAYMENT_LABELS = {
   card:         { label: 'كارت / محفظة إلكترونية', icon: <CreditCard size={14} className="text-[#737373]" /> },
@@ -43,11 +52,23 @@ function SuccessContent() {
   const orderId = resolveThankYouOrderId(searchParams.get('orderId'), searchParams.get('merchantOrderId'));
   const failedKashierRedirect = isKashierFailureRedirect(searchParams.get('paymentStatus'));
   const [orderData, setOrderData] = useState(null);
-  const [verification, setVerification] = useState(orderId?.startsWith("WIND-D-") ? "جاري التحقق من بيانات الطلب." : null);
+  const [verification, setVerification] = useState(() => {
+    if (!orderId?.startsWith("WIND-D-")) return null;
+    // طلب مؤكَّد محفوظ: لا شاشة تحقق ولا ومضة انتظار عند إعادة فتح الرابط.
+    try {
+      const stored = typeof window === "undefined" ? null : readConfirmedReceipt(window.localStorage, orderId);
+      if (stored && rendersReceiptBeforeVerification({ ...stored, durable: true })) return null;
+    } catch (_) { /* التخزين ممنوع: نكمل بشاشة الانتظار العادية. */ }
+    return "جاري التحقق من بيانات الطلب.";
+  });
   const [statusRefresh, setStatusRefresh] = useState(0);
   // رجوع كاشير الموقَّع قيد التحقق: نخفي زر «تحقق مرة أخرى» حتى ينتهي التحقق
   // الأول، فلا يرى العميل الذي دفع بنجاح زر إعادة تحقق في ومضة الانتظار.
   const [checkingReturn, setCheckingReturn] = useState(() => Boolean(searchParams.get("signature")));
+  // زر «تحقق مرة أخرى» يظهر فقط حين يوجد فعلاً ما يُعاد فحصه (طلب قيد التحقق).
+  const [canRetry, setCanRetry] = useState(false);
+  // سطر محايد تحت الإيصال حين تفشل قراءة الحالة لطلب مؤكَّد: لا تحذير يهدم طلبًا تم.
+  const [statusNotice, setStatusNotice] = useState("");
   // Display-only copy of the order saved at checkout (cash / InstaPay orders have no receipt).
   // It is never used for tracking, emails or payment checks.
   const [displayRecord, setDisplayRecord] = useState(null);
@@ -63,23 +84,39 @@ function SuccessContent() {
 
  useEffect(() => {
     let records = [];
+    let storedReceipt = null;
     try {
-      records = [sessionStorage.getItem("wind_durable_request_v1"), localStorage.getItem('pendingOrder'), sessionStorage.getItem("wind_last_confirmed_order_v1")];
+      // الإيصال المحفوظ مربوط برقم الطلب ويبقى بعد إغلاق التاب أو فتح الرابط
+      // في تاب آخر؛ هذا ما يمنع العودة إلى شاشة تحقق بلا مخرج لطلب مؤكَّد.
+      storedReceipt = readConfirmedReceipt(window.localStorage, orderId);
+      records = [
+        storedReceipt ? JSON.stringify(storedReceipt) : null,
+        sessionStorage.getItem("wind_durable_request_v1"),
+        localStorage.getItem('pendingOrder'),
+        sessionStorage.getItem("wind_last_confirmed_order_v1"),
+      ];
     } catch (_) { /* Legacy confirmation never depends on browser receipt storage. */ }
     const state = resolveThankYouState(orderId, records);
     if (!state.durable) setVerification(null);
     const parsed = state.receipt;
     if (!parsed) {
-      if (state.durable) setVerification("للتأكد من حالة الطلب تواصل معنا برقم الطلب. لا تعتمد على صفحة الشكر وحدها كإثبات للدفع.");
+      // لا نسخة محلية ولا توكن يقرأ الحالة: نص محايد ودلرلة لتتبّع الطلب،
+      // ولا رسالة تطلب من العميل ألّا يعتمد على صفحة الشكر في طلب تم.
+      if (state.durable) { setCanRetry(false); setVerification(NO_RECEIPT_TEXT); }
       return;
     }
+    // يحفظ الإيصال المؤكَّد محليًا مربوطًا برقمه، ثم يحدّث الجلسة للتوافق.
+    const rememberConfirmed = (receipt) => {
+      saveConfirmedReceipt(window.localStorage, receipt);
+      try { sessionStorage.setItem("wind_last_confirmed_order_v1", JSON.stringify(receipt)); } catch (_) {}
+    };
     // Namespace, not a stale local flag, determines whether canonical payment verification applies.
     parsed.durable = state.durable;
     // رد الإرسال نفسه أكّد الطلب (الدفع عند الاستلام/إنستاباي): الإيصال يُرسم
     // فورًا بلا شاشة «جارٍ التحقق»، والفحص يكمل في الخلفية. البطاقة تبقى على
     // حالها لأنها `pending_payment` حتى الويب هوك.
     const immediate = rendersReceiptBeforeVerification(parsed);
-    if (immediate) { setOrderData(parsed); setVerification(null); }
+    if (immediate) { setOrderData(parsed); setVerification(null); rememberConfirmed(parsed); }
 
     // ── حماية مزدوجة من تكرار Purchase ──────────────────────────────
     // الطبقة ١: sessionStorage — تمنع إعادة الإرسال طوال جلسة التاب الحالية
@@ -92,6 +129,7 @@ function SuccessContent() {
       // تم الإرسال من قبل في هذه الجلسة → أظهر البيانات فقط
       setOrderData(parsed);
       setVerification(null);
+      rememberConfirmed(parsed);
       return;
     }
 
@@ -216,7 +254,7 @@ function SuccessContent() {
       }
     };
 
-    const attempt = async (remaining = 6) => {
+    const attempt = async (step = 0) => {
       if (parsed.durable) {
         // البطاقة: تحقّق من رجوع كاشير أولًا، فلا شاشة انتظار لو الدفع متحقَّق.
         if (String(parsed.paymentMethod || "").toLowerCase() === "card") {
@@ -226,9 +264,11 @@ function SuccessContent() {
             parsed.total = resolvePurchaseTotal(verified.total, parsed.total);
             if (Number.isSafeInteger(verified.orderNumber) && verified.orderNumber >= 1001) parsed.orderNumber = verified.orderNumber;
             parsed.status = "paid";
+            parsed.confirmedByServer = true;
             setOrderData({ ...parsed });
             setVerification(null);
-            sessionStorage.setItem("wind_last_confirmed_order_v1", JSON.stringify(parsed));
+            setCanRetry(false);
+            rememberConfirmed(parsed);
             finishBrowserCheckoutAttempt(sessionStorage);
             sessionStorage.removeItem("wind_durable_request_v1");
             finishPurchase();
@@ -236,7 +276,7 @@ function SuccessContent() {
           }
         }
         // مع الإيصال الفوري لا نعيد شاشة التحقق؛ تُعرَض فقط عند مخالفة السيرفر.
-        if (!immediate) setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع.");
+        if (!immediate) { setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع."); setCanRetry(false); }
         try {
           const response = await fetch("/api/checkout-status", { method: "POST", signal: AbortSignal.timeout(10000),
             headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken }) });
@@ -245,8 +285,12 @@ function SuccessContent() {
           const confirmed = result.status === "paid" || (parsed.paymentMethod !== "card" && result.status === "confirmed");
           if (!response.ok || !confirmed) {
             if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
-            setVerification("الطلب محفوظ وحالة الدفع لا تزال قيد التحقق. إذا تم خصم المبلغ فلا تكرر الدفع. تواصل معنا برقم الطلب.");
-            if (remaining > 0) timer = setTimeout(() => attempt(remaining - 1), 5000);
+            // إيصال أكّده السيرفر سابقًا لا يُهدم بردّ قراءة مخالف: يبقى كما هو
+            // مع سطر محايد، بدل شاشة تحذير على طلب تم.
+            if (immediate) { setOrderData(parsed); setVerification(null); setStatusNotice(LAST_KNOWN_TEXT); return; }
+            setVerification(PENDING_PAYMENT_TEXT);
+            setCanRetry(true);
+            if (step < STATUS_RETRY_DELAYS_MS.length) timer = setTimeout(() => attempt(step + 1), STATUS_RETRY_DELAYS_MS[step]);
             return;
           }
           // احتفظ بالإجمالي المحفوظ في الإيصال لو السيرفر لم يرجع إجماليًا —
@@ -255,15 +299,23 @@ function SuccessContent() {
           // يحوّلهما لـ 0 بالغلط)، والصفر الحقيقي (خصم 100%) مقبول.
           parsed.total = resolvePurchaseTotal(result.total, parsed.total);
           if (Number.isSafeInteger(result.orderNumber) && result.orderNumber >= 1001) parsed.orderNumber = result.orderNumber;
+          parsed.status = result.status;
+          parsed.confirmedByServer = true;
           setOrderData({ ...parsed });
           setVerification(null);
-          sessionStorage.setItem("wind_last_confirmed_order_v1", JSON.stringify(parsed));
+          setCanRetry(false);
+          setStatusNotice("");
+          rememberConfirmed(parsed);
           finishBrowserCheckoutAttempt(sessionStorage);
           sessionStorage.removeItem("wind_durable_request_v1");
           finishPurchase();
         } catch (_) {
           if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
-          if (!cancelled) setVerification("تعذر التحقق من حالة الطلب الآن. سلتك محفوظة. لا تكرر الدفع قبل التواصل معنا.");
+          if (cancelled) return;
+          // طلب مؤكَّد + تعذر تحديث الحالة: يبقى الإيصال كما هو مع سطر محايد،
+          // بدل تحذير يطلب من العميل ألّا يثق في صفحة تؤكد طلبه.
+          if (immediate) { setOrderData(parsed); setVerification(null); setStatusNotice(LAST_KNOWN_TEXT); }
+          else { setVerification("تعذر التحقق من حالة الطلب الآن. سلتك محفوظة. لا تكرر الدفع قبل التواصل معنا."); setCanRetry(true); }
           return;
         }
       } else if (isLegacyCardReceipt(parsed)) {
@@ -309,8 +361,8 @@ function SuccessContent() {
       <h1 className="text-xl font-bold text-amber-950 mb-3">التحقق من الطلب</h1>
       {(orderId || orderData?.orderId) && <p className="text-xs font-mono break-all mb-3">{orderDisplayLabel(orderData, orderId)}</p>}
       <p role="status" className="text-sm leading-7 text-amber-950">{verification}</p>
-      {!checkingReturn && <button type="button" onClick={() => setStatusRefresh(value => value + 1)} className="mt-4 rounded-lg bg-amber-950 px-4 py-3 text-white font-bold text-sm">تحقق مرة أخرى</button>}
-      <div className="mt-5 text-sm"><Link href="/contact" className="underline">تواصل معنا لمراجعة حالة الطلب</Link></div>
+      {canRetry && !checkingReturn && <button type="button" onClick={() => setStatusRefresh(value => value + 1)} className="mt-4 rounded-lg bg-amber-950 px-4 py-3 text-white font-bold text-sm">تحقق مرة أخرى</button>}
+      <div className="mt-5 text-sm"><Link href="/contact" className="underline">تواصل معنا لمراجعة حالة الطلب</Link>{verification === NO_RECEIPT_TEXT && <> · <Link href="/track-order" className="underline">تتبّع طلبك</Link></>}</div>
     </div>
   );
   const view = mergeDisplayOrder(orderData, displayRecord);
@@ -365,6 +417,7 @@ function SuccessContent() {
           <div className="rounded-lg border border-[#d9d9d9] p-4">
             <h2 className="text-base font-bold text-[#333] mb-1">تم تأكيد طلبك</h2>
             <p className="text-sm text-[#545454] leading-7">هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.</p>
+            {statusNotice && <p className="mt-2 text-xs leading-6 text-[#737373]">{statusNotice}</p>}
           </div>
         </section>
 

@@ -10,7 +10,7 @@ import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPaymen
 import { getCairoTimestamp, isTestOrder } from "@/lib/analytics-helpers";
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { compareOrdersDesc, fillVisible, isRestorable, isVisibleInTab, nextTarget, pageRows, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi } from "@/lib/ordersListState";
+import { compareOrdersDesc, fillVisible, isRestorable, isVisibleInTab, nextTarget, pageRows, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi, orderKind, ORDER_KINDS } from "@/lib/ordersListState";
 import { ShoppingBag, Search, Filter, Monitor, Archive, Layers, ChevronLeft, ChevronRight, Trash2, AlertTriangle, X, Download } from '@/components/icons-extra';
 
 export const dynamic = 'force-dynamic';
@@ -421,24 +421,21 @@ export default function OrdersListPage() {
         }
       }
 
-      // 2. 🔍 الفلترة النهائية (لضمان استبعاد المحذوف والسلات المتروكة بدقة)
-      const isAbandonedDraft = (o) => (
-        o['Financial Status'] === 'abandoned' || 
-        o['Financial Status'] === 'pending_payment' || 
-        o.Name?.startsWith('DRAFT-')
-      );
-
       // 🧪 الطلبات التجريبية بتتشال من الملف المصدَّر (تقارير ومراجعة حسابات).
       const exportableData = allExportData.filter(o => !isTestOrder(o));
       const testRowsSkipped = allExportData.length - exportableData.length;
 
-      let finalFilteredData = exportableData.filter(o => {
+      // 2. 🔍 الفلترة النهائية: نفس تصنيف القائمة (`orderKind`) حتى يطابق
+      // الملف المصدَّر ما يراه المستخدم على الشاشة، بلا تصنيف ثانٍ يخالفه.
+      let finalFilteredData = exportableData.filter((o) => {
         if (o['Financial Status'] === 'deleted') return false;
-        
-        if (activeTab === 'abandoned') return isAbandonedDraft(o);
-        if (activeTab === 'wind') return !isAbandonedDraft(o) && o.data_source === 'WIND_Web';
-        if (activeTab === 'shopify') return !isAbandonedDraft(o) && (o.data_source === 'Shopify_Import' || !o.data_source);
-        return !isAbandonedDraft(o); // لحالة 'all'
+        const kind = orderKind(o);
+        if (kind === ORDER_KINDS.DELETED || kind === ORDER_KINDS.CONVERTED) return false;
+        if (activeTab === 'abandoned') return kind === ORDER_KINDS.ABANDONED;
+        if (kind === ORDER_KINDS.ABANDONED) return false;
+        if (activeTab === 'wind') return o.data_source === 'WIND_Web';
+        if (activeTab === 'shopify') return o.data_source === 'Shopify_Import' || !o.data_source;
+        return true; // لحالة 'all'
       });
 
       if (finalFilteredData.length === 0) {
