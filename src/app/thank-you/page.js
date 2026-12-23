@@ -2,6 +2,7 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
 import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
+import { KASHIER_RETURN_FIELDS } from "@/lib/kashierReturn";
 import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
 import { confirmLegacyCardThankYou } from "@/lib/legacyCardThankYou";
 import { finishBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
@@ -44,6 +45,9 @@ function SuccessContent() {
   const [orderData, setOrderData] = useState(null);
   const [verification, setVerification] = useState(orderId?.startsWith("WIND-D-") ? "جاري التحقق من بيانات الطلب." : null);
   const [statusRefresh, setStatusRefresh] = useState(0);
+  // رجوع كاشير الموقَّع قيد التحقق: نخفي زر «تحقق مرة أخرى» حتى ينتهي التحقق
+  // الأول، فلا يرى العميل الذي دفع بنجاح زر إعادة تحقق في ومضة الانتظار.
+  const [checkingReturn, setCheckingReturn] = useState(() => Boolean(searchParams.get("signature")));
   // Display-only copy of the order saved at checkout (cash / InstaPay orders have no receipt).
   // It is never used for tracking, emails or payment checks.
   const [displayRecord, setDisplayRecord] = useState(null);
@@ -186,8 +190,51 @@ function SuccessContent() {
       }
     };
 
+    // كاشير يعيد العميل بمعاملات موقّعة. نتحقق منها على السيرفر قبل أي شاشة
+    // انتظار: لو رجع «paid» نرسم الإيصال مدفوعًا فورًا، ولو رجع «unverified»
+    // نكمل بالاستطلاع الحالي ولا ندّعي أي دفع.
+    const verifyKashierReturn = async () => {
+      const returnParams = {};
+      KASHIER_RETURN_FIELDS.forEach((field) => {
+        const value = searchParams.get(field);
+        if (value !== null) returnParams[field] = value;
+      });
+      const signature = searchParams.get("signature");
+      if (signature !== null) returnParams.signature = signature;
+      if (!returnParams.signature) return null;
+      setCheckingReturn(true);
+      try {
+        const response = await fetch("/api/checkout-verify", { method: "POST", signal: AbortSignal.timeout(10000),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken, returnParams }) });
+        const result = await response.json();
+        return response.ok && result?.status === "paid" ? result : null;
+      } catch (_) {
+        return null;
+      } finally {
+        setCheckingReturn(false);
+      }
+    };
+
     const attempt = async (remaining = 6) => {
       if (parsed.durable) {
+        // البطاقة: تحقّق من رجوع كاشير أولًا، فلا شاشة انتظار لو الدفع متحقَّق.
+        if (String(parsed.paymentMethod || "").toLowerCase() === "card") {
+          const verified = await verifyKashierReturn();
+          if (cancelled) return;
+          if (verified) {
+            parsed.total = resolvePurchaseTotal(verified.total, parsed.total);
+            if (Number.isSafeInteger(verified.orderNumber) && verified.orderNumber >= 1001) parsed.orderNumber = verified.orderNumber;
+            parsed.status = "paid";
+            setOrderData({ ...parsed });
+            setVerification(null);
+            sessionStorage.setItem("wind_last_confirmed_order_v1", JSON.stringify(parsed));
+            finishBrowserCheckoutAttempt(sessionStorage);
+            sessionStorage.removeItem("wind_durable_request_v1");
+            finishPurchase();
+            return;
+          }
+        }
         // مع الإيصال الفوري لا نعيد شاشة التحقق؛ تُعرَض فقط عند مخالفة السيرفر.
         if (!immediate) setVerification("جاري التحقق من حالة الطلب. لا تكرر الدفع.");
         try {
@@ -262,7 +309,7 @@ function SuccessContent() {
       <h1 className="text-xl font-bold text-amber-950 mb-3">التحقق من الطلب</h1>
       {(orderId || orderData?.orderId) && <p className="text-xs font-mono break-all mb-3">{orderDisplayLabel(orderData, orderId)}</p>}
       <p role="status" className="text-sm leading-7 text-amber-950">{verification}</p>
-      <button type="button" onClick={() => setStatusRefresh(value => value + 1)} className="mt-4 rounded-lg bg-amber-950 px-4 py-3 text-white font-bold text-sm">تحقق مرة أخرى</button>
+      {!checkingReturn && <button type="button" onClick={() => setStatusRefresh(value => value + 1)} className="mt-4 rounded-lg bg-amber-950 px-4 py-3 text-white font-bold text-sm">تحقق مرة أخرى</button>}
       <div className="mt-5 text-sm"><Link href="/contact" className="underline">تواصل معنا لمراجعة حالة الطلب</Link></div>
     </div>
   );
