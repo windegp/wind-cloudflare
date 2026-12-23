@@ -16,7 +16,6 @@ import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
 import { listAccountOrders, readAccountCreatedAtDetailed, readOldestOrderTime } from "@/lib/accountOrders";
-import { readHiddenOrderIds } from "@/lib/accountOrderHides";
 import LogoutButton from "@/components/account/LogoutButton";
 import OrderDetails from "@/app/account/OrderDetails";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
@@ -60,9 +59,7 @@ export default async function AccountPage({ searchParams }) {
   // صفحة الحساب لا تسقط بسبب قراءة: أي فشل في القائمة يُعرض كتنبيه، لا كخطأ ٥٠٠.
   const rawPhone = String(session.data?.phone || "");
   let accountCreatedAt = null;
-  let hiddenIds = new Set();
   let orders = [];
-  let hiddenOrders = [];
   let nextCursor = null;
   let ordersError = "";
   // «عضو منذ»: تاريخ الحساب إن وُجد، وإلا أقدم طلب — قراءة واحدة إضافية،
@@ -75,10 +72,8 @@ export default async function AccountPage({ searchParams }) {
     if (!Number.isFinite(memberSinceMs)) {
       memberSinceMs = await readOldestOrderTime(phone);
     }
-    hiddenIds = await readHiddenOrderIds(phone);
-    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, cursor, hiddenIds });
+    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, cursor });
     orders = page.orders;
-    hiddenOrders = page.hiddenOrders || [];
     nextCursor = page.nextCursor;
     ordersError = page.error || "";
   } catch (error) {
@@ -126,16 +121,6 @@ export default async function AccountPage({ searchParams }) {
             ))}
           </ul>
         )}
-        {hiddenOrders.length ? (
-          <div className="mt-8">
-            <h2 className="text-lg font-bold text-[#1A1A1A]">طلبات مخفية</h2>
-            <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
-              {hiddenOrders.map((order) => (
-                <OrderDetails key={order.id} order={order} hidden />
-              ))}
-            </ul>
-          </div>
-        ) : null}
         {nextCursor ? (
           <div className="mt-4 text-center">
             <a

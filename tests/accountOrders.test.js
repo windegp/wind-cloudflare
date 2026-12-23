@@ -169,13 +169,12 @@ describe("الترقيم (pagination) والمؤشّر", () => {
     expect(store.query.mock.calls[0][1].limit).toBe(ACCOUNT_ORDERS_MAX_PAGE_SIZE);
   });
 
-  it("الطلبات المخفية تُسقط، والمؤشّر يبقى من آخر سطر قُرئ لا آخر سطر عُرض", async () => {
+  it("المؤشّر يبقى من آخر سطر قُرئ", async () => {
     const rows = page(ACCOUNT_ORDERS_PAGE_SIZE);
     const { orders, nextCursor } = await listAccountOrders({
-      phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows), hiddenIds: new Set(["P9", "P8"]),
+      phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore(rows),
     });
-    expect(orders.map((o) => o.id)).not.toContain("P9");
-    expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE - 2);
+    expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE);
     expect(nextCursor).toEqual({ value: "2026-12-21 09:09:00", id: "P9" });
   });
 
@@ -313,32 +312,6 @@ describe("خطأ عادي بلا رمز: يُوصف ولا يضيع", () => {
     expect(read.value).toBeNull();
     expect(read.error).toBe("UNEXPECTED");
     expect(read.detail).toContain("query exploded");
-  });
-});
-
-describe("الطلبات المخفية تنتقل إلى قسمها ولا تُسقط", () => {
-  it("الصف المخفي يعود في hiddenOrders بنفس القراءة", async () => {
-    const rows = [row("A", "2026-12-21 09:00:00"), row("HIDDEN", "2026-12-20 09:00:00"), row("B", "2026-12-22 09:00:00")];
-    const store = makeStore(rows);
-    const result = await listAccountOrders({
-      phone: PHONE, accountCreatedAt: SINCE, now: NOW, store,
-      hiddenIds: new Set(["HIDDEN"]),
-    });
-    expect(result.orders.map((o) => o.id)).toEqual(["B", "A"]);
-    expect(result.hiddenOrders.map((o) => o.id)).toEqual(["HIDDEN"]);
-  });
-
-  it("الاحتياطي يقسّم بالمثل", async () => {
-    const rows = [row("A", "2026-12-21 09:00:00"), row("HIDDEN", "2026-12-20 09:00:00")];
-    const store = {
-      query: vi.fn(async (collection, options) => {
-        if (options?.orderBy) throw new TypeError("ordered down");
-        return rows;
-      }),
-    };
-    const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store, hiddenIds: new Set(["HIDDEN"]) });
-    expect(result.orders.map((o) => o.id)).toEqual(["A"]);
-    expect(result.hiddenOrders.map((o) => o.id)).toEqual(["HIDDEN"]);
   });
 });
 

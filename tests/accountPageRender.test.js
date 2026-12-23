@@ -20,12 +20,11 @@ vi.mock("@/lib/customerSession", () => ({
 }));
 vi.mock("@/lib/otpStore", () => ({ readSession: async () => ({ data: { phone: PHONE } }) }));
 vi.mock("@/components/account/LogoutButton", () => ({ default: () => null }));
-vi.mock("@/lib/accountOrderHides", () => ({ readHiddenOrderIds: vi.fn(async () => new Set()) }));
 vi.mock("@/lib/accountOrders", () => ({
   describeError: (error) => `${error?.name || "Error"}: ${error?.message || ""}`,
   readAccountCreatedAtDetailed: vi.fn(async () => ({ value: null, error: "", detail: "" })),
   readOldestOrderTime: vi.fn(async () => Date.parse("2026-06-01T12:00:00Z")),
-  listAccountOrders: vi.fn(async () => ({ orders: [], hiddenOrders: [], nextCursor: null })),
+  listAccountOrders: vi.fn(async () => ({ orders: [], nextCursor: null })),
 }));
 
 const { default: AccountPage } = await import("@/app/account/page");
@@ -64,7 +63,7 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
   });
 
   it("صفّ مختصر قابل للفتح، والفاتورة داخله، والإخفاء داخل الفتح", async () => {
-    listAccountOrders.mockResolvedValueOnce({ orders: [order()], hiddenOrders: [], nextCursor: null });
+    listAccountOrders.mockResolvedValueOnce({ orders: [order()], nextCursor: null });
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(html).toContain("<details");
     expect(html).toContain("<summary");
@@ -78,13 +77,13 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     expect(html).toContain("الخصم — كود الخصم WIND10");
     expect(html).toContain("الشحن");
     expect(html).toContain("الإجمالي");
-    expect(html).toContain("إخفاء من قائمتي");
+    expect(html).not.toContain("إخفاء من قائمتي");
     expect(html).toContain("whitespace-nowrap font-semibold tabular-nums");
     expect(html).toContain("\u00a0ج.م");
   });
 
   it("سطور الفاتورة تظهر فقط حين تجمع الإجمالي المعروض", async () => {
-    listAccountOrders.mockResolvedValueOnce({ orders: [order()], hiddenOrders: [], nextCursor: null });
+    listAccountOrders.mockResolvedValueOnce({ orders: [order()], nextCursor: null });
     const ok = renderToStaticMarkup(await AccountPage(params));
     expect(ok).toContain("المجموع الفرعي");
     expect(ok).toContain("الخصم — كود الخصم WIND10");
@@ -102,23 +101,15 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     expect(mismatch).toContain("١٬٢٤٩٫٥٠");
   });
 
-  it("الطلبات المخفية في قسمها، مع الإظهار داخل الفتح", async () => {
-    listAccountOrders.mockResolvedValueOnce({ orders: [], hiddenOrders: [order({ id: "WIND-HIDDEN1234567" })], nextCursor: null });
-    const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("طلبات مخفية");
-    expect(html).toContain("إظهار في قائمتي");
-    expect(html).not.toContain("إخفاء من قائمتي");
-  });
-
   it("الطلب المُعتَّم لا يعرض منتجاته", async () => {
-    listAccountOrders.mockResolvedValueOnce({ orders: [order({ masked: true, orderNumber: null, status: "", items: [], discount: 0, shipping: 0, subtotal: 0 })], hiddenOrders: [], nextCursor: null });
+    listAccountOrders.mockResolvedValueOnce({ orders: [order({ masked: true, orderNumber: null, status: "", items: [], discount: 0, shipping: 0, subtotal: 0 })], nextCursor: null });
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(html).toContain("طلب سابق على حسابك");
     expect(html).not.toContain("المنتجات");
   });
 
   it("تعرض رسالة الفشل اللطيفة وحدها، بلا رمز تشخيصي على الشاشة", async () => {
-    listAccountOrders.mockResolvedValueOnce({ orders: [], hiddenOrders: [], nextCursor: null, error: "UNEXPECTED", detail: "ReferenceError: x is not defined" });
+    listAccountOrders.mockResolvedValueOnce({ orders: [], nextCursor: null, error: "UNEXPECTED", detail: "ReferenceError: x is not defined" });
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(html).toContain("تعذر تحميل الطلبات الآن");
     expect(html).not.toContain("UNEXPECTED");

@@ -197,13 +197,12 @@ export async function listAccountOrders(options = {}) {
 
 async function listAccountOrdersInner({
   phone, rawPhone = "", accountCreatedAt, now = Date.now(), cursor = null,
-  pageSize = ACCOUNT_ORDERS_PAGE_SIZE, hiddenIds = null, store = serverOrderStore,
+  pageSize = ACCOUNT_ORDERS_PAGE_SIZE, store = serverOrderStore,
 } = {}) {
   if (!phone) return { orders: [], nextCursor: null };
   const windowStart = accountOrdersWindowStart(now);
   const accountMs = parseOrderTime(accountCreatedAt);
   const size = Math.min(Math.max(Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE, 1), ACCOUNT_ORDERS_MAX_PAGE_SIZE);
-  const hidden = hiddenIds instanceof Set ? hiddenIds : new Set();
   // الاستعلام المرتّب يحتاج فهرسًا مركّبًا (Phone + Created at). إن غاب الفهرس
   // أو رفض Firestore شكل الاستعلام، لا يجوز أن تسقط الصفحة كلها: نعود لقراءة
   // بالهاتف وحدها ونرتّب في الذاكرة. أسوأ حال: صفحة أولى بلا مؤشّر، لا خطأ ٥٠٠.
@@ -253,11 +252,9 @@ async function listAccountOrdersInner({
         .map((row) => ({ row, at: parseOrderTime(row.data?.["Created at"]) }))
         .filter((entry) => entry.at !== null && entry.at >= windowStart)
         .sort((a, b) => b.at - a.at);
-      const shown = ordered.filter((entry) => !hidden.has(entry.row.id)).slice(0, size).map((entry) => entry.row);
-      const kept = ordered.filter((entry) => hidden.has(entry.row.id)).map((entry) => entry.row);
+      const shown = ordered.slice(0, size).map((entry) => entry.row);
       return {
         orders: shown.map((row) => mapOrderRow(row, accountMs)),
-        hiddenOrders: kept.map((row) => mapOrderRow(row, accountMs)),
         nextCursor: null, fallback: true, error: failure, detail: failureDetail,
       };
     } catch (error) {
@@ -267,13 +264,10 @@ async function listAccountOrdersInner({
       return { orders: [], nextCursor: null, error: code, detail };
     }
   }
-  const inWindow = rows
+  const mapped = rows
     .map((row) => mapOrderRow(row, accountMs))
     .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
-  // الطلب المخفي لا يُسقط: ينتقل إلى قسمه. نفس القراءة، صفر قراءات إضافية.
-  const mapped = inWindow.filter((row) => !hidden.has(row.id));
-  const hiddenRows = inWindow.filter((row) => hidden.has(row.id));
   // المؤشّر من آخر سطر **قرأناه** لا آخر سطر عرضناه: الإخفاء يُسقط سطورًا من
   // الصفحة، فلو أخذنا المؤشّر من المعروض لتكرّرت سطور عند الصفحة التالية.
   const lastRead = rows[rows.length - 1];
@@ -281,5 +275,5 @@ async function listAccountOrdersInner({
   const nextCursor = rows.length === size && lastRead && lastReadMs !== null && lastReadMs > windowStart
     ? { value: String(lastRead.data["Created at"]), id: lastRead.id }
     : null;
-  return { orders: mapped, hiddenOrders: hiddenRows, nextCursor };
+  return { orders: mapped, nextCursor };
 }
