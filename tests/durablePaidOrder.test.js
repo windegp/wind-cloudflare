@@ -5,6 +5,7 @@ vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }))
 
 import { ensurePaidOrder } from "@/lib/durablePaidOrder";
 import { receiveVerifiedPayment, PAYMENT_RECEIPTS } from "@/lib/durablePayments";
+import { runCheckoutRecovery } from "@/lib/checkoutRecovery";
 
 const ORDER = "WIND-D-11111111-2222-4333-8444-555555555555";
 const DRAFT = "WIND-A-11111111-2222-4333-8444-555555555555";
@@ -136,5 +137,20 @@ describe("إنشاء الطلب عند إثبات الدفع", () => {
     expect(await ensurePaidOrder({ orderId: ORDER, transactionId: "tx-1", store })).toMatchObject({ ok: true });
     expect(await ensurePaidOrder({ orderId: ORDER, transactionId: "tx-2", store })).toMatchObject({ ok: false, reason: "SECOND_SUCCESSFUL_TRANSACTION" });
     expect(docs.get(SEQ).data.lastNumber).toBe(1851);
+  });
+});
+
+describe("بعد الدفع: الحساب والاسترداد", () => {
+  it("العميل المسجَّل: الطلب المدفوع يُربط بحسابه", async () => {
+    const attempt = docs.get(ATTEMPT).data;
+    seed(ATTEMPT, { ...attempt, accountPhone: "01055351494" });
+    await ensurePaidOrder({ orderId: ORDER, transactionId: "tx-1", store });
+    expect(docs.get(`WindOrderLinks/${ORDER}`).data).toMatchObject({ accountPhone: "01055351494", state: "linked" });
+  });
+
+  it("الاسترداد يلتقط دفعًا فشل إنشاء طلبه", async () => {
+    const listDue = vi.fn(async () => []);
+    await runCheckoutRecovery({ store: { listDue } });
+    expect(listDue.mock.calls[0][1].states).toContain("order_failed");
   });
 });

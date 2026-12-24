@@ -27,6 +27,7 @@ import { CHECKOUT_ATTEMPTS, CHECKOUT_OUTBOX } from "@/lib/durableCheckout";
 import { allocateOrderNumber } from "@/lib/orderNumberAllocation";
 import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
+import { buildNewOrderLinkWrites } from "@/lib/orderLinks";
 
 export const CONFIRMATION_JOBS = ["customer_counters", "admin_email", "customer_email", "admin_push"];
 
@@ -100,12 +101,20 @@ export async function ensurePaidOrder({ orderId, transactionId, store = serverOr
     const projectionPaid = String(projection?.data?.["Financial Status"] || "").toLowerCase() === "paid";
 
     if (!projection) {
+      // العميل المسجَّل: ربط الطلب بحسابه في نفس commit إنشائه، مثل مسار COD.
+      const link = data.accountPhone
+        ? await buildNewOrderLinkWrites({
+            orderId, accountPhone: data.accountPhone, customerId: data.accountPhone,
+            orderCreatedAt: timestamp, now,
+          })
+        : null;
       // الإنشاء نفسه هو القفل: create: true يخسر أمام أي كاتب آخر.
       const writes = [
         { collection: "Orders", id: orderId, create: true, data: buildPaidOrderProjection({ orderId, canonical: data, transactionId, now }) },
         { collection: CHECKOUT_ATTEMPTS, id: orderId, version: canonical.version, merge: true,
           data: { status: "paid", paymentReference: transactionId || "", paidAt: timestamp } },
         ...jobWrites(orderId, timestamp),
+        ...(link?.writes || []),
       ];
       try {
         await store.commit(writes);
