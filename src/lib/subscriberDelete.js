@@ -41,6 +41,8 @@ export function isAbandonedCartOrder(order) {
   const status = String(order["Financial Status"] || "").trim().toLowerCase();
   if (status === "abandoned") return true;
   const id = String(order.id || "");
+  // مسودة تحولت لطلب: نسخة من الطلب الحقيقي، والطلب نفسه (لو موجود) هو الذي يمنع الحذف.
+  if (status === "converted" && id.startsWith("WIND-A-")) return true;
   const name = String(order.Name || "");
   return id.startsWith("DRAFT-") || name.startsWith("DRAFT-");
 }
