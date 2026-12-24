@@ -1,7 +1,7 @@
 "use client";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
-import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, PAYMENT_VIEW, resolveThankYouPaymentView, thankYouBoxCopy, thankYouHeading } from "@/lib/checkoutThankYouState";
+import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, PAYMENT_VIEW, resolveThankYouPaymentView, thankYouBoxCopy, thankYouHeading, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
 import { KASHIER_RETURN_FIELDS } from "@/lib/kashierReturn";
 import { readConfirmedReceipt, saveConfirmedReceipt } from "@/lib/thankYouReceiptStore";
 import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
@@ -313,11 +313,17 @@ function SuccessContent() {
             finishPurchase();
             return;
           }
+          // فشل مؤكد: العميل يُوجَّه إلى صفحة الفشل كما هو المعتاد. الحالة
+          // الفاشلة الآمنة تُضبط قبل التحويل أيضًا، فتبقى بديلًا إن تعذّر
+          // التحويل (متصفح يمنع التنقل أو اختبار) ولا تُعرض جملة تأكيد أبدًا.
           setPaymentFailed(true);
           setOrderData({ ...parsed });
           setVerification(null);
           setStatusNotice("");
           setCanRetry(false);
+          // لا نمسح رقم المحاولة ولا الطلب المحفوظ: إعادة المحاولة من صفحة
+          // الفشل تعيد استخدام نفس المعرّف، فلا يُنشأ طلب ثانٍ.
+          window.location.replace(CHECKOUT_FAILURE_PATH);
           return;
         }
 
@@ -331,7 +337,11 @@ function SuccessContent() {
           if (cancelled) return;
           const confirmed = result.status === "paid" || (parsed.paymentMethod !== "card" && result.status === "confirmed");
           if (!response.ok || !confirmed) {
-            if (failedKashierRedirect) { setPaymentFailed(true); setStatusNotice(""); setCanRetry(false); return; }
+            if (failedKashierRedirect) {
+              setPaymentFailed(true); setStatusNotice(""); setCanRetry(false);
+              window.location.replace(CHECKOUT_FAILURE_PATH);
+              return;
+            }
             // إيصال أكّده السيرفر سابقًا لا يُهدم بردّ قراءة مخالف: يبقى كما هو
             // مع سطر محايد، بدل شاشة تحذير على طلب تم.
             setOrderData(parsed);
@@ -358,7 +368,11 @@ function SuccessContent() {
           sessionStorage.removeItem("wind_durable_request_v1");
           finishPurchase();
         } catch (_) {
-          if (failedKashierRedirect) { setPaymentFailed(true); setStatusNotice(""); setCanRetry(false); return; }
+          if (failedKashierRedirect) {
+            setPaymentFailed(true); setStatusNotice(""); setCanRetry(false);
+            window.location.replace(CHECKOUT_FAILURE_PATH);
+            return;
+          }
           if (cancelled) return;
           // طلب مؤكَّد + تعذر تحديث الحالة: يبقى الإيصال كما هو مع سطر محايد،
           // بدل تحذير يطلب من العميل ألّا يثق في صفحة تؤكد طلبه.
@@ -384,7 +398,11 @@ function SuccessContent() {
         });
         if (cancelled || result.status === "paid") return;
         // رجوع يقول إن الدفع لم يكتمل: حالة فشل على نفس الصفحة، لا تحويل.
-        if (failedKashierRedirect) { setPaymentFailed(true); setVerification(null); setStatusNotice(""); setCanRetry(false); return; }
+        if (failedKashierRedirect) {
+          setPaymentFailed(true); setVerification(null); setStatusNotice(""); setCanRetry(false);
+          window.location.replace(CHECKOUT_FAILURE_PATH);
+          return;
+        }
         if (result.status === "invalid") {
           setVerification("تعذر التحقق من بيانات الطلب. تواصل معنا برقم الطلب قبل تكرار الدفع.");
         } else if (result.status === "email_failed") {

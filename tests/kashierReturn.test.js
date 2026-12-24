@@ -1,15 +1,24 @@
 // رجوع كاشير الموقَّع: توقيع HMAC على الترتيب الثابت + مطابقة المبلغ والعملة
-// مع المحاولة المحفوظة. المسار للقراءة فقط ولا يكتب أي أثر.
+// مع المحاولة المحفوظة. المسار صار ينشئ الطلب عند إثبات الدفع (durablePaidOrder)
+// لأن الرجوع قد يكون أول من يعلم؛ وأي حالة غير مدفوعة لا تكتب شيئًا.
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-  store: { get: vi.fn(), commit: vi.fn() },
+  docs: new Map(),
+  serial: { n: 0 },
+  store: null,
   verifyQuote: vi.fn(),
 }));
 
 vi.mock("@/lib/apiGuards", () => ({ enforceRateLimit: vi.fn(async () => null) }));
-vi.mock("@/lib/durableCheckout", () => ({ CHECKOUT_ATTEMPTS: "WindCheckoutAttempts" }));
-vi.mock("@/lib/serverOrderStore", () => ({ serverOrderStore: h.store }));
+vi.mock("@/lib/durableCheckout", () => ({ CHECKOUT_ATTEMPTS: "WindCheckoutAttempts", CHECKOUT_OUTBOX: "WindCheckoutOutbox" }));
+vi.mock("@/lib/serverOrderStore", () => ({
+  serverOrderStore: {
+    get: (...args) => h.store.get(...args),
+    query: (...args) => h.store.query(...args),
+    commit: (...args) => h.store.commit(...args),
+  },
+}));
 vi.mock("@/lib/checkoutQuoteToken", () => ({ verifyCheckoutQuote: h.verifyQuote }));
 
 import { POST } from "@/app/api/checkout-verify/route";
@@ -51,15 +60,40 @@ async function post(body) {
   return { status: response.status, body: await response.json() };
 }
 
+// مخزن وهمي حقيقي: get/commit/query، بحيث يمرّ إنشاء الطلب وصرف الرقم كما في الإنتاج.
+const makeStore = () => ({
+  get: vi.fn(async (collection, id) => {
+    const key = `${collection}/${id}`;
+    return h.docs.has(key) ? { data: structuredClone(h.docs.get(key)), version: `v${h.serial.n}` } : null;
+  }),
+  query: vi.fn(async () => []),
+  commit: vi.fn(async (writes) => {
+    for (const w of writes) {
+      const key = `${w.collection}/${w.id}`;
+      if (w.create && h.docs.has(key)) throw Object.assign(new Error("conflict"), { code: "ORDER_WRITE_CONFLICT" });
+    }
+    h.serial.n += 1;
+    for (const w of writes) {
+      const key = `${w.collection}/${w.id}`;
+      h.docs.set(key, w.merge && h.docs.has(key) ? { ...h.docs.get(key), ...structuredClone(w.data) } : structuredClone(w.data));
+    }
+  }),
+});
+
+const seedAttempt = (attemptData = attempt()) => {
+  h.docs.set(`WindCheckoutAttempts/${ORDER}`, structuredClone(attemptData.data));
+};
+
 const run = async (returnParams, { orderId = ORDER, attemptData = attempt() } = {}) => {
-  h.store.get.mockResolvedValue(attemptData);
+  seedAttempt(attemptData);
   return post({ orderId, quoteToken: QUOTE, returnParams });
 };
 
 beforeEach(() => {
   process.env.KASHIER_API_KEY = KEY;
-  h.store.get.mockReset();
-  h.store.commit.mockReset();
+  h.docs.clear();
+  h.serial.n = 0;
+  h.store = makeStore();
   h.verifyQuote.mockReset();
   h.verifyQuote.mockResolvedValue({ total: 1660, customerIdentity: { email: "a@b.com", phone: "01055351494" } });
 });
@@ -94,11 +128,16 @@ describe("توقيع رجوع كاشير", () => {
 });
 
 describe("مسار /api/checkout-verify", () => {
-  it("توقيع صحيح ومبلغ مطابق ⇒ paid بلا أي كتابة", async () => {
+  it("توقيع صحيح ومبلغ مطابق ⇒ paid، والطلب يُنشأ ويأخذ رقمه مرة واحدة", async () => {
     const signed = { ...params(), signature: await signKashierReturn(params(), KEY) };
     const result = await run(signed);
-    expect(result).toMatchObject({ status: 200, body: { status: "paid", total: 1660, orderNumber: 1001 } });
-    expect(h.store.commit).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 200, body: { status: "paid", total: 1660, orderNumber: 1851 } });
+    expect(h.docs.get(`Orders/${ORDER}`)).toMatchObject({ "Financial Status": "paid", "Payment Reference": "TX-1", Total: 1660 });
+    expect(h.docs.get("WindCheckoutEffects/order_sequence_v1")).toMatchObject({ lastNumber: 1851 });
+    // نداء ثانٍ بنفس الرجوع لا ينشئ طلبًا ثانيًا ولا يصرف رقمًا ثانيًا.
+    const again = await post({ orderId: ORDER, quoteToken: QUOTE, returnParams: signed });
+    expect(again).toMatchObject({ status: 200, body: { status: "paid", orderNumber: 1851 } });
+    expect(h.docs.get("WindCheckoutEffects/order_sequence_v1")).toMatchObject({ lastNumber: 1851 });
   });
 
   it("بارامتر غائب يُوقَّع بـnull ويُقبل", async () => {
@@ -140,11 +179,15 @@ describe("مسار /api/checkout-verify", () => {
   // عقد جديد: رجوع موقَّع يقول FAILURE صار يُبلَّغ صراحةً بـ«failed» حتى ترسم
   // صفحة الشكر حالة فشل ولا ترسم أي تأكيد. قبل ذلك كان يرجع unverified فيبقى
   // الإيصال المحلي (بلا حالة) يُقرأ كأنه تأكيد.
-  it("رجوع موقَّع بحالة غير ناجحة ⇒ failed", async () => {
+  it("رجوع موقَّع بحالة غير ناجحة ⇒ failed، بلا طلب وبلا تحويل للمسودة", async () => {
+    h.docs.set("Orders/WIND-A-11111111-2222-4333-8444-555555555555", { "Financial Status": "abandoned", Total: 1660 });
     const failure = { ...params(), paymentStatus: "FAILURE" };
     expect(await run({ ...failure, signature: await signKashierReturn(failure, KEY) }))
       .toMatchObject({ status: 200, body: { status: "failed" } });
     expect(h.store.commit).not.toHaveBeenCalled();
+    // لا مستند طلب، والمسودة تبقى سلة متروكة.
+    expect(h.docs.has(`Orders/${ORDER}`)).toBe(false);
+    expect(h.docs.get("Orders/WIND-A-11111111-2222-4333-8444-555555555555")["Financial Status"]).toBe("abandoned");
   });
 
   it("رجوع FAILURE بتوقيع غير صحيح ⇒ unverified لا failed", async () => {
@@ -158,7 +201,8 @@ describe("مسار /api/checkout-verify", () => {
       .toMatchObject({ status: 200, body: { status: "unverified" } });
     expect(await run(signed, { attemptData: attempt({ status: "cancelled" }) }))
       .toMatchObject({ status: 200, body: { status: "unverified" } });
-    expect(await run(signed, { attemptData: null }))
+    h.docs.clear();
+    expect(await post({ orderId: ORDER, quoteToken: QUOTE, returnParams: signed }))
       .toMatchObject({ status: 200, body: { status: "unverified" } });
   });
 

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 // الدفع يُرفض في كاشير (رصيد غير كافٍ) بعد أن نجح إنشاء الطلب على السيرفر:
-// صفحة الشكر يجب أن تعرض حالة فشل صريحة، وألا تعرض جملة تأكيد أبدًا.
+// العميل يُوجَّه إلى /failure، وصفحة الشكر لا تعرض جملة تأكيد أبدًا لأي حالة
+// غير مدفوعة، وتعيد المحاولة بنفس معرّف المحاولة فلا يتكرر الطلب.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 const ORDER = "WIND-D-22222222-3333-4444-8555-666666666666";
+const ATTEMPT_KEY = "wind_durable_checkout_attempt_v1";
 const state = { search: `orderId=${ORDER}` };
 
 vi.mock("next/navigation", () => ({
@@ -32,6 +34,7 @@ function cardReceipt() {
 const FAILURE_RETURN =
   `orderId=${ORDER}&merchantOrderId=${ORDER}&paymentStatus=FAILURE&transactionId=TX-9&amount=370.00&currency=EGP&signature=${"b".repeat(64)}`;
 
+let replace;
 async function render() {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -57,10 +60,14 @@ beforeEach(() => {
   sessionStorage.clear(); localStorage.clear();
   state.search = `orderId=${ORDER}`;
   mockFetch();
+  replace = vi.fn();
+  const original = window.location;
+  delete window.location;
+  window.location = { ...original, replace, assign: replace };
 });
 
 describe("دفع بطاقة مرفوض", () => {
-  it("رجوع FAILURE موقَّع: حالة فشل صريحة، ولا جملة تأكيد", async () => {
+  it("رجوع FAILURE موقَّع: تحويل إلى /failure، ولا جملة تأكيد في أي حال", async () => {
     state.search = FAILURE_RETURN;
     sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
     mockFetch({
@@ -68,20 +75,32 @@ describe("دفع بطاقة مرفوض", () => {
       status: { ok: true, json: async () => ({ status: "pending_payment" }) },
     });
 
-    const container = await render();
-    const text = container.textContent || "";
+    const text = (await render()).textContent || "";
 
-    expect(text).toContain("لم تكتمل عملية الدفع");
-    expect(text).toContain("لم يتم خصم المبلغ");
+    expect(replace).toHaveBeenCalledWith("/failure");
     expect(text).not.toContain("تم تأكيد طلبك");
     expect(text).not.toContain("هتوصلك رسالة تأكيد");
     expect(text).not.toContain("شكراً");
     expect(text).not.toContain("جارٍ تأكيد الدفع لدى البنك");
-    expect(text).toContain("1874");
-    expect(container.querySelector('a[href="/checkout"]')).not.toBe(null);
   });
 
-  it("رجوع FAILURE لكن السيرفر يقول مدفوع: المؤكَّد يتقدّم على الفشل", async () => {
+  it("التحويل لا يمسح معرّف المحاولة ولا الطلب المحفوظ (إعادة المحاولة بنفس المعرّف)", async () => {
+    state.search = FAILURE_RETURN;
+    localStorage.setItem(ATTEMPT_KEY, ORDER);
+    sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
+    mockFetch({
+      verify: { ok: true, json: async () => ({ status: "failed" }) },
+      status: { ok: true, json: async () => ({ status: "pending_payment" }) },
+    });
+
+    await render();
+
+    expect(replace).toHaveBeenCalledWith("/failure");
+    expect(localStorage.getItem(ATTEMPT_KEY)).toBe(ORDER);
+    expect(JSON.parse(sessionStorage.getItem("wind_durable_request_v1")).orderId).toBe(ORDER);
+  });
+
+  it("رجوع FAILURE لكن السيرفر يقول مدفوع: لا تحويل، والإيصال يُعرض مؤكَّدًا", async () => {
     state.search = FAILURE_RETURN;
     sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
     mockFetch({
@@ -90,18 +109,35 @@ describe("دفع بطاقة مرفوض", () => {
     });
 
     const text = (await render()).textContent || "";
+    expect(replace).not.toHaveBeenCalled();
     expect(text).toContain("تم تأكيد طلبك");
     expect(text).not.toContain("لم تكتمل عملية الدفع");
   });
 
-  it("بطاقة بلا حالة وبلا رجوع فشل: بانتظار، وليست مؤكَّدة", async () => {
+  it("بطاقة بلا حالة وبلا رجوع فشل: تبقى على صفحة الشكر في حالة انتظار، بلا تأكيد", async () => {
     sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
     const text = (await render()).textContent || "";
+    expect(replace).not.toHaveBeenCalled();
     expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
     expect(text).not.toContain("تم تأكيد طلبك");
   });
 
-  it("COD مؤكَّد يبقى مؤكَّدًا بلا استدعاء مسار التحقق", async () => {
+  it("رجوع غير متحقَّق منه (unverified) بلا FAILURE: يبقى على صفحة الشكر في حالة انتظار", async () => {
+    state.search = `orderId=${ORDER}&merchantOrderId=${ORDER}&paymentStatus=SUCCESS&signature=${"c".repeat(64)}`;
+    sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
+    mockFetch({
+      verify: { ok: true, json: async () => ({ status: "unverified" }) },
+      status: { ok: true, json: async () => ({ status: "pending_payment" }) },
+    });
+
+    const text = (await render()).textContent || "";
+    expect(replace).not.toHaveBeenCalled();
+    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
+    expect(text).not.toContain("تم تأكيد طلبك");
+    expect(text).not.toContain("هتوصلك رسالة تأكيد");
+  });
+
+  it("COD مؤكَّد يبقى مؤكَّدًا بلا استدعاء مسار التحقق ولا تحويل", async () => {
     sessionStorage.setItem("wind_durable_request_v1", JSON.stringify({
       orderId: ORDER, durable: true, quoteToken: "payload.signature", paymentMethod: "cod",
       status: "confirmed", confirmedByServer: true, total: 370, orderNumber: 1874,
@@ -109,6 +145,7 @@ describe("دفع بطاقة مرفوض", () => {
     }));
     const text = (await render()).textContent || "";
     expect(calls().filter((url) => url.includes("/api/checkout-verify"))).toHaveLength(0);
+    expect(replace).not.toHaveBeenCalled();
     expect(text).toContain("تم تأكيد طلبك");
   });
 });
