@@ -48,6 +48,8 @@ export async function POST(request) {
           // فلا تنتظر مُشغّلًا خارجيًا. أي حالة أخرى (review/awaiting_order/
           // invalid) لا تُنشئ مهام أصلًا فلا شيء يُنفَّذ.
           if (result.code === "applied") await runOrderJobsInline(body?.data?.merchantOrderId);
+          // مدفوع لكن الطلب أو رقمه لم يكتمل: 503 حتى يعيد كاشير الإرسال.
+          if (result.code === "order_failed") return NextResponse.json({ code: result.code }, { status: 503 });
           return NextResponse.json({ code: result.code }, { status: result.status });
         }
       } catch (_) {

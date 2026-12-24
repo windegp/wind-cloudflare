@@ -114,3 +114,11 @@ describe("ويب هوك كاشير: تنفيذ المهام داخل الطلب"
     for (const type of TYPES) expect(h.handlers[type]).not.toHaveBeenCalled();
   });
 });
+
+describe("دفع ناجح لم يكتمل طلبه", () => {
+  it("يرد 503 حتى يعيد كاشير الإرسال، ولا يشغّل المهام", async () => {
+    h.durable.mockResolvedValue({ status: 200, code: "order_failed" });
+    expect((await call()).status).toBe(503);
+    for (const type of TYPES) expect(h.handlers[type]).not.toHaveBeenCalled();
+  });
+});

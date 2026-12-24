@@ -1,8 +1,8 @@
-import { CHECKOUT_ATTEMPTS, CHECKOUT_OUTBOX, checkoutFingerprint } from "@/lib/durableCheckout";
+import { CHECKOUT_ATTEMPTS, checkoutFingerprint } from "@/lib/durableCheckout";
+import { ensurePaidOrder } from "@/lib/durablePaidOrder";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
 
 export const PAYMENT_RECEIPTS = "WindPaymentReceipts";
-const CONFIRMATION_JOBS = ["customer_counters", "admin_email", "customer_email", "admin_push"];
 const terminal = state => ["applied", "review", "observed"].includes(state);
 
 /** Accept only after authenticating Kashier's signature. No side effects, no quote TTL check.
@@ -65,29 +65,33 @@ export async function processPaymentReceipt(id, { store = serverOrderStore, now 
       if (!Number.isFinite(expected) || !Number.isFinite(received) || expected < 0 ||
           Math.abs(expected - received) > 0.001 || event.currency !== canonical.data.financials?.currency) {
         state = "review"; reason = "PAYMENT_AMOUNT_OR_CURRENCY_MISMATCH";
-      } else if (canonical.data.status === "paid") {
-        state = canonical.data.paymentReference === event.transactionId ? "applied" : "review";
-        reason = state === "review" ? "SECOND_SUCCESSFUL_TRANSACTION" : null;
-      } else if (canonical.data.status !== "pending_payment") {
-        state = "review"; reason = "ORDER_NOT_PAYABLE";
       } else {
-        const projection = await store.get("Orders", event.orderId);
-        if (!projection) {
-          state = "review"; reason = "ORDER_PROJECTION_MISSING";
-        } else {
-        state = "applied";
-        writes.push({ collection: CHECKOUT_ATTEMPTS, id: event.orderId, version: canonical.version, merge: true,
-          data: { status: "paid", paymentReference: event.transactionId, paidAt: timestamp } });
-        writes.push({ collection: "Orders", id: event.orderId, version: projection.version, merge: true,
-          data: { "Financial Status": "paid", "Payment Method": "card", "Payment Reference": event.transactionId } });
-        writes.push(...CONFIRMATION_JOBS.map(type => ({ collection: CHECKOUT_OUTBOX, id: `${event.orderId}.${type}`, create: true,
-          data: { schemaVersion: 1, orderId: event.orderId, type, state: "pending", attempts: 0, createdAt: timestamp, nextAttemptAt: timestamp } })));
+        // إنشاء الطلب نقطة واحدة (durablePaidOrder): مفتاحه معرّف المحاولة،
+        // والويب هوك قد يكون أول من يعلم أو الثاني بعد الرجوع الموقَّع.
+        let outcome = null;
+        try {
+          outcome = await ensurePaidOrder({ orderId: event.orderId, transactionId: event.transactionId, store, now });
+        } catch (error) {
+          // مدفوع لكن الإنشاء فشل: الحالة تبقى غير نهائية ليُعاد النداء من
+          // مُشغّل الاسترداد، فلا يُفقد دفع صامتًا.
+          state = "order_failed"; reason = error?.code || "ORDER_CREATION_FAILED";
+        }
+        if (outcome) {
+          if (outcome.ok) {
+            // رقم لم يُصدر بعد: الطلب مدفوع وموجود، والاسترداد يعيد المحاولة.
+            state = outcome.numberError ? "order_failed" : "applied";
+            reason = outcome.numberError || null;
+          } else if (outcome.reason === "CANONICAL_ORDER_MISSING") {
+            state = "awaiting_order"; reason = outcome.reason;
+          } else {
+            state = "review"; reason = outcome.reason;
+          }
         }
       }
     }
     writes.push({ collection: PAYMENT_RECEIPTS, id, version: receipt.version, merge: true,
       data: { state, reason, processedAt: timestamp,
-        nextAttemptAt: state === "awaiting_order" ? new Date(now().getTime() + 60000).toISOString() : undefined } });
+        nextAttemptAt: ["awaiting_order", "order_failed"].includes(state) ? new Date(now().getTime() + 60000).toISOString() : undefined } });
     try {
       await store.commit(writes);
       return { receiptId: id, state, reason, replay: false };

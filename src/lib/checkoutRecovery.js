@@ -9,7 +9,7 @@ import { processCheckoutJob } from "@/lib/checkoutOutbox";
 export async function runCheckoutRecovery({ store = serverOrderStore, handlers = {}, now = () => new Date(), limit = 10, budgetMs = 18000 } = {}) {
   const started = Date.now();
   const summary = { receipts: 0, jobs: 0, review: 0, errors: 0, budgetExhausted: false };
-  const receipts = await store.listDue(PAYMENT_RECEIPTS, { states: ["received", "awaiting_order"], before: now().toISOString(), limit });
+  const receipts = await store.listDue(PAYMENT_RECEIPTS, { states: ["received", "awaiting_order", "order_failed"], before: now().toISOString(), limit });
   for (const receipt of receipts) {
     if (Date.now() - started >= budgetMs) { summary.budgetExhausted = true; break; }
     try {

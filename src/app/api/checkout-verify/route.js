@@ -4,6 +4,10 @@ import { CHECKOUT_ATTEMPTS } from "@/lib/durableCheckout";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { KASHIER_RETURN_FIELDS, verifyKashierReturnSignature } from "@/lib/kashierReturn";
+import { ensurePaidOrder } from "@/lib/durablePaidOrder";
+import { runOrderOutboxInline } from "@/lib/checkoutInlineOutbox";
+import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
+import { dispatchInBackground } from "@/lib/whatsappSend";
 
 // يتحقق من رجوع كاشير الموقَّع ليسمح لصفحة الشكر بعرض «مدفوع» فورًا.
 // للقراءة فقط: لا يكتب الطلب ولا حالة المحاولة ولا العدّادات ولا الإيميلات.
@@ -76,12 +80,18 @@ export async function POST(request) {
 
   // رجوع يخصّ طلبًا آخر لا يُصدَّق لهذا الطلب.
   if (params.merchantOrderId !== orderId) return unverified();
-  if (String(params.paymentStatus || "").toUpperCase() !== "SUCCESS") return unverified();
 
+  // التوقيع أولًا: لا نصف رجوعًا بأنه «فاشل» إلا إذا كان موقَّعًا فعلًا.
   const signatureValid = await verifyKashierReturnSignature(params, process.env.KASHIER_API_KEY);
   if (!signatureValid) {
     console.error(JSON.stringify({ event: "kashier_return_rejected", reason: "INVALID_SIGNATURE", orderId }));
     return unverified();
+  }
+
+  // رجوع موقَّع يقول إن الدفع لم يكتمل: نُبلّغ الصفحة صراحةً بالحالة الفاشلة
+  // بدل «unverified»، فترسم حالة فشل ولا ترسم أي تأكيد. لا كتابة هنا.
+  if (String(params.paymentStatus || "").toUpperCase() !== "SUCCESS") {
+    return NextResponse.json({ status: "failed" }, { headers: HEADERS });
   }
 
   const expectedAmount = Number(stored.financials?.total);
@@ -95,8 +105,33 @@ export async function POST(request) {
     return unverified();
   }
 
-  // لا كتابة هنا إطلاقًا: الويب هوك هو من يحوّل الطلب إلى paid ويرسل الإيميل.
+  // الرجوع الموقَّع قد يكون أول من يعلم بالدفع، فينشئ الطلب بنفس النقطة
+  // الوحيدة التي يستخدمها الويب هوك (مفتاحها معرّف المحاولة مع CAS على المحاولة
+  // وعلى مستند الطلب)، فلا يتكرر الطلب ولا يُصرف رقمان. لو لم يجهز الآن،
+  // نرجّع pending فتكمل الصفحة استطلاعها والويب هوك/الاسترداد يُنهي الإنشاء.
+  const transactionId = params.transactionId && params.transactionId !== "null" ? params.transactionId : "";
+  let outcome = null;
+  try {
+    outcome = await ensurePaidOrder({ orderId, transactionId, store: serverOrderStore });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "kashier_return_order_failed", code: error?.code || "UNKNOWN", orderId }));
+    return NextResponse.json({ status: "pending", code: "ORDER_CREATION_FAILED" }, { status: 503, headers: HEADERS });
+  }
+  if (!outcome?.ok) {
+    return NextResponse.json({ status: "pending", code: outcome?.reason || "ORDER_NOT_READY" }, { status: 503, headers: HEADERS });
+  }
+  // لو كان الرجوع أول من أنشأ الطلب، شغّل مهامه الآن (إيميل العميل، إيميل
+  // الأدمن، الإشعار، العدّادات) بنفس ترتيب الويب هوك، فلا تنتظر وصول الويب
+  // هوك. فشلها لا يغيّر الرد: تبقى مستنداتها `retry` للمُشغّل.
+  if (!outcome.replay) {
+    try {
+      await dispatchInBackground(runOrderOutboxInline({ orderId, handlers: checkoutDeliveryHandlers() }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: "kashier_return_outbox_failed", orderId, code: error?.code || "UNEXPECTED" }));
+    }
+  }
+
   const result = { status: "paid", total: expectedAmount };
-  if (Number.isSafeInteger(stored.orderNumber) && stored.orderNumber >= 1001) result.orderNumber = stored.orderNumber;
+  if (Number.isSafeInteger(outcome.orderNumber) && outcome.orderNumber >= 1001) result.orderNumber = outcome.orderNumber;
   return NextResponse.json(result, { headers: HEADERS });
 }

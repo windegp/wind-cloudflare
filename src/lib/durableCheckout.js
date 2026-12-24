@@ -49,8 +49,10 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   if (!["card", "cod", "instapay"].includes(paymentMethod)) fail("INVALID_PAYMENT_METHOD");
   // بعد نجاح حفظ الطلب: تعليم مسودة السلة المؤجّلة `converted` — خطوة منفصلة
   // لا ترمي، فلا يمكن أن تفشل الطلب ولا ترجعه. (المسودة تحت رقم مشتق WIND-A-.)
+  // مسودة السلة تُعلَّم `converted` عند إنشاء الطلب فقط. مسار البطاقة لا ينشئ
+  // طلبًا عند الإرسال، فتبقى المسودة «متروكة» حتى يُثبت الدفع.
   const finish = async (result) => {
-    await markAbandonedDraftConvertedQuietly({ orderId, store });
+    if (result.paymentMethod !== "card") await markAbandonedDraftConvertedQuietly({ orderId, store });
     return result;
   };
   // معرّفات منطقة بوسطة: بتحددها الراوت على السيرفر (مش من المتصفح) وبتتكتب
@@ -115,6 +117,29 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);
     if (existing) return await receipt(existing);
     if (expired) fail("INVALID_CHECKOUT_QUOTE", 409, "انتهت صلاحية التسعير. راجع الإجمالي ثم أعد المحاولة.");
+    // ── البطاقة: محاولة فقط، بلا طلب وبلا رقم طلب ───────────────────────
+    // لا يُنشأ مستند Orders ولا يُصرف رقم قبل إثبات الدفع. المحاولة وحدها هي
+    // ما يحمل التسعير والعميل، والطلب يُنشأ في durablePaidOrder عند أول دليل
+    // على نجاح الدفع (الويب هوك أو الرجوع الموقَّع)، مرة واحدة بمفتاح المحاولة.
+    if (paymentMethod === "card") {
+      const accountPhone = testOrder ? "" : normalizeAccountPhone(input.accountPhone);
+      const record = {
+        schemaVersion: 1, orderId, fingerprint, paymentMethod, customer, financials,
+        status: "pending_payment", createdAt: now().toISOString(),
+        ...(bostaArea ? { bostaArea } : {}),
+        ...(accountPhone ? { accountPhone } : {}),
+      };
+      try {
+        await store.commit([{ collection: CHECKOUT_ATTEMPTS, id: orderId, data: record, create: true }]);
+      } catch (error) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const recovered = await store.get(CHECKOUT_ATTEMPTS, orderId);
+          if (recovered) return await finish(await receipt(recovered));
+        }
+        throw error;
+      }
+      return await finish({ persisted: true, replay: false, orderId, status: "pending_payment", paymentMethod, financials });
+    }
     // Allocation, mapping and order creation share a single CAS-protected commit.
     // Retries after a lost acknowledgement recover by UUID, never increment alone.
     for (let allocation = 0; allocation < 8; allocation++) {
