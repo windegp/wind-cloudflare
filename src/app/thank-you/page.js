@@ -1,7 +1,7 @@
 "use client";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
-import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
+import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, PAYMENT_VIEW, resolveThankYouPaymentView, thankYouBoxCopy, thankYouHeading } from "@/lib/checkoutThankYouState";
 import { KASHIER_RETURN_FIELDS } from "@/lib/kashierReturn";
 import { readConfirmedReceipt, saveConfirmedReceipt } from "@/lib/thankYouReceiptStore";
 import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
@@ -53,6 +53,8 @@ function SuccessContent() {
   // ولا الدفع ولا الويب هوك.
   const orderId = resolveThankYouOrderId(searchParams.get('orderId'), searchParams.get('merchantOrderId'));
   const failedKashierRedirect = isKashierFailureRedirect(searchParams.get('paymentStatus'));
+  // رجوع موقَّع يقول إن الدفع لم يكتمل: يُرسم كحالة فشل صريحة، لا كتأكيد.
+  const [paymentFailed, setPaymentFailed] = useState(failedKashierRedirect);
   const [orderData, setOrderData] = useState(null);
   // لا شاشة تحقق في أول رسم أبدًا: الرسم الأول محايد، وشاشة التحقق لا تظهر إلا
   // بعد أن يقول السيرفر فعلاً إن الطلب ما زال قيد الدفع. (كانت التهيئة السابقة
@@ -249,7 +251,8 @@ function SuccessContent() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken, returnParams }) });
         const result = await response.json();
-        return response.ok && result?.status === "paid" ? result : null;
+        if (response.ok && (result?.status === "paid" || result?.status === "failed")) return result;
+        return null;
       } catch (_) {
         return null;
       } finally {
@@ -259,11 +262,14 @@ function SuccessContent() {
 
     const attempt = async (step = 0) => {
       if (parsed.durable) {
+        // رجوع موقَّع يقول إن الدفع لم يكتمل — يُضبط من فحص رجوع كاشير أدناه.
+        let verifiedFailure = false;
         // البطاقة: تحقّق من رجوع كاشير أولًا، فلا شاشة انتظار لو الدفع متحقَّق.
         if (String(parsed.paymentMethod || "").toLowerCase() === "card") {
           const verified = await verifyKashierReturn();
           if (cancelled) return;
-          if (verified) {
+          verifiedFailure = verified?.status === "failed";
+          if (verified?.status === "paid") {
             parsed.total = resolvePurchaseTotal(verified.total, parsed.total);
             if (Number.isSafeInteger(verified.orderNumber) && verified.orderNumber >= 1001) parsed.orderNumber = verified.orderNumber;
             parsed.status = "paid";
@@ -278,6 +284,43 @@ function SuccessContent() {
             return;
           }
         }
+        // رجوع يقول إن الدفع لم يكتمل (موقَّع أو FAILURE): السيرفر هو المرجع
+        // الأخير قبل الحكم — لو صار الطلب مدفوعًا فعلًا نعرضه مؤكدًا، وإلا
+        // نعرض حالة فشل صريحة بلا أي صياغة تأكيد. لا تحويل لصفحة /failure حتى
+        // لا يضيع رقم الطلب وسياقه، والعميل يرى ما حدث ويستطيع المحاولة.
+        const signedFailure = verifiedFailure || failedKashierRedirect;
+        if (signedFailure) {
+          let serverResult = null;
+          try {
+            const response = await fetch("/api/checkout-status", { method: "POST", signal: AbortSignal.timeout(10000),
+              headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: parsed.orderId, quoteToken: parsed.quoteToken }) });
+            const result = await response.json();
+            if (response.ok && (result.status === "paid" || result.status === "confirmed")) serverResult = result;
+          } catch (_) { /* بلا رد سيرفر: نحكم من الرجوع الموقَّع */ }
+          if (cancelled) return;
+          if (serverResult) {
+            parsed.total = resolvePurchaseTotal(serverResult.total, parsed.total);
+            if (Number.isSafeInteger(serverResult.orderNumber) && serverResult.orderNumber >= 1001) parsed.orderNumber = serverResult.orderNumber;
+            parsed.status = serverResult.status === "confirmed" ? "confirmed" : "paid";
+            parsed.confirmedByServer = true;
+            setOrderData({ ...parsed });
+            setVerification(null);
+            setCanRetry(false);
+            setStatusNotice("");
+            rememberConfirmed(parsed);
+            finishBrowserCheckoutAttempt(sessionStorage);
+            sessionStorage.removeItem("wind_durable_request_v1");
+            finishPurchase();
+            return;
+          }
+          setPaymentFailed(true);
+          setOrderData({ ...parsed });
+          setVerification(null);
+          setStatusNotice("");
+          setCanRetry(false);
+          return;
+        }
+
         // الإيصال يبقى معروضًا دائمًا: لا شاشة تحقق تحجب طلبًا موجودًا، فقط
         // سطر هادئ تحت الإيصال أثناء قراءة الحالة في الخلفية.
         if (!immediate) { setStatusNotice(PENDING_NOTICE_TEXT); setCanRetry(false); }
@@ -288,7 +331,7 @@ function SuccessContent() {
           if (cancelled) return;
           const confirmed = result.status === "paid" || (parsed.paymentMethod !== "card" && result.status === "confirmed");
           if (!response.ok || !confirmed) {
-            if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
+            if (failedKashierRedirect) { setPaymentFailed(true); setStatusNotice(""); setCanRetry(false); return; }
             // إيصال أكّده السيرفر سابقًا لا يُهدم بردّ قراءة مخالف: يبقى كما هو
             // مع سطر محايد، بدل شاشة تحذير على طلب تم.
             setOrderData(parsed);
@@ -315,7 +358,7 @@ function SuccessContent() {
           sessionStorage.removeItem("wind_durable_request_v1");
           finishPurchase();
         } catch (_) {
-          if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
+          if (failedKashierRedirect) { setPaymentFailed(true); setStatusNotice(""); setCanRetry(false); return; }
           if (cancelled) return;
           // طلب مؤكَّد + تعذر تحديث الحالة: يبقى الإيصال كما هو مع سطر محايد،
           // بدل تحذير يطلب من العميل ألّا يثق في صفحة تؤكد طلبه.
@@ -340,7 +383,8 @@ function SuccessContent() {
           purchaseAlreadySent: Boolean(sessionStorage.getItem(purchaseGuardKey)),
         });
         if (cancelled || result.status === "paid") return;
-        if (failedKashierRedirect) { window.location.replace(CHECKOUT_FAILURE_PATH); return; }
+        // رجوع يقول إن الدفع لم يكتمل: حالة فشل على نفس الصفحة، لا تحويل.
+        if (failedKashierRedirect) { setPaymentFailed(true); setVerification(null); setStatusNotice(""); setCanRetry(false); return; }
         if (result.status === "invalid") {
           setVerification("تعذر التحقق من بيانات الطلب. تواصل معنا برقم الطلب قبل تكرار الدفع.");
         } else if (result.status === "email_failed") {
@@ -379,6 +423,14 @@ function SuccessContent() {
     </div>
   );
   const view = mergeDisplayOrder(orderData, displayRecord);
+  // ترتيب السلطة: السيرفر ثم الرجوع الموقَّع ثم الإيصال المحلي. إيصال بطاقة
+  // بلا حالة = بانتظار، لا تأكيد.
+  const paymentView = resolveThankYouPaymentView({
+    status: view?.status,
+    paymentMethod: view?.paymentMethod,
+    signedFailure: paymentFailed,
+  });
+  const boxCopy = thankYouBoxCopy(paymentView);
   const method = knownPaymentMethod(view?.paymentMethod);
   const paymentInfo = method ? PAYMENT_LABELS[method] : null;
   const label = orderDisplayLabel(view, orderId);
@@ -420,7 +472,7 @@ function SuccessContent() {
               {(orderId || orderData?.orderId) && (
                 <p className="text-sm text-[#545454]">طلب <bdi dir="ltr" className="font-mono">{shownLabel}</bdi></p>
               )}
-              <h1 className="text-2xl text-[#333] leading-snug">{firstName ? `شكراً يا ${firstName}!` : "شكراً لثقتك بنا!"}</h1>
+              <h1 className="text-2xl text-[#333] leading-snug">{thankYouHeading(paymentView, firstName)}</h1>
             </div>
           </div>
         </header>
@@ -428,19 +480,13 @@ function SuccessContent() {
         {/* 2. Confirmed box */}
         <section dir="rtl" className="px-5 py-2 lg:col-start-1 lg:pl-8 lg:pr-12">
           <div className="rounded-lg border border-[#d9d9d9] p-4">
-            {String(view?.status || "").toLowerCase() === "pending_payment" ? (
-              <>
-                <h2 className="text-base font-bold text-[#333] mb-1">تم حفظ طلبك، وهو بانتظار تأكيد الدفع</h2>
-                <p className="text-sm text-[#545454] leading-7">بمجرد تأكيد الدفع من البنك، ستصل إليك رسالة تأكيد على بريدك الإلكتروني.</p>
-              </>
-            ) : (
-              <>
-                <h2 className="text-base font-bold text-[#333] mb-1">تم تأكيد طلبك</h2>
-                <p className="text-sm text-[#545454] leading-7">هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.</p>
-              </>
+            <h2 className="text-base font-bold text-[#333] mb-1">{boxCopy.heading}</h2>
+            <p className="text-sm text-[#545454] leading-7">{boxCopy.body}</p>
+            {paymentView === PAYMENT_VIEW.FAILED && (
+              <Link href="/checkout" className="mt-3 inline-block rounded-lg bg-[#333] px-4 py-2 text-xs font-bold text-white">إعادة المحاولة</Link>
             )}
-            {statusNotice && <p className="mt-2 text-xs leading-6 text-[#737373]">{statusNotice}</p>}
-            {canRetry && !checkingReturn && <button type="button" onClick={() => setStatusRefresh(value => value + 1)} className="mt-3 rounded-lg border border-[#d9d9d9] px-3 py-2 text-xs font-bold text-[#333]">تحقق مرة أخرى</button>}
+            {statusNotice && paymentView !== PAYMENT_VIEW.FAILED && <p className="mt-2 text-xs leading-6 text-[#737373]">{statusNotice}</p>}
+            {canRetry && !checkingReturn && paymentView !== PAYMENT_VIEW.FAILED && <button type="button" onClick={() => setStatusRefresh(value => value + 1)} className="mt-3 rounded-lg border border-[#d9d9d9] px-3 py-2 text-xs font-bold text-[#333]">تحقق مرة أخرى</button>}
           </div>
         </section>
 

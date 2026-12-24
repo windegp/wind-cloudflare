@@ -131,13 +131,25 @@ describe("مسار /api/checkout-verify", () => {
     expect(await post({ orderId: ORDER, quoteToken: QUOTE })).toMatchObject({ status: 200, body: { status: "unverified" } });
   });
 
-  it("رجوع يخصّ طلبًا آخر أو حالة غير ناجحة ⇒ unverified", async () => {
+  it("رجوع يخصّ طلبًا آخر ⇒ unverified", async () => {
     const otherOrder = { ...params(), merchantOrderId: "WIND-D-99999999-2222-4333-8444-555555555555" };
     expect(await run({ ...otherOrder, signature: await signKashierReturn(otherOrder, KEY) }))
       .toMatchObject({ status: 200, body: { status: "unverified" } });
+  });
+
+  // عقد جديد: رجوع موقَّع يقول FAILURE صار يُبلَّغ صراحةً بـ«failed» حتى ترسم
+  // صفحة الشكر حالة فشل ولا ترسم أي تأكيد. قبل ذلك كان يرجع unverified فيبقى
+  // الإيصال المحلي (بلا حالة) يُقرأ كأنه تأكيد.
+  it("رجوع موقَّع بحالة غير ناجحة ⇒ failed", async () => {
     const failure = { ...params(), paymentStatus: "FAILURE" };
     expect(await run({ ...failure, signature: await signKashierReturn(failure, KEY) }))
-      .toMatchObject({ status: 200, body: { status: "unverified" } });
+      .toMatchObject({ status: 200, body: { status: "failed" } });
+    expect(h.store.commit).not.toHaveBeenCalled();
+  });
+
+  it("رجوع FAILURE بتوقيع غير صحيح ⇒ unverified لا failed", async () => {
+    const failure = { ...params(), paymentStatus: "FAILURE", signature: "0".repeat(64) };
+    expect(await run(failure)).toMatchObject({ status: 200, body: { status: "unverified" } });
   });
 
   it("طلب COD أو محاولة غير قابلة للدفع ⇒ unverified", async () => {

@@ -69,3 +69,52 @@ export function initialThankYouVerification({ orderId, receipt } = {}) {
   if (rendersReceiptBeforeVerification(receipt)) return null;
   return "جاري التحقق من بيانات الطلب.";
 }
+/**
+ * حالة صندوق التأكيد في صفحة الشكر. ترتيب السلطة:
+ *   1) رد السيرفر (checkout-status / checkout-verify الموقَّع) — الحالة paid/confirmed
+ *   2) رجوع كاشير الموقَّع الذي يقول FAILURE
+ *   3) الإيصال المحلي (لا يُثبت دفعًا أبدًا)
+ * إيصال بطاقة بلا حالة (وهو ما يخزّنه الشيك آوت لمحاولة البطاقة) = بانتظار،
+ * ولا يُعدّ مؤكَّدًا أبدًا. هذا هو العيب الذي جعل دفعًا مرفوضًا يظهر مؤكَّدًا.
+ */
+export const PAYMENT_VIEW = { CONFIRMED: "confirmed", AWAITING: "awaiting", FAILED: "failed" };
+
+export function resolveThankYouPaymentView({ status, paymentMethod, serverPaid, signedFailure } = {}) {
+  const normalized = String(status || "").trim().toLowerCase();
+  const method = String(paymentMethod || "").trim().toLowerCase();
+  const card = method === "card" || method === "card_success";
+
+  if (serverPaid) return PAYMENT_VIEW.CONFIRMED;
+  if (normalized === "paid" || normalized === "confirmed") return PAYMENT_VIEW.CONFIRMED;
+  if (signedFailure) return PAYMENT_VIEW.FAILED;
+  if (normalized === "failed" || normalized === "declined") return PAYMENT_VIEW.FAILED;
+  if (normalized === "pending_payment") return PAYMENT_VIEW.AWAITING;
+  // بطاقة بلا حالة مؤكَّدة: بانتظار. غير البطاقة يُؤكَّد وقت الإرسال.
+  return card ? PAYMENT_VIEW.AWAITING : PAYMENT_VIEW.CONFIRMED;
+}
+
+const BOX_COPY = {
+  [PAYMENT_VIEW.CONFIRMED]: {
+    heading: "تم تأكيد طلبك",
+    body: "هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.",
+  },
+  [PAYMENT_VIEW.AWAITING]: {
+    heading: "تم حفظ طلبك، وهو بانتظار تأكيد الدفع",
+    body: "بمجرد تأكيد الدفع من البنك، ستصل إليك رسالة تأكيد على بريدك الإلكتروني.",
+  },
+  [PAYMENT_VIEW.FAILED]: {
+    heading: "لم تكتمل عملية الدفع",
+    body: "لم يتم خصم المبلغ، وطلبك لم يُعتمد. جرّب بطاقة أخرى أو اختر الدفع عند الاستلام.",
+  },
+};
+
+/** نص الصندوق لكل حالة — الحالة الفاشلة لا تحمل أي صياغة تأكيد. */
+export function thankYouBoxCopy(view) {
+  return BOX_COPY[view] || BOX_COPY[PAYMENT_VIEW.AWAITING];
+}
+
+/** عنوان الصفحة: لا «شكراً» على دفع لم يكتمل. */
+export function thankYouHeading(view, firstName) {
+  if (view === PAYMENT_VIEW.FAILED) return "لم تكتمل عملية الدفع";
+  return firstName ? `شكراً يا ${firstName}!` : "شكراً لثقتك بنا!";
+}

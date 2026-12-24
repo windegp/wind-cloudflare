@@ -76,12 +76,18 @@ export async function POST(request) {
 
   // رجوع يخصّ طلبًا آخر لا يُصدَّق لهذا الطلب.
   if (params.merchantOrderId !== orderId) return unverified();
-  if (String(params.paymentStatus || "").toUpperCase() !== "SUCCESS") return unverified();
 
+  // التوقيع أولًا: لا نصف رجوعًا بأنه «فاشل» إلا إذا كان موقَّعًا فعلًا.
   const signatureValid = await verifyKashierReturnSignature(params, process.env.KASHIER_API_KEY);
   if (!signatureValid) {
     console.error(JSON.stringify({ event: "kashier_return_rejected", reason: "INVALID_SIGNATURE", orderId }));
     return unverified();
+  }
+
+  // رجوع موقَّع يقول إن الدفع لم يكتمل: نُبلّغ الصفحة صراحةً بالحالة الفاشلة
+  // بدل «unverified»، فترسم حالة فشل ولا ترسم أي تأكيد. لا كتابة هنا.
+  if (String(params.paymentStatus || "").toUpperCase() !== "SUCCESS") {
+    return NextResponse.json({ status: "failed" }, { headers: HEADERS });
   }
 
   const expectedAmount = Number(stored.financials?.total);
