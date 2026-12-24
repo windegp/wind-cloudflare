@@ -1,20 +1,28 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const store = {};
-const setDocMock = vi.fn(async (ref, data) => { Object.assign(store[ref.path] ||= {}, data); });
-vi.mock("firebase/firestore/lite", () => ({
-  doc: (_db, c, id) => ({ path: `${c}/${id}` }),
-  getDoc: async (ref) => ({ exists: () => !!store[ref.path], data: () => store[ref.path] }),
-  setDoc: (...a) => setDocMock(...a),
-  updateDoc: vi.fn(async () => {}),
-  increment: (n) => n,
-}));
-vi.mock("@/lib/firebase", () => ({ getDb: () => ({}) }));
-// Reads moved to the service-account store; serve them from the same test store.
+const versions = {};
+// مخزن سيرفر في الذاكرة بنفس شروط النسخة: أي تعارض يُسقط الـcommit كله.
+const commit = vi.fn(async (writes) => {
+  const key = (w) => `${w.collection}/${w.id}`;
+  for (const w of writes) {
+    const ok = w.create ? !store[key(w)] : store[key(w)] && w.version === (versions[key(w)] || 0);
+    if (!ok) throw Object.assign(new Error("conflict"), { code: "ORDER_WRITE_CONFLICT" });
+  }
+  for (const w of writes) {
+    Object.assign((store[key(w)] ||= {}), w.data);
+    versions[key(w)] = (versions[key(w)] || 0) + 1;
+  }
+});
 vi.mock("@/lib/serverOrderStore", () => ({
   OrderStoreError: class extends Error {},
   serverOrderStore: {
     getData: async (collection, id) => store[`${collection}/${id}`] ?? null,
+    get: async (collection, id) => {
+      const key = `${collection}/${id}`;
+      return store[key] ? { data: structuredClone(store[key]), version: versions[key] || 0 } : null;
+    },
+    commit: (...a) => commit(...a),
   },
 }));
 vi.mock("@/lib/durablePaymentWebhook", () => ({ durablePaymentWebhook: vi.fn(async () => null) }));
@@ -36,7 +44,8 @@ const pay = (id) => ({ merchantOrderId: id, status: "SUCCESS", amount: 100, curr
 
 beforeEach(() => {
   for (const k of Object.keys(store)) delete store[k];
-  setDocMock.mockClear(); notify.mockReset(); notify.mockResolvedValue(undefined);
+  for (const k of Object.keys(versions)) delete versions[k];
+  commit.mockClear(); notify.mockReset(); notify.mockResolvedValue(undefined);
   paidEmail.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -113,4 +122,21 @@ it.each(["merchantOrderId", "transactionId", "amount", "currency", "status", "tr
   data.signatureKeys = data.signatureKeys.filter((key) => key !== field);
   expect((await call(data)).status).toBe(401);
   expect(store[`Orders/${id}`]["Financial Status"]).toBe("pending_payment");
+});
+
+it("two concurrent success webhooks count the order once", async () => {
+  store["Orders/C1"] = { "Financial Status": "pending_payment", Total: 100, Currency: "EGP", Email: "x@y.com" };
+  store["settings/siteSettings"] = { counters: { orders: 5, sales: 500, customers: 2, products: 9 } };
+  await Promise.all([call(pay("C1")), call(pay("C1"))]);
+  expect(store["Customers/x@y.com"]["Total Orders"]).toBe(1);
+  expect(store["settings/siteSettings"].counters).toEqual({ orders: 6, sales: 600, customers: 3, products: 9 });
+  expect(notify).toHaveBeenCalledTimes(1);
+});
+
+it("a failing order write returns 500 so Kashier retries", async () => {
+  store["Orders/F1"] = { "Financial Status": "pending_payment", Total: 100, Currency: "EGP" };
+  commit.mockRejectedValueOnce(new Error("storage down"));
+  expect((await call(pay("F1"))).status).toBe(500);
+  expect((await call(pay("F1"))).status).toBe(200);
+  expect(store["Orders/F1"]["Financial Status"]).toBe("paid");
 });
