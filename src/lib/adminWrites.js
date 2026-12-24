@@ -17,6 +17,8 @@ import {
   paymentPatchForFulfillment,
 } from "@/lib/fulfillmentStatus";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { checkoutFingerprint } from "@/lib/durableCheckout";
+import { CUSTOMER_EFFECTS } from "@/lib/checkoutCustomerEffects";
 import { abandonedCartOrders, splitDeletableCustomers } from "@/lib/subscriberDelete";
 
 export class AdminWriteError extends Error {
@@ -144,20 +146,45 @@ export async function bulkDeleteOrders({ store, ids }) {
   const existing = [];
   let counterOrders = 0;
   let counterSales = 0;
+  const perCustomer = new Map(); // ما يُخصم من ملف كل عميل
   for (const id of list) {
     const order = await store.get("Orders", id);
     if (!order) continue;
     existing.push(id);
     const data = order.data || {};
-    if (data["Financial Status"] !== "abandoned") {
-      counterOrders += 1;
-      counterSales += Number(data.Total || 0) || 0;
+    const total = Number(data.Total || 0) || 0;
+    // طلب المسار المؤجّل له سجل صريح يثبت أنه دخل العدّادات.
+    const durable = id.startsWith("WIND-D-");
+    const counted = durable
+      ? Boolean(await store.get(CUSTOMER_EFFECTS, await checkoutFingerprint({ orderId: id, effect: "customer_counters_v1" })))
+      : !["abandoned", "converted"].includes(data["Financial Status"]);
+    if (!counted) continue;
+    counterOrders += 1;
+    counterSales += total;
+    const email = String(data.Email || "").toLowerCase().trim();
+    // الطلبات القديمة بلا سجل: لا نخمّن ما أضافته لملف العميل.
+    if (durable && DOC_ID.test(email)) {
+      const sum = perCustomer.get(email) || { orders: 0, spent: 0 };
+      perCustomer.set(email, { orders: sum.orders + 1, spent: sum.spent + total });
     }
   }
 
   if (!existing.length) return { deleted: 0, counters: { orders: 0, sales: 0 } };
 
   const writes = existing.map((id) => ({ collection: "Orders", id, delete: true }));
+  for (const [customerId, sum] of perCustomer) {
+    const customer = await store.get("Customers", customerId);
+    if (!customer) continue;
+    writes.push({
+      collection: "Customers",
+      id: customerId,
+      merge: true,
+      data: {
+        "Total Orders": Math.max(0, Number(customer.data?.["Total Orders"] || 0) - sum.orders),
+        "Total Spent": Math.max(0, Number(customer.data?.["Total Spent"] || 0) - sum.spent),
+      },
+    });
+  }
   if (counterOrders > 0) {
     writes.push({
       collection: "settings",
