@@ -9,9 +9,11 @@ rules_version = '2';
 //
 // التغيير في هذا الملف: إغلاق سبع مجموعات خاصة أمام كل عملاء المتصفح،
 // بمن فيهم المالك، وإغلاق مجموعتَي ربط الطلبات (WindOrderLinks،
-// WindLinkAudit) بالقاعدة نفسها: ممنوعتان على كل عميل متصفح. كل قاعدة أخرى باقية كما هي حرفًا بحرف، بما فيها
-// Orders وCustomers create, update: if true — هذا ثقب معروف ومقصود تأجيله،
-// وإغلاقه قبل تشغيل مسار الدفع الجديد يوقف الدفع.
+// WindLinkAudit) بالقاعدة نفسها: ممنوعتان على كل عميل متصفح. كل قاعدة أخرى باقية كما هي حرفًا بحرف، عدا Orders وCustomers.
+//
+// v4: أُغلقت الكتابة العامة على Orders وCustomers. الكتابة الآن من السيرفر
+// (Service Account) أو المالك فقط. لا تُنشر قبل أن يكون مسار الدفع المؤجّل
+// لايف وويب هوك المسار القديم يكتب بحساب السيرفر.
 //
 // لماذا لا يكفي إضافة كتلة منع: Firestore يسمح بالطلب إذا نجح أي allow مطابق،
 // والشبكة العامة في المنشور تمنح المالك سماحًا على كل المسارات. فكتلة منع
@@ -100,12 +102,10 @@ match /WindPaymentReceipts/{docId=**}    { allow read, write: if false; }
     }
     match /Orders/{orderId} {
       allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
-      allow create, update: if true;
       allow write: if isOwner();
     }
     match /Customers/{customerId} {
       allow read: if request.auth != null && request.auth.uid == 'jGb9wBMHZfRIQgR9yfbb3rkvzRw2';
-      allow create, update: if true;
       allow write: if isOwner();
     }
     match /products/{id}    { allow read: if true; allow write: if isOwner(); }
