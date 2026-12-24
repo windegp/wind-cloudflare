@@ -122,6 +122,30 @@ describe("دفع بطاقة مرفوض", () => {
     expect(text).not.toContain("تم تأكيد طلبك");
   });
 
+  it("طلب غير مؤكَّد: لا «شكراً» في العنوان ولا علامة صح", async () => {
+    sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
+    const container = await render();
+    const text = container.textContent || "";
+    expect(text).toContain("طلبك محفوظ");
+    expect(text).not.toContain("شكراً");
+    // علامة الصح هي المسار الوحيد في رأس الصفحة؛ الغائب هنا هو مسارها.
+    expect(container.innerHTML).not.toContain("M5 12.5l4.5 4.5L19 7.5");
+    expect(container.innerHTML).toContain('data-neutral="true"');
+  });
+
+  it("طلب مؤكَّد: يبقى «شكراً» وعلامة الصح", async () => {
+    sessionStorage.setItem("wind_durable_request_v1", JSON.stringify({
+      orderId: ORDER, durable: true, quoteToken: "payload.signature", paymentMethod: "cod",
+      status: "confirmed", confirmedByServer: true, total: 370, orderNumber: 1874,
+      formData: { firstName: "إسلام" },
+    }));
+    const container = await render();
+    const text = container.textContent || "";
+    expect(text).toContain("شكراً يا إسلام!");
+    expect(container.innerHTML).toContain("M5 12.5l4.5 4.5L19 7.5");
+    expect(container.innerHTML).not.toContain('data-neutral="true"');
+  });
+
   it("رجوع غير متحقَّق منه (unverified) بلا FAILURE: يبقى على صفحة الشكر في حالة انتظار", async () => {
     state.search = `orderId=${ORDER}&merchantOrderId=${ORDER}&paymentStatus=SUCCESS&signature=${"c".repeat(64)}`;
     sessionStorage.setItem("wind_durable_request_v1", cardReceipt());

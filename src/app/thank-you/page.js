@@ -1,7 +1,7 @@
 "use client";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
-import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, PAYMENT_VIEW, resolveThankYouPaymentView, thankYouBoxCopy, thankYouHeading, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
+import { resolveThankYouState, resolveThankYouOrderId, isKashierFailureRedirect, isLegacyCardReceipt, rendersReceiptBeforeVerification, PAYMENT_VIEW, resolveThankYouPaymentView, thankYouBoxCopy, thankYouHeading, isCelebratoryPaymentView, CHECKOUT_FAILURE_PATH } from "@/lib/checkoutThankYouState";
 import { KASHIER_RETURN_FIELDS } from "@/lib/kashierReturn";
 import { readConfirmedReceipt, saveConfirmedReceipt } from "@/lib/thankYouReceiptStore";
 import { resolvePurchaseTotal } from "@/lib/purchaseTotal";
@@ -449,6 +449,7 @@ function SuccessContent() {
     signedFailure: paymentFailed,
     durable: Boolean(orderData?.durable) || String(view?.orderId || orderId || "").startsWith("WIND-D-"),
   });
+  const celebratory = isCelebratoryPaymentView(paymentView);
   const boxCopy = thankYouBoxCopy(paymentView);
   const method = knownPaymentMethod(view?.paymentMethod);
   const paymentInfo = method ? PAYMENT_LABELS[method] : null;
@@ -484,8 +485,13 @@ function SuccessContent() {
         <header dir="rtl" className="px-5 pt-7 pb-4 lg:col-start-1 lg:pt-14 lg:pl-8 lg:pr-12">
           <p className="text-2xl font-normal text-[#333] mb-6">WIND <span className="text-[#737373]">Shopping</span></p>
           <div className="flex items-center gap-4">
-            <span className="w-12 h-12 shrink-0 rounded-full border-2 flex items-center justify-center" style={{ borderColor: ACCENT, color: ACCENT }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            <span className="w-12 h-12 shrink-0 rounded-full border-2 flex items-center justify-center"
+                  style={celebratory ? { borderColor: ACCENT, color: ACCENT } : { borderColor: '#d9d9d9', color: '#737373' }}>
+              {celebratory ? (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              ) : (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-neutral="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3.2 2" /></svg>
+              )}
             </span>
             <div className="min-w-0">
               {(orderId || orderData?.orderId) && (

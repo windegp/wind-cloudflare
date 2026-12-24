@@ -6,6 +6,7 @@ import {
   resolveThankYouPaymentView,
   thankYouBoxCopy,
   thankYouHeading,
+  isCelebratoryPaymentView,
 } from "@/lib/checkoutThankYouState";
 
 const CONFIRMATION_SENTENCE = "هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.";
@@ -73,6 +74,11 @@ describe("نصوص الصندوق", () => {
   it("عنوان الصفحة لا يقول «شكراً» على دفع فاشل", () => {
     expect(thankYouHeading(PAYMENT_VIEW.FAILED, "إسلام")).toBe("لم تكتمل عملية الدفع");
     expect(thankYouHeading(PAYMENT_VIEW.CONFIRMED, "إسلام")).toBe("شكراً يا إسلام!");
-    expect(thankYouHeading(PAYMENT_VIEW.AWAITING, "إسلام")).toBe("شكراً يا إسلام!");
+    // طلب لم يؤكّده السيرفر لا يُشكَر صاحبه: عنوان محايد.
+    expect(thankYouHeading(PAYMENT_VIEW.AWAITING, "إسلام")).toBe("طلبك محفوظ");
+    expect(thankYouHeading(PAYMENT_VIEW.AWAITING, "")).not.toContain("شكراً");
+    expect(isCelebratoryPaymentView(PAYMENT_VIEW.AWAITING)).toBe(false);
+    expect(isCelebratoryPaymentView(PAYMENT_VIEW.FAILED)).toBe(false);
+    expect(isCelebratoryPaymentView(PAYMENT_VIEW.CONFIRMED)).toBe(true);
   });
 });
