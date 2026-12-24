@@ -27,7 +27,12 @@ describe("buildSessionToken / verifySessionToken", () => {
     const sessionId = newSessionId();
     const token = await buildSessionToken({ sessionId, secret: SECRET, issuedAt: NOW });
     const [id, issued, sig] = token.split(".");
-    expect(await verifySessionToken({ token: `${id}.${issued}.${sig.slice(0, -1)}0`, secret: SECRET, now: NOW })).toBeNull();
+    // تعديل حتمي: نبدّل آخر حرف إلى قيمة مختلفة دائمًا. النسخة القديمة كانت
+    // تكتب "0" حتى لو كان آخر حرف "0" بالفعل، فلا يتغيّر التوقيع ولا يُختبر شيء.
+    const lastChar = sig.slice(-1);
+    const tamperedSig = `${sig.slice(0, -1)}${lastChar === "0" ? "1" : "0"}`;
+    expect(tamperedSig).not.toBe(sig);
+    expect(await verifySessionToken({ token: `${id}.${issued}.${tamperedSig}`, secret: SECRET, now: NOW })).toBeNull();
     expect(await verifySessionToken({ token: `${newSessionId()}.${issued}.${sig}`, secret: SECRET, now: NOW })).toBeNull();
     expect(await verifySessionToken({ token: `${id}.${Number(issued) + 1}.${sig}`, secret: SECRET, now: NOW })).toBeNull();
   });
