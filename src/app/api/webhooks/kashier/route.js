@@ -1,19 +1,15 @@
 import { durablePaymentWebhook } from "@/lib/durablePaymentWebhook";
 import { NextResponse } from 'next/server';
-import { getCairoTimestamp } from '@/lib/analytics-helpers';
+import { claimLegacyPaidOrder, applyLegacyPaidCustomer } from '@/lib/legacyPaidOrderWrites';
 import { verifyWebhookSignature } from '@/lib/kashier';
 import { verifyCheckoutQuote } from '@/lib/checkoutQuoteToken';
 import { successResponse, errorResponse, unauthorizedError } from '@/lib/apiResponse';
-import { getDb } from "@/lib/firebase";
-import { doc, setDoc, updateDoc, increment } from "firebase/firestore/lite";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { sendNewOrderNotification } from '@/lib/fcmAdmin';
 import { sendLegacyCardPaidEmails } from '@/lib/legacyCardPaidEmail';
 import { runOrderOutboxInline } from "@/lib/checkoutInlineOutbox";
 import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
 import { dispatchInBackground } from "@/lib/whatsappSend";
-
-// Helper: Cairo-local ISO timestamp matching dashboard query format "YYYY-MM-DD HH:MM:SS"
 
 // 🛡️ حماية الذاكرة المؤقتة (تمنع الهجمات المتكررة - DDoS & Replay Attacks)
 const requestCounts = new Map();
@@ -115,10 +111,7 @@ export async function POST(request) {
         if (event === 'pay' && data.status === 'SUCCESS') {
             console.log(`Payment Successful for Order: ${orderId}`);
             
-            const db = getDb();
-            const orderRef = doc(db, "Orders", orderId);
-            // Read via the service account, not the public client SDK. Same document,
-            // same fields; an unreadable/absent id is treated as "no order doc".
+            // Read via the service account; an unreadable/absent id is treated as "no order doc".
             const orderData = await serverOrderStore.getData("Orders", orderId);
 
             if (orderData) {
@@ -166,14 +159,8 @@ export async function POST(request) {
                     );
                 }
 
-                if (orderData['Financial Status'] !== 'paid') {
-                    
-                    // 1. تحديث حالة الطلب
-                    await setDoc(orderRef, {
-                        "Financial Status": "paid",
-                        "Payment Method": "card",
-                        "Payment Reference": data.transactionId || ""
-                    }, { merge: true });
+                // التحديث بشرط النسخة: ويب هوك واحد فقط يفوز بتطبيق الدفع.
+                if (await claimLegacyPaidOrder(orderId, data.transactionId)) {
 
                     // 🔥 1.5 إشعار صوتي للأدمن — نفس نقطة الإشعار المستخدمة في
                     // create-order/route.js لـ COD/InstaPay. هنا كانت الفيزا
@@ -190,84 +177,11 @@ export async function POST(request) {
                         console.error("[Kashier webhook] Admin notification failed:", notifyError);
                     }
 
-                    // 2. تحديث ملف العميل (يدعم العملاء الجدد وقدامى)
-                    const cleanPhone = orderData.Phone?.replace(/[^0-9]/g, '') || "";
-                    const customerId = orderData.Email ? orderData.Email.toLowerCase().trim() : cleanPhone;
-
-                    if (customerId) {
-                        const customerRef = doc(db, "Customers", customerId);
-                        // Service-account read (public read is being closed); writes below stay as-is.
-                        const existingData = await serverOrderStore.getData("Customers", customerId);
-
-                        if (existingData) {
-                            // عميل موجود — نحدّث بياناته
-                            const currentOrders = Number(existingData['Total Orders'] || 0);
-                            const currentSpent = Number(existingData['Total Spent'] || 0);
-                            const newSegment = currentOrders >= 1 ? "VIP_Customer" : "Purchased_Once";
-
-                            // ⚠️ If customer had 0 orders (abandoned cart only), this is their
-                            // FIRST purchase → must increment counters.customers
-                            if (currentOrders === 0) {
-                                const settingsRef = doc(db, "settings", "siteSettings");
-                                await updateDoc(settingsRef, {
-                                    "counters.customers": increment(1)
-                                });
-                            }
-
-                            await setDoc(customerRef, {
-                                "Total Orders": currentOrders + 1,
-                                "Total Spent": currentSpent + Number(orderData.Total || 0),
-                                Last_Order_Status: "Paid",
-                                hasAbandoned: false,
-                                segments: [newSegment],
-                                last_active: getCairoTimestamp()
-                            }, { merge: true });
-                        } else {
-                            // عميل جديد تماماً (دفع بالفيزا أول مرة)
-                            // نستخدم بيانات من الأوردر لإنشاء ملف العميل
-                            const billingName = (orderData['Billing Name'] || '').split(' ');
-                            const firstName = billingName[0] || '';
-                            const lastName = billingName.slice(1).join(' ') || '';
-
-                            await setDoc(customerRef, {
-                                "First Name": firstName,
-                                "Last Name": lastName,
-                                Email: orderData.Email || '',
-                                Phone: orderData.Phone || '',
-                                "Default Address Address1": orderData['Shipping Address1'] || '',
-                                "Default Address City": orderData['Shipping City'] || '',
-                                "Default Address Province": orderData['Shipping Province'] || '',
-                                "Total Orders": 1,
-                                "Total Spent": Number(orderData.Total || 0),
-                                Last_Order_Status: "Paid",
-                                data_source: "WIND_Web",
-                                segments: ["Purchased_Once"],
-                                last_active: getCairoTimestamp()
-                            }, { merge: true });
-
-                            // زيادة عداد العملاء فقط للعميل الجديد
-                            try {
-                                const settingsRef = doc(db, "settings", "siteSettings");
-                                await updateDoc(settingsRef, {
-                                    "counters.customers": increment(1)
-                                });
-                                console.log(`Customers counter incremented for new card customer: ${customerId}`);
-                            } catch (counterError) {
-                                console.error("Failed to increment customers counter:", counterError);
-                            }
-                        }
-                    }
-
-                    // 3. تحديث العدادات العامة
+                    // 2. ملف العميل والعدادات العامة (فشلها لا يلغي الدفع المطبَّق)
                     try {
-                        const settingsRef = doc(db, "settings", "siteSettings");
-                        await updateDoc(settingsRef, {
-                            "counters.orders": increment(1),
-                            "counters.sales": increment(Number(orderData.Total || 0))
-                        });
-                        console.log(`Global counters updated successfully for Order: ${orderId}`);
-                    } catch (counterError) {
-                        console.error("Failed to update global counters:", counterError);
+                        await applyLegacyPaidCustomer(orderData);
+                    } catch (writeError) {
+                        console.error("[Kashier webhook] Customer/counter update failed:", writeError);
                     }
                 } else {
                     console.log(`Order ${orderId} is already marked as paid. Skipping counters.`);
