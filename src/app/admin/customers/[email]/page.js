@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { getDb } from "@/lib/firebase";
-import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore/lite";
+import { collection, query, where, getDocs } from "firebase/firestore/lite";
+import { adminFetch } from "@/lib/adminFetch";
 import { ArrowRight, Mail, Phone, MapPin, Package, ShoppingBag, Users } from '@/components/icons-extra';
 // 🔥 1. استيراد SWR
 import useSWR from 'swr';
@@ -12,32 +13,17 @@ import useSWR from 'swr';
 const fetchCustomerDetails = async (emailParam) => {
   const db = getDb();
   const decodedParam = decodeURIComponent(emailParam).trim();
-  let cData = null;
   let oWithImg = [];
 
-  // جلب بيانات العميل
-  const cSnap = await getDoc(doc(db, "Customers", decodedParam));
-  if (cSnap.exists()) { 
-    cData = cSnap.data(); 
-  } else {
-    const fallbackQ = query(collection(db, "Customers"), where("Email", "==", decodedParam));
-    const fallSnap = await getDocs(fallbackQ);
-    if (!fallSnap.empty) cData = fallSnap.docs[0].data();
-  }
-  
-  if (!cData) throw new Error("Customer Not Found"); // إيقاف التنفيذ إذا لم نجد العميل
+  // بيانات العميل وطلباته تُقرأ من السيرفر (حساب الخدمة): القراءة المباشرة
+  // لـ Customers وOrders من المتصفح مرفوضة لأي موظف غير المالك في القواعد،
+  // والمسار يطبّق نفس منطق الصفحة (بالمستند، ثم بالإيميل، ثم بالاسم).
+  const res = await adminFetch(`/api/admin/customers/${encodeURIComponent(decodedParam)}`);
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.success || !payload?.customer) throw new Error("Customer Not Found");
 
-  // جلب الطلبات المرتبطة
-  let q;
-  const actualEmail = cData.Email || cData.email;
-  if (actualEmail) {
-    q = query(collection(db, "Orders"), where("Email", "==", actualEmail));
-  } else {
-    q = query(collection(db, "Orders"), where("Billing Name", "==", `${cData['First Name']} ${cData['Last Name']}`));
-  }
-  
-  const oSnap = await getDocs(q);
-  let oList = oSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const cData = payload.customer;
+  let oList = Array.isArray(payload.orders) ? payload.orders : [];
 
   // فلترة وتنظيف الطلبات
   oList = oList.filter(o => o['Financial Status'] !== 'deleted');

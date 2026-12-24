@@ -2,12 +2,10 @@
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { getDb } from "@/lib/firebase";
 import { adminFetch } from "@/lib/adminFetch";
 import TestModeToggle from "@/components/admin/TestModeToggle";
-import { doc, writeBatch, increment, updateDoc } from "firebase/firestore/lite";
-import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPayment, paymentPatchForFulfillment, normalizeFulfillment, paymentBadge, matchesStatusFilter } from "@/lib/fulfillmentStatus";
-import { getCairoTimestamp, isTestOrder } from "@/lib/analytics-helpers";
+import { FULFILLMENT_OPTIONS, PAYMENT_OPTIONS, paymentOptionLabel, canEditPayment, normalizeFulfillment, paymentBadge, matchesStatusFilter } from "@/lib/fulfillmentStatus";
+import { isTestOrder } from "@/lib/analytics-helpers";
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { compareOrdersDesc, fillVisible, isRestorable, isVisibleInTab, nextTarget, pageRows, mergeById, parseListUrl, buildListUrl, loadTabs, saveTabs, loadUi, saveUi, orderKind, ORDER_KINDS } from "@/lib/ordersListState";
@@ -286,6 +284,19 @@ export default function OrdersListPage() {
     }
   }, [filteredOrders, currentPage]);
 
+  // تعديل طلب واحد عبر مسار السيرفر — يرجع الحقول المكتوبة لتُطبَّق محليًا
+  // بنفس الشكل الذي كانت الصفحة تكتبه وتعرضه.
+  const patchOrder = async (orderId, payload) => {
+    const res = await adminFetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body?.success) throw new Error(body?.error || "order_patch_failed");
+    return body.patch || {};
+  };
+
   // تغيير سريع لحالة التجهيز من القائمة (نفس الحقل المستخدم في صفحة التفاصيل والتتبع)
   const changeFulfillment = async (order, value) => {
     if (savingId) return;
@@ -294,16 +305,11 @@ export default function OrdersListPage() {
         !window.confirm(`تأكيد تغيير حالة الطلب إلى "${label}"؟ لن يتم تعديل المخزون ولا الإحصائيات.`)) return;
     setSavingId(order.id);
     try {
-      const payPatch = paymentPatchForFulfillment(order, value);
-      // fulfillmentUpdatedAtMs = وقت التغيير اليدوي. ويب هوك بوسطة بيستخدمه
+      // الكتابة على السيرفر (حساب الخدمة) — نفس الحقول بالضبط:
+      // fulfillmentUpdatedAtMs = وقت التغيير اليدوي، ويب هوك بوسطة بيستخدمه
       // عشان ما يغطّيش على تغيير عمله موظف بعد الحدث.
-      await updateDoc(doc(getDb(), "Orders", order.id), {
-        "Fulfillment Status": value,
-        ...payPatch,
-        fulfillmentUpdatedAtMs: Date.now(),
-        "Status Updated At": getCairoTimestamp(),
-      });
-      const patch = (list) => (list || []).map((o) => (o.id === order.id ? { ...o, "Fulfillment Status": value, ...payPatch } : o));
+      const written = await patchOrder(order.id, { action: "fulfillment", value });
+      const patch = (list) => (list || []).map((o) => (o.id === order.id ? { ...o, ...written } : o));
       setAllRawOrders(patch);
       mapTabs(patch);
     } catch (e) {
@@ -321,11 +327,8 @@ export default function OrdersListPage() {
     if (value === 'refunded' && !window.confirm(`تأكيد تغيير حالة الدفع إلى "${label}"؟ لن يتم تعديل الإحصائيات.`)) return;
     setSavingId(order.id);
     try {
-      await updateDoc(doc(getDb(), "Orders", order.id), {
-        "Financial Status": value,
-        "Status Updated At": getCairoTimestamp(),
-      });
-      const patch = (list) => (list || []).map((o) => (o.id === order.id ? { ...o, "Financial Status": value } : o));
+      const written = await patchOrder(order.id, { action: "payment", value });
+      const patch = (list) => (list || []).map((o) => (o.id === order.id ? { ...o, ...written } : o));
       setAllRawOrders(patch);
       mapTabs(patch);
     } catch (e) {
@@ -342,31 +345,15 @@ export default function OrdersListPage() {
   const handleDeleteSelected = async () => {
     setIsDeleting(true);
     try {
-      const db = getDb();
-      const batch = writeBatch(db);
-
-      const ordersToProcess = allRawOrders.filter(o => selectedOrders.includes(o.id));
-      
-      let totalAmountToSubtract = 0;
-      let totalCountToSubtract = 0;
-
-      ordersToProcess.forEach(order => {
-        if (order['Financial Status'] !== 'abandoned') {
-          totalAmountToSubtract += Number(order.Total || 0);
-          totalCountToSubtract += 1;
-        }
-        batch.delete(doc(db, "Orders", order.id));
+      // الحذف والعدّادات في commit واحد على السيرفر (نفس دلالة الـ batch
+      // القديمة: الطلب "abandoned" لا يُخصم من العدّادات).
+      const res = await adminFetch("/api/admin/orders/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedOrders }),
       });
-
-      if (totalCountToSubtract > 0) {
-        const settingsRef = doc(db, "settings", "siteSettings");
-        batch.update(settingsRef, {
-          "counters.orders": increment(-totalCountToSubtract),
-          "counters.sales": increment(-totalAmountToSubtract)
-        });
-      }
-
-      await batch.commit();
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) throw new Error(body?.error || "bulk_delete_failed");
 
       const updated = allRawOrders.filter(o => !selectedOrders.includes(o.id));
       mapTabs((list) => list.filter(o => !selectedOrders.includes(o.id)));
