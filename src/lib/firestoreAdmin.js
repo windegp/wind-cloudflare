@@ -238,8 +238,17 @@ export async function firestoreAdminCommit(writes) {
   }
 
   const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
-  const documentName = (collectionPath, docId) =>
-    `projects/${projectId}/databases/(default)/documents/${collectionPath}/${encodeURIComponent(docId)}`;
+  // اسم المستند داخل جسم الطلب يُؤخذ حرفيًا (بلا فك ترميز URL): ترميز
+  // "@" أو "#" كان سيكتب أو يحذف مستندًا آخر غير المقصود.
+  const documentName = (collectionPath, docId) => {
+    if (!docId || String(docId).includes("/")) throw new Error("Invalid Firestore document id");
+    return `projects/${projectId}/databases/(default)/documents/${collectionPath}/${docId}`;
+  };
+  // الحقول التي فيها مسافات ("Fulfillment Status") لا بد أن تُحاط بـ backticks.
+  const fieldPath = (key) =>
+    /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+      ? key
+      : `\`${key.replace(/\\/g, "\\\\").replace(/`/g, "\\`")}\``;
 
   const body = {
     writes: writes.map((write) => {
@@ -259,7 +268,7 @@ export async function firestoreAdminCommit(writes) {
         };
       }
       const update = { update: { name, fields: toFirestoreFields(write.data) } };
-      if (write.merge !== false) update.updateMask = { fieldPaths: Object.keys(write.data) };
+      if (write.merge !== false) update.updateMask = { fieldPaths: Object.keys(write.data).map(fieldPath) };
       return update;
     }),
   };
