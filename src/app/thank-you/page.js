@@ -447,6 +447,7 @@ function SuccessContent() {
     status: view?.status,
     paymentMethod: view?.paymentMethod,
     signedFailure: paymentFailed,
+    durable: Boolean(orderData?.durable) || String(view?.orderId || orderId || "").startsWith("WIND-D-"),
   });
   const boxCopy = thankYouBoxCopy(paymentView);
   const method = knownPaymentMethod(view?.paymentMethod);

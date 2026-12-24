@@ -79,7 +79,7 @@ export function initialThankYouVerification({ orderId, receipt } = {}) {
  */
 export const PAYMENT_VIEW = { CONFIRMED: "confirmed", AWAITING: "awaiting", FAILED: "failed" };
 
-export function resolveThankYouPaymentView({ status, paymentMethod, serverPaid, signedFailure } = {}) {
+export function resolveThankYouPaymentView({ status, paymentMethod, serverPaid, signedFailure, durable } = {}) {
   const normalized = String(status || "").trim().toLowerCase();
   const method = String(paymentMethod || "").trim().toLowerCase();
   const card = method === "card" || method === "card_success";
@@ -89,7 +89,11 @@ export function resolveThankYouPaymentView({ status, paymentMethod, serverPaid, 
   if (signedFailure) return PAYMENT_VIEW.FAILED;
   if (normalized === "failed" || normalized === "declined") return PAYMENT_VIEW.FAILED;
   if (normalized === "pending_payment") return PAYMENT_VIEW.AWAITING;
-  // بطاقة بلا حالة مؤكَّدة: بانتظار. غير البطاقة يُؤكَّد وقت الإرسال.
+  // طلب WIND-D- لم يؤكّده السيرفر: بانتظار دائمًا، حتى لو كانت وسيلة الدفع
+  // مجهولة. لا يُستنتج التأكيد من غياب الوسيلة (كان هذا يجعل إيصالًا بلا
+  // وسيلة يُرسم مؤكَّدًا). وCOD المؤكَّد لا يتأثر لأنه يصل بحالة confirmed.
+  if (durable) return PAYMENT_VIEW.AWAITING;
+  // بطاقة بلا حالة مؤكَّدة: بانتظار. غير البطاقة غير المؤكَّد يُؤكَّد وقت الإرسال.
   return card ? PAYMENT_VIEW.AWAITING : PAYMENT_VIEW.CONFIRMED;
 }
 

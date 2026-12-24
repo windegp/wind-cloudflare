@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+const ctx = await browser.newContext({ viewport: { width: 320, height: 800 } });
+const page = await ctx.newPage();
+await page.addInitScript(() => { try { sessionStorage.setItem("wind-subscriber-game-shown", "1"); } catch (_) {} });
+await page.goto("http://localhost:3100/", { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(3500);
+const nav = await page.evaluate(() => { const n = document.querySelector("nav"); const r = n.getBoundingClientRect(); return { top: Math.round(r.top), height: Math.round(r.height) }; });
+console.log(JSON.stringify(nav));
+await page.screenshot({ path: "/downloads/p0-320-closed.png", clip: { x: 0, y: 0, width: 320, height: Math.min(300, nav.top + nav.height + 20) } });
+await browser.close();

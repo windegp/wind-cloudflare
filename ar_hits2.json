@@ -1,0 +1,72 @@
+[
+ {
+  "file": "src/components/WhatsAppWidget.jsx",
+  "line": 45,
+  "text": ".wa-chat-box { position: fixed; bottom: 56px; right: 25px; /* بقى يمين */ z-index: 9999; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .wa-chat-button { width: 50px; height: 50px; background: linear-gradient(135deg, #25d366 0%, #128c7e 100%); border-radius: 50%; d"
+ },
+ {
+  "file": "src/components/OrderNotifications.js",
+  "line": 140,
+  "text": "تنبيهات الأوردرات شغالة على الجهاز ده"
+ },
+ {
+  "file": "src/app/api/create-order/route.js",
+  "line": 219,
+  "text": "تم إرسال تأكيد هذا الطلب بالفعل. لا حاجة لإعادة المحاولة."
+ },
+ {
+  "file": "src/lib/bostaWebhook.js",
+  "line": 64,
+  "text": "محتاج تصرف منك"
+ },
+ {
+  "file": "src/lib/checkoutEmailTemplate.js",
+  "line": 153,
+  "text": ").join('')} <tr> <td style=\"padding: 6px 0; font-size: 12px; color: #999999;\">الشحن</td> <td style=\"padding: 6px 0; font-size: 12px; color: ${isFreeShipping ? '#1d9e75' : '#444444'}; text-align: left; font-weight: ${isFreeShipping ? 'bold' : 'normal'};\">${shippingText}</td> </tr> <tr> <td style=\"pad"
+ },
+ {
+  "file": "src/lib/guides.js",
+  "line": 38,
+  "text": "تتشابه كثير من القطع الشتوية في الشكل العام، لكن الخامة تصنع فرقًا واضحًا في الدفء والراحة وطريقة الانسياب على الجسم وسهولة العناية. ومن الخامات الشائعة في الملابس الشتوية الميلتون، والقطع المصنوعة من التريكو، والجوخ. ويهدف هذا الدليل إلى توضيح الفروق الأساسية بين هذه الخامات الثلاث، بما يساعد على ا"
+ },
+ {
+  "file": "src/lib/manualOrder.js",
+  "line": 57,
+  "text": "إيميل العميل مطلوب وصحيح — عليه بيتبعت تأكيد الطلب."
+ },
+ {
+  "file": "src/lib/manualOrder.js",
+  "line": 104,
+  "text": "الطلبات اليدوية بتتعمل COD أو InstaPay بس."
+ },
+ {
+  "file": "src/lib/manualOrderFeedback.js",
+  "line": 34,
+  "text": "حدث Meta Purchase ما اتبعتش: FB_CONVERSIONS_TOKEN مش متظبط في السيرفر."
+ },
+ {
+  "file": "src/lib/manualOrderFeedback.js",
+  "line": 45,
+  "text": "حدث Meta Purchase ما اتبعتش (ميتا رفضت الحدث أو مش متاحة). الطلب نفسه سليم."
+ },
+ {
+  "file": "src/lib/manualOrderFeedback.js",
+  "line": 66,
+  "text": "اتعمل الطلب — عدّل البيانات لو عايز طلب جديد"
+ },
+ {
+  "file": "src/lib/promotionsSettingsSave.js",
+  "line": 175,
+  "text": "\\nو${mismatches.length - 6} حقل تاني مش مطابق."
+ },
+ {
+  "file": "src/lib/promotionsSettingsSave.js",
+  "line": 176,
+  "text": "الإعدادات مااتحفظتش: القراءة بعد الحفظ مش مطابقة للقيم المرسلة.\\n${lines.join(\"\\n\")}${extra}"
+ },
+ {
+  "file": "src/lib/whatsappConfirmation.js",
+  "line": 138,
+  "text": "تقدر تزور ${trackUrl} علشان تتابع طلبك"
+ }
+]
