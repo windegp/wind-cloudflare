@@ -25,6 +25,8 @@ import { firestoreAdminGet } from "@/lib/firestoreAdmin";
 import { resolveOrderDocId } from "@/lib/orderDocId";
 import { decodeOrderFields } from "@/lib/serverOrderStore";
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
+import { adminWriteStore } from "@/lib/adminWriteStore";
+import { AdminWriteError, applyOrderAction } from "@/lib/adminWrites";
 
 export const dynamic = "force-dynamic";
 
@@ -62,5 +64,47 @@ export async function GET(request, { params }) {
       { success: false, error: "order_read_failed" },
       { status: 500 },
     );
+  }
+}
+
+// ── تعديل الطلب (حالة التنفيذ/الدفع، ووقت رسائل واتساب) ──────────────
+//
+// كانت هذه الكتابات من المتصفح (updateDoc على Orders) وتعمل فقط لأن
+// القواعد تسمح بأي كتابة. بعد إغلاق الكتابة العامة صارت هنا بحساب
+// الخدمة، وبنفس الصلاحية (orders.edit) وبنفس الحقول التي كانت الصفحة
+// تكتبها، وبلا أي تغيير في القواعد.
+//
+//   PATCH /api/admin/orders/{id}
+//   body: { action: "fulfillment"|"payment"|"whatsapp_recovery"|"whatsapp_confirmation", value? }
+//   -> { success: true, patch }
+export async function PATCH(request, { params }) {
+  const auth = await verifyAdminPermission(request, "orders.edit");
+  if (!auth.ok) return authError(auth);
+
+  const { id } = await params;
+  const docId = resolveOrderDocId(id || "");
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ success: false, error: "invalid_body" }, { status: 400 });
+  }
+
+  try {
+    const { patch, audit } = await applyOrderAction({
+      store: adminWriteStore,
+      orderId: docId,
+      action: body?.action,
+      value: body?.value,
+      actor: { uid: auth.uid, role: auth.role },
+    });
+    return NextResponse.json({ success: true, patch, auditId: audit?.id || null });
+  } catch (error) {
+    if (error instanceof AdminWriteError) {
+      return NextResponse.json({ success: false, error: error.code }, { status: error.status });
+    }
+    console.error("[admin/orders/:id] write failed:", error?.message || error);
+    return NextResponse.json({ success: false, error: "write_failed" }, { status: 503 });
   }
 }

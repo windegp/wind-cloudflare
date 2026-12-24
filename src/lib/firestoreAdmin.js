@@ -223,3 +223,72 @@ export function parseFirestoreDoc(restDoc) {
   }
   return out;
 }
+
+// كتابة دفعية بصلاحيات Admin في طلب واحد (atomic): تحديث جزئي، حذف،
+// أو زيادة ذرّية على حقل رقمي. تُستخدم من مسارات الأدمن التي كانت تكتب
+// من المتصفح (حالة الطلب/الدفع، حذف طلبات مع العدّادات، حذف عملاء).
+//   { collection, id, data, merge? }                  → تحديث (merge افتراضيًا)
+//   { collection, id, delete: true }                  → حذف
+//   { collection, id, transform: [{fieldPath, increment}] } → زيادة/نقصان ذرّي
+export async function firestoreAdminCommit(writes) {
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
+  if (!Array.isArray(writes) || !writes.length || writes.length > 500) {
+    throw new Error("firestoreAdminCommit requires 1..500 writes");
+  }
+
+  const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
+  // اسم المستند داخل جسم الطلب يُؤخذ حرفيًا (بلا فك ترميز URL): ترميز
+  // "@" أو "#" كان سيكتب أو يحذف مستندًا آخر غير المقصود.
+  const documentName = (collectionPath, docId) => {
+    if (!docId || String(docId).includes("/")) throw new Error("Invalid Firestore document id");
+    return `projects/${projectId}/databases/(default)/documents/${collectionPath}/${docId}`;
+  };
+  // الحقول التي فيها مسافات ("Fulfillment Status") لا بد أن تُحاط بـ backticks.
+  const fieldPath = (key) =>
+    /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+      ? key
+      : `\`${key.replace(/\\/g, "\\\\").replace(/`/g, "\\`")}\``;
+
+  const body = {
+    writes: writes.map((write) => {
+      const name = documentName(write.collection, write.id);
+      if (write.delete) return { delete: name };
+      if (write.transform) {
+        return {
+          transform: {
+            document: name,
+            fieldTransforms: write.transform.map((t) => ({
+              fieldPath: t.fieldPath,
+              increment: Number.isInteger(t.increment)
+                ? { integerValue: String(t.increment) }
+                : { doubleValue: t.increment },
+            })),
+          },
+        };
+      }
+      const update = { update: { name, fields: toFirestoreFields(write.data) } };
+      if (write.merge !== false) update.updateMask = { fieldPaths: Object.keys(write.data).map(fieldPath) };
+      return update;
+    }),
+  };
+
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+  );
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "");
+    throw new Error(`Firestore admin commit failed (${res.status}): ${errBody}`);
+  }
+
+  return res.json().catch(() => ({}));
+}

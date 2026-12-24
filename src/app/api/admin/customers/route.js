@@ -12,7 +12,10 @@
 //   GET ?tab=wind|shopify|all&limit&offset
 //       -> عملاء مرتبين بـ last_active تنازليًا (نفس ترتيب الصفحة)
 //
-// الحذف وزر "تحديث الأرشيف" (fixOldData) ما زالا من المتصفح كما هما.
+// الحذف وزر "تصحيح البيانات القديمة" (fixOldData) صارا على السيرفر أيضًا:
+//   POST /api/admin/customers/bulk-delete  (للمالك فقط)
+//   POST /api/admin/customers/backfill     (customers.edit)
+// لأن الكتابة العامة على Customers أُغلقت في القواعد (v4).
 
 import { NextResponse } from "next/server";
 import { serverOrderStore } from "@/lib/serverOrderStore";

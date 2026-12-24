@@ -1,10 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
-import { getDb } from "@/lib/firebase";
 import { adminFetch } from "@/lib/adminFetch";
-import { collection, getDocs, doc, writeBatch } from "firebase/firestore/lite";
-import { abandonedCartOrders, splitDeletableCustomers } from "@/lib/subscriberDelete";
 import { useRouter } from 'next/navigation';
 import { Users, Target, Search, Trash2, AlertTriangle, X, ChevronLeft, ChevronRight, Mail, ShoppingCart, Download, Crown, UserMinus, Monitor, Archive, Layers } from '@/components/icons-extra';
 // 🔥 1. استدعاء SWR
@@ -13,28 +10,23 @@ import CustomerOrderLinks from '@/components/admin/CustomerOrderLinks';
 
 export const dynamic = 'force-dynamic';
 
+// تصحيح البيانات القديمة صار على السيرفر (حساب الخدمة): القراءة والكتابة
+// على Customers كانت من المتصفح، وهي مرفوضة لأي موظف بعد قفل القواعد.
 const fixOldData = async () => {
-  const db = getDb();
-  const snap = await getDocs(collection(db, "Customers"));
-  const batch = writeBatch(db);
-  let count = 0;
-
-  snap.docs.forEach(d => {
-    if (!d.data().last_active || d.data().data_source !== 'WIND_Web') {
-      batch.update(d.ref, { 
-        last_active: "2024-01-01 00:00:00",
-        data_source: d.data().data_source || 'Shopify_Import' 
-      });
-      count++;
+  try {
+    const res = await adminFetch("/api/admin/customers/backfill", { method: "POST" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body?.success) throw new Error(body?.error || "backfill_failed");
+    const count = Number(body.updated || 0);
+    if (count > 0) {
+      alert(`تم تحديث ${count} عميل قديم بنجاح!`);
+      window.location.reload();
+    } else {
+      alert("كل البيانات محدثة بالفعل ولا تحتاج لإصلاح.");
     }
-  });
-
-  if (count > 0) {
-    await batch.commit();
-    alert(`تم تحديث ${count} عميل قديم بنجاح!`);
-    window.location.reload(); 
-  } else {
-    alert("كل البيانات محدثة بالفعل ولا تحتاج لإصلاح.");
+  } catch (error) {
+    console.error("WIND Error: customers backfill failed", error);
+    alert("تعذر تصحيح البيانات. حاول تاني.");
   }
 };
 
@@ -343,64 +335,25 @@ export default function CustomersPage() {
     if (activeSegment === 'Email_Subscriber') return handleDeleteSubscribers();
     setIsDeleting(true);
     try {
-      const db = getDb();
-      const batch = writeBatch(db);
+      // الحذف على السيرفر (حساب الخدمة، للمالك فقط): التحقق من الطلبات
+      // وحذف المسودات ومستند العميل في عملية واحدة. نفس القاعدة: عميل
+      // عنده طلب حقيقي لا يُحذف، والذي تعذّر جلب طلباته يُتخطى.
+      const res = await adminFetch("/api/admin/customers/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedCustomers }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok || !result?.success) throw new Error(result?.error || "bulk_delete_failed");
 
-      // الحذف العام مابيلمسش عميل عنده أي طلب: تاريخ الطلبات ما يتمسحش.
-      // بنقرأ طلبات كل عميل من السيرفر الأول (قراءة المتصفح المباشرة
-      // لكولكشن Orders مرفوضة للموظفين في القواعد)، ولو فشلت القراءة
-      // بنتخطاه بدل ما نمسح على العمى.
-      const entries = [];
-      for (const docId of selectedCustomers) {
-        const customerData = allRawCustomers.find(c => c.id === docId) || null;
-        const cEmail = (customerData?.Email || customerData?.email || '').toLowerCase().trim();
-        const cPhone = (customerData?.Phone || customerData?.phone || '').replace(/[^0-9]/g, '');
-        const orders = [];
-        let ordersUnavailable = false;
-        // hasMore معناه إن النداء وقف عند سقف الصفحة وفيه صفوف ماتشوفناش،
-        // فمينفعش نقرر من الناقص: العميل ده بيتخطّى (orders_unknown).
-        let ordersTruncated = false;
-        const collectOrders = async (query) => {
-          try {
-            const res = await adminFetch(query);
-            const body = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(body?.error || 'orders fetch failed');
-            (body?.orders || []).forEach(o => orders.push(o));
-            if (body?.hasMore === true) ordersTruncated = true;
-          } catch (error) {
-            console.error('WIND Error: customer orders lookup failed', docId, error?.message);
-            ordersUnavailable = true;
-          }
-        };
-        if (cEmail) await collectOrders(`/api/admin/orders?email=${encodeURIComponent(cEmail)}`);
-        if (cPhone) await collectOrders(`/api/admin/orders?phone=${encodeURIComponent(cPhone)}`);
-        entries.push({ id: docId, customer: customerData, orders, ordersUnavailable, ordersTruncated });
-      }
-
-      const { deletable, skipped } = splitDeletableCustomers(entries);
-
-      for (const entry of entries) {
-        if (!deletable.includes(entry.id)) continue;
-        const cEmail = (entry.customer?.Email || entry.customer?.email || '').toLowerCase().trim();
-        const cPhone = (entry.customer?.Phone || entry.customer?.phone || '').replace(/[^0-9]/g, '');
-        // العميل ده ماعندوش طلبات حقيقية (اتأكدنا فوق)، فالمسح محصور في
-        // مستند العميل وسلاته المتروكة: مستندات DRAFT- القديمة، وأي مسودة
-        // رجعت من البحث (Financial Status = abandoned). أي طلب حقيقي مكانه.
-        if (cEmail) batch.delete(doc(db, "Orders", `DRAFT-${cEmail}`));
-        if (cPhone) batch.delete(doc(db, "Orders", `DRAFT-${cPhone}`));
-        for (const draft of abandonedCartOrders(entry.orders)) {
-          if (draft?.id) batch.delete(doc(db, "Orders", draft.id));
-        }
-        batch.delete(doc(db, "Customers", entry.id));
-      }
-
-      if (deletable.length) await batch.commit();
+      const deletable = Array.isArray(result.deletedIds) ? result.deletedIds : [];
+      const skipped = Array.isArray(result.skipped) ? result.skipped : [];
 
       // حذف العميل من أي تبويب لازم يمسح تسجيل اشتراكه كمان، وإلا
       // يفضل الاشتراك يتيماً واللعبة/البوب أب ما يرجعوش له.
-      const purgeEmails = entries
-        .filter((entry) => deletable.includes(entry.id))
-        .map((entry) => (entry.customer?.Email || entry.customer?.email || '').toLowerCase().trim())
+      const purgeEmails = allRawCustomers
+        .filter((c) => deletable.includes(c.id))
+        .map((c) => (c.Email || c.email || '').toLowerCase().trim())
         .filter((e) => e.includes('@'));
       let purgeFailed = false;
       if (purgeEmails.length) {

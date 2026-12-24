@@ -5,8 +5,7 @@ import { buildOrderCopyText, COPY_ORDER_LABEL } from "@/lib/orderCopyText";
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { getAuthInstance, getDb } from "@/lib/firebase";
-import { doc, collection, query, where, getDocs, updateDoc } from "firebase/firestore/lite";
-import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { collection, query, where, getDocs } from "firebase/firestore/lite";
 import { adminFetch } from "@/lib/adminFetch";
 import { getAdminProfile, profileHasPermission } from "@/lib/adminAccess";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
@@ -491,6 +490,18 @@ export default function OrderDetailsPage() {
     }
   };
 
+  // تعديل طلب واحد عبر مسار السيرفر — يرجع الحقول المكتوبة لتُطبَّق محليًا.
+  const patchOrder = async (orderId, payload) => {
+    const res = await adminFetch(`/api/admin/orders/${encodeURIComponent(orderId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body?.success) throw new Error(body?.error || "order_patch_failed");
+    return body.patch || {};
+  };
+
   const sendWhatsAppRecovery = async () => {
     if (!recoveryWhatsappUrl) {
       alert('رقم هاتف العميل غير صالح لواتساب. تأكد من الرقم الأول.');
@@ -499,11 +510,9 @@ export default function OrderDetailsPage() {
     openWhatsApp(recoveryWhatsappUrl, recoveryMessage);
     if (!orderDocId) return;
     try {
-      const sentAt = getCairoTimestamp();
-      await updateDoc(doc(getDb(), "Orders", orderDocId), {
-        "WhatsApp Recovery Sent At": sentAt,
-      });
-      setOrder((prev) => ({ ...prev, "WhatsApp Recovery Sent At": sentAt }));
+      // الكتابة على السيرفر: نفس الحقل، والوقت يُحسب هناك بنفس صيغة القاهرة.
+      const written = await patchOrder(orderDocId, { action: "whatsapp_recovery" });
+      setOrder((prev) => ({ ...prev, ...written }));
     } catch (e) {
       console.error("Failed to save WhatsApp recovery time:", e);
       alert("واتساب اتفتح، بس تعذر تسجيل وقت الإرسال في الطلب.");
@@ -518,11 +527,8 @@ export default function OrderDetailsPage() {
     openWhatsApp(whatsappUrl, whatsappMessage);
     if (!orderDocId) return;
     try {
-      const sentAt = getCairoTimestamp();
-      await updateDoc(doc(getDb(), "Orders", orderDocId), {
-        "WhatsApp Confirmation Sent At": sentAt,
-      });
-      setOrder((prev) => ({ ...prev, "WhatsApp Confirmation Sent At": sentAt }));
+      const written = await patchOrder(orderDocId, { action: "whatsapp_confirmation" });
+      setOrder((prev) => ({ ...prev, ...written }));
     } catch (e) {
       console.error("Failed to save WhatsApp confirmation time:", e);
       alert("واتساب اتفتح، بس تعذر تسجيل وقت الإرسال في الطلب.");
