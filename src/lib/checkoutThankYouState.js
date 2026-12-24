@@ -1,3 +1,5 @@
+import { isKashierFailureStatus } from "@/lib/kashierReturnStatus";
+
 /** Durable status UI belongs only to durable order IDs, never to an empty legacy receipt. */
 export function resolveThankYouState(orderId, records = []) {
   const durableId = typeof orderId === "string" && orderId.startsWith("WIND-D-");
@@ -33,7 +35,8 @@ export function resolveThankYouOrderId(orderIdParam, merchantOrderIdParam) {
 export const CHECKOUT_FAILURE_PATH = "/failure";
 
 export function isKashierFailureRedirect(paymentStatus) {
-  return String(paymentStatus || "").toUpperCase() === "FAILURE";
+  // نسخة واحدة من القاعدة، مشتركة مع middleware: لا تُكرَّر هنا.
+  return isKashierFailureStatus(paymentStatus);
 }
 
 /** Only legacy card receipts belong to the Kashier paid-confirmation branch. */
@@ -103,8 +106,8 @@ const BOX_COPY = {
     body: "هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.",
   },
   [PAYMENT_VIEW.AWAITING]: {
-    heading: "تم حفظ طلبك، وهو بانتظار تأكيد الدفع",
-    body: "بمجرد تأكيد الدفع من البنك، ستصل إليك رسالة تأكيد على بريدك الإلكتروني.",
+    heading: "لم يتأكد طلبك بعد",
+    body: "سنؤكده بمجرد اكتمال التحقق. إذا خُصم منك مبلغ، فلا تكرر الدفع وتواصل معنا.",
   },
   [PAYMENT_VIEW.FAILED]: {
     heading: "لم تكتمل عملية الدفع",
@@ -117,8 +120,17 @@ export function thankYouBoxCopy(view) {
   return BOX_COPY[view] || BOX_COPY[PAYMENT_VIEW.AWAITING];
 }
 
-/** عنوان الصفحة: لا «شكراً» على دفع لم يكتمل. */
+/**
+ * عنوان الصفحة: لا «شكراً» على طلب لم يؤكّده السيرفر، ولا على دفع لم يكتمل.
+ * طلب بانتظار التأكيد يأخذ عنوانًا محايدًا، وطلب مؤكَّد وحده يُشكر صاحبه.
+ */
 export function thankYouHeading(view, firstName) {
   if (view === PAYMENT_VIEW.FAILED) return "لم تكتمل عملية الدفع";
-  return firstName ? `شكراً يا ${firstName}!` : "شكراً لثقتك بنا!";
+  if (view === PAYMENT_VIEW.AWAITING) return "جارٍ التحقق من طلبك";
+  return firstName ? `شكراً يا ${firstName}!` : `شكراً لثقتك بنا!`;
+}
+
+/** علامة النجاح في رأس الصفحة للطلب المؤكَّد وحده. */
+export function isCelebratoryPaymentView(view) {
+  return view === PAYMENT_VIEW.CONFIRMED;
 }

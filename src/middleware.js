@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
+import { isKashierFailureStatus } from '@/lib/kashierReturnStatus';
 
 export function middleware(request) {
-  // دفع فاشل راجع من كاشير: لا تُفتح صفحة الشكر أصلًا، التحويل من السيرفر.
-  const status = String(request.nextUrl.searchParams.get('paymentStatus') || '').toUpperCase();
-  if (request.nextUrl.pathname === '/thank-you' && status === 'FAILURE') {
+  // رجوع دفع لم ينجح: لا تُفتح صفحة الشكر أصلًا، التحويل من السيرفر. القاعدة
+  // واحدة ومشتركة مع صفحة الشكر (kashierReturnStatus)، لا نسختان تتباعدان.
+  if (request.nextUrl.pathname.replace(/\/+$/, '') === '/thank-you' &&
+      isKashierFailureStatus(request.nextUrl.searchParams.get('paymentStatus'))) {
     const url = request.nextUrl.clone();
     url.pathname = '/failure';
     return NextResponse.redirect(url, 307);
@@ -12,5 +14,5 @@ export function middleware(request) {
 }
 
 export const config = {
-  matcher: ['/thank-you'],
+  matcher: ['/thank-you', '/thank-you/'],
 };

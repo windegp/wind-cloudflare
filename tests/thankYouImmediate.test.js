@@ -67,6 +67,6 @@ describe("صفحة الشكر للطلب المؤكَّد", () => {
     sessionStorage.setItem("wind_durable_request_v1", receipt({ paymentMethod: "card", status: "pending_payment", confirmedByServer: false }));
     const text = await render();
     expect(text).not.toContain("التحقق من الطلب");
-    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
+    expect(text).toContain("لم يتأكد طلبك بعد");
   });
 });
