@@ -335,3 +335,35 @@ describe("تعليم مسودة السلة المؤجّلة بعد نجاح ال
     expect(store.commit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("الرجوع من بوابة الكارت", () => {
+  const attempt = () => docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`);
+
+  it("يقدر يختار الدفع عند الاستلام: طلب واحد برقم واحد", async () => {
+    await run({ paymentMethod: "card" });
+    expect(await run()).toMatchObject({ persisted: true, replay: false, status: "confirmed", paymentMethod: "cod" });
+    expect(attempt()).toMatchObject({ paymentMethod: "cod", status: "confirmed" });
+    expect([...docs.keys()].filter((key) => key.startsWith("Orders/"))).toEqual([`Orders/${input.orderId}`]);
+  });
+
+  it("يقدر يعدّل بياناته ويعيد المحاولة بالكارت", async () => {
+    await run({ paymentMethod: "card" });
+    await run({ paymentMethod: "card", formData: { ...input.formData, address: "Changed" } });
+    expect(attempt().customer.address).toBe("Changed");
+    expect(docs.has(`Orders/${input.orderId}`)).toBe(false);
+  });
+
+  it("نجاح متأخر للكارت بعد COD لا ينشئ طلبًا ثانيًا ولا يعلّمه مدفوعًا", async () => {
+    await run({ paymentMethod: "card" });
+    await run();
+    const { ensurePaidOrder } = await import("@/lib/durablePaidOrder");
+    expect(await ensurePaidOrder({ orderId: input.orderId, transactionId: "late", store })).toMatchObject({ ok: false, reason: "PAYMENT_METHOD_MISMATCH" });
+    expect(docs.get(`Orders/${input.orderId}`)["Financial Status"]).toBe("pending");
+  });
+
+  it("محاولة مدفوعة لا تُستبدل", async () => {
+    await run({ paymentMethod: "card" });
+    attempt().status = "paid";
+    await expect(run()).rejects.toMatchObject({ code: "CHECKOUT_ID_REUSED" });
+  });
+});
