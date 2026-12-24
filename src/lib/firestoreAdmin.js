@@ -33,14 +33,32 @@ function docUrl(projectId, collectionPath, docId) {
   return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${collectionPath}/${encodeURIComponent(docId)}`;
 }
 
+// اسم المستند داخل جسم الطلب (commit) أو في updateMask يُؤخذ حرفيًا:
+// ترميز "@" أو "#" أو "+" كان سيستهدف مستندًا آخر غير المقصود.
+function literalDocumentName(projectId, collectionPath, docId) {
+  const id = String(docId ?? "");
+  if (!id || id.includes("/")) throw new Error("Invalid Firestore document id");
+  return `projects/${projectId}/databases/(default)/documents/${collectionPath}/${id}`;
+}
+
+// مسار الحقل في updateMask: أي حقل ليس معرّفًا بسيطًا (فيه مسافة أو نقطة أو
+// شرطة) يُحاط بـ backticks، وإلا رفضه Firestore.
+function quoteFieldPath(key) {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+    ? key
+    : '`' + key.replace(/\\/g, '\\\\').replace(/`/g, '\\`') + '`';
+}
+
 // إنشاء/تحديث مستند (نفس سلوك setDoc(..., {merge: true}))
 export async function firestoreAdminSet(collectionPath, docId, data) {
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
 
   const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
+  // الحقل ذو المسافة يُرسل بعلامات backticks داخل query string
+  // (encodeURIComponent يحوّلها إلى %60 و%20، وFirestore يفكّها قبل قراءة المسار).
   const fieldMask = Object.keys(data)
-    .map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`)
+    .map((k) => `updateMask.fieldPaths=${encodeURIComponent(quoteFieldPath(k))}`)
     .join("&");
 
   const res = await fetch(`${docUrl(projectId, collectionPath, docId)}?${fieldMask}`, {
@@ -70,7 +88,7 @@ export async function firestoreAdminSetIfUnchanged(collectionPath, docId, data, 
   if (!updateTime) throw new Error("firestoreAdminSetIfUnchanged requires updateTime");
 
   const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
-  const name = `projects/${projectId}/databases/(default)/documents/${collectionPath}/${encodeURIComponent(docId)}`;
+  const name = literalDocumentName(projectId, collectionPath, docId);
 
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,
@@ -84,7 +102,7 @@ export async function firestoreAdminSetIfUnchanged(collectionPath, docId, data, 
         writes: [
           {
             update: { name, fields: toFirestoreFields(data) },
-            updateMask: { fieldPaths: Object.keys(data) },
+            updateMask: { fieldPaths: Object.keys(data).map(quoteFieldPath) },
             currentDocument: { updateTime },
           },
         ],
@@ -238,17 +256,9 @@ export async function firestoreAdminCommit(writes) {
   }
 
   const accessToken = await getGoogleAccessToken(FIRESTORE_SCOPE);
-  // اسم المستند داخل جسم الطلب يُؤخذ حرفيًا (بلا فك ترميز URL): ترميز
-  // "@" أو "#" كان سيكتب أو يحذف مستندًا آخر غير المقصود.
-  const documentName = (collectionPath, docId) => {
-    if (!docId || String(docId).includes("/")) throw new Error("Invalid Firestore document id");
-    return `projects/${projectId}/databases/(default)/documents/${collectionPath}/${docId}`;
-  };
-  // الحقول التي فيها مسافات ("Fulfillment Status") لا بد أن تُحاط بـ backticks.
-  const fieldPath = (key) =>
-    /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
-      ? key
-      : `\`${key.replace(/\\/g, "\\\\").replace(/`/g, "\\`")}\``;
+  // نفس القاعدتين المشتركتين أعلاه: اسم مستند حرفي، ومسار حقل مقتبس عند الحاجة.
+  const documentName = (collectionPath, docId) => literalDocumentName(projectId, collectionPath, docId);
+  const fieldPath = quoteFieldPath;
 
   const body = {
     writes: writes.map((write) => {
