@@ -161,7 +161,7 @@ export async function POST(req) {
           currency: CURRENCY,
           mode,
           merchantRedirect: `${baseUrl}/thank-you`,
-          failureRedirect: "true",
+          failureRedirect: "false",
           allowedMethods: KASHIER_CONFIG.ALLOWED_METHODS,
           display: KASHIER_CONFIG.DISPLAY_LANGUAGE,
           brandColor: BRAND_COLOR,

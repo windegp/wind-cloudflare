@@ -1,8 +1,9 @@
 // Builds the hosted Kashier checkout URL used in the iframe. The hash and every other parameter are
 // unchanged; the only addition is serverWebhook, so Kashier also posts each payment event to our webhook
 // without needing a webhook registered in the Kashier dashboard.
-// Kashier's hosted URL takes `failureRedirect` as TRUE/FALSE, not a URL. On failure it
-// redirects to `merchantRedirect` with `paymentStatus=FAILURE`; /thank-you handles that.
+// Kashier's hosted URL takes `failureRedirect` as TRUE/FALSE, not a URL. We send FALSE so a
+// declined customer stays in Kashier's window, which shows the reason. If Kashier still
+// redirects, the middleware sends a failed return to /failure.
 // UNVERIFIED: Kashier documents serverWebhook for payment sessions, not for this hosted URL.
 // If Kashier ignores it, nothing changes. The dashboard webhook still works alongside it.
 export const KASHIER_SERVER_WEBHOOK_URL = "https://windeg.com/api/webhooks/kashier";
