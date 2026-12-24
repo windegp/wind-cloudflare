@@ -64,10 +64,10 @@ describe("نصوص الصندوق", () => {
     });
   });
 
-  it("الحالة المنتظرة تُبقي النص الحالي كما هو", () => {
+  it("الحالة المنتظرة: نص فصيح لا يوعد بتأكيد ولا يجزم بعدم الخصم", () => {
     expect(thankYouBoxCopy(PAYMENT_VIEW.AWAITING)).toEqual({
-      heading: "تم حفظ طلبك، وهو بانتظار تأكيد الدفع",
-      body: "بمجرد تأكيد الدفع من البنك، ستصل إليك رسالة تأكيد على بريدك الإلكتروني.",
+      heading: "لم يتأكد طلبك بعد",
+      body: "سنؤكده بمجرد اكتمال التحقق. إذا خُصم منك مبلغ، فلا تكرر الدفع وتواصل معنا.",
     });
   });
 
@@ -75,7 +75,7 @@ describe("نصوص الصندوق", () => {
     expect(thankYouHeading(PAYMENT_VIEW.FAILED, "إسلام")).toBe("لم تكتمل عملية الدفع");
     expect(thankYouHeading(PAYMENT_VIEW.CONFIRMED, "إسلام")).toBe("شكراً يا إسلام!");
     // طلب لم يؤكّده السيرفر لا يُشكَر صاحبه: عنوان محايد.
-    expect(thankYouHeading(PAYMENT_VIEW.AWAITING, "إسلام")).toBe("طلبك محفوظ");
+    expect(thankYouHeading(PAYMENT_VIEW.AWAITING, "إسلام")).toBe("جارٍ التحقق من طلبك");
     expect(thankYouHeading(PAYMENT_VIEW.AWAITING, "")).not.toContain("شكراً");
     expect(isCelebratoryPaymentView(PAYMENT_VIEW.AWAITING)).toBe(false);
     expect(isCelebratoryPaymentView(PAYMENT_VIEW.FAILED)).toBe(false);

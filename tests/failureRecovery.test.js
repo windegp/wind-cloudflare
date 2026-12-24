@@ -113,7 +113,7 @@ describe("صفحة الشكر: WIND-D- غير المؤكَّد بانتظار", 
   it("إيصال بلا وسيلة دفع يُرسم بانتظار لا مؤكَّدًا", () => {
     const view = resolveThankYouPaymentView({ status: undefined, paymentMethod: undefined, durable: true });
     expect(view).toBe(PAYMENT_VIEW.AWAITING);
-    expect(thankYouBoxCopy(view).heading).toBe("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
+    expect(thankYouBoxCopy(view).heading).toBe("لم يتأكد طلبك بعد");
     expect(thankYouBoxCopy(view).heading).not.toContain("تم تأكيد");
   });
 

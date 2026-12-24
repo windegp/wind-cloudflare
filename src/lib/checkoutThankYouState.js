@@ -106,8 +106,8 @@ const BOX_COPY = {
     body: "هتوصلك رسالة تأكيد على بريدك الإلكتروني قريباً.",
   },
   [PAYMENT_VIEW.AWAITING]: {
-    heading: "تم حفظ طلبك، وهو بانتظار تأكيد الدفع",
-    body: "بمجرد تأكيد الدفع من البنك، ستصل إليك رسالة تأكيد على بريدك الإلكتروني.",
+    heading: "لم يتأكد طلبك بعد",
+    body: "سنؤكده بمجرد اكتمال التحقق. إذا خُصم منك مبلغ، فلا تكرر الدفع وتواصل معنا.",
   },
   [PAYMENT_VIEW.FAILED]: {
     heading: "لم تكتمل عملية الدفع",
@@ -126,7 +126,7 @@ export function thankYouBoxCopy(view) {
  */
 export function thankYouHeading(view, firstName) {
   if (view === PAYMENT_VIEW.FAILED) return "لم تكتمل عملية الدفع";
-  if (view === PAYMENT_VIEW.AWAITING) return "طلبك محفوظ";
+  if (view === PAYMENT_VIEW.AWAITING) return "جارٍ التحقق من طلبك";
   return firstName ? `شكراً يا ${firstName}!` : `شكراً لثقتك بنا!`;
 }
 

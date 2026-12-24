@@ -105,7 +105,7 @@ describe("إعادة فتح صفحة الشكر لطلب مؤكَّد", () => {
     expect(text).not.toContain("التحقق من الطلب");
     expect(text).not.toContain("تحقق مرة أخرى");
     expect(text).not.toContain(ALARM);
-    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
+    expect(text).toContain("لم يتأكد طلبك بعد");
   });
 
   it("تأكيد جديد يُحفظ محليًا فلا يعود الطلب مجهولًا بعد إغلاق التاب", async () => {

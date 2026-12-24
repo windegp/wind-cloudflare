@@ -118,7 +118,7 @@ describe("دفع بطاقة مرفوض", () => {
     sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
     const text = (await render()).textContent || "";
     expect(replace).not.toHaveBeenCalled();
-    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
+    expect(text).toContain("لم يتأكد طلبك بعد");
     expect(text).not.toContain("تم تأكيد طلبك");
   });
 
@@ -126,7 +126,7 @@ describe("دفع بطاقة مرفوض", () => {
     sessionStorage.setItem("wind_durable_request_v1", cardReceipt());
     const container = await render();
     const text = container.textContent || "";
-    expect(text).toContain("طلبك محفوظ");
+    expect(text).toContain("جارٍ التحقق من طلبك");
     expect(text).not.toContain("شكراً");
     // علامة الصح هي المسار الوحيد في رأس الصفحة؛ الغائب هنا هو مسارها.
     expect(container.innerHTML).not.toContain("M5 12.5l4.5 4.5L19 7.5");
@@ -156,7 +156,7 @@ describe("دفع بطاقة مرفوض", () => {
 
     const text = (await render()).textContent || "";
     expect(replace).not.toHaveBeenCalled();
-    expect(text).toContain("تم حفظ طلبك، وهو بانتظار تأكيد الدفع");
+    expect(text).toContain("لم يتأكد طلبك بعد");
     expect(text).not.toContain("تم تأكيد طلبك");
     expect(text).not.toContain("هتوصلك رسالة تأكيد");
   });
