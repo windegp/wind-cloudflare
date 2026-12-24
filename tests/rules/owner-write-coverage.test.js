@@ -181,3 +181,11 @@ describe("كل مجموعة يكتبها المتصفح: المالك يملك �
     expect(deny.body).toMatch(/allow\s+read,\s*write:\s*if\s+false/);
   });
 });
+
+describe("Orders وCustomers: لا كتابة عامة", () => {
+  it.each(["Orders", "Customers"])("%s: القراءة والكتابة للمالك فقط", (name) => {
+    const block = RULES.match(new RegExp(`match /${name}/\\{\\w+\\} \\{([^}]*)\\}`))?.[1] ?? "";
+    expect(block).toContain("allow write: if isOwner();");
+    expect(block).not.toMatch(/if true/);
+  });
+});

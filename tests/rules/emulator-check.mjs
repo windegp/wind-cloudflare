@@ -157,7 +157,9 @@ for (const [name] of CASES) {
 
 console.log(`\ncases: ${CASES.length}`);
 console.log(`changed rows: ${changed.length}`);
-const expectedChange = (n) => PRIVATE.some((col) => n.startsWith(`${col} `)) || LINK_DENY.some((col) => n.startsWith(`${col} `));
+// الإغلاق المقصود في v4: الكتابة العامة على الطلبات والعملاء.
+const CLOSED_WRITES = ['Orders create (anon)', 'Orders update (anon)', 'Customers create (anon)'];
+const expectedChange = (n) => CLOSED_WRITES.includes(n) || PRIVATE.some((col) => n.startsWith(`${col} `)) || LINK_DENY.some((col) => n.startsWith(`${col} `));
 const unexpected = changed.filter((n) => !expectedChange(n));
 console.log(`changed rows outside the seven private collections and the two link collections: ${unexpected.length}`);
 if (unexpected.length) console.log('UNEXPECTED: ' + unexpected.join('; '));
@@ -173,4 +175,6 @@ const linkAllDenied = LINK_DENY.every((col) =>
       return !(name in candidate) || candidate[name] === 'DENY';
     })));
 console.log(`both link collections denied for anon, owner and other auth on every operation: ${linkAllDenied}`);
-process.exitCode = unexpected.length === 0 && privateAllDenied && linkAllDenied ? 0 : 1;
+const writesClosed = CLOSED_WRITES.every((n) => candidate[n] === 'DENY');
+console.log(`public writes to Orders/Customers denied: ${writesClosed}`);
+process.exitCode = writesClosed && unexpected.length === 0 && privateAllDenied && linkAllDenied ? 0 : 1;
