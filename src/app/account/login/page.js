@@ -149,9 +149,8 @@ export default function AccountLoginPage() {
       <h1 className="mb-2 text-xl font-black text-[#111]">الدخول إلى الحساب</h1>
       <p className="mb-8 text-[13px] text-[#666]">ادخل بحساب جوجل، أو بكود واتساب على رقم هاتفك.</p>
 
-      {step === "phone" ? <GoogleSignInButton onCredential={signInWithGoogle} /> : null}
-
       {step === "phone" ? (
+        <>
         <form onSubmit={requestCode} className="space-y-4">
           <label className="block text-[13px] font-bold text-[#111]" htmlFor="account-phone">
             رقم الهاتف
@@ -176,6 +175,8 @@ export default function AccountLoginPage() {
             {busy ? "جارٍ الإرسال…" : "أرسل كود التحقق"}
           </button>
         </form>
+        <GoogleSignInButton onCredential={signInWithGoogle} />
+        </>
       ) : (
         <form onSubmit={verifyCode} className="space-y-4">
           <label className="block text-[13px] font-bold text-[#111]" htmlFor="account-code">
