@@ -5,7 +5,8 @@ import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { getClientIP } from "@/lib/rateLimit";
 import { verifyGoogleIdToken } from "@/lib/googleIdToken";
 import { writeSession } from "@/lib/otpStore";
-import { ensureGoogleCustomer } from "@/lib/googleProfile";
+import { ensureGoogleCustomer, readAccountSession } from "@/lib/googleProfile";
+import { linkAccounts, LINK_ERROR } from "@/lib/accountLink";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,18 @@ export async function POST(request) {
 
   try {
     const now = Date.now();
+    // جلسة رقم مؤكدة قائمة: هذا دخول بقصد الربط، فيُربط الحسابان قبل تسليم
+    // جلسة جوجل. رفض الربط (رقم مرتبط بحساب آخر) يوقف الدخول، فلا جلسة بلا ربط.
+    const existing = await readAccountSession(request);
+    if (existing?.method === "phone" && existing.phone) {
+      const link = await linkAccounts({ googleSub: profile.sub, phone: existing.phone, now });
+      if (!link.ok) {
+        const taken = link.error === LINK_ERROR.PHONE_TAKEN || link.error === LINK_ERROR.GOOGLE_TAKEN;
+        console.error(JSON.stringify({ event: "account_link", code: "LINK_REJECTED", reason: link.error }));
+        return reply({ success: false, error: taken ? "phone_linked_elsewhere" : "link_failed" }, 409);
+      }
+      console.error(JSON.stringify({ event: "account_link", code: "LINKED", via: "google", replay: link.replay }));
+    }
     const sessionId = newSessionId();
     const stored = await writeSession(sessionId, {
       method: "google", googleSub: profile.sub, email: profile.email, name: profile.name,

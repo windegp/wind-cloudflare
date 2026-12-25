@@ -20,6 +20,8 @@ import { writeSession } from "@/lib/otpStore";
 import { attemptsRemaining, isLockedOut, OTP_LIMITS } from "@/lib/otpLimits";
 import { normalizeAccountPhone, stampAccountLogin } from "@/lib/customerAccount";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
+import { readGoogleSession } from "@/lib/googleProfile";
+import { linkAccounts, LINK_ERROR } from "@/lib/accountLink";
 
 export const dynamic = "force-dynamic";
 
@@ -104,6 +106,28 @@ export async function POST(request) {
   }
 
   await deleteOtpRecord(phone).catch(() => {});
+
+  // جلسة جوجل قائمة: الكود يثبت الرقم فيربط الحسابين، ولا يستبدل الجلسة.
+  const google = await readGoogleSession(request);
+  if (google) {
+    const link = await linkAccounts({ googleSub: google.sub, phone, now });
+    if (!link.ok) {
+      console.error(JSON.stringify({ event: "account_link", code: "LINK_REJECTED", reason: link.error }));
+      const taken = link.error === LINK_ERROR.PHONE_TAKEN || link.error === LINK_ERROR.GOOGLE_TAKEN;
+      return fail(taken ? "phone_linked_elsewhere" : "link_failed", 409);
+    }
+    // تاريخ أول دخول للرقم كما في الدخول العادي — لا يفشل الربط إن فشل الختم.
+    try {
+      const stamp = await stampAccountLogin({ phone, now });
+      console.error(JSON.stringify(stamp.stamped
+        ? { event: "account_link", code: "ACCOUNT_DATE_STAMPED" }
+        : { event: "account_link", code: "ACCOUNT_DATE_NOT_STAMPED", reason: stamp.reason }));
+    } catch (_) {
+      console.error(JSON.stringify({ event: "account_link", code: "ACCOUNT_DATE_STAMP_FAILED" }));
+    }
+    console.error(JSON.stringify({ event: "account_link", code: "LINKED", via: "otp", replay: link.replay }));
+    return NextResponse.json({ success: true, linked: true }, { status: 200, headers: HEADERS });
+  }
 
   const sessionId = newSessionId();
   const sessionExpiresAt = now + SESSION_TTL_MS;

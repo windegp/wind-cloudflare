@@ -17,7 +17,8 @@ import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { listAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs } from "@/lib/accountOrders";
+import { listAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
+import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
 import OrderDetails from "@/app/account/OrderDetails";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
@@ -56,19 +57,29 @@ export default async function AccountPage({ searchParams }) {
   const session = await readAccountSession();
   if (!session) redirect("/account/login");
 
-  // حساب جوجل: بلا رقم، فلا تُقرأ أي طلبات برقم (استعلام برقم فارغ خطر).
+  // حساب جوجل: لا تُقرأ أي طلبات برقم إلا بعد ربط رقم مؤكد بكود واتساب.
   if (session.data?.googleSub) {
     const account = { method: "google", sub: session.data.googleSub, email: session.data.email };
     let profile = {};
     let orders = [];
+    let phoneOrders = [];
+    let link = { linked: false, phoneMasked: "" };
     try {
       profile = await readProfile(account);
       orders = await listGoogleOrders(account.sub);
+      const identity = await readAccountLink({ googleSub: account.sub });
+      if (identity.linked && identity.phone) {
+        // الرقم الكامل لا يخرج للمتصفح: العرض مُقنَّع، والقراءة بالسيرفر.
+        link = { linked: true, phoneMasked: maskPhone(identity.phone) };
+        // طلبات الرقم المؤكد تبقى تحت قواعد الإخفاء نفسها (accountOrders).
+        const page = await listAccountOrders({ phone: identity.phone });
+        phoneOrders = mergeOrderRows(orders, page.orders).slice(orders.length);
+      }
     } catch (_) { /* تعذّر القراءة: نعرض الحساب بدونها */ }
     return (
       <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
         <GoogleAccount initial={profile} email={account.email} fallbackName={session.data.name}
-          orders={orders} logout={<LogoutButton />} />
+          orders={orders} phoneOrders={phoneOrders} link={link} logout={<LogoutButton />} />
       </main>
     );
   }
@@ -111,6 +122,19 @@ export default async function AccountPage({ searchParams }) {
   const showReadError = Boolean(ordersError) && orders.length === 0;
   if (ordersError) console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_READ_ERROR", code: ordersError }));
 
+  // الربط: طلبات حساب جوجل المرتبط تُضاف بلا تكرار — نفس المستند قد يحمل
+  // الـsub والرقم معًا. تعتيم طلبات الرقم لا يتغير.
+  let link = { linked: false, phoneMasked: "" };
+  let linkedOrders = [];
+  try {
+    const identity = await readAccountLink({ phone });
+    if (identity.googleSub) {
+      link = { linked: true, phoneMasked: maskPhone(phone) };
+      const seen = new Set(orders.map((order) => order.id));
+      linkedOrders = (await subOrderRows(identity.googleSub)).filter((order) => !seen.has(order.id));
+    }
+  } catch (_) { /* تعذّر قراءة الربط: تبقى الصفحة كما هي */ }
+
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
       <h1 className="text-2xl font-bold text-[#1A1A1A]">حسابي</h1>
@@ -133,7 +157,7 @@ export default async function AccountPage({ searchParams }) {
 
       <section className="mt-6">
         {/* الرقم لا يُرسل للمتصفح كاملًا. */}
-        <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} />
+        <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} link={link} />
       </section>
 
       <section className="mt-8">
@@ -153,6 +177,16 @@ export default async function AccountPage({ searchParams }) {
             ))}
           </ul>
         )}
+        {linkedOrders.length ? (
+          <>
+            <h3 className="mt-6 text-[15px] font-bold text-[#1A1A1A]">طلبات حساب Google المرتبط</h3>
+            <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
+              {linkedOrders.map((order) => (
+                <OrderDetails key={order.id} order={order} />
+              ))}
+            </ul>
+          </>
+        ) : null}
         {nextCursor ? (
           <div className="mt-4 text-center">
             <a
