@@ -13,3 +13,12 @@ export function getBrowserCheckoutAttempt(storage, cryptoProvider = crypto) {
   return id;
 }
 export function finishBrowserCheckoutAttempt(storage) { storage.removeItem(KEY); }
+
+/**
+ * هل يُعاد إرسال الطلب المحفوظ كما هو؟ محاولة البطاقة غير المؤكدة لا طلب لها،
+ * فيجب أن يُرسل اختيار العميل الحالي (COD أو بيانات معدّلة)، والسيرفر يستبدلها.
+ * غير ذلك يُعاد كما هو حتى لا يتكرر طلب ضاع ردّه.
+ */
+export function shouldReplaySavedRequest(saved) {
+  return saved.paymentMethod !== "card" || saved.confirmedByServer === true;
+}
