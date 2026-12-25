@@ -6,7 +6,7 @@ import { readSession } from "@/lib/otpStore";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 
 export const GOOGLE_PROFILES = "WindAccountGoogle";
-const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120 };
+const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120, birthdate: 10, offers: 3 };
 const CARD_FIELDS = { firstName: "First Name", lastName: "Last Name", phone: "Phone",
   governorate: "Default Address Province", city: "Default Address City", address: "Default Address Address1" };
 const CARD_ID = /^[A-Za-z0-9_.@+-]{3,200}$/;

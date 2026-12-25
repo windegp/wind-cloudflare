@@ -146,8 +146,8 @@ export default function AccountLoginPage() {
 
   return (
     <main className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col justify-center px-4 py-16" dir="rtl">
-      <h1 className="mb-2 text-xl font-black text-[#111]">الدخول إلى الحساب</h1>
-      <p className="mb-8 text-[13px] text-[#666]">ادخل بكود واتساب على رقم هاتفك، أو بحساب جوجل.</p>
+      <h1 className="mb-2 text-[24px] font-bold text-[#1F2937]">سجّل الدخول إلى حسابك</h1>
+      <p className="mb-8 text-[13px] text-[#666]">تابع طلباتك، واطلب بسرعة في المرة القادمة دون إعادة كتابة عنوانك.</p>
 
       {step === "phone" ? (
         <form onSubmit={requestCode} className="space-y-4">
@@ -169,7 +169,7 @@ export default function AccountLoginPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-[#111] px-4 py-3 text-[14px] font-black text-white disabled:opacity-60"
+            className="w-full rounded-xl bg-[#1D4ED8] px-4 py-3 text-[15px] font-bold text-white disabled:opacity-60"
           >
             {busy ? "جارٍ الإرسال…" : "أرسل كود التحقق"}
           </button>
@@ -195,7 +195,7 @@ export default function AccountLoginPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-[#111] px-4 py-3 text-[14px] font-black text-white disabled:opacity-60"
+            className="w-full rounded-xl bg-[#1D4ED8] px-4 py-3 text-[15px] font-bold text-white disabled:opacity-60"
           >
             {busy ? "جارٍ التحقق…" : "تحقق"}
           </button>
@@ -234,6 +234,9 @@ export default function AccountLoginPage() {
       ) : null}
 
       {step === "phone" ? <GoogleSignInButton onCredential={signInWithGoogle} /> : null}
+      <p className="mt-6 text-center text-[12px] leading-7 text-[#6B7280]">
+        بالمتابعة فأنت توافق على <a className="text-[#1D4ED8] underline" href="/policies/privacy-policy">سياسة الخصوصية</a>.
+      </p>
     </main>
   );
 }
