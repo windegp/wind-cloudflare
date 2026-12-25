@@ -147,9 +147,7 @@ export default function AccountLoginPage() {
   return (
     <main className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col justify-center px-4 py-16" dir="rtl">
       <h1 className="mb-2 text-xl font-black text-[#111]">الدخول إلى الحساب</h1>
-      <p className="mb-8 text-[13px] text-[#666]">ادخل بحساب جوجل، أو بكود واتساب على رقم هاتفك.</p>
-
-      {step === "phone" ? <GoogleSignInButton onCredential={signInWithGoogle} /> : null}
+      <p className="mb-8 text-[13px] text-[#666]">ادخل بكود واتساب على رقم هاتفك، أو بحساب جوجل.</p>
 
       {step === "phone" ? (
         <form onSubmit={requestCode} className="space-y-4">
@@ -234,6 +232,8 @@ export default function AccountLoginPage() {
           {message.text}
         </p>
       ) : null}
+
+      {step === "phone" ? <GoogleSignInButton onCredential={signInWithGoogle} /> : null}
     </main>
   );
 }
