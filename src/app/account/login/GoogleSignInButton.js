@@ -29,9 +29,9 @@ export default function GoogleSignInButton({ onCredential }) {
 
   if (hidden) return null;
   return (
-    <div className="mb-6">
+    <div className="mb-6 mt-6">
+      <p className="mb-3 text-center text-[12px] text-[#666]">أو ادخل بحساب جوجل</p>
       <div ref={holder} className="flex min-h-[44px] justify-center" />
-      <p className="mt-4 text-center text-[12px] text-[#666]">أو برقم الموبايل</p>
     </div>
   );
 }
