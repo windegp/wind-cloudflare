@@ -113,9 +113,14 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     }
     return await finish({ persisted: true, replay: true, ...(legacyTestReplay ? { legacyTestReplay: true } : {}), orderId, ...(validDisplayNumber(data.orderNumber) ? { orderNumber: data.orderNumber } : {}), status: data.status, paymentMethod: data.paymentMethod, financials: data.financials });
   };
+  // محاولة بطاقة لم تُدفع ولم يصدر لها طلب: العميل أغلق البوابة وغيّر طريقة الدفع
+  // أو بياناته. تُستبدل في نفس المعرّف، فيبقى لكل معرّف طلب واحد على الأكثر،
+  // ونجاح متأخر للبطاقة يقع في المراجعة (PAYMENT_METHOD_MISMATCH) ولا ينشئ طلبًا.
+  const replaceable = (data) => !testOrder && data.isTest !== true && data.paymentMethod === "card" &&
+    data.status === "pending_payment" && data.fingerprint !== fingerprint;
   try {
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);
-    if (existing) return await receipt(existing);
+    if (existing && (expired || !replaceable(existing.data))) return await receipt(existing);
     if (expired) fail("INVALID_CHECKOUT_QUOTE", 409, "انتهت صلاحية التسعير. راجع الإجمالي ثم أعد المحاولة.");
     // ── البطاقة: محاولة فقط، بلا طلب وبلا رقم طلب ───────────────────────
     // لا يُنشأ مستند Orders ولا يُصرف رقم قبل إثبات الدفع. المحاولة وحدها هي
@@ -130,11 +135,12 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         ...(accountPhone ? { accountPhone } : {}),
       };
       try {
-        await store.commit([{ collection: CHECKOUT_ATTEMPTS, id: orderId, data: record, create: true }]);
+        await store.commit([{ collection: CHECKOUT_ATTEMPTS, id: orderId, data: record,
+          ...(existing ? { version: existing.version } : { create: true }) }]);
       } catch (error) {
         for (let attempt = 0; attempt < 2; attempt++) {
           const recovered = await store.get(CHECKOUT_ATTEMPTS, orderId);
-          if (recovered) return await finish(await receipt(recovered));
+          if (recovered && !replaceable(recovered.data)) return await finish(await receipt(recovered));
         }
         throw error;
       }
@@ -144,7 +150,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     // Retries after a lost acknowledgement recover by UUID, never increment alone.
     for (let allocation = 0; allocation < 8; allocation++) {
       const committed = await store.get(CHECKOUT_ATTEMPTS, orderId);
-      if (committed) return await receipt(committed);
+      if (committed && !replaceable(committed.data)) return await receipt(committed);
       const sequence = testOrder ? null : await store.get(ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID);
       // يبدأ الترقيم من 1851 (تكملة متجر شوبيفاي)، والعداد ممكن يكون أقل
       // من كده لو اتظبط يدويًا — الحد الأدنى بيتحسب في كل الأحوال.
@@ -178,7 +184,8 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
           data: { lastNumber: orderNumber, updatedAt: timestamp } },
         { collection: ORDER_NUMBER_COLLECTION, id: orderNumberIndexId(orderNumber), create: true,
           data: { orderId, orderNumber, createdAt: timestamp } }]),
-        { collection: CHECKOUT_ATTEMPTS, id: orderId, data: record, create: true },
+        { collection: CHECKOUT_ATTEMPTS, id: orderId, data: record,
+          ...(committed ? { version: committed.version } : { create: true }) },
         // Never overwrite an older/browser-created order using the same key.
         { collection: "Orders", id: orderId, data: projection, create: true },
         ...jobs.map(type => ({ collection: CHECKOUT_OUTBOX, id: `${orderId}.${type}`, create: true,
@@ -204,7 +211,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         // Commit response may be lost after a successful atomic write. Always resolve by key.
         for (let attempt = 0; attempt < 2; attempt++) {
           const recovered = await store.get(CHECKOUT_ATTEMPTS, orderId);
-          if (recovered) return await finish(await receipt(recovered));
+          if (recovered && !replaceable(recovered.data)) return await finish(await receipt(recovered));
         }
         if (error.code === "ORDER_WRITE_CONFLICT") {
           // A pre-existing projection or number mapping is not ours to overwrite.

@@ -3,7 +3,7 @@
 import { CITY_CLEARED_NOTE, cityAfterGovernorateChange } from "@/lib/checkoutCityClear";
 import { buildKashierCheckoutUrl } from "@/lib/kashierCheckoutUrl";
 import { getKashierMessageName, isKashierCloseMessage } from "@/lib/kashierModalMessage";
-import { durableCheckoutEnabled, getBrowserCheckoutAttempt } from "@/lib/checkoutAttemptBrowser";
+import { durableCheckoutEnabled, getBrowserCheckoutAttempt, shouldReplaySavedRequest } from "@/lib/checkoutAttemptBrowser";
 import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from "../../context/CartContext";
 import { usePathname } from 'next/navigation';
@@ -1091,7 +1091,7 @@ export default function CheckoutPage() {
         if (saved) {
           const original = JSON.parse(saved);
           if (original.orderId !== activeOrderId) throw new Error("يوجد طلب محفوظ برقم مختلف. تحقق من حالته قبل طلب جديد.");
-          setLoading(true); await submitDurableAttempt(original); return;
+          if (shouldReplaySavedRequest(original)) { setLoading(true); await submitDurableAttempt(original); return; }
         }
       } catch (error) { setSubmitError(error.message); setLoading(false); return; }
     }
