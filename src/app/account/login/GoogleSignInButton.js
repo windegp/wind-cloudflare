@@ -18,6 +18,8 @@ export default function GoogleSignInButton({ onCredential }) {
       if (!window.google?.accounts?.id || !holder.current) return;
       window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => callback.current(r.credential) });
       window.google.accounts.id.renderButton(holder.current, { theme: "outline", size: "large", width: 320, locale: "ar", text: "continue_with" });
+      // كارت One Tap: يعرض إيميل حساب جوجل المفتوح حتى لأول مرة.
+      window.google.accounts.id.prompt();
     };
     if (window.google?.accounts?.id) { render(); return; }
     const script = document.createElement("script");
@@ -29,9 +31,9 @@ export default function GoogleSignInButton({ onCredential }) {
 
   if (hidden) return null;
   return (
-    <div className="mb-6">
+    <div className="mt-6">
+      <p className="mb-4 text-center text-[12px] text-[#666]">أو</p>
       <div ref={holder} className="flex min-h-[44px] justify-center" />
-      <p className="mt-4 text-center text-[12px] text-[#666]">أو برقم الموبايل</p>
     </div>
   );
 }
