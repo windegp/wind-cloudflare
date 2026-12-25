@@ -41,7 +41,9 @@ export async function readAccountLink(identity = {}, { store = serverOrderStore 
 }
 
 /** حقول ملف الهاتف التي تُنقل إلى ملف جوجل عند الربط: غير الفارغة فقط. */
-const MERGE_FIELDS = ["firstName", "lastName", "governorate", "city", "address", "landmark", "birthdate", "offers", "email"];
+// الإيميل ليس منها: إيميل جوجل مؤكد وهو معرّف بطاقة الأدمن، وإيميل حساب الرقم
+// مكتوب بلا تأكيد — لا يجوز أن يحلّ محلّه عند الربط.
+const MERGE_FIELDS = ["firstName", "lastName", "governorate", "city", "address", "landmark", "birthdate", "offers"];
 
 function mergeProfile(googleData = {}, phoneData = {}) {
   const merged = {};

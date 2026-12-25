@@ -133,6 +133,16 @@ describe("linkAccounts", () => {
     expect(merged.verifiedPhone).toBe(PHONE);
   });
 
+  it("keeps the verified Google email when the phone profile has a typed one", async () => {
+    // إيميل حساب الرقم مكتوب بلا تأكيد، وإيميل جوجل مؤكد ومعرّف بطاقة الأدمن.
+    const store = new FakeStore({
+      [`${GOOGLE_PROFILES}/${SUB}`]: { email: "verified@example.com", updatedAt: 100 },
+      [`${PHONE_PROFILES}/${PHONE}`]: { phone: PHONE, email: "typed@example.com", updatedAt: 900 },
+    });
+    await linkAccounts({ googleSub: SUB, phone: PHONE, store, now: 1000 });
+    expect((await store.get(GOOGLE_PROFILES, SUB)).data.email).toBe("verified@example.com");
+  });
+
   it("does not report a link before one exists", async () => {
     const store = new FakeStore({ ...googleDoc(), ...phoneDoc() });
     expect(await readAccountLink({ googleSub: SUB }, { store }))
