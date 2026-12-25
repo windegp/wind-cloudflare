@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
 // رقم الحساب للطلب الجديد: من كوكي الجلسة الموقّع، ثم مستند الجلسة المخزَّن.
 // أي شك = "" (زائر). الربط راحة لا شرط بيع، فلا يوقف فشلُ قراءة الجلسة طلبًا
 // أبدًا: الفشل هنا يعني طلبًا بلا رابط، لا خطأ في الشيب أوت.
+import { readGoogleSession } from "@/lib/googleProfile";
+
 async function readAccountPhone(request) {
   try {
     if (!isAccountOtpEnabled()) return "";
@@ -65,8 +67,11 @@ export async function POST(request) {
     // الزائر: نفس النداء حرفًا بحرف، بلا أي حقل جديد.
     // المسجَّل: نفس الحقول + accountPhone، فيُضاف الرابط والأثر في نفس الـcommit.
     const accountPhone = await readAccountPhone(request);
-    const result = accountPhone
-      ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, accountPhone })
+    const accountGoogleSub = (await readGoogleSession(request))?.sub;
+    // هوية الحساب من الكوكي وحدها؛ أي قيمة في جسم الطلب تُهمل.
+    if (body) { delete body.accountPhone; delete body.accountGoogleSub; }
+    const result = accountPhone || accountGoogleSub
+      ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, accountPhone, accountGoogleSub })
       : await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined });
     // مهام الطلب (عدّادات العميل، إيميل الأدمن، إيميل العميل، إشعار الدفع) كانت
     // تنتظر مُشغّلًا دوريًا. الآن تُنفَّذ في نفس الطلب بعد نجاح الـcommit عبر

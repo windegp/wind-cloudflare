@@ -367,3 +367,11 @@ describe("الرجوع من بوابة الكارت", () => {
     await expect(run()).rejects.toMatchObject({ code: "CHECKOUT_ID_REUSED" });
   });
 });
+
+describe("ربط الطلب بحساب جوجل", () => {
+  it("يُكتب على الطلب ولا يغيّر بصمة المحاولة", async () => {
+    await run({ accountGoogleSub: "123456" });
+    expect(docs.get(`Orders/${input.orderId}`).accountGoogleSub).toBe("123456");
+    await expect(run()).resolves.toMatchObject({ replay: true });
+  });
+});

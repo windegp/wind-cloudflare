@@ -487,6 +487,25 @@ export default function CheckoutPage() {
     }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // عميل جوجل: نملأ الحقول الفارغة فقط من بياناته المحفوظة.
+  useEffect(() => {
+    fetch('/api/account/profile', { cache: 'no-store' })
+      .then((response) => response.json())
+      .then(({ signedIn, profile }) => {
+        if (!signedIn || !profile) return;
+        setFormData((prev) => {
+          const next = { ...prev };
+          for (const [key, value] of Object.entries(profile)) {
+            // المحافظة لها قيمة افتراضية: تتغير فقط لو العنوان لسه فارغ.
+            if (value && key in next && (!next[key] || (key === 'governorate' && !prev.address))) next[key] = value;
+          }
+          return next;
+        });
+        if (profile.governorate && profile.address) setSelectedGovernorate(profile.governorate);
+      })
+      .catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!paymentFailed || !cartItemsLoaded) return;
     const promo = failedPromoRef.current;

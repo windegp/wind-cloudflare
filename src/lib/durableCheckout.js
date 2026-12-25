@@ -122,6 +122,9 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);
     if (existing && (expired || !replaceable(existing.data))) return await receipt(existing);
     if (expired) fail("INVALID_CHECKOUT_QUOTE", 409, "انتهت صلاحية التسعير. راجع الإجمالي ثم أعد المحاولة.");
+    // ربط دائم بحساب جوجل (خارج البصمة حتى لا يغيّرها الدخول أو الخروج).
+    const googleAccount = !testOrder && /^\d{5,64}$/.test(String(input.accountGoogleSub || ""))
+      ? { accountGoogleSub: String(input.accountGoogleSub) } : {};
     // ── البطاقة: محاولة فقط، بلا طلب وبلا رقم طلب ───────────────────────
     // لا يُنشأ مستند Orders ولا يُصرف رقم قبل إثبات الدفع. المحاولة وحدها هي
     // ما يحمل التسعير والعميل، والطلب يُنشأ في durablePaidOrder عند أول دليل
@@ -133,6 +136,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         status: "pending_payment", createdAt: now().toISOString(),
         ...(bostaArea ? { bostaArea } : {}),
         ...(accountPhone ? { accountPhone } : {}),
+        ...googleAccount,
       };
       try {
         await store.commit([{ collection: CHECKOUT_ATTEMPTS, id: orderId, data: record,
@@ -162,7 +166,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       const orderIdentity = testOrder ? { isTest: true } : { orderNumber };
       const timestamp = now().toISOString();
       const status = paymentMethod === "card" ? "pending_payment" : "confirmed";
-      const record = { schemaVersion: 1, orderId, ...orderIdentity, fingerprint, paymentMethod, customer, financials, status, createdAt: timestamp };
+      const record = { schemaVersion: 1, orderId, ...orderIdentity, fingerprint, paymentMethod, customer, financials, status, createdAt: timestamp, ...googleAccount };
       const projection = {
         Name: orderId, ...(testOrder ? { isTest: true } : { "Order Number": orderNumber }), Email: customer.email, Phone: customer.phone, "Alternate Phone": customer.altPhone,
         "Billing Name": `${customer.firstName} ${customer.lastName}`, "Shipping Address1": `${customer.address}${customer.landmark ? ` - ${customer.landmark}` : ""}`,
@@ -174,6 +178,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         "Discount Label": financials.discountLines.map(line => line.label).join(" + "), "Discount Breakdown": financials.discountLines,
         "Free Shipping Applied": financials.shipping === 0, lineItems: financials.lineItems,
         ...bostaArea,
+        ...googleAccount,
       };
       const jobs = paymentMethod === "card" ? [] : [
         ...(testOrder ? [] : ["customer_counters"]), "admin_email", "customer_email", "admin_push",

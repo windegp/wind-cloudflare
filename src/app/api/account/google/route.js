@@ -5,6 +5,7 @@ import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { getClientIP } from "@/lib/rateLimit";
 import { verifyGoogleIdToken } from "@/lib/googleIdToken";
 import { writeSession } from "@/lib/otpStore";
+import { ensureGoogleCustomer } from "@/lib/googleProfile";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,9 @@ export async function POST(request) {
       createdAt: now, expiresAt: now + SESSION_TTL_MS, ip: getClientIP(request) || "" });
     const cookie = stored && await sessionCookieHeader({ sessionId, secret });
     if (!cookie) return reply({ success: false, error: "session_failed" }, 503);
+    // يظهر في الأدمن من أول دخول. فشل الإنشاء لا يمنع الدخول.
+    try { await ensureGoogleCustomer(profile); }
+    catch (_) { console.error(JSON.stringify({ event: "account_google", code: "CUSTOMER_NOT_SAVED" })); }
     return reply({ success: true }, 200, cookie);
   } catch {
     return reply({ success: false, error: "google_failed" }, 503);

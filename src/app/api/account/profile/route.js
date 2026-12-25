@@ -1,0 +1,33 @@
+// بيانات عميل جوجل: قراءة للتعبئة التلقائية، وحفظ من فورم «بياناتي».
+import { NextResponse } from "next/server";
+import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
+import { cleanProfile, readGoogleSession, readProfile, saveProfile } from "@/lib/googleProfile";
+
+export const dynamic = "force-dynamic";
+const reply = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store, private" } });
+
+export async function GET(request) {
+  const session = await readGoogleSession(request);
+  if (!session) return reply({ success: true, signedIn: false });
+  try {
+    return reply({ success: true, signedIn: true, profile: await readProfile(session) });
+  } catch {
+    return reply({ success: false, error: "profile_unavailable" }, 503);
+  }
+}
+
+export async function PUT(request) {
+  if (!isSameOrigin(request)) return reply({ success: false, error: "forbidden" }, 403);
+  const limited = await enforceRateLimit(request, "ACCOUNT_OTP_VERIFY");
+  if (limited) return limited;
+  const session = await readGoogleSession(request);
+  if (!session) return reply({ success: false, error: "signed_out" }, 401);
+  const fields = cleanProfile(await request.json().catch(() => ({})));
+  if (!fields) return reply({ success: false, error: "invalid_phone" }, 400);
+  try {
+    await saveProfile(session, fields);
+    return reply({ success: true });
+  } catch {
+    return reply({ success: false, error: "not_saved" }, 503);
+  }
+}
