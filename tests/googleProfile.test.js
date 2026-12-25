@@ -20,6 +20,9 @@ describe("ملف عميل جوجل", () => {
     store.docs.get("Customers/m@x.com")["Total Orders"] = 3;
     await saveProfile(session, cleanProfile({ phone: "01000000000", address: "شارع" }), { store });
     expect(store.docs.get("Customers/m@x.com")).toMatchObject({ "Total Orders": 3, "First Name": "منى", Phone: "01000000000" });
+    await saveProfile(session, cleanProfile({ firstName: "منى السيد" }), { store });
+    await ensureGoogleCustomer({ ...session, name: "Mona A" }, { store });
+    expect(store.docs.get("Customers/m@x.com")["First Name"]).toBe("منى السيد");
   });
 
   it("يأخذ العنوان من آخر طلب لو لم يكتبه، ولا يقرأ طلبات غيره", async () => {
@@ -31,5 +34,15 @@ describe("ملف عميل جوجل", () => {
 
   it("يرفض رقم موبايل غير صحيح", () => {
     expect(cleanProfile({ phone: "123" })).toBeNull();
+  });
+});
+
+describe("قائمة المحافظات", () => {
+  it("فورم «بياناتي» مطابق لصفحة الدفع حرفيًا", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { EGYPT_GOVERNORATES } = await import("@/lib/governorates");
+    const page = readFileSync(new URL("../src/app/checkout/page.js", import.meta.url), "utf8");
+    const block = page.match(/const governorates = \[([\s\S]*?)\];/)[1];
+    expect([...block.matchAll(/["']([^"']+)["']/g)].map((m) => m[1])).toEqual(EGYPT_GOVERNORATES);
   });
 });

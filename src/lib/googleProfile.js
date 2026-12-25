@@ -55,7 +55,10 @@ export async function ensureGoogleCustomer({ sub, email, name }, { store = serve
     await store.commit([{ collection: GOOGLE_PROFILES, id: sub, create: true,
       data: { email, firstName, lastName: rest.join(" "), createdAt: Date.now() } }]);
   }
-  await upsertCard(email, { firstName, lastName: rest.join(" ") }, store);
+  // اسم جوجل للبطاقة الجديدة فقط: لا يكتب فوق اسم جاء من طلب أو من الفورم.
+  if (CARD_ID.test(email || "") && !(await store.get("Customers", email))) {
+    await upsertCard(email, { firstName, lastName: rest.join(" ") }, store);
+  }
 }
 
 /** طلبات الحساب، الأحدث أولًا. */
