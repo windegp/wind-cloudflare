@@ -10,6 +10,8 @@
 //
 // الطلبات مقيّدة بتاريخ إنشاء الحساب — التفصيل في src/lib/accountOrders.js.
 
+import ProfileForm from "./ProfileForm";
+import { listGoogleOrders, readProfile } from "@/lib/googleProfile";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
@@ -56,6 +58,13 @@ export default async function AccountPage({ searchParams }) {
 
   // حساب جوجل: بلا رقم، فلا تُقرأ أي طلبات برقم (استعلام برقم فارغ خطر).
   if (session.data?.googleSub) {
+    const account = { sub: session.data.googleSub, email: session.data.email };
+    let profile = {};
+    let orders = [];
+    try {
+      profile = await readProfile(account);
+      orders = await listGoogleOrders(account.sub);
+    } catch (_) { /* تعذّر القراءة: نعرض الحساب بدونها */ }
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
         <h1 className="text-2xl font-bold text-[#1A1A1A]">حسابي</h1>
@@ -64,6 +73,19 @@ export default async function AccountPage({ searchParams }) {
           <p className="mt-1 text-[14px] text-[#6B625B]" dir="ltr">{session.data.email}</p>
           <div className="mt-5"><LogoutButton /></div>
         </section>
+        <section className="mt-6 rounded-2xl border border-[#E8E4DF] bg-white p-5">
+          <h2 className="font-semibold text-[#1A1A1A]">طلباتي</h2>
+          {orders.length === 0 && (
+            <p className="mt-2 text-[14px] text-[#6B625B]">لسه ما عندكش طلبات على الحساب. <a className="underline" href="/collections/shop-all">ابدأ التسوق</a></p>
+          )}
+          {orders.map(({ id, data }) => (
+            <div key={id} className="mt-3 flex justify-between gap-3 border-b border-[#EEE] pb-3 text-[14px]">
+              <span>طلب #{data["Order Number"] || id}<br /><span className="text-[12px] text-[#6B625B]" dir="ltr">{data["Created at"]}</span></span>
+              <span className="font-bold">{data.Total} ج.م</span>
+            </div>
+          ))}
+        </section>
+        <ProfileForm initial={profile} />
       </main>
     );
   }

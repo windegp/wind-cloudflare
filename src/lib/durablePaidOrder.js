@@ -110,7 +110,8 @@ export async function ensurePaidOrder({ orderId, transactionId, store = serverOr
         : null;
       // الإنشاء نفسه هو القفل: create: true يخسر أمام أي كاتب آخر.
       const writes = [
-        { collection: "Orders", id: orderId, create: true, data: buildPaidOrderProjection({ orderId, canonical: data, transactionId, now }) },
+        { collection: "Orders", id: orderId, create: true, data: { ...buildPaidOrderProjection({ orderId, canonical: data, transactionId, now }),
+          ...(data.accountGoogleSub ? { accountGoogleSub: data.accountGoogleSub } : {}) } },
         { collection: CHECKOUT_ATTEMPTS, id: orderId, version: canonical.version, merge: true,
           data: { status: "paid", paymentReference: transactionId || "", paidAt: timestamp } },
         ...jobWrites(orderId, timestamp),
