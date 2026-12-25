@@ -46,3 +46,21 @@ describe("قائمة المحافظات", () => {
     expect([...block.matchAll(/["']([^"']+)["']/g)].map((m) => m[1])).toEqual(EGYPT_GOVERNORATES);
   });
 });
+
+describe("حساب الرقم", () => {
+  const phoneSession = { method: "phone", phone: "01000000000" };
+
+  it("لا يكتب فوق بطاقة غيره بإيميل مكتوب، ورقمه من الجلسة", async () => {
+    const store = memory();
+    store.query = async () => [];
+    store.docs.set("Customers/victim@x.com", { "First Name": "غيره", Phone: "01111111111" });
+    await saveProfile(phoneSession, cleanProfile({ firstName: "منى", email: "victim@x.com", phone: "01222222222" }), { store });
+    expect(store.docs.get("Customers/victim@x.com")["First Name"]).toBe("غيره");
+    expect(store.docs.get("Customers/01000000000")).toMatchObject({ "First Name": "منى", Phone: "01000000000" });
+    expect((await readProfile(phoneSession, { store })).phone).toBe("01000000000");
+  });
+
+  it("يرفض بريدًا غير صحيح", () => {
+    expect(cleanProfile({ email: "abc" })).toBeNull();
+  });
+});

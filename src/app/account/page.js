@@ -58,7 +58,7 @@ export default async function AccountPage({ searchParams }) {
 
   // حساب جوجل: بلا رقم، فلا تُقرأ أي طلبات برقم (استعلام برقم فارغ خطر).
   if (session.data?.googleSub) {
-    const account = { sub: session.data.googleSub, email: session.data.email };
+    const account = { method: "google", sub: session.data.googleSub, email: session.data.email };
     let profile = {};
     let orders = [];
     try {
@@ -74,6 +74,8 @@ export default async function AccountPage({ searchParams }) {
   }
 
   const phone = String(session.data?.phone || "");
+  let profile = {};
+  try { profile = await readProfile({ method: "phone", phone }); } catch (_) { /* نعرض الفورم فارغًا */ }
   const params = (await searchParams) || {};
   const cursor = decodeCursor(params.cursor);
   // صفحة الحساب لا تسقط بسبب قراءة: أي فشل في القائمة يُعرض كتنبيه، لا كخطأ ٥٠٠.
@@ -127,6 +129,11 @@ export default async function AccountPage({ searchParams }) {
         <div className="mt-5">
           <LogoutButton />
         </div>
+      </section>
+
+      <section className="mt-6">
+        {/* الرقم لا يُرسل للمتصفح كاملًا. */}
+        <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} />
       </section>
 
       <section className="mt-8">

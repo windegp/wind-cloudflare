@@ -4,9 +4,12 @@ import { serverOrderStore } from "@/lib/serverOrderStore";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { isAccountOtpEnabled } from "@/lib/accountFlags";
+import { resolveAccountTarget } from "@/lib/customerAccount";
 
 export const GOOGLE_PROFILES = "WindAccountGoogle";
-const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120, birthdate: 10, offers: 3 };
+export const PHONE_PROFILES = "WindAccountPhone";
+const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120, birthdate: 10, offers: 3, email: 254 };
 const CARD_FIELDS = { firstName: "First Name", lastName: "Last Name", phone: "Phone",
   governorate: "Default Address Province", city: "Default Address City", address: "Default Address Address1" };
 const CARD_ID = /^[A-Za-z0-9_.@+-]{3,200}$/;
@@ -24,12 +27,54 @@ export async function readGoogleSession(request) {
   }
 }
 
+/** أي جلسة حساب صالحة: جوجل أو رقم مؤكد بكود واتساب. */
+export async function readAccountSession(request) {
+  const google = await readGoogleSession(request);
+  if (google) return { method: "google", ...google };
+  try {
+    if (!isAccountOtpEnabled()) return null;
+    const parsed = await verifySessionToken({
+      token: request.cookies?.get?.(SESSION_COOKIE)?.value, secret: process.env.ACCOUNT_SESSION_SECRET });
+    const record = parsed && await readSession(parsed.sessionId);
+    if (!record || !sessionIsValid(record, Date.now()) || !record.data?.phone) return null;
+    return { method: "phone", phone: record.data.phone };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * بطاقة صاحب الرقم في الأدمن. البحث بالرقم المؤكد وحده: الإيميل المكتوب غير
+ * مؤكد، فلا يُستخدم للوصول إلى بطاقة موجودة.
+ */
+async function upsertPhoneCard(phone, fields, store) {
+  const target = await resolveAccountTarget({ phone, store });
+  if (target.status !== "existing" && target.status !== "new") return;
+  let id = target.id;
+  if (target.status === "new" && CARD_ID.test(fields.email || "") && !(await store.get("Customers", fields.email))) {
+    id = fields.email;
+  }
+  const card = await store.get("Customers", id);
+  const data = Object.fromEntries(Object.entries(CARD_FIELDS)
+    .filter(([field]) => fields[field]).map(([field, column]) => [column, fields[field]]));
+  data.Phone = phone;
+  if (fields.email && !card?.data?.Email) data.Email = fields.email;
+  if (!card) {
+    await store.commit([{ collection: "Customers", id, create: true, data: {
+      "Total Orders": 0, "Total Spent": 0, data_source: "WIND_Phone", last_active: getCairoTimestamp(), ...data } }]);
+  } else {
+    await store.commit([{ collection: "Customers", id, version: card.version, merge: true, data }]);
+  }
+}
+
 export function cleanProfile(input) {
   const out = {};
   for (const [field, max] of Object.entries(LIMITS)) {
     out[field] = String(input?.[field] ?? "").trim().slice(0, max);
   }
   if (out.phone && !/^01[0125]\d{8}$/.test(out.phone)) return null;
+  out.email = out.email.toLowerCase();
+  if (out.email && !/^[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(out.email)) return null;
   return out;
 }
 
@@ -68,9 +113,12 @@ export async function listGoogleOrders(sub, { store = serverOrderStore } = {}) {
 }
 
 export async function readProfile(session, { store = serverOrderStore } = {}) {
-  const saved = (await store.get(GOOGLE_PROFILES, session.sub))?.data || {};
-  const profile = cleanProfile({ ...saved, phone: saved.phone || "" }) || cleanProfile({});
-  // لو لسه ما كتبش عنوانه، نأخذه من آخر طلب له.
+  const byPhone = session.method === "phone";
+  const saved = (await store.get(byPhone ? PHONE_PROFILES : GOOGLE_PROFILES, byPhone ? session.phone : session.sub))?.data || {};
+  const profile = cleanProfile(saved) || cleanProfile({});
+  // حساب الرقم: لا نقرأ طلبات قديمة هنا (لها قواعد إخفاء خاصة بها).
+  if (byPhone) return { ...profile, phone: session.phone };
+  // لو لم يكتب عنوانه بعد، نأخذه من آخر طلب له.
   if (!profile.address) {
     const last = (await listGoogleOrders(session.sub, { store }))[0]?.data;
     if (last) {
@@ -84,9 +132,15 @@ export async function readProfile(session, { store = serverOrderStore } = {}) {
 }
 
 export async function saveProfile(session, fields, { store = serverOrderStore } = {}) {
-  const current = await store.get(GOOGLE_PROFILES, session.sub);
-  await store.commit([{ collection: GOOGLE_PROFILES, id: session.sub,
+  const byPhone = session.method === "phone";
+  const collection = byPhone ? PHONE_PROFILES : GOOGLE_PROFILES;
+  const id = byPhone ? session.phone : session.sub;
+  // المؤكَّد يأتي من الجلسة لا من الفورم: رقم حساب الرقم، وإيميل حساب جوجل.
+  const data = byPhone ? { ...fields, phone: session.phone } : { ...fields, email: session.email };
+  const current = await store.get(collection, id);
+  await store.commit([{ collection, id,
     ...(current ? { version: current.version, merge: true } : { create: true }),
-    data: { ...fields, email: session.email, updatedAt: Date.now() } }]);
-  await upsertCard(session.email, fields, store);
+    data: { ...data, updatedAt: Date.now() } }]);
+  if (byPhone) await upsertPhoneCard(session.phone, data, store);
+  else await upsertCard(session.email, data, store);
 }

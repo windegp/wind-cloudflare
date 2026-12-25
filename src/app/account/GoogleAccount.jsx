@@ -1,7 +1,7 @@
 "use client";
 
 // حساب عميل جوجل: فورم «بياناتك» حتى تكتمل، ثم صفحة «حسابي» بملخص.
-import { useState } from "react";
+import React, { useState } from "react";
 import { EGYPT_GOVERNORATES } from "@/lib/governorates";
 
 const card = "rounded-2xl border border-[#E5E7EB] bg-white p-4";
@@ -16,7 +16,8 @@ function Field({ label, ...props }) {
   return <label className="block text-[13px] font-semibold">{label}<input {...props} className={input} /></label>;
 }
 
-export default function GoogleAccount({ initial, email, fallbackName, orders, logout }) {
+// byPhone: الرقم مؤكَّد ومعروض مخفيًا، والإيميل يكتبه العميل، وقائمة طلباته تعرضها الصفحة.
+export default function GoogleAccount({ initial, email, fallbackName = "", orders = [], logout, byPhone = false }) {
   const [values, setValues] = useState(initial);
   const [view, setView] = useState(initial.phone && initial.address ? "home" : "edit");
   const [showOrders, setShowOrders] = useState(false);
@@ -39,7 +40,7 @@ export default function GoogleAccount({ initial, email, fallbackName, orders, lo
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
       const result = await response.json().catch(() => ({}));
       if (response.ok) setView("home");
-      else setError(result.error === "invalid_phone" ? "يرجى إدخال رقم هاتف صحيح مكوّن من ١١ رقمًا." : "تعذّر الحفظ، يرجى المحاولة مرة أخرى.");
+      else setError(result.error === "invalid_fields" ? "يرجى التأكد من رقم الهاتف والبريد الإلكتروني." : "تعذّر الحفظ، يرجى المحاولة مرة أخرى.");
     } catch {
       setError("تعذّر الحفظ، يرجى المحاولة مرة أخرى.");
     }
@@ -57,8 +58,12 @@ export default function GoogleAccount({ initial, email, fallbackName, orders, lo
           <Field label="الاسم الأول" autoComplete="given-name" required {...bind("firstName")} />
           <Field label="اسم العائلة" autoComplete="family-name" {...bind("lastName")} />
         </div>
-        <Field label="البريد الإلكتروني (من حساب Google)" value={email} readOnly dir="ltr" />
-        <Field label="رقم الهاتف" type="tel" inputMode="numeric" autoComplete="tel" dir="ltr" required {...bind("phone")} />
+        {byPhone
+          ? <Field label="البريد الإلكتروني" type="email" autoComplete="email" dir="ltr" {...bind("email")} />
+          : <Field label="البريد الإلكتروني (من حساب Google)" value={email} readOnly dir="ltr" />}
+        {byPhone
+          ? <Field label="رقم الهاتف (مؤكَّد)" value={initial.phone} readOnly dir="ltr" />
+          : <Field label="رقم الهاتف" type="tel" inputMode="numeric" autoComplete="tel" dir="ltr" required {...bind("phone")} />}
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-[13px] font-semibold">المحافظة
             <select className={input} required {...bind("governorate")}>
@@ -92,8 +97,8 @@ export default function GoogleAccount({ initial, email, fallbackName, orders, lo
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-[24px] font-bold">مرحبًا، {values.firstName || fallbackName}</h1>
-        <p className="text-[14px] text-[#545454]" dir="ltr">{email}</p>
+        <h2 className="text-[22px] font-bold">مرحبًا{values.firstName || fallbackName ? `، ${values.firstName || fallbackName}` : ""}</h2>
+        <p className="text-[14px] text-[#545454]" dir="ltr">{byPhone ? values.email : email}</p>
       </div>
       {percent < 100 && (
         <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] p-4">
@@ -106,7 +111,7 @@ export default function GoogleAccount({ initial, email, fallbackName, orders, lo
           </div>
         </div>
       )}
-      {last ? (
+      {byPhone ? null : last ? (
         <div className={card}>
           <div className="flex justify-between text-[14px]"><b>طلب #{last.data["Order Number"] || last.id}</b><span className="font-bold text-[#166534]">{statusLabel(last.data)}</span></div>
           <p className="mt-1 text-[13px] text-[#545454]">{(last.data.lineItems || []).map((item) => item.title || item.name).filter(Boolean).join("، ")} · {last.data.Total} ج.م</p>
@@ -122,7 +127,7 @@ export default function GoogleAccount({ initial, email, fallbackName, orders, lo
         </div>
       )}
       <div>
-        {row("طلباتي", orders.length ? `${orders.length}` : "لا توجد", () => setShowOrders(!showOrders))}
+        {!byPhone && row("طلباتي", orders.length ? `${orders.length}` : "لا توجد", () => setShowOrders(!showOrders))}
         {showOrders && orders.map(({ id, data }) => (
           <div key={id} className="flex justify-between border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
             <span>طلب #{data["Order Number"] || id} · {statusLabel(data)}</span><span className="font-bold">{data.Total} ج.م</span>
@@ -130,7 +135,7 @@ export default function GoogleAccount({ initial, email, fallbackName, orders, lo
         ))}
         {row("عنواني", values.address ? values.governorate : "أضف عنوانك", () => setView("edit"))}
         {row("بياناتي", fullName, () => setView("edit"))}
-        <div className="flex min-h-[48px] items-center justify-between border-b border-[#EEE] text-[15px]"><span>الدخول بـ Google</span><span className="text-[13px] text-[#6B7280]">مربوط</span></div>
+        {!byPhone && <div className="flex min-h-[48px] items-center justify-between border-b border-[#EEE] text-[15px]"><span>الدخول بـ Google</span><span className="text-[13px] text-[#6B7280]">مربوط</span></div>}
         {row("رسائل العروض", values.offers === "yes" ? "واتساب" : "غير مفعّلة", () => setView("edit"))}
         <div className="pt-4">{logout}</div>
       </div>
