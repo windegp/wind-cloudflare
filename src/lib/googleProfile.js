@@ -6,6 +6,7 @@ import { readSession } from "@/lib/otpStore";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { resolveAccountTarget } from "@/lib/customerAccount";
+import { readAccountLink } from "@/lib/accountLink";
 
 export const GOOGLE_PROFILES = "WindAccountGoogle";
 export const PHONE_PROFILES = "WindAccountPhone";
@@ -112,15 +113,25 @@ export async function listGoogleOrders(sub, { store = serverOrderStore } = {}) {
   return rows.sort((a, b) => String(b.data["Created at"]).localeCompare(String(a.data["Created at"])));
 }
 
+/**
+ * ملف العرض بعد تطبيق الربط: الربط يُقرأ من السيرفر في كل طلب، وملف جوجل هو
+ * ملف العرض حين يوجد ربط — أيهما كانت الجلسة.
+ */
 export async function readProfile(session, { store = serverOrderStore } = {}) {
   const byPhone = session.method === "phone";
-  const saved = (await store.get(byPhone ? PHONE_PROFILES : GOOGLE_PROFILES, byPhone ? session.phone : session.sub))?.data || {};
+  const link = await readAccountLink(
+    byPhone ? { phone: session.phone } : { googleSub: session.sub }, { store });
+  // حساب رقم غير مربوط: لا نقرأ طلبات قديمة هنا (لها قواعد إخفاء خاصة بها).
+  if (!link.googleSub) {
+    const saved = (await store.get(PHONE_PROFILES, session.phone))?.data || {};
+    const profile = cleanProfile(saved) || cleanProfile({});
+    return { ...profile, phone: session.phone };
+  }
+  const saved = (await store.get(GOOGLE_PROFILES, link.googleSub))?.data || {};
   const profile = cleanProfile(saved) || cleanProfile({});
-  // حساب الرقم: لا نقرأ طلبات قديمة هنا (لها قواعد إخفاء خاصة بها).
-  if (byPhone) return { ...profile, phone: session.phone };
   // لو لم يكتب عنوانه بعد، نأخذه من آخر طلب له.
   if (!profile.address) {
-    const last = (await listGoogleOrders(session.sub, { store }))[0]?.data;
+    const last = (await listGoogleOrders(link.googleSub, { store }))[0]?.data;
     if (last) {
       profile.phone ||= last.Phone || "";
       profile.governorate = last["Shipping Province"] || "";
@@ -128,19 +139,33 @@ export async function readProfile(session, { store = serverOrderStore } = {}) {
       profile.address = last["Shipping Address1"] || "";
     }
   }
-  return { ...profile, email: session.email };
+  return { ...profile, email: session.email || String(saved.email || "") };
 }
 
 export async function saveProfile(session, fields, { store = serverOrderStore } = {}) {
   const byPhone = session.method === "phone";
-  const collection = byPhone ? PHONE_PROFILES : GOOGLE_PROFILES;
-  const id = byPhone ? session.phone : session.sub;
-  // المؤكَّد يأتي من الجلسة لا من الفورم: رقم حساب الرقم، وإيميل حساب جوجل.
-  const data = byPhone ? { ...fields, phone: session.phone } : { ...fields, email: session.email };
+  const link = await readAccountLink(
+    byPhone ? { phone: session.phone } : { googleSub: session.sub }, { store });
+  if (link.googleSub) {
+    // حساب مربوط: الكتابة في ملف جوجل، وبطاقة الأدمن هي بطاقة الإيميل — بلا
+    // مسح عدّادات ولا حذف بطاقة الرقم.
+    const current = await store.get(GOOGLE_PROFILES, link.googleSub);
+    const email = String(current?.data?.email || session.email || "");
+    const data = { ...fields, ...(email ? { email } : {}),
+      ...(link.phone ? { verifiedPhone: link.phone } : {}) };
+    await store.commit([{ collection: GOOGLE_PROFILES, id: link.googleSub,
+      ...(current ? { version: current.version, merge: true } : { create: true }),
+      data: { ...data, updatedAt: Date.now() } }]);
+    if (email) await upsertCard(email, data, store);
+    return;
+  }
+  const collection = PHONE_PROFILES;
+  const id = session.phone;
+  // المؤكَّد يأتي من الجلسة لا من الفورم: رقم حساب الرقم.
+  const data = { ...fields, phone: session.phone };
   const current = await store.get(collection, id);
   await store.commit([{ collection, id,
     ...(current ? { version: current.version, merge: true } : { create: true }),
     data: { ...data, updatedAt: Date.now() } }]);
-  if (byPhone) await upsertPhoneCard(session.phone, data, store);
-  else await upsertCard(session.email, data, store);
+  await upsertPhoneCard(session.phone, data, store);
 }

@@ -241,6 +241,27 @@ function mapOrderRow(row, accountMs) {
   };
 }
 
+/** وصل صفوف الطلبين بلا تكرار: نفس المستند قد يظهر في القائمتين. */
+export function mergeOrderRows(primary = [], secondary = []) {
+  const seen = new Set(primary.map((row) => row.id));
+  return [...primary, ...secondary.filter((row) => !seen.has(row.id))];
+}
+
+/**
+ * طلبات حساب Google كصفوف عرض — بلا تعتيم: هذه طلبات الحساب نفسه، وقواعد
+ * الإخفاء تخص طلبات الرقم وحده.
+ */
+export async function subOrderRows(sub, { store = serverOrderStore, limit = 100 } = {}) {
+  if (!sub) return [];
+  const rows = await store.query("Orders", {
+    filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }],
+    limit,
+  });
+  return rows
+    .map((row) => mapOrderRow(row, 0))
+    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+}
+
 /**
  * صفحة واحدة من طلبات الحساب، مرتّبة من الأحدث، بمؤشّر (cursor) للسطر التالي.
  * المؤشّر = { value: "Created at" للسطر الأخير, id: معرّفه }، ويُمرَّر كما هو
