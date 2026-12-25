@@ -27,9 +27,6 @@ function maskPhone(phone) {
 }
 
 export async function GET(request) {
-  if (!isAccountOtpEnabled()) {
-    return NextResponse.json({ success: true, signedIn: false }, { headers: HEADERS });
-  }
   const secret = process.env.ACCOUNT_SESSION_SECRET;
   const token = await readSessionFromRequest(request, secret);
   if (!token) return NextResponse.json({ success: true, signedIn: false }, { headers: HEADERS });
@@ -41,6 +38,15 @@ export async function GET(request) {
       { success: true, signedIn: false },
       { headers: { ...HEADERS, "Set-Cookie": clearSessionCookieHeader() } },
     );
+  }
+  if (session.data?.googleSub) {
+    return NextResponse.json(
+      { success: true, signedIn: true, method: "google", name: session.data.name, email: session.data.email },
+      { headers: HEADERS },
+    );
+  }
+  if (!isAccountOtpEnabled()) {
+    return NextResponse.json({ success: true, signedIn: false }, { headers: HEADERS });
   }
   return NextResponse.json(
     {
