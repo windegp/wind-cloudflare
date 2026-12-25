@@ -11,6 +11,7 @@
 // - مفيش أي عرض للكود في الواجهة.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import GoogleSignInButton from "./GoogleSignInButton";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -92,6 +93,22 @@ export default function AccountLoginPage() {
     }
   }, [phone, startCooldown]);
 
+  async function signInWithGoogle(credential) {
+    setMessage(null);
+    try {
+      const response = await fetch("/api/account/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result?.success) { window.location.href = "/account"; return; }
+      setMessage({ kind: "error", text: MESSAGES[result?.error] || MESSAGES.default });
+    } catch {
+      setMessage({ kind: "error", text: MESSAGES.default });
+    }
+  }
+
   async function requestCode(event) {
     event.preventDefault();
     if (busy) return;
@@ -130,7 +147,9 @@ export default function AccountLoginPage() {
   return (
     <main className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col justify-center px-4 py-16" dir="rtl">
       <h1 className="mb-2 text-xl font-black text-[#111]">الدخول إلى الحساب</h1>
-      <p className="mb-8 text-[13px] text-[#666]">سنرسل كود تحقق عبر واتساب إلى رقم هاتفك.</p>
+      <p className="mb-8 text-[13px] text-[#666]">ادخل بحساب جوجل، أو بكود واتساب على رقم هاتفك.</p>
+
+      {step === "phone" ? <GoogleSignInButton onCredential={signInWithGoogle} /> : null}
 
       {step === "phone" ? (
         <form onSubmit={requestCode} className="space-y-4">

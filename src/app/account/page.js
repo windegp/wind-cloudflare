@@ -23,13 +23,14 @@ import { formatDate, maskPhone } from "@/app/account/accountFormat";
 export const dynamic = "force-dynamic";
 
 async function readAccountSession() {
-  if (!isAccountOtpEnabled()) return null;
   const secret = process.env.ACCOUNT_SESSION_SECRET;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const parsed = await verifySessionToken({ token, secret });
   if (!parsed) return null;
   const record = await readSession(parsed.sessionId);
   if (!record || !sessionIsValid(record, Date.now())) return null;
+  // مفتاح أكواد واتساب يخص جلسات الرقم فقط؛ دخول جوجل مستقل عنه.
+  if (!record.data?.googleSub && !isAccountOtpEnabled()) return null;
   return record;
 }
 
@@ -52,6 +53,20 @@ function encodeCursor(cursor) {
 export default async function AccountPage({ searchParams }) {
   const session = await readAccountSession();
   if (!session) redirect("/account/login");
+
+  // حساب جوجل: بلا رقم، فلا تُقرأ أي طلبات برقم (استعلام برقم فارغ خطر).
+  if (session.data?.googleSub) {
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
+        <h1 className="text-2xl font-bold text-[#1A1A1A]">حسابي</h1>
+        <section className="mt-6 rounded-2xl border border-[#E8E4DF] bg-white p-5">
+          <p className="font-semibold text-[#1A1A1A]">{session.data.name}</p>
+          <p className="mt-1 text-[14px] text-[#6B625B]" dir="ltr">{session.data.email}</p>
+          <div className="mt-5"><LogoutButton /></div>
+        </section>
+      </main>
+    );
+  }
 
   const phone = String(session.data?.phone || "");
   const params = (await searchParams) || {};
