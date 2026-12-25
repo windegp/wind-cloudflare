@@ -19,8 +19,9 @@ describe("قيمة paymentStatus", () => {
     const response = visit(`paymentStatus=serverError&merchantOrderId=${ORDER}&currency=EGP&amount=865.00`);
     expect(response.status).toBe(307);
     const location = new URL(response.headers.get("location"), "https://windeg.com");
-    expect(location.pathname).toBe("/failure");
-    expect(location.searchParams.get("paymentStatus")).toBe("serverError");
+    expect(location.pathname).toBe("/checkout");
+    expect(location.searchParams.get("payment")).toBe("failed");
+    expect(location.searchParams.get("merchantOrderId")).toBe(ORDER);
   });
 
   it("FAILED وdeclined وكل قيمة أخرى غير SUCCESS/PENDING فشل", () => {

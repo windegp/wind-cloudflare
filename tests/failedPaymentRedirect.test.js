@@ -6,10 +6,11 @@ import { middleware, config } from "@/middleware";
 const visit = (query) => middleware(new NextRequest(`https://windeg.com/thank-you?${query}`));
 
 describe("تحويل الدفع الفاشل", () => {
-  it("FAILURE يُحوَّل إلى /failure", () => {
+  it("FAILURE يرجّع العميل للشيك آوت", () => {
     const res = visit("paymentStatus=FAILURE&merchantOrderId=WIND-D-x");
     expect(res.status).toBe(307);
-    expect(new URL(res.headers.get("location")).pathname).toBe("/failure");
+    expect(new URL(res.headers.get("location")).pathname).toBe("/checkout");
+    expect(new URL(res.headers.get("location")).search).toBe("?payment=failed&merchantOrderId=WIND-D-x");
     expect(config.matcher).toContain("/thank-you");
   });
 

@@ -36,6 +36,8 @@ import { getPayLine } from '@/lib/checkoutPayLine';
 import { SHIPPING_NOTE_TEXT, governorateReallyChanged, hasGovernorateShippingChange, mergePendingBaseline, pickNoteBaseline } from '@/lib/checkoutShippingNote';
 import { createSubmitGuard } from "@/lib/submitGuard";
 import { resolveCheckoutEnterAction } from "@/lib/checkoutEnterKey";
+import { CHECKOUT_PROMO_KEY, FAILED_PAYMENT_TEXT, readFailedPaymentReturn } from "@/lib/failedPaymentReturn";
+import { resolveFailureCheck } from "@/lib/failureRecovery";
 
 // Helper function to handle Firebase errors
 async function hashSHA256(text) {
@@ -450,6 +452,48 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [showAllIcons, setShowAllIcons] = useState(false);
   const [discountCode, setDiscountCode] = useState('');
+  const [paymentFailed, setPaymentFailed] = useState(false);
+  const failedPromoRef = useRef(null);
+  const paymentFailedRef = useRef(null);
+
+  // ── الرجوع من بوابة الدفع بعد فشل: نعيد البيانات ونتأكد أنه لم يُدفع ──
+  useEffect(() => {
+    let back = null;
+    try { back = readFailedPaymentReturn(window.location.search, window.sessionStorage); } catch { return; }
+    if (!back) return;
+    // لو البوابة رجعت داخل الـ iframe نفسه، نخرج منه للصفحة الأصلية.
+    if (window.top !== window.self) { window.top.location.replace(window.location.href); return; }
+    window.history.replaceState(null, '', '/checkout');
+    setPaymentFailed(true);
+    setPaymentMethod("card");
+    if (back.formData) {
+      setFormData((prev) => ({ ...prev, ...back.formData }));
+      if (back.formData.governorate) setSelectedGovernorate(back.formData.governorate);
+      if (back.promoCode) {
+        setDiscountCode(back.promoCode);
+        failedPromoRef.current = { code: back.promoCode, email: back.formData.email, phone: back.formData.phone };
+      }
+    }
+    if (!back.orderId || !back.quoteToken) return;
+    fetch('/api/checkout-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ orderId: back.orderId, quoteToken: back.quoteToken }),
+    }).then(async (response) => {
+      const result = await response.json().catch(() => ({}));
+      const outcome = resolveFailureCheck({ ok: response.ok, status: result?.status, orderId: back.orderId });
+      if (outcome.redirectTo) window.location.replace(outcome.redirectTo);
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!paymentFailed || !cartItemsLoaded) return;
+    const promo = failedPromoRef.current;
+    failedPromoRef.current = null;
+    if (promo) applyPromoCode(promo.code, promo.email, promo.phone);
+    paymentFailedRef.current?.scrollIntoView({ block: 'center' });
+  }, [paymentFailed, cartItemsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [payAreaSummaryOpen, setPayAreaSummaryOpen] = useState(false);
 
@@ -1047,6 +1091,7 @@ export default function CheckoutPage() {
     const saved = { ...payload, durable: true };
     sessionStorage.setItem("wind_durable_request_v1", JSON.stringify(saved));
     localStorage.setItem("pendingOrder", JSON.stringify(saved));
+    sessionStorage.setItem(CHECKOUT_PROMO_KEY, appliedPromo?.code || "");
     const response = await fetchWithTimeout("/api/checkout-attempt", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(saved),
     }, 25000, "تعذر تأكيد حالة الطلب. أعد المحاولة بنفس الرقم، ولا تكرر الدفع قبل التحقق.");
@@ -1085,6 +1130,7 @@ export default function CheckoutPage() {
     e.preventDefault();
     if (durableCheckout) {
       setSubmitError("");
+      setPaymentFailed(false);
       try {
         if (activeOrderId === "STORAGE_UNAVAILABLE") throw new Error("تعذر حفظ رقم الطلب في المتصفح. اسمح بالتخزين ثم أعد المحاولة.");
         const saved = sessionStorage.getItem("wind_durable_request_v1");
@@ -1938,6 +1984,12 @@ router.push(`/thank-you?orderId=${orderId}`);
             <div className="mb-8">
               <p className="section-label">طريقة الدفع</p>
               <p className="text-xs text-gray-400 mb-3">جميع المعاملات مشفرة وآمنة</p>
+              {paymentFailed && (
+                <div ref={paymentFailedRef} role="alert" className="flex items-start gap-3 mb-3 px-4 py-4 rounded-xl border border-red-200 bg-red-50">
+                  <span aria-hidden="true" className="w-5 h-5 mt-0.5 shrink-0 rounded-full border-2 border-red-600 text-red-600 text-xs font-bold flex items-center justify-center">!</span>
+                  <p className="text-sm leading-6 text-gray-800">{FAILED_PAYMENT_TEXT}</p>
+                </div>
+              )}
 
               <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
 
