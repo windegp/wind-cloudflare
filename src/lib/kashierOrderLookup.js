@@ -16,6 +16,9 @@
 
 export const KASHIER_ORDERS_URL = "https://api.kashier.io/v3/payment/orders";
 export const LOOKUP_TIMEOUT_MS = 8000;
+// مهلة السماح لنتيجة غير معروفة: بعدها تُعدّ المحاولة ميتة فيكمل العميل.
+// العمر يُحسب من createdAt السيرفري للمحاولة، لا من أي تاريخ في رد كاشير.
+export const KASHIER_UNKNOWN_GRACE_MS = 30 * 60 * 1000;
 const ORDER_ID = /^WIND-[A-Za-z0-9-]{8,100}$/;
 // أكواد الاستجابة التي تعني أن الدفع أُتمّ فعلًا؛ ما عداها (AUTHENTICATION_IN_PROGRESS
 // أو PENDING) يبقى «غير معروف»، فلا استبدال.

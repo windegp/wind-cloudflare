@@ -2,7 +2,7 @@ import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
-import { lookupKashierOrder, lookupBlocksReplacement } from "@/lib/kashierOrderLookup";
+import { lookupKashierOrder, lookupBlocksReplacement, KASHIER_UNKNOWN_GRACE_MS } from "@/lib/kashierOrderLookup";
 import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
 import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
@@ -142,7 +142,13 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
           }
         }
       }
-      if (lookupBlocksReplacement(check)) {
+      // نتيجة غير معروفة تقفل الاستبدال **خلال** مهلة السماح فقط؛ بعدها
+      // تُعدّ المحاولة ميتة فيكمل العميل (وإلا بقي محبوسًا للأبد). العمر من
+      // createdAt السيرفري للمحاولة. وEXPIRED ميتة فورًا مهما كان العمر.
+      const createdAtMs = Date.parse(String(existing.data.createdAt || ""));
+      const ageMs = Number.isFinite(createdAtMs) ? now().getTime() - createdAtMs : null;
+      const stale = ageMs !== null && ageMs >= KASHIER_UNKNOWN_GRACE_MS;
+      if (lookupBlocksReplacement(check) && !stale) {
         fail("PAYMENT_VERIFICATION_PENDING", 409,
           "جارٍ التحقق من عملية الدفع، يرجى المحاولة بعد دقائق. إذا خُصم المبلغ فلا تكرر الدفع وتواصل معنا.");
       }
