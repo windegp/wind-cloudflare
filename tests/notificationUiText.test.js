@@ -95,7 +95,7 @@ describe("تطابق شارة السلة وشارة الإشعارات", () => {
 
     expect(cartClasses).toEqual(bellClasses);
     expect(cartClasses).toEqual(expect.arrayContaining([
-      "h-[18px]", "min-w-[18px]", "border-2", "border-white", "text-[9px]", "font-black",
+      "h-[18px]", "min-w-[18px]", "border-2", "border-white", "text-[12px]", "font-bold",
     ]));
     expect(cartClasses).toEqual(expect.arrayContaining(BADGE_POSITION.split(" ")));
 

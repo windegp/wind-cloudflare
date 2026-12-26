@@ -36,7 +36,7 @@ describe("shipping note colour", () => {
     const at = page.indexOf("shipping-note");
     const block = page.slice(at, at + 450);
     expect(block).toContain('className="text-black shrink-0 mt-[2px]"');
-    expect(block).toContain('className="text-[11px] leading-5 text-black"');
+    expect(block).toContain('className="text-[12px] leading-5 text-black"');
     expect(block).not.toContain("text-blue");
   });
 });
