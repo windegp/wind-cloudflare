@@ -2,6 +2,7 @@ import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
+import { lookupKashierOrder, lookupBlocksReplacement } from "@/lib/kashierOrderLookup";
 import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
 import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
@@ -120,6 +121,32 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     data.status === "pending_payment" && data.fingerprint !== fingerprint;
   try {
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);
+    // قبل استبدال محاولة بطاقة غير مدفوعة أو إعادة فتح البوابة لها: نسأل كاشير.
+    // نجاح متأخر يُطبَّق بدل أن يضيع؛ والالتباس يمنع الاستبدال بدل أن يخمّن.
+    if (existing?.data?.paymentMethod === "card" && existing.data.status === "pending_payment" && !testOrder) {
+      const check = await lookupKashierOrder({ orderId });
+      if (check.outcome === "paid") {
+        const financials = existing.data.financials || {};
+        const sameAmount = check.amount === null || Math.abs(check.amount - Number(financials.total)) <= 0.01;
+        const sameCurrency = !check.currency || check.currency === String(financials.currency || "EGP").toUpperCase();
+        if (sameAmount && sameCurrency) {
+          // نفس مسار الويب هوك: نقطة الإنشاء الوحيدة، مرة واحدة لكل محاولة.
+          const { ensurePaidOrder } = await import("@/lib/durablePaidOrder");
+          const applied = await ensurePaidOrder({ orderId, transactionId: check.transactionId || "", store, now });
+          if (applied?.ok) {
+            // دفع مُثبت من كاشير: العميل يُرسل لصفحة الشكر بنفس نتيجة الدفع،
+            // بلا المرور على تحقق البصمة (المحاولة هنا لم تُستبدل أصلًا).
+            return await finish({ persisted: true, replay: true, orderId,
+              ...(validDisplayNumber(applied.orderNumber) ? { orderNumber: applied.orderNumber } : {}),
+              status: "paid", paymentMethod: "card", financials: existing.data.financials });
+          }
+        }
+      }
+      if (lookupBlocksReplacement(check)) {
+        fail("PAYMENT_VERIFICATION_PENDING", 409,
+          "جارٍ التحقق من عملية الدفع، يرجى المحاولة بعد دقائق. إذا خُصم المبلغ فلا تكرر الدفع وتواصل معنا.");
+      }
+    }
     if (existing && (expired || !replaceable(existing.data))) return await receipt(existing);
     if (expired) fail("INVALID_CHECKOUT_QUOTE", 409, "انتهت صلاحية التسعير. راجع الإجمالي ثم أعد المحاولة.");
     // ربط دائم بحساب جوجل (خارج البصمة حتى لا يغيّرها الدخول أو الخروج).
