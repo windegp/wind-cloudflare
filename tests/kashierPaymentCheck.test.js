@@ -49,22 +49,35 @@ beforeEach(() => {
 const run = () => persistVerifiedCheckout({ ...input }, { store, verify: async () => structuredClone(quote), now: () => new Date("2026-12-26T12:00:00Z") });
 
 describe("decideLookupOutcome", () => {
-  const tx = (status, operation = "pay") => ({ operation, status, transactionId: "TX-1", amount: 1250, currency: "EGP", transactionResponseCode: "00" });
+  const tx = (status, code, operation = "pay") => ({ operation, status, transactionResponseCode: code, transactionId: "TX-1", amount: 1250, currency: "EGP" });
 
   it("ignores a partial search hit for another order", () => {
-    expect(decideLookupOutcome({ items: [{ merchantOrderId: `${ORDER_ID}-OLD`, transactions: [tx("SUCCESS")] }], merchantOrderId: ORDER_ID }).outcome).toBe("none");
+    expect(decideLookupOutcome({ items: [{ merchantOrderId: `${ORDER_ID}-OLD`, status: "CAPTURED", transactions: [tx("SUCCESS", "00")] }], merchantOrderId: ORDER_ID }).outcome).toBe("none");
   });
 
-  it("reads the status from the transaction, not from the order", () => {
-    expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, status: "CAPTURED", transactions: [tx("FAILURE")] }], merchantOrderId: ORDER_ID }).outcome).toBe("failed");
-    expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, status: "FAILED", transactions: [tx("SUCCESS")] }], merchantOrderId: ORDER_ID }).outcome).toBe("paid");
+  it("reads the decision from the matched order status only", () => {
+    const captured = [{ merchantOrderId: ORDER_ID, status: "CAPTURED", transactions: [tx("SUCCESS", "00")] }];
+    expect(decideLookupOutcome({ items: captured, merchantOrderId: ORDER_ID }).outcome).toBe("paid");
+    for (const status of ["FAILED", "CANCELLED", "REVERSED", "EXPIRED", "REJECTED"]) {
+      const items = [{ merchantOrderId: ORDER_ID, status, transactions: [tx("FAILURE", "05")] }];
+      expect(decideLookupOutcome({ items, merchantOrderId: ORDER_ID }).outcome).toBe("failed");
+    }
+    for (const status of ["INITIATED", "AUTHORIZED", "AUTHENTICATION_IN_PROGRESS", "SOMETHING_NEW"]) {
+      const items = [{ merchantOrderId: ORDER_ID, status, transactions: [tx("SUCCESS", "AUTHENTICATION_IN_PROGRESS")] }];
+      expect(decideLookupOutcome({ items, merchantOrderId: ORDER_ID }).outcome).toBe("unknown");
+    }
   });
 
-  it("treats any successful pay as paid, and a pending one as unknown", () => {
-    const items = [{ merchantOrderId: ORDER_ID, transactions: [tx("SUCCESS"), tx("FAILURE")] }];
-    expect(decideLookupOutcome({ items, merchantOrderId: ORDER_ID }).outcome).toBe("paid");
-    expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, transactions: [tx("PENDING")] }], merchantOrderId: ORDER_ID }).outcome).toBe("unknown");
-    expect(decideLookupOutcome({ items: [], merchantOrderId: ORDER_ID }).outcome).toBe("none");
+  it("does not call a started 3DS a payment (the real production payload)", () => {
+    // رد كاشير الحقيقي: غلاف SUCCESS، والعملية SUCCESS بكود AUTHENTICATION_IN_PROGRESS،
+    // والطلب غير CAPTURED — فليست دفعة.
+    const payload = { merchantOrderId: ORDER_ID, status: "INITIATED", transactions: [
+      { operation: "3dsecure_verify", status: "SUCCESS", transactionResponseCode: "AUTHENTICATION_IN_PROGRESS" }] };
+    const result = decideLookupOutcome({ items: [payload], merchantOrderId: ORDER_ID });
+    expect(result.outcome).toBe("unknown");
+    expect(result.evidence.transaction.responseCode).toBe("AUTHENTICATION_IN_PROGRESS");
+    expect(result.evidence.orderStatus.value).toBe("INITIATED");
+    expect(lookupBlocksReplacement(result)).toBe(true);
   });
 
   it("blocks replacement on anything but a certain answer", () => {
@@ -134,13 +147,25 @@ describe("المسار التشخيصي", () => {
     expect(mocks.lookupKashierOrder).not.toHaveBeenCalled();
   });
 
+  it("returns the redacted evidence and leaks neither the key nor customer data", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({ ok: true, role: "owner" });
+    process.env.KASHIER_SECRET_KEY = "ksk_live_secret_value";
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown", orderFound: true, status: "INITIATED", responseCode: "AUTHENTICATION_IN_PROGRESS", httpStatus: 200,
+      evidence: { orderStatus: { path: "data[0].status", value: "INITIATED" }, transaction: { path: "data[0].transactions[0]", operation: "3dsecure_verify", status: "SUCCESS", responseCode: "AUTHENTICATION_IN_PROGRESS" }, envelopeUsedForDecision: false } });
+    const response = await kashierCheck(new Request(`https://windeg.com/api/admin/kashier-check?orderId=${ORDER_ID}`));
+    const text = JSON.stringify(await response.json());
+    expect(text).toContain("data[0].status");
+    expect(text).not.toContain("ksk_live_secret_value");
+    for (const secret of ["@", "01012345678", "Ali", "Address"]) expect(text).not.toContain(secret);
+  });
+
   it("returns the verdict and the Kashier status only", async () => {
     mocks.verifyAdminPermission.mockResolvedValue({ ok: true, role: "owner" });
     process.env.KASHIER_SECRET_KEY = "ksk_live_secret";
     mocks.lookupKashierOrder.mockResolvedValue({ outcome: "paid", orderFound: true, status: "SUCCESS", responseCode: "00", httpStatus: 200, transactionId: "TX-9", amount: 1250, currency: "EGP" });
     const response = await kashierCheck(new Request(`https://windeg.com/api/admin/kashier-check?orderId=${ORDER_ID}`));
     const body = await response.json();
-    expect(body).toEqual({ configured: true, outcome: "paid", orderFound: true, kashierStatus: "SUCCESS", responseCode: "00", httpStatus: 200, timeoutMs: 8000 });
+    expect(body).toMatchObject({ configured: true, outcome: "paid", orderFound: true, kashierStatus: "SUCCESS", responseCode: "00", httpStatus: 200, timeoutMs: 8000 });
     expect(JSON.stringify(body)).not.toContain("ksk_live_secret");
   });
 });

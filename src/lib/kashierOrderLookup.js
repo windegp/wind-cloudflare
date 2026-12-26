@@ -17,6 +17,9 @@
 export const KASHIER_ORDERS_URL = "https://api.kashier.io/v3/payment/orders";
 export const LOOKUP_TIMEOUT_MS = 8000;
 const ORDER_ID = /^WIND-[A-Za-z0-9-]{8,100}$/;
+// أكواد الاستجابة التي تعني أن الدفع أُتمّ فعلًا؛ ما عداها (AUTHENTICATION_IN_PROGRESS
+// أو PENDING) يبقى «غير معروف»، فلا استبدال.
+const NOT_PAID_ORDER_STATUS = new Set(["FAILED", "CANCELLED", "REVERSED", "EXPIRED", "REJECTED"]);
 
 /** نتيجة السؤال: paid | failed | none | unknown | invalid_order_id | not_configured */
 export function decideLookupOutcome({ items, merchantOrderId }) {
@@ -29,14 +32,25 @@ export function decideLookupOutcome({ items, merchantOrderId }) {
   const considered = payments.length ? payments : transactions;
   const last = considered.length ? considered[considered.length - 1] : null;
   if (!last) return { outcome: "none", orderFound: true, lastTransaction: null };
-  const status = String(last.status ?? "").toUpperCase();
-  const summary = { orderFound: true, status, responseCode: String(last.transactionResponseCode ?? ""),
-    transactionId: String(last.transactionId ?? ""),
+  const orderStatus = String(match.status ?? "").toUpperCase();
+  const evidence = {
+    orderStatus: { path: `data[${rows.indexOf(match)}].status`, value: orderStatus },
+    transaction: {
+      path: `data[${rows.indexOf(match)}].transactions[${Math.max(considered.indexOf(last), 0)}]`,
+      operation: String(last.operation ?? ""),
+      status: String(last.status ?? "").toUpperCase(),
+      responseCode: String(last.transactionResponseCode ?? ""),
+    },
+    envelopeUsedForDecision: false,
+  };
+  const summary = { orderFound: true, status: orderStatus, responseCode: evidence.transaction.responseCode,
+    transactionId: String(last.transactionId ?? ""), evidence,
     amount: Number.isFinite(Number(last.amount)) ? Number(last.amount) : null,
     currency: String(last.currency ?? "").toUpperCase() };
-  // أي عملية دفع ناجحة تعني أن المال تحرّك، حتى لو جاءت محاولة بعدها.
-  if (considered.some((tx) => String(tx?.status ?? "").toUpperCase() === "SUCCESS")) return { outcome: "paid", ...summary };
-  if (status === "FAILURE" || status === "FAILED") return { outcome: "failed", ...summary };
+  // القرار من حالة الطلب وحدها: غلاف الرد (status: SUCCESS) لا يُستخدم إطلاقًا،
+  // و`transactions[].status` وحده لا يكفي (3DS يبدأ بـSUCCESS ثم لا يكتمل).
+  if (orderStatus === "CAPTURED") return { outcome: "paid", ...summary };
+  if (NOT_PAID_ORDER_STATUS.has(orderStatus)) return { outcome: "failed", ...summary };
   return { outcome: "unknown", ...summary };
 }
 

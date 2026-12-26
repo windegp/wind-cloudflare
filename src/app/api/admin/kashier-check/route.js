@@ -32,6 +32,8 @@ export async function GET(request) {
     orderFound: result.orderFound === true,
     kashierStatus: result.status || null,
     responseCode: result.responseCode || null,
+    // دليل القرار: مسار كل قيمة استُخدمت وقيمتها، بلا أي بيانات عميل.
+    evidence: result.evidence || null,
     httpStatus: result.httpStatus ?? null,
     timeoutMs: LOOKUP_TIMEOUT_MS,
   }, { headers: HEADERS });
