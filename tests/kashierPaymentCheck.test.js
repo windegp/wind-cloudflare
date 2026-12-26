@@ -60,8 +60,17 @@ describe("decideLookupOutcome", () => {
     expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, status: "FAILED", transactions: [tx("SUCCESS")] }], merchantOrderId: ORDER_ID }).outcome).toBe("paid");
   });
 
-  it("treats any successful pay as paid, and a pending one as unknown", () => {
-    const items = [{ merchantOrderId: ORDER_ID, transactions: [tx("SUCCESS"), tx("FAILURE")] }];
+  it("does not call a started 3DS a payment (the real production payload)", () => {
+    const payload = { merchantOrderId: ORDER_ID, status: "CAPTURED", transactions: [
+      { operation: "3dsecure_verify", status: "SUCCESS", transactionResponseCode: "AUTHENTICATION_IN_PROGRESS" }] };
+    expect(decideLookupOutcome({ items: [payload], merchantOrderId: ORDER_ID }))
+      .toMatchObject({ outcome: "unknown", responseCode: "AUTHENTICATION_IN_PROGRESS" });
+    const notApproved = { merchantOrderId: ORDER_ID, transactions: [{ operation: "pay", status: "SUCCESS", transactionResponseCode: "PENDING" }] };
+    expect(decideLookupOutcome({ items: [notApproved], merchantOrderId: ORDER_ID }).outcome).toBe("unknown");
+  });
+
+  it("treats a captured pay as paid, and a pending one as unknown", () => {
+    const items = [{ merchantOrderId: ORDER_ID, transactions: [{ ...tx("SUCCESS"), transactionResponseCode: "00" }] }];
     expect(decideLookupOutcome({ items, merchantOrderId: ORDER_ID }).outcome).toBe("paid");
     expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, transactions: [tx("PENDING")] }], merchantOrderId: ORDER_ID }).outcome).toBe("unknown");
     expect(decideLookupOutcome({ items: [], merchantOrderId: ORDER_ID }).outcome).toBe("none");

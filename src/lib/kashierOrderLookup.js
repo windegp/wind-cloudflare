@@ -17,6 +17,9 @@
 export const KASHIER_ORDERS_URL = "https://api.kashier.io/v3/payment/orders";
 export const LOOKUP_TIMEOUT_MS = 8000;
 const ORDER_ID = /^WIND-[A-Za-z0-9-]{8,100}$/;
+// أكواد الاستجابة التي تعني أن الدفع أُتمّ فعلًا؛ ما عداها (AUTHENTICATION_IN_PROGRESS
+// أو PENDING) يبقى «غير معروف»، فلا استبدال.
+const APPROVAL_CODES = new Set(["00", "APPROVED", "CAPTURED"]);
 
 /** نتيجة السؤال: paid | failed | none | unknown | invalid_order_id | not_configured */
 export function decideLookupOutcome({ items, merchantOrderId }) {
@@ -35,7 +38,11 @@ export function decideLookupOutcome({ items, merchantOrderId }) {
     amount: Number.isFinite(Number(last.amount)) ? Number(last.amount) : null,
     currency: String(last.currency ?? "").toUpperCase() };
   // أي عملية دفع ناجحة تعني أن المال تحرّك، حتى لو جاءت محاولة بعدها.
-  if (considered.some((tx) => String(tx?.status ?? "").toUpperCase() === "SUCCESS")) return { outcome: "paid", ...summary };
+  // `status: SUCCESS` وحده لا يعني أن المال تحرّك: محاولة 3DS تعود SUCCESS مع
+  // transactionResponseCode = AUTHENTICATION_IN_PROGRESS والعميل يرى فشلًا.
+  const approved = (tx) => String(tx?.status ?? "").toUpperCase() === "SUCCESS" &&
+    APPROVAL_CODES.has(String(tx?.transactionResponseCode ?? "").trim().toUpperCase());
+  if (payments.some(approved)) return { outcome: "paid", ...summary };
   if (status === "FAILURE" || status === "FAILED") return { outcome: "failed", ...summary };
   return { outcome: "unknown", ...summary };
 }
