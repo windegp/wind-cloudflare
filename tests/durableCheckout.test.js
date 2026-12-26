@@ -1,11 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }));
-// بوابة سؤال كاشير قبل الاستبدال: هذه الاختبارات تخص التخزين وحده، فنجيب
-// بفشل مؤكد للمحاولة (الحالة التي تسمح بالاستبدال).
-vi.mock("@/lib/kashierOrderLookup", async (importOriginal) => ({
-  ...(await importOriginal()),
-  lookupKashierOrder: vi.fn(async () => ({ outcome: "failed" })),
-}));
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
 import { persistVerifiedCheckout, readCheckoutStatus, CHECKOUT_ATTEMPTS, ORDER_NUMBER_COLLECTION, ORDER_SEQUENCE_ID, orderNumberIndexId } from "@/lib/durableCheckout";
 
