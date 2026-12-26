@@ -979,7 +979,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                   >
                     <span className="flex flex-col items-start flex-1 min-w-0 leading-tight">
                       <span className="text-[16px] font-bold text-[#111]">{product.price ? `${product.price} ج.م` : ""}</span>
-                      <span className="text-[12px] text-[#777] mt-0.5 w-full leading-tight">
+                      <span dir="ltr" className="text-[12px] text-[#777] mt-0.5 w-full leading-tight text-right">
                         {selectedColor ? <span className="whitespace-nowrap inline-block align-bottom">{selectedColor}</span> : null}
                         {selectedColor && selectedSize ? " " : null}
                         {selectedSize ? <span className="whitespace-nowrap inline-block align-bottom">{selectedSize}</span> : null}
