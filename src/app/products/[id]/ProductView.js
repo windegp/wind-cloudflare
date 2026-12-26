@@ -894,7 +894,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
           </div>
 
           {/* Add to Cart Mobile — New Sticky */}
-          <div className={`fixed bottom-0 left-0 right-0 bg-white border-t border-[#E8E8E8] px-4 py-3 z-50 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] transition-all duration-300 ease-in-out ${isStickyVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-full pointer-events-none"}`}>
+          <div className={`fixed bottom-0 left-0 right-0 bg-white border-t border-[#E8E8E8] px-4 py-1 z-50 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] transition-all duration-300 ease-in-out ${isStickyVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-full pointer-events-none"}`}>
 
               {/* Options Popup */}
               {isStickyOptionsOpen && stickyCombinations.length > 0 && (
@@ -927,7 +927,11 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                 </div>
               )}
 
-              <div className="flex gap-2">
+              <div className="flex items-center justify-between mb-0.5">
+                <span className="text-[11px] font-bold text-[#111]">{product.price ? `${product.price} ج.م` : ""}</span>
+                <span className="text-[10px] text-[#999]">{quantity > 1 ? `الكمية ${quantity}` : ""}</span>
+              </div>
+              <div className="flex gap-2 items-stretch">
                 {/* Add to Cart */}
 {/* Add to Cart */}
                 <button
@@ -960,7 +964,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
   setTimeout(() => setIsAddingToCart(false), 700);
 }}
                   disabled={!canPurchase || isAddingToCart}
-                  className="flex-1 text-[13px] font-medium h-[42px] flex items-center justify-center rounded-lg text-white bg-black hover:bg-[#222] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
+                  className="w-[38%] shrink-0 text-[13px] font-medium h-[44px] flex items-center justify-center rounded-lg text-white bg-black hover:bg-[#222] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
                   style={{letterSpacing:'0.04em'}}
                 >
                   {isAddingToCart ? (
@@ -972,16 +976,27 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
 
                 {/* Options Button */}
                 {stickyCombinations.length > 0 && (
-                  <button
-                    onClick={() => setIsStickyOptionsOpen(o => !o)}
-                    className="flex items-center justify-between gap-2 border border-[#E0E0E0] px-3 h-[42px] bg-white rounded-lg w-[45%] shrink-0"
-                  >
-                    <span className="text-[12px] text-[#111] truncate">
-                      {product.price ? `${product.price} ج.م - ` : ""}
-                      {[selectedColor, selectedSize].filter(Boolean).join(' / ') || "اختر"}
-                    </span>
-                    <ChevronDown size={13} className="text-[#111] shrink-0" />
-                  </button>
+                  <div className="flex gap-1.5 flex-1 min-w-0">
+                    <button
+                      onClick={() => setIsStickyOptionsOpen(o => !o)}
+                      aria-label="اختيار اللون"
+                      className="flex items-center justify-between gap-1 border border-[#E0E0E0] px-2 h-[44px] bg-white rounded-lg flex-1 min-w-0"
+                    >
+                      <span className="flex items-center gap-1 min-w-0">
+                        <span className="w-2.5 h-2.5 rounded-full border border-black/20 bg-[#7A1F2B] shrink-0" />
+                        <span className="text-[11px] text-[#111] leading-tight break-words text-right">{selectedColor || "اللون"}</span>
+                      </span>
+                      <ChevronDown size={11} className="text-[#111] shrink-0" />
+                    </button>
+                    <button
+                      onClick={() => setIsStickyOptionsOpen(o => !o)}
+                      aria-label="اختيار المقاس"
+                      className="flex items-center justify-between gap-1 border border-[#E0E0E0] px-2 h-[44px] bg-white rounded-lg flex-1 min-w-0"
+                    >
+                      <span className="text-[11px] text-[#111] leading-tight break-words text-right flex-1 min-w-0">{selectedSize || "المقاس"}</span>
+                      <ChevronDown size={11} className="text-[#111] shrink-0" />
+                    </button>
+                  </div>
                 )}
               </div>
            </div>
