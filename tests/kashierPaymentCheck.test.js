@@ -82,7 +82,7 @@ describe("decideLookupOutcome", () => {
   });
 
   it("blocks replacement on anything but a certain answer", () => {
-    for (const outcome of ["unknown", "not_configured", "invalid_order_id", "contention"]) expect(lookupBlocksReplacement({ outcome })).toBe(true);
+    for (const outcome of ["unknown", "invalid_order_id", "contention"]) expect(lookupBlocksReplacement({ outcome })).toBe(true);
     for (const outcome of ["paid", "failed", "none"]) expect(lookupBlocksReplacement({ outcome })).toBe(false);
   });
 });
@@ -231,4 +231,9 @@ describe("بطاقة مرفوضة", () => {
     expect(ask(["PENDING", "FAILURE"])).toBe("unknown");
     expect(ask(["FAILURE", "PENDING"])).toBe("unknown");
   });
+});
+
+describe("خطأ إعداد المفتاح", () => {
+  it.each([{ outcome: "not_configured" }, { outcome: "unknown", httpStatus: 401 }, { outcome: "unknown", httpStatus: 403 }])(
+    "لا يوقف الطلبات: %o", (result) => expect(lookupBlocksReplacement(result)).toBe(false));
 });

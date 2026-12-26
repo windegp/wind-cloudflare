@@ -94,5 +94,11 @@ export async function lookupKashierOrder({ orderId, fetchImpl = fetch, secret = 
 
 /** هل يمنع هذا القرار الاستبدال؟ (كل ما ليس نجاحًا مؤكدًا أو فشلًا/غيابًا مؤكدًا). */
 export function lookupBlocksReplacement(result) {
+  // خطأ إعداد (مفتاح غائب أو مرفوض) لن يتغير بالانتظار، وكان يوقف COD وإعادة
+  // المحاولة لكل العملاء. تغطيه شبكة أمان الدفع المتأخر، ونسجّله.
+  if (result?.outcome === "not_configured" || [401, 403].includes(result?.httpStatus)) {
+    console.error(JSON.stringify({ event: "kashier_lookup_misconfigured", httpStatus: result.httpStatus ?? null }));
+    return false;
+  }
   return !["paid", "failed", "none"].includes(result?.outcome);
 }
