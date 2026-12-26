@@ -617,6 +617,14 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
     </div>
   );
 
+  // ملصق الشريط السفلي: سطر للون (ومعه السعر) وسطر للمقاس — بدون قطع النص
+  const stickyPriceLabel = product?.price ? `${product.price} ج.م` : "";
+  const stickyPrimaryLabel =
+    [stickyPriceLabel, selectedColor].filter(Boolean).join(" · ") ||
+    (!selectedSize ? "اختر اللون والمقاس" : "");
+  const stickySecondaryLabel =
+    selectedSize || (selectedColor && safeSizes.length ? "اختر المقاس" : "");
+
   // ---------- RENDER ----------
   return (
     <div className="bg-white min-h-screen text-[#111111] pb-16 selection:bg-black selection:text-white">
@@ -974,11 +982,14 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                 {stickyCombinations.length > 0 && (
                   <button
                     onClick={() => setIsStickyOptionsOpen(o => !o)}
-                    className="flex items-center justify-between gap-2 border border-[#E0E0E0] px-3 h-[42px] bg-white rounded-lg w-[45%] shrink-0"
+                    aria-label="اختيار اللون والمقاس"
+                    className="flex items-center justify-between gap-1.5 border border-[#E0E0E0] px-2.5 py-1 min-h-[42px] bg-white rounded-lg flex-1 min-w-0"
                   >
-                    <span className="text-[12px] text-[#111] truncate">
-                      {product.price ? `${product.price} ج.م - ` : ""}
-                      {[selectedColor, selectedSize].filter(Boolean).join(' / ') || "اختر"}
+                    <span className="flex flex-col items-start flex-1 min-w-0 text-right leading-tight">
+                      <span className="text-[12px] text-[#111] break-words w-full">{stickyPrimaryLabel}</span>
+                      {stickySecondaryLabel && (
+                        <span className="text-[11px] text-[#5A5A5A] break-words w-full mt-0.5">{stickySecondaryLabel}</span>
+                      )}
                     </span>
                     <ChevronDown size={13} className="text-[#111] shrink-0" />
                   </button>
