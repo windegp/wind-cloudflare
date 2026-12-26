@@ -18,6 +18,7 @@
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
+import { ADMIN_EMAIL, EMAIL_FROM, SITE_DOMAIN, SITE_NAME } from "@/lib/constants";
 
 /** الدفعة سُجّلت على الطلب (حالة مالية). */
 export const LATE_PAYMENT = "Late Payment";
@@ -74,27 +75,80 @@ export function decideLatePayment({ order, transactionId, amount, currency }) {
 }
 
 const NOTIFICATIONS = {
-  applied: { title: "دفعة كارت متأخرة على طلب دفع عند الاستلام", urgent: false },
-  amount_mismatch: { title: "دفعة تحتاج مراجعة أو استرداد", urgent: true },
-  transaction_missing: { title: "دفعة بلا مرجع عملية — راجع كاشير", urgent: true },
-  shipped: { title: "دفعة على طلب جُهّز أو شُحن — أوقف التحصيل أو اردد", urgent: true },
-  closed: { title: "دفعة على طلب ملغي — اردد المبلغ", urgent: true },
-  second_charge: { title: "دفعة ثانية على طلب مدفوع — راجع واسترد", urgent: true },
-  order_missing: { title: "دفعة على طلب غير موجود — اردد المبلغ", urgent: true },
+  applied: { title: "دفعة كارت متأخرة على طلب دفع عند الاستلام",
+    action: "سُجّلت الدفعة على الطلب وحالته المالية صارت مدفوعة. تأكد أن المندوب لا يحصّل المبلغ مرة أخرى." },
+  amount_mismatch: { title: "دفعة تحتاج مراجعة أو استرداد",
+    action: "المبلغ أو العملة لا يطابق الطلب. راجع العملية في كاشير ثم استرد الفرق أو المبلغ كاملًا." },
+  transaction_missing: { title: "دفعة بلا مرجع عملية — راجع كاشير",
+    action: "وصلت دفعة بلا مرجع عملية، فلا يمكن ضمان عدم تكرارها. راجعها في كاشير يدويًا." },
+  shipped: { title: "دفعة على طلب جُهّز أو شُحن — أوقف التحصيل أو اردد",
+    action: "الطلب جُهّز أو شُحن بمبلغ التحصيل. أوقف التحصيل عند المندوب أو اردد المبلغ للعميل." },
+  closed: { title: "دفعة على طلب ملغي — اردد المبلغ",
+    action: "الطلب ملغي أو مسترد. اردد الدفعة للعميل." },
+  second_charge: { title: "دفعة ثانية على طلب مدفوع — راجع واسترد",
+    action: "الطلب مدفوع بعملية أخرى. راجع العمليتين في كاشير واسترد الزائدة." },
+  order_missing: { title: "دفعة على طلب غير موجود — اردد المبلغ",
+    action: "لا يوجد طلب بهذا الرقم في المتجر. راجع العملية في كاشير واردد المبلغ." },
 };
 
-/** إشعار الأدمن عبر القناة الموجودة (FCM). أي فشل يُسجَّل كرمز فقط. */
-async function notifyAdmin({ orderId, orderNumber, amount, currency, outcome }) {
+/**
+ * إيميل الأدمن عبر نفس قناة البريد المستخدمة في مهام الطلب (Resend).
+ * بلا أي بيانات عميل: رقم الطلب والمبلغ والعملة ومرجع العملية فقط.
+ * بلا مفتاح بريد = لا إرسال وبلا فشل.
+ */
+export async function notifyAdminEmail({ orderId, orderNumber, amount, currency, transactionId, outcome }) {
   const template = NOTIFICATIONS[outcome];
-  if (!template) return;
+  if (!template) return { skipped: "unknown_outcome" };
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return { skipped: "email_not_configured" };
   const label = orderNumber ? `#${orderNumber}` : orderId;
   const total = Number.isFinite(Number(amount)) ? Number(amount) : 0;
-  await sendNewOrderNotification({
-    title: template.title,
-    body: `${label} • ${total} ${String(currency || "EGP").toUpperCase()}`,
-    orderId,
-    strict: false,
+  const amountText = `${total} ${String(currency || "EGP").toUpperCase()}`;
+  const link = `https://${SITE_DOMAIN}/admin/orders/${encodeURIComponent(orderId)}`;
+  const html = `<div dir="rtl" style="font-family:system-ui,'Segoe UI',Tahoma,sans-serif;line-height:1.9;color:#1A1A1A">
+  <h2 style="margin:0 0 8px">${template.title}</h2>
+  <p style="margin:0 0 12px">${template.action}</p>
+  <table style="border-collapse:collapse;font-size:14px">
+    <tr><td style="padding:4px 12px 4px 0;color:#6B625B">الطلب</td><td style="padding:4px 0"><b>${label}</b></td></tr>
+    <tr><td style="padding:4px 12px 4px 0;color:#6B625B">المبلغ</td><td style="padding:4px 0"><b>${amountText}</b></td></tr>
+    ${transactionId ? `<tr><td style="padding:4px 12px 4px 0;color:#6B625B">مرجع العملية</td><td style="padding:4px 0;font-family:monospace">${transactionId}</td></tr>` : ""}
+  </table>
+  <p style="margin:16px 0 0"><a href="${link}" style="color:#1D4ED8">فتح الطلب في لوحة الإدارة</a></p>
+</div>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    signal: AbortSignal.timeout(10000),
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json",
+      "Idempotency-Key": `late-payment-${orderId}-${transactionId || "no-tx"}-${outcome}` },
+    body: JSON.stringify({ from: EMAIL_FROM, to: ADMIN_EMAIL,
+      subject: `${template.title} — ${SITE_NAME} ${label}`, html }),
   });
+  if (!response.ok) throw Object.assign(new Error("email_rejected"), { code: "EMAIL_PROVIDER_REJECTED" });
+  return { sent: true };
+}
+
+/** إشعار الأدمن: FCM + إيميل، وكل قناة معزولة عن الأخرى. */
+async function notifyAdmin(payload) {
+  const template = NOTIFICATIONS[payload.outcome];
+  if (!template) return;
+  const label = payload.orderNumber ? `#${payload.orderNumber}` : payload.orderId;
+  const total = Number.isFinite(Number(payload.amount)) ? Number(payload.amount) : 0;
+  // الإشعار الفوري قد يفوت، والإيميل يبقى أثرًا. فشل أحدهما لا يمنع الآخر.
+  try {
+    await sendNewOrderNotification({
+      title: template.title,
+      body: `${label} • ${total} ${String(payload.currency || "EGP").toUpperCase()}`,
+      orderId: payload.orderId,
+      strict: false,
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "late_card_payment_push_failed", code: error?.code || "UNEXPECTED" }));
+  }
+  try {
+    await notifyAdminEmail(payload);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "late_card_payment_email_failed", code: error?.code || "UNEXPECTED" }));
+  }
 }
 
 /**
