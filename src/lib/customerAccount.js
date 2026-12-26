@@ -14,7 +14,7 @@
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { digitsOnly } from "@/lib/otp";
-import { isCustomerVisibleOrder, parseOrderTime, phoneVariants } from "@/lib/accountOrders";
+import { parseOrderTime } from "@/lib/accountOrders";
 
 export const CUSTOMERS_COLLECTION = "Customers";
 
@@ -99,113 +99,16 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
 }
 
 /**
- * يختم `accountCreatedAt` عند تسجيل دخول ناجح بـOTP — إن كان غائبًا.
+ * يختم `accountCreatedAt` عند تسجيل دخول ناجح بـOTP — مرة واحدة، ولا يحرّكه بعدها.
+ *
+ * القاعدة: التاريخ المخزَّن نهائي. إن وُجد تاريخ على مستند العميل فلا كتابة
+ * ولا قراءة لسجل الطلبات إطلاقًا. وإن غاب، يُكتب **لحظة الدخول** فقط، ولا
+ * يُشتق من أقدم طلب أبدًا: اشتقاقه من الطلبات يجعل كل طلب قديم «بعد تاريخ
+ * الحساب» فتنكشف طلبات لا نعرف أنها له — وهو عكس قاعدة الإخفاء.
  *
  * لماذا هنا: `attachAccountFields` كان يُنادى من `/api/account/register` وحده
  * (‏`register/route.js:64`)، ولا شيء في الواجهة ينادي ذلك المسار — تسجيل الدخول
- * يجري عبر `otp/request` + `otp/verify`، و`verify` كان يكتب الجلسة فقط. فكل
- * حساب دخل بـOTP بقي بلا `accountCreatedAt`، ومنه حساب إسلام.
- *
- * ولا ننشئ مستند عميل عند الدخول: مستند جديد بلا سبب يخلق تكرارًا يحتاج دمجًا
- * إداريًا (‏`customerAccount.js:5-13`). إن لم نجد مستندًا واحدًا واضحًا، لا نكتب
- * شيئًا ونعيد السبب — والدخول لا يفشل بسبب ذلك.
- */
-/** "YYYY-MM-DD HH:MM:SS" بتوقيت القاهرة — نفس صيغة `"Created at"` على الطلبات. */
-function cairoTimestampFrom(ms) {
-  const cairo = new Date(new Date(ms).toLocaleString("en-US", { timeZone: "Africa/Cairo" }));
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${cairo.getFullYear()}-${pad(cairo.getMonth() + 1)}-${pad(cairo.getDate())} ${pad(cairo.getHours())}:${pad(cairo.getMinutes())}:${pad(cairo.getSeconds())}`;
-}
-
-/**
- * أقدم طلب لهذا الهاتف — مصدر تاريخ الحساب للحسابات القائمة.
- *
- * الأولوية: استعلام مرتّب تصاعديًا بحدّ صف واحد (قراءة واحدة). إن رفضه
- * Firestore (فهرس بالاتجاه الآخر) نعود لقراءة بلا ترتيب ونأخذ الأقدم
- * في الذاكرة — حتى ١٠٠ قراءة، ولا يفشل الدخول في الحالتين.
- */
-async function readOldestOrderMs(phone, { store = serverOrderStore } = {}) {
-  for (const value of phoneVariants(phone)) {
-    const ordered = await store
-      .query("Orders", {
-        filters: [{ field: "Phone", op: "EQUAL", value }],
-        orderBy: { field: "Created at", direction: "ASCENDING" },
-        // عشر بدل واحدة: أول مستند قد يكون سلة متروكة، وتاريخ الحساب لا يُبنى عليها.
-        limit: 10,
-      })
-      .catch(() => null);
-    if (ordered && ordered.length) {
-      for (const row of ordered) {
-        if (!isCustomerVisibleOrder(row)) continue;
-        const at = parseOrderTime(row?.data?.["Created at"]);
-        if (at !== null) return at;
-      }
-    }
-    // الاحتياطي البطيء فقط إن رفض Firestore الاستعلام المرتّب (لا إن رجع فارغًا).
-    if (ordered !== null) continue;
-    const page = await store
-      .query("Orders", { filters: [{ field: "Phone", op: "EQUAL", value }], limit: 100 })
-      .catch(() => []);
-    let oldest = null;
-    for (const row of page) {
-      if (!isCustomerVisibleOrder(row)) continue;
-      const at = parseOrderTime(row?.data?.["Created at"]);
-      if (at !== null && (oldest === null || at < oldest)) oldest = at;
-    }
-    if (oldest !== null) return oldest;
-  }
-  return null;
-}
-
-/**
- * هل يوجد طلب **أقدم** من تاريخ الحساب المخزَّن؟ إن وُجد، هذا تاريخ الحساب
- * الصحيح. الاستعلام مقيَّد بالتاريخ المخزَّن (`"Created at" < stored`) وبحدّ
- * صف واحد، فيرجع فارغًا فورًا حين لا يوجد ما هو أقدم — وهو الفحص الأرخص
- * الممكن: قراءة واحدة + استعلام واحد بلا كتابة في الحالة الطبيعية.
- */
-async function readOldestOrderBefore(phone, beforeMs, { store = serverOrderStore } = {}) {
-  const before = cairoTimestampFrom(beforeMs);
-  for (const value of phoneVariants(phone)) {
-    const rows = await store
-      .query("Orders", {
-        filters: [
-          { field: "Phone", op: "EQUAL", value },
-          { field: "Created at", op: "LESS_THAN", value: before },
-        ],
-        orderBy: { field: "Created at", direction: "ASCENDING" },
-        limit: 10,
-      })
-      .catch(() => null);
-    if (rows && rows.length) {
-      for (const row of rows) {
-        if (!isCustomerVisibleOrder(row)) continue;
-        const at = parseOrderTime(row?.data?.["Created at"]);
-        if (at !== null && at < beforeMs) return at;
-      }
-    }
-    // الاحتياطي البطيء فقط إن رفض Firestore الاستعلام المرتّب.
-    if (rows !== null) continue;
-    const page = await store
-      .query("Orders", { filters: [{ field: "Phone", op: "EQUAL", value }], limit: 100 })
-      .catch(() => []);
-    let oldest = null;
-    for (const row of page) {
-      if (!isCustomerVisibleOrder(row)) continue;
-      const at = parseOrderTime(row?.data?.["Created at"]);
-      if (at !== null && at < beforeMs && (oldest === null || at < oldest)) oldest = at;
-    }
-    if (oldest !== null) return oldest;
-  }
-  return null;
-}
-
-/**
- * يختم `accountCreatedAt` عند تسجيل دخول ناجح بـOTP — ويصحّحه إن كان متأخرًا.
- *
- * التاريخ الصحيح هو **أقدم طلب** للعميل (بداية تاريخه في المتجر). وحين يكون
- * التاريخ المخزَّن أحدث من أقدم طلب — كما حدث لمن دخل في النافذة بين نشر
- * الختم بلحظة الدخول ونشر الختم من أقدم طلب — يُصحَّح تلقائيًا عند الدخول
- * التالي. لا سكربت ولا تعديل يدوي.
+ * يجري عبر `otp/request` + `otp/verify`، و`verify` كان يكتب الجلسة فقط.
  *
  * ولا ننشئ مستند عميل عند الدخول، ولا ندمج مستندين، وفشل الختم لا يفشل الدخول.
  */
@@ -226,35 +129,23 @@ export async function stampAccountLogin({ phone, now = Date.now(), store = serve
   if (target.status === "invalid") return { stamped: false, reason: "invalid_phone" };
   if (target.status === "new") return { stamped: false, reason: "no_customer_document" };
 
-  // مستند موجود بمفتاح آخر (إيميل): قد يحمل تاريخًا يحتاج تصحيحًا كذلك.
+  // مستند موجود بمفتاح آخر (إيميل): التاريخ المخزَّن عليه نهائي كذلك.
   if (target.id !== normalizedPhone) {
     const doc = await store.get(CUSTOMERS_COLLECTION, target.id).catch(() => null);
-    const storedMs = parseOrderTime(doc?.data?.accountCreatedAt);
-    if (storedMs !== null) {
-      const olderMs = await readOldestOrderBefore(normalizedPhone, storedMs, { store });
-      if (olderMs === null) return { stamped: false, reason: "already_set" };
-      await attachAccountFields({
-        id: target.id,
-        phone: normalizedPhone,
-        now,
-        accountCreatedAtMs: olderMs,
-        forceAccountCreatedAt: true,
-        store,
-      });
-      return { stamped: true, corrected: true, id: target.id, accountCreatedAtMs: olderMs };
+    if (parseOrderTime(doc?.data?.accountCreatedAt) !== null) {
+      return { stamped: false, reason: "already_set" };
     }
   }
 
-  // بلا تاريخ: أقدم طلب، وإلا لحظة الدخول.
-  const oldestMs = await readOldestOrderMs(normalizedPhone, { store });
+  // بلا تاريخ: لحظة الدخول فقط، بلا أي قراءة لسجل الطلبات.
   await attachAccountFields({
     id: target.id,
     phone: normalizedPhone,
     now,
-    accountCreatedAtMs: oldestMs,
+    accountCreatedAtMs: now,
     store,
   });
-  return { stamped: true, id: target.id, accountCreatedAtMs: oldestMs ?? now };
+  return { stamped: true, id: target.id, accountCreatedAtMs: now };
 }
 
 /**

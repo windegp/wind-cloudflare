@@ -108,22 +108,24 @@ describe("stampAccountLogin", () => {
   });
 });
 
-describe("تاريخ الحساب من أقدم طلب", () => {
+describe("الختم بلا تاريخ: لحظة الدخول فقط", () => {
   const oldest = "2026-03-04 10:00:00";
   const newer = "2026-12-21 09:00:00";
 
-  it("حساب له طلبات: يُختم بتاريخ أقدم طلب لا بلحظة الدخول", async () => {
+  it("حساب له طلبات: يُختم بلحظة الدخول، ولا يُقرأ سجل الطلبات إطلاقًا", async () => {
     const store = memoryStore({
       [`Customers/${PHONE}`]: { Phone: PHONE },
       "Orders/A": { Phone: PHONE, "Created at": newer },
       "Orders/B": { Phone: PHONE, "Created at": oldest },
     });
+    const query = vi.spyOn(store, "query");
     const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
-    expect(result.accountCreatedAtMs).toBe(Date.parse("2026-03-04T10:00:00"));
+    expect(result.accountCreatedAtMs).toBe(NOW);
     const doc = store.docs.get(`Customers/${PHONE}`).data;
-    expect(doc.accountCreatedAt).toBe(new Date(Date.parse("2026-03-04T10:00:00")).toISOString());
-    // lastLoginAt يبقى لحظة الدخول، لا تاريخ أقدم طلب.
+    expect(doc.accountCreatedAt).toBe(new Date(NOW).toISOString());
     expect(doc.lastLoginAt).toBe(new Date(NOW).toISOString());
+    // ولا استعلام واحد على مجموعة الطلبات: التاريخ لا يُشتق منها.
+    expect(query.mock.calls.filter(([collection]) => collection === "Orders")).toEqual([]);
   });
 
   it("حساب بلا طلبات: يُختم بلحظة الدخول", async () => {
@@ -140,7 +142,7 @@ describe("تاريخ الحساب من أقدم طلب", () => {
     expect(store.commits).toEqual([]);
   });
 
-  it("طلب سبق الحساب يصير غير معتَّم بعد الختم", async () => {
+  it("طلب سبق الحساب يبقى معتَّمًا بعد الختم", async () => {
     const { listAccountOrders } = await import("@/lib/accountOrders");
     // كل التواريخ داخل نافذة الستة أشهر: ٢٠٢٦-٠٧-٠٥ أقدم من ٢٠٢٦-٠٩-٠١ أقدم من ٢٠٢٦-١٢-٢١.
     const store = memoryStore({
@@ -155,16 +157,19 @@ describe("تاريخ الحساب من أقدم طلب", () => {
     expect(before.orders.find((order) => order.id === "B").masked).toBe(true);
     expect(before.orders.find((order) => order.id === "A").masked).toBe(false);
 
+    // الختم لا يستنتج تاريخًا من الطلبات: الطلبات كلها أقدم من لحظة الدخول،
+    // فتبقى معتَّمة بعد الختم كما كانت قبله.
     await stampAccountLogin({ phone: PHONE, now: NOW, store });
     const stamped = store.docs.get(`Customers/${PHONE}`).data.accountCreatedAt;
+    expect(stamped).toBe(new Date(NOW).toISOString());
     const after = await listAccountOrders({ phone: PHONE, accountCreatedAt: stamped, now: NOW, store });
     expect(after.orders.map((order) => order.id)).toEqual(["A", "B"]);
-    expect(after.orders.every((order) => order.masked === false)).toBe(true);
-    expect(after.orders[0].orderNumber).toBe(1862);
+    expect(after.orders.every((order) => order.masked === true)).toBe(true);
+    expect(after.orders.every((order) => order.orderNumber === null)).toBe(true);
   });
 });
 
-describe("تصحيح ذاتي: تاريخ مخزَّن أحدث من أقدم طلب", () => {
+describe("تاريخ مخزَّن: نهائي ولا يُحرَّك", () => {
   it("تاريخ مخزَّن أحدث من أقدم طلب: لا يُصحَّح للخلف (الإخفاء يبقى قائمًا)", async () => {
     const store = memoryStore({
       [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-12-23T07:55:40.000Z" },
@@ -199,13 +204,16 @@ describe("تصحيح ذاتي: تاريخ مخزَّن أحدث من أقدم ط
     expect(store.commits).toEqual([]);
   });
 
-  it("مستند مفتاحه إيميل بتاريخ متأخر يُصحَّح هو أيضًا", async () => {
+  it("مستند مفتاحه إيميل بتاريخ مخزَّن: لا يُصحَّح للخلف ولا يُكتب", async () => {
     const store = memoryStore({
       "Customers/islam@example.com": { Phone: PHONE, accountCreatedAt: "2026-12-23T07:55:40.000Z" },
       "Orders/OLD": { Phone: PHONE, "Created at": "2026-12-22 18:30:00" },
     });
+    const query = vi.spyOn(store, "query");
     const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
-    expect(result).toMatchObject({ stamped: true, corrected: true, id: "islam@example.com" });
-    expect(store.docs.get("Customers/islam@example.com").data.accountCreatedAt).toBe(new Date(Date.parse("2026-12-22T18:30:00")).toISOString());
+    expect(result).toEqual({ stamped: false, reason: "already_set" });
+    expect(store.docs.get("Customers/islam@example.com").data.accountCreatedAt).toBe("2026-12-23T07:55:40.000Z");
+    expect(query.mock.calls.filter(([collection]) => collection === "Orders")).toEqual([]);
+    expect(store.commits).toEqual([]);
   });
 });
