@@ -8,6 +8,7 @@
 
 import { normalizePhoneForMetaHash } from "@/lib/metaEventData";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
+import { readAccountEventData, PROFILE_EVENT_FIELDS } from "@/lib/accountEventData";
 
 const ALLOWED_EVENTS = new Set([
   "PageView", "ViewContent", "AddToCart", "InitiateCheckout", "AddPaymentInfo",
@@ -116,6 +117,25 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
       undefined;
     const userAgent = request.headers.get("user-agent") || undefined;
 
+    // بيانات المسجّل: تُقرأ من ملفه على السيرفر فقط وتكمل الناقص. بيانات الحدث
+    // نفسه (بيانات الشحن في Purchase مثلًا) لها الأولوية دائمًا، والزائر بلا
+    // جلسة لا تُقرأ له أي قاعدة بيانات، وفشل القراءة لا يمنع إرسال الحدث.
+    let account = null;
+    try {
+      account = await readAccountEventData(request);
+    } catch (_) {
+      account = null;
+    }
+    const fields = { email, phone, first_name, last_name, city, state, country, zip };
+    if (account?.fields) {
+      for (const key of PROFILE_EVENT_FIELDS) {
+        const current = fields[key];
+        if (current !== undefined && current !== null && String(current).trim() !== "") continue;
+        const value = account.fields[key];
+        if (value) fields[key] = value;
+      }
+    }
+
     const [
       hashedEmail,
       hashedPhone,
@@ -126,17 +146,19 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
       hashedCountry,
       hashedZip,
       hashedExternalId,
+      hashedAccountId,
     ] =
       await Promise.all([
-        sha256(email),
-        sha256(normalizePhoneForMetaHash(phone)),
-        sha256(first_name),
-        sha256(last_name),
-        sha256(city),
-        sha256(state),
-        sha256(country),
-        sha256(zip),
+        sha256(fields.email),
+        sha256(normalizePhoneForMetaHash(fields.phone)),
+        sha256(fields.first_name),
+        sha256(fields.last_name),
+        sha256(fields.city),
+        sha256(fields.state),
+        sha256(fields.country),
+        sha256(fields.zip),
         sha256(external_id),
+        sha256(account?.accountId),
       ]);
 
     const userData = {};
@@ -152,7 +174,10 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
     if (hashedState) userData.st = hashedState;
     if (hashedCountry) userData.country = hashedCountry;
     if (hashedZip) userData.zp = hashedZip;
-    if (hashedExternalId) userData.external_id = hashedExternalId;
+    // معرّف الحساب الثابت مع معرّف المتصفح الحالي، مصفوفةً حين يوجدا معًا.
+    if (hashedAccountId && hashedExternalId) userData.external_id = [hashedAccountId, hashedExternalId];
+    else if (hashedAccountId) userData.external_id = hashedAccountId;
+    else if (hashedExternalId) userData.external_id = hashedExternalId;
 
     // 🔥 content_ids كـ array حقيقي 100% — هذا هو كل الهدف من هذا الـ route
     const customData = {
