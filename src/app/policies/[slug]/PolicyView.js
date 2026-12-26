@@ -5,7 +5,7 @@ import { useParams, usePathname } from 'next/navigation';
 import { usePageReady, useGlobalLoader } from "@/context/GlobalLoaderContext";
 import { getDb } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore/lite";
-import { policyHtmlFor } from "@/lib/policies";
+import { policyHtmlFor, withPrivacyAddenda } from "@/lib/policies";
 
 export default function PolicyView() {
   const { slug } = useParams();
@@ -48,6 +48,9 @@ export default function PolicyView() {
 
   // المحتوى المحفوظ من الأدمن يعلو على الافتراضي المعتمد (سياسة الشحن).
   const htmlContent = policyHtmlFor(slug, data?.htmlContent, data?.updatedAt);
+  // إفصاح سياسة الخصوصية المعتمد (حساب Google وقياس الإعلانات) يُضاف إلى نص
+  // الأدمن في القسمين المطلوبين؛ ولا يغيّر قرار الخلفية ولا حالة «محتوى الأدمن».
+  const renderedHtml = slug === "privacy-policy" ? withPrivacyAddenda(htmlContent) : htmlContent;
   const hasAdminContent = htmlContent && htmlContent === data?.htmlContent;
   const isEmpty = !htmlContent;
   // الخلفية البيضاء للمحتوى الافتراضي الفعلي أو لحالة الفراغ فقط؛
@@ -86,7 +89,7 @@ export default function PolicyView() {
         /* المحتوى الجاي من الأدمن هيتعرض هنا مباشرة بملء الشاشة */
         <main
           className="html-content"
-          dangerouslySetInnerHTML={{ __html: htmlContent }}
+          dangerouslySetInnerHTML={{ __html: renderedHtml }}
         />
       )}
     </div>
