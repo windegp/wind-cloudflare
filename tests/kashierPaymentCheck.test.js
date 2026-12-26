@@ -43,7 +43,8 @@ beforeEach(() => {
     }),
   };
   // محاولة بطاقة غير مدفوعة قائمة (سيُطلب استبدالها بـCOD).
-  docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { schemaVersion: 1, orderId: ORDER_ID, paymentMethod: "card", status: "pending_payment", fingerprint: "old", financials: { total: 1250, currency: "EGP" }, customer: {}, createdAt: "2026-12-26T10:00:00.000Z" });
+  // المحاولة عمرها دقيقتان افتراضيًا (داخل مهلة السماح).
+  docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { schemaVersion: 1, orderId: ORDER_ID, paymentMethod: "card", status: "pending_payment", fingerprint: "old", financials: { total: 1250, currency: "EGP" }, customer: {}, createdAt: "2026-12-26T11:58:00.000Z" });
   versions.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, "v1");
 });
 const run = () => persistVerifiedCheckout({ ...input }, { store, verify: async () => structuredClone(quote), now: () => new Date("2026-12-26T12:00:00Z") });
@@ -130,6 +131,37 @@ describe("قبل استبدال محاولة البطاقة", () => {
     mocks.lookupKashierOrder.mockResolvedValue({ outcome: "failed" });
     expect(await run()).toMatchObject({ status: "confirmed" });
     expect(mocks.lookupKashierOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks a recent unknown, and lets a stale unknown through after 30 minutes", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown" });
+    // ٢٩ دقيقة: مقفول.
+    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { ...docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`), createdAt: "2026-12-26T11:31:00.000Z" });
+    await expect(run()).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    // ٣٠ دقيقة بالظبط: يعدّي.
+    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { ...docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`), createdAt: "2026-12-26T11:30:00.000Z" });
+    expect(await run()).toMatchObject({ status: "confirmed" });
+  });
+
+  it("lets a missing createdAt through with a warning", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown" });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const attempt = docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`);
+    delete attempt.createdAt;
+    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, attempt);
+    expect(await run()).toMatchObject({ status: "confirmed" });
+    expect(errorSpy.mock.calls.flat().join(" ")).toContain("checkout_attempt_age_unknown");
+    errorSpy.mockRestore();
+  });
+
+  it("lets EXPIRED through immediately, whatever the age", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "failed", status: "EXPIRED" });
+    expect(await run()).toMatchObject({ status: "confirmed" });
+  });
+
+  it("still applies a CAPTURED payment", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "paid", transactionId: "TX-9", amount: 1250, currency: "EGP" });
+    expect((await run()).status).toBe("paid");
   });
 
   it("never asks Kashier for a customer who did not start a card attempt", async () => {

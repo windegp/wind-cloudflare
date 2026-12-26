@@ -2,7 +2,7 @@ import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
-import { lookupKashierOrder, lookupBlocksReplacement } from "@/lib/kashierOrderLookup";
+import { lookupKashierOrder, lookupBlocksReplacement, KASHIER_UNKNOWN_GRACE_MS } from "@/lib/kashierOrderLookup";
 import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
 import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
@@ -142,7 +142,16 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
           }
         }
       }
-      if (lookupBlocksReplacement(check)) {
+      // نتيجة غير معروفة تقفل الاستبدال **خلال** مهلة السماح فقط؛ بعدها
+      // تُعدّ المحاولة ميتة فيكمل العميل (وإلا بقي محبوسًا للأبد). العمر من
+      // createdAt السيرفري للمحاولة. وEXPIRED ميتة فورًا مهما كان العمر.
+      // عمر غير معروف (createdAt غائب أو غير مقروء): نعدّي (fail open) ونسجّل
+      // تحذيرًا — الحبس الدائم أسوأ من استبدال محاولة قد تكون ميتة.
+      const createdAtMs = Date.parse(String(existing.data.createdAt || ""));
+      const ageKnown = Number.isFinite(createdAtMs);
+      if (!ageKnown) console.error(JSON.stringify({ event: "checkout_attempt_age_unknown", orderId }));
+      const stale = !ageKnown || (now().getTime() - createdAtMs >= KASHIER_UNKNOWN_GRACE_MS);
+      if (lookupBlocksReplacement(check) && !stale) {
         fail("PAYMENT_VERIFICATION_PENDING", 409,
           "جارٍ التحقق من عملية الدفع، يرجى المحاولة بعد دقائق. إذا خُصم المبلغ فلا تكرر الدفع وتواصل معنا.");
       }
