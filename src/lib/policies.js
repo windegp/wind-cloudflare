@@ -232,6 +232,59 @@ export const DEFAULT_POLICY_HTML = {
   "shipping-policy": SHIPPING_POLICY_HTML,
 };
 
+// ============================================================================
+// إفصاح سياسة الخصوصية: بيانات حساب Google وقياس الإعلانات
+// ----------------------------------------------------------------------------
+// النص المعتمد من إسلام (٢٦ ديسمبر ٢٠٢٦) يُضاف إلى سياسة الخصوصية **المنشورة**
+// في القسمين المطلوبين: «المعلومات الشخصية التي نجمعها» و«استخدام ومشاركة
+// بياناتك». نص السياسة نفسه محفوظ في Policies/privacy-policy من الأدمن، ولا
+// ننسخه هنا: نضيف البطاقتين عند العرض، فيبقى نص الأدمن هو الأساس وأي تعديل
+// لاحق منه يظل قائمًا. ولو تغيّر تصميم النص المحفوظ ولم نجد القسمين، لا يُسقط
+// النص: يُضاف في نهاية الصفحة (فشل مقفول: الإفصاح يظهر دائمًا).
+// ============================================================================
+const addendumItem = (n, title, body) =>
+  `<div class="wp-item"><span class="n">${n}</span><div><h3>${title}</h3><p>${body}</p></div></div>`;
+
+export const PRIVACY_POLICY_ADDENDA = {
+  // قسم «المعلومات الشخصية التي نجمعها» (id="wp-collect").
+  collect: addendumItem("04", "الحساب",
+    "عند تسجيل الدخول بحساب Google نحصل على اسمك وبريدك الإلكتروني لإنشاء حسابك."),
+  // قسم «استخدام ومشاركة بياناتك» (id="wp-sharing").
+  sharing: addendumItem("04", "قياس الإعلانات",
+    "نستخدم أدوات شركة Meta وملفات تعريف الارتباط لقياس أداء إعلاناتنا وتحسينها. ونشارك معها بيانات عن تصفحك ومشترياتك، وبيانات الجهاز وعنوان IP. كما نشارك البريد الإلكتروني ورقم الهاتف والاسم والمدينة بعد تشفيرها، سواء أدخلتها عند الشراء أو كانت محفوظة في حسابك. للاستفسار عن بياناتك أو طلب حذفها تواصل معنا."),
+};
+
+// يُدخل البطاقة قبل إغلاق قائمة البطاقات داخل القسم المطلوب.
+function insertIntoSection(html, sectionId, block) {
+  const start = html.indexOf(`id="${sectionId}"`);
+  if (start === -1) return null;
+  const end = html.indexOf("</section>", start);
+  if (end === -1) return null;
+  const cut = start + html.slice(start, end).lastIndexOf("</div>");
+  if (cut <= start) return null;
+  return `${html.slice(0, cut)}${block}
+        ${html.slice(cut)}`;
+}
+
+/** نص سياسة الخصوصية كما يُعرض: نص الأدمن + الإفصاح المعتمد في مكانه. */
+export function withPrivacyAddenda(html) {
+  if (typeof html !== "string" || !html.trim()) return html;
+  const placed = [];
+  let out = html;
+  for (const [sectionId, block] of [
+    ["wp-collect", PRIVACY_POLICY_ADDENDA.collect],
+    ["wp-sharing", PRIVACY_POLICY_ADDENDA.sharing],
+  ]) {
+    const next = insertIntoSection(out, sectionId, block);
+    if (next) out = next;
+    else placed.push(block);
+  }
+  if (!placed.length) return out;
+  // تصميم محفوظ بلا هذين القسمين: النص يظهر في نهاية الصفحة بدل أن يضيع.
+  return `${out}
+<div class="wp" dir="rtl"><div class="wp-shell"><div class="wp-items">${placed.join("")}</div></div></div>`;
+}
+
 // لحظة اعتماد النص المعدل (بدون مبلغ شحن) من إسلام 2026-12-15.
 // أي محتوى محفوظ قبلها أو بدون updatedAt محتوى قديم يعلو عليه المعتمد،
 // وأي حفظ جديد من الأدمن بعدها يكتب updatedAt أحدث فيعلو كالمعتاد.
