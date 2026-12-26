@@ -25,7 +25,8 @@ export const LATE_PAYMENT = "Late Payment";
 export const PAYMENT_REVIEW = "Payment Review";
 
 const ORDER_ID = /^WIND-[A-Za-z0-9-]{8,100}$/;
-const SHIPPED_STATES = new Set(["shipped", "fulfilled", "delivered", "out_for_delivery", "in_transit", "returned_to_sender"]);
+// "prepared": البوليصة قد تكون صدرت بمبلغ التحصيل، فتغيير الحالة وحده لا يوقفه.
+const SHIPPED_STATES = new Set(["prepared", "shipped", "fulfilled", "delivered", "out_for_delivery", "in_transit", "returned_to_sender"]);
 const CLOSED_STATES = new Set(["cancelled", "canceled", "refunded", "voided", "returned"]);
 const MONEY_EPSILON = 0.01;
 
@@ -76,7 +77,7 @@ const NOTIFICATIONS = {
   applied: { title: "دفعة كارت متأخرة على طلب دفع عند الاستلام", urgent: false },
   amount_mismatch: { title: "دفعة تحتاج مراجعة أو استرداد", urgent: true },
   transaction_missing: { title: "دفعة بلا مرجع عملية — راجع كاشير", urgent: true },
-  shipped: { title: "دفعة على طلب شُحن — أوقف التحصيل أو اردد", urgent: true },
+  shipped: { title: "دفعة على طلب جُهّز أو شُحن — أوقف التحصيل أو اردد", urgent: true },
   closed: { title: "دفعة على طلب ملغي — اردد المبلغ", urgent: true },
   second_charge: { title: "دفعة ثانية على طلب مدفوع — راجع واسترد", urgent: true },
   order_missing: { title: "دفعة على طلب غير موجود — اردد المبلغ", urgent: true },

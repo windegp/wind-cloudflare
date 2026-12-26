@@ -78,7 +78,8 @@ export async function POST(request) {
   // محاولة بطاقة، أو محاولة استُبدلت بطلب COD: رجوع موقّع ناجح على الثانية
   // دفعة كارت متأخرة، تُعالج بعد التحقق من التوقيع والمبلغ.
   const cardAttempt = stored.paymentMethod === "card";
-  if (!["pending_payment", "paid"].includes(stored.status)) return unverified();
+  // محاولة COD حالتها "confirmed": قيد الحالة يخص البطاقة وحدها.
+  if (cardAttempt && !["pending_payment", "paid"].includes(stored.status)) return unverified();
 
   // رجوع يخصّ طلبًا آخر لا يُصدَّق لهذا الطلب.
   if (params.merchantOrderId !== orderId) return unverified();
@@ -122,7 +123,8 @@ export async function POST(request) {
     // طلب صار COD بعد محاولة بطاقة: لا إنشاء طلب ولا عدّادات — شبكة الأمان
     // تسجّل الدفعة على الطلب وتُبلغ الأدمن، والعميل يرى نجاحًا فقط لو طُبِّقت.
     const late = await applyLateCardPayment({ orderId, transactionId, amount: receivedAmount, currency: receivedCurrency });
-    if (late.outcome === "applied") {
+    // duplicate: الويب هوك سبق وسجّل نفس العملية.
+    if (late.outcome === "applied" || late.outcome === "duplicate") {
       return NextResponse.json({ status: "paid", total: expectedAmount }, { headers: HEADERS });
     }
     console.error(JSON.stringify({ event: "kashier_return_late_payment", outcome: late.outcome, orderId }));

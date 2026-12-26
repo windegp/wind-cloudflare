@@ -4,7 +4,7 @@
 export const PAYMENT_REVIEW_LABELS = {
   amount_or_currency_mismatch: "مبلغ أو عملة مختلفة — راجع أو اردد",
   transaction_reference_missing: "بدون مرجع عملية — راجع مع كاشير",
-  order_shipped: "الطلب شُحن — أوقف التحصيل أو اردد المبلغ",
+  order_shipped: "الطلب جُهّز أو شُحن — أوقف التحصيل أو اردد المبلغ",
   order_closed: "الطلب ملغي — اردد المبلغ",
   second_successful_transaction: "دفعة ثانية على طلب مدفوع — راجع واسترد",
   order_deleted: "لا يوجد طلب بهذا الرقم — اردد المبلغ",

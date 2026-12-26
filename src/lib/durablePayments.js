@@ -64,6 +64,8 @@ export async function processPaymentReceipt(id, { store = serverOrderStore, now 
       if (event.status === "SUCCESS" && ["APPROVED", "00"].includes(event.responseCode)) {
         const late = await applyLateCardPayment({ orderId: event.orderId, transactionId: event.transactionId,
           amount: event.amount, currency: event.currency, store, now });
+        // تعارض متكرر: لا نغلق الإيصال، فيعيد كاشير الإرسال بدل أن تضيع الدفعة.
+        if (late.outcome === "contention") throw new OrderStoreError("ORDER_WRITE_CONFLICT");
         state = late.outcome === "applied" ? "late_payment_applied" : "late_payment_review";
         reason = late.outcome === "applied" ? "LATE_CARD_PAYMENT_APPLIED" : `LATE_CARD_PAYMENT_${String(late.outcome).toUpperCase()}`;
       } else {
