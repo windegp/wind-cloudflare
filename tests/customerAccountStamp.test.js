@@ -73,17 +73,13 @@ describe("stampAccountLogin", () => {
     expect(store.docs.has(`Customers/${PHONE}`)).toBe(false);
   });
 
-  it("تاريخ موجود وليس قبله طلب: لا كتابة، واستعلام واحد مقيَّد", async () => {
+  it("تاريخ مخزَّن: لا كتابة ولا استعلام طلبات إطلاقًا", async () => {
     const store = memoryStore({ [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-12-23T07:55:40.000Z" } });
     const spy = vi.spyOn(store, "query");
     const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
     expect(result).toEqual({ stamped: false, reason: "already_set" });
-    // استعلام واحد لكل صيغة هاتف، ولا احتياطي بطيء لأن النتيجة فارغة لا مرفوضة.
-    expect(spy.mock.calls.length).toBeLessThanOrEqual(4);
-    const [, options] = spy.mock.calls[0];
-    // عشر قراءات بدل واحدة: أول مستند قد يكون سلة متروكة، وتاريخ الحساب لا يُبنى عليها.
-    expect(options.limit).toBe(10);
-    expect(options.filters[1]).toMatchObject({ field: "Created at", op: "LESS_THAN" });
+    // لا قراءة لطلبات: التاريخ المخزَّن لا يُحرَّك للخلف أبدًا.
+    expect(spy).not.toHaveBeenCalled();
     expect(store.commits).toEqual([]);
   });
 
@@ -169,16 +165,16 @@ describe("تاريخ الحساب من أقدم طلب", () => {
 });
 
 describe("تصحيح ذاتي: تاريخ مخزَّن أحدث من أقدم طلب", () => {
-  it("يُصحَّح إلى تاريخ أقدم طلب ويُكتب مرة واحدة", async () => {
+  it("تاريخ مخزَّن أحدث من أقدم طلب: لا يُصحَّح للخلف (الإخفاء يبقى قائمًا)", async () => {
     const store = memoryStore({
       [`Customers/${PHONE}`]: { Phone: PHONE, accountCreatedAt: "2026-12-23T07:55:40.000Z" },
       "Orders/OLD": { Phone: PHONE, "Created at": "2026-12-22 18:30:00" },
     });
     const result = await stampAccountLogin({ phone: PHONE, now: NOW, store });
-    expect(result).toMatchObject({ stamped: true, corrected: true, id: PHONE });
-    expect(result.accountCreatedAtMs).toBe(Date.parse("2026-12-22T18:30:00"));
-    expect(store.docs.get(`Customers/${PHONE}`).data.accountCreatedAt).toBe(new Date(Date.parse("2026-12-22T18:30:00")).toISOString());
-    expect(store.commits).toHaveLength(1);
+    expect(result).toEqual({ stamped: false, reason: "already_set" });
+    // التاريخ كما هو: الطلب الأقدم يبقى مخفيًا.
+    expect(store.docs.get(`Customers/${PHONE}`).data.accountCreatedAt).toBe("2026-12-23T07:55:40.000Z");
+    expect(store.commits).toHaveLength(0);
   });
 
   it("تاريخ مخزَّن أقدم من كل الطلبات: لا يُلمس", async () => {
