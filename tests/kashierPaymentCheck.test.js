@@ -201,3 +201,17 @@ describe("المسار التشخيصي", () => {
     expect(JSON.stringify(body)).not.toContain("ksk_live_secret");
   });
 });
+
+describe("دفع أكده كاشير لا يُستبدل أبدًا", () => {
+  const paid = { outcome: "paid", transactionId: "TX-1", amount: 1250, currency: "EGP" };
+
+  it.each([
+    ["مبلغ مختلف", { ...paid, amount: 900 }, { ok: true }],
+    ["تعذّر إنشاء الطلب المدفوع", paid, { ok: false, reason: "WRITE_CONFLICT" }],
+  ])("%s: يُرفض التحويل إلى COD", async (_name, lookup, applied) => {
+    mocks.lookupKashierOrder.mockResolvedValue(lookup);
+    mocks.ensurePaidOrder.mockResolvedValue(applied);
+    await expect(run()).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    expect(docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`).paymentMethod).toBe("card");
+  });
+});

@@ -142,6 +142,12 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
           }
         }
       }
+      // كاشير أكّد دفعًا ولم نستطع تطبيقه: لا استبدال أبدًا، ولا تسقط بمرور المهلة.
+      if (check.outcome === "paid") {
+        console.error(JSON.stringify({ event: "kashier_paid_not_applied", orderId }));
+        fail("PAYMENT_VERIFICATION_PENDING", 409,
+          "تم رصد عملية دفع على هذا الطلب. لا تكرر الدفع، وتواصل معنا لتأكيد طلبك.");
+      }
       // نتيجة غير معروفة تقفل الاستبدال **خلال** مهلة السماح فقط؛ بعدها
       // تُعدّ المحاولة ميتة فيكمل العميل (وإلا بقي محبوسًا للأبد). العمر من
       // createdAt السيرفري للمحاولة. وEXPIRED ميتة فورًا مهما كان العمر.
