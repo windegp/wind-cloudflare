@@ -34,14 +34,14 @@ export default function CartDrawer() {
                     </svg>
                   </div>
                   {cartItems.length > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 bg-[#1A1A1A] text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
+                    <span className="absolute -top-1.5 -right-1.5 bg-[#1A1A1A] text-white text-[12px] font-bold w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
                       {cartItems.reduce((acc, i) => acc + i.qty, 0)}
                     </span>
                   )}
                 </div>
                 <div>
-                  <h2 className="font-black text-gray-900 text-base leading-tight">حقيبة التسوق</h2>
-                  <p className="text-[11px] text-gray-400 font-medium">
+                  <h2 className="font-bold text-gray-900 text-base leading-tight">حقيبة التسوق</h2>
+                  <p className="text-[12px] text-gray-400 font-medium">
                     {cartItems.length === 0 ? 'لا توجد منتجات' : `${cartItems.length} ${cartItems.length === 1 ? 'منتج' : 'منتجات'}`}
                   </p>
                 </div>
@@ -73,7 +73,7 @@ export default function CartDrawer() {
                   <p className="text-xs text-gray-400 mb-6">ابدأ بإضافة بعض الأناقة!</p>
                   <button
                     onClick={toggleCart}
-                    className="btn btn-primary px-8 py-2.5 rounded-lg font-black text-sm"
+                    className="btn btn-primary px-8 py-2.5 rounded-lg font-bold text-sm"
                   >
                     تسوق الآن
                   </button>
@@ -102,12 +102,12 @@ export default function CartDrawer() {
                           {/* Size + Color badges */}
                           <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                             {item.selectedSize && (
-                              <span className="text-[10px] font-bold text-gray-500 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-md">
+                              <span className="text-[12px] font-bold text-gray-500 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-md">
                                 {item.selectedSize}
                               </span>
                             )}
                             {item.selectedColor && (
-                              <span className="text-[10px] font-bold text-gray-500 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-md flex items-center gap-1">
+                              <span className="text-[12px] font-bold text-gray-500 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-md flex items-center gap-1">
                                 {/* Color dot */}
                                 <span
                                   style={{
@@ -137,7 +137,7 @@ export default function CartDrawer() {
 
                       {/* Price + Qty */}
                       <div className="flex items-center justify-between mt-2">
-                        <p className="font-black text-gray-900 text-sm">
+                        <p className="font-bold text-gray-900 text-sm">
                           {item.price * item.qty}
                           <span className="text-xs font-medium text-gray-400 mr-1">ج.م</span>
                         </p>
@@ -149,7 +149,7 @@ export default function CartDrawer() {
                           >
                             −
                           </button>
-                          <span className="px-2 text-xs font-black text-gray-800 min-w-[22px] text-center">
+                          <span className="px-2 text-xs font-bold text-gray-800 min-w-[22px] text-center">
                             {item.qty}
                           </span>
                           <button
@@ -175,15 +175,15 @@ export default function CartDrawer() {
                 {/* Subtotal row */}
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-sm text-gray-500 font-medium">المجموع الفرعي</span>
-                  <span className="font-black text-gray-900 text-base">{subtotal} <span className="text-xs font-medium text-gray-400">ج.م</span></span>
+                  <span className="font-bold text-gray-900 text-base">{subtotal} <span className="text-xs font-medium text-gray-400">ج.م</span></span>
                 </div>
-                <p className="text-[10px] text-gray-400 mb-4">سيتم احتساب مصاريف الشحن عند إتمام الطلب</p>
+                <p className="text-[12px] text-gray-400 mb-4">سيتم احتساب مصاريف الشحن عند إتمام الطلب</p>
 
                 {/* Checkout CTA */}
                 <Link
                   href="/checkout"
                   onClick={toggleCart}
-                  className="btn btn-primary block w-full text-center font-black py-3.5 rounded-xl text-base shadow-sm"
+                  className="btn btn-primary block w-full text-center font-bold py-3.5 rounded-xl text-base shadow-sm"
                 >
                   إتمام الطلب — {subtotal} ج.م
                 </Link>

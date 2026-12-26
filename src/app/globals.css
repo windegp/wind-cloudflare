@@ -13,16 +13,15 @@ html {
   --wind-gold: #1A1A1A;    /* أسود - تم استبدال الذهبي بالأسود */
   --wind-text: #1A1A1A;
   --wind-sub: #888888;     /* رمادي النصوص الفرعية */
-  --font-cairo: 'Cairo', system-ui, sans-serif;
-  --font-tajawal: 'Tajawal', system-ui, sans-serif;
+  /* --font-store / --font-admin are injected by next/font (layout.js / admin/layout.js) */
 }
 
 body {
   background-color: var(--wind-bg);
   color: var(--wind-text);
-  font-family: var(--font-cairo), sans-serif !important; 
+  font-family: var(--font-store), system-ui, sans-serif !important; 
   margin: 0;
-  line-height: 1.4;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -596,4 +595,17 @@ html {
   margin: 11px 0 0;
   color: var(--wa-muted);
   font-size: 0.86rem;
+}
+
+/* WIND typography system (2026-12-26): store = IBM Plex Sans Arabic, admin = Rubik */
+.admin-typography, .admin-typography * {
+  font-family: var(--font-admin), system-ui, sans-serif;
+}
+.admin-typography table, .admin-typography .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Arabic script: letter-spacing disconnects joined letters — keep it for Latin only */
+[dir="rtl"] *:not([dir="ltr"]):not([dir="ltr"] *) {
+  letter-spacing: normal !important;
 }

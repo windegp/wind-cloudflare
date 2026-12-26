@@ -93,19 +93,19 @@ export default function CustomerDetailsPage() {
   return (
     <div className="min-h-screen bg-[#f4f6f8] p-4 sm:p-8 font-sans text-[#202223]" dir="rtl">
       <div className="max-w-6xl mx-auto">
-        <button onClick={() => router.back()} className="mb-8 flex items-center gap-2 text-xs font-black text-gray-400 hover:text-[#008060] transition-colors group"><div className="p-2 bg-white rounded-lg border group-hover:border-[#008060]"><ArrowRight size={16}/></div> العودة لقائمة العملاء</button>
+        <button onClick={() => router.back()} className="mb-8 flex items-center gap-2 text-xs font-bold text-gray-400 hover:text-[#008060] transition-colors group"><div className="p-2 bg-white rounded-lg border group-hover:border-[#008060]"><ArrowRight size={16}/></div> العودة لقائمة العملاء</button>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-1 space-y-6">
             <div className="bg-white rounded-3xl border border-gray-200 p-8 text-center shadow-sm">
               <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 text-[#008060]"><Users size={40} /></div>
-              <h2 className="text-2xl font-black">{customer['First Name']} {customer['Last Name']}</h2>
+              <h2 className="text-2xl font-bold">{customer['First Name']} {customer['Last Name']}</h2>
               
               <div className="space-y-6 pt-6 mt-6 border-t border-gray-100 text-right">
                 <div className="flex gap-4">
                   <div className="w-10 h-10 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center shrink-0"><Mail size={18}/></div>
                   <div className="overflow-hidden">
-                    <p className="text-[10px] text-gray-400 font-bold uppercase mb-1">البريد الإلكتروني</p>
+                    <p className="text-[12px] text-gray-400 font-bold uppercase mb-1">البريد الإلكتروني</p>
                     <p className="text-sm font-bold font-mono truncate" dir="ltr">{displayEmail || 'لا يوجد بريد إلكتروني'}</p>
                   </div>
                 </div>
@@ -113,18 +113,18 @@ export default function CustomerDetailsPage() {
                 <div className="flex gap-4">
                   <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center shrink-0"><Phone size={18}/></div>
                   <div>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase mb-1">رقم الهاتف</p>
-                    <p className="text-sm font-black tracking-widest" dir="ltr">{customer.Phone || customer['Default Address Phone'] || 'غير متوفر'}</p>
+                    <p className="text-[12px] text-gray-400 font-bold uppercase mb-1">رقم الهاتف</p>
+                    <p className="text-sm font-bold tracking-widest" dir="ltr">{customer.Phone || customer['Default Address Phone'] || 'غير متوفر'}</p>
                   </div>
                 </div>
 
                 <div className="flex gap-4">
                   <div className="w-10 h-10 bg-green-50 text-green-600 rounded-xl flex items-center justify-center shrink-0"><MapPin size={18}/></div>
                   <div>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase mb-1">العنوان التفصيلي</p>
+                    <p className="text-[12px] text-gray-400 font-bold uppercase mb-1">العنوان التفصيلي</p>
                     <p className="text-xs font-bold leading-relaxed text-gray-800">
                       {customer['Default Address Address1'] || 'لم يتم تسجيل عنوان تفصيلي'}
-                      {customer['Default Address City'] && <span className="block mt-1 text-[10px] text-gray-500">{customer['Default Address City']}</span>}
+                      {customer['Default Address City'] && <span className="block mt-1 text-[12px] text-gray-500">{customer['Default Address City']}</span>}
                     </p>
                   </div>
                 </div>
@@ -132,13 +132,13 @@ export default function CustomerDetailsPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[10px] text-gray-400 font-bold mb-2">عدد الطلبات</p><p className="text-2xl font-black">{customer['Total Orders'] || 0}</p></div>
-               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[10px] text-gray-400 font-bold mb-2">إجمالي الصرف</p><p className="text-xl font-black text-[#008060]">{customer['Total Spent'] || 0} ج</p></div>
+               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">عدد الطلبات</p><p className="text-2xl font-bold">{customer['Total Orders'] || 0}</p></div>
+               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">إجمالي الصرف</p><p className="text-xl font-bold text-[#008060]">{customer['Total Spent'] || 0} ج</p></div>
             </div>
           </div>
 
           <div className="lg:col-span-2 bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden">
-             <div className="p-6 border-b border-gray-50 bg-gray-50/30 flex justify-between items-center"><h3 className="font-black flex items-center gap-2"><ShoppingBag size={20} className="text-[#008060]"/> سجل المشتريات</h3><span className="text-xs font-bold text-gray-400">({orders.length}) طلب</span></div>
+             <div className="p-6 border-b border-gray-50 bg-gray-50/30 flex justify-between items-center"><h3 className="font-bold flex items-center gap-2"><ShoppingBag size={20} className="text-[#008060]"/> سجل المشتريات</h3><span className="text-xs font-bold text-gray-400">({orders.length}) طلب</span></div>
              <div className="divide-y divide-gray-50">
                 {orders.length > 0 ? orders.map((o) => {
                   const isWind = o.data_source === 'WIND_Web';
@@ -153,12 +153,12 @@ export default function CustomerDetailsPage() {
                          onClick={() => router.push(`/admin/orders/${encodeURIComponent(orderLink)}`)}>
                       <div className="w-16 h-16 rounded-2xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden shadow-sm">{o.productImage ? <img src={o.productImage} className="w-full h-full object-cover group-hover:scale-105 transition-transform" /> : <div className="w-full h-full flex items-center justify-center text-gray-300"><Package size={24}/></div>}</div>
                       <div className="flex-1">
-                        <p className="text-sm font-black text-[#005bd3] group-hover:underline">#{orderLink}</p>
-                        <p className="text-[11px] text-gray-500 mt-1 font-bold line-clamp-1">{displayProductName}</p>
+                        <p className="text-sm font-bold text-[#005bd3] group-hover:underline">#{orderLink}</p>
+                        <p className="text-[12px] text-gray-500 mt-1 font-bold line-clamp-1">{displayProductName}</p>
                       </div>
                       <div className="text-left shrink-0">
-                        <p className="text-md font-black">{o.Total} EGP</p>
-                        <p className={`text-[9px] font-black px-2 py-0.5 rounded-full mt-1 uppercase text-center ${isAbandoned ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                        <p className="text-md font-bold">{o.Total} EGP</p>
+                        <p className={`text-[12px] font-bold px-2 py-0.5 rounded-full mt-1 uppercase text-center ${isAbandoned ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                           {isAbandoned ? 'سلة متروكة' : o['Financial Status']}
                         </p>
                       </div>

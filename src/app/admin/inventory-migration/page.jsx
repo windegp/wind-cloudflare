@@ -574,7 +574,7 @@ export default function InventoryMigrationPage() {
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-2">
             <span className="text-2xl">📦</span>
-            <h1 className="text-2xl font-black text-white">
+            <h1 className="text-2xl font-bold text-white">
               WIND <span className="text-yellow-400">Inventory Migration</span>
             </h1>
           </div>
@@ -607,7 +607,7 @@ export default function InventoryMigrationPage() {
               key={step.num}
               className="bg-[#1a1a1a] border border-[#333] rounded-xl p-4"
             >
-              <div className="text-yellow-400 font-black text-lg mb-1">
+              <div className="text-yellow-400 font-bold text-lg mb-1">
                 {step.num}
               </div>
               <div className="text-white font-bold text-xs mb-1">

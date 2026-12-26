@@ -279,7 +279,7 @@ mergedProduct;
         onMouseLeave={() => setIsHovered(false)}
       >
         <div className="relative aspect-4-5 bg-[#EFEFEF] overflow-hidden cursor-pointer" onClick={handleOpenQuickView}>
-          {discount && <div className="absolute top-2.5 right-2.5 z-20 bg-[#E04040] text-white text-[11px] font-semibold px-2.5 py-1 rounded-full shadow-sm font-cairo">تخفيض</div>}
+          {discount && <div className="absolute top-2.5 right-2.5 z-20 bg-[#E04040] text-white text-[12px] font-semibold px-2.5 py-1 rounded-full shadow-sm font-store">تخفيض</div>}
           <Link href={productLink} className="block w-full h-full" onClick={(e) => e.stopPropagation()}>
             <div className="relative w-full h-full">
               <img
@@ -315,16 +315,16 @@ mergedProduct;
         </div>
 
         <div className="flex flex-col text-right px-1 pb-6 mt-4">
-          <span className="text-[#888888] text-[11px] font-bold tracking-widest mb-2 font-tajawal">{smartCategoryText}</span>
+          <span className="text-[#888888] text-[12px] font-bold tracking-widest mb-2 font-store">{smartCategoryText}</span>
           <Link href={productLink}>
-            <h3 className="text-[#1A1A1A] text-[14px] md:text-[15px] font-semibold line-clamp-1 hover:text-[#888] transition-colors mb-1.5 font-cairo">{title}</h3>
+            <h3 className="text-[#1A1A1A] text-[14px] md:text-[15px] font-semibold line-clamp-1 hover:text-[#888] transition-colors mb-1.5 font-store">{title}</h3>
           </Link>
 
           {reviewsData.count > 0 && (
             <div className="flex items-center justify-end w-full mb-3 mt-[-2px]" dir="ltr">
               <div className="flex items-center gap-1.5 cursor-pointer group" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setReviewsModalCardOpen(true); }}>
                 <span className="text-[#888888] text-[12px] mt-0.5 underline decoration-gray-300 underline-offset-4 transition-colors font-medium">({reviewsData.count})</span>
-                <span className="text-[#1A1A1A] text-[13px] font-bold mt-0.5 font-cairo">{reviewsData.rating}</span>
+                <span className="text-[#1A1A1A] text-[13px] font-bold mt-0.5 font-store">{reviewsData.rating}</span>
                 <div className="flex items-center gap-[2px]">
                   {[0, 1, 2, 3, 4].map((i) => (
                     <Star key={i} className={`w-3.5 h-3.5 group-hover:scale-110 transition-transform ${i < fullStarsCount ? 'text-[#E8A500] fill-[#E8A500]' : 'text-gray-300 fill-gray-300'}`} />
@@ -335,8 +335,8 @@ mergedProduct;
           )}
 
           <div className="flex items-baseline gap-2 mb-4">
-            <span className="font-normal text-[14px] font-cairo" style={{ color: discount ? '#E04040' : '#1A1A1A' }}>{displayPrice} ج.م</span>
-            {displayOldPrice && discount && <span className="text-gray-400 text-[14px] line-through font-normal font-cairo">{displayOldPrice} ج.م</span>}
+            <span className="font-normal text-[14px] font-store" style={{ color: discount ? '#E04040' : '#1A1A1A' }}>{displayPrice} ج.م</span>
+            {displayOldPrice && discount && <span className="text-gray-400 text-[14px] line-through font-normal font-store">{displayOldPrice} ج.م</span>}
           </div>
 
           {productDisplayOffers.length > 0 && (
@@ -350,7 +350,7 @@ mergedProduct;
                       "border-r-[#315F51] bg-[#EAF4F0] text-[#315F51]",
                     ][index % 3]
                   }`}>
-                    <p className="text-[10px] md:text-[11px] font-bold leading-relaxed">
+                    <p className="text-[12px] md:text-[12px] font-bold leading-relaxed">
                       {offer.displayText || offer.name || "عرض خاص"}
                     </p>
                   </div>
@@ -379,7 +379,7 @@ mergedProduct;
               })}
               {remainingColorsCount > 0 && (
                 <div className="ml-1 flex items-center justify-center cursor-pointer transition-colors" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsQuickViewOpen(true); }}>
-                  <span className="text-[13px] md:text-[14px] text-gray-500 font-semibold hover:text-[#1A1A1A] font-tajawal" dir="ltr">+{remainingColorsCount}</span>
+                  <span className="text-[13px] md:text-[14px] text-gray-500 font-semibold hover:text-[#1A1A1A] font-store" dir="ltr">+{remainingColorsCount}</span>
                 </div>
               )}
             </div>
@@ -393,7 +393,7 @@ mergedProduct;
         <div className="fixed inset-0 z-[1000000] flex items-end md:items-center justify-center bg-black/50 backdrop-blur-sm p-0 md:p-4" dir="rtl">
           <div className="bg-white w-full md:max-w-xl rounded-t-2xl md:rounded-2xl border border-[#EAEAEA] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
             <div className="p-4 border-b border-[#EAEAEA] flex justify-between items-center bg-[#FAF9F6] sticky top-0 z-10">
-              <h3 className="font-black text-lg text-[#1A1A1A] flex items-center gap-2"><div className="w-[4px] h-[20px] bg-[#1A1A1A] rounded-full"></div> تقييمات العملاء</h3>
+              <h3 className="font-bold text-lg text-[#1A1A1A] flex items-center gap-2"><div className="w-[4px] h-[20px] bg-[#1A1A1A] rounded-full"></div> تقييمات العملاء</h3>
               <button onClick={() => setReviewsModalCardOpen(false)} className="bg-white border border-[#EAEAEA] hover:bg-gray-100 p-1.5 rounded-full text-gray-500 transition-colors shadow-sm"><X size={20} /></button>
             </div>
             <div className="p-0 overflow-y-auto" dir="rtl"><ProductReviews productHandle={handle || String(id)} /></div>

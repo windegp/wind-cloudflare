@@ -262,7 +262,7 @@ export default function ProductPicker({ initial = null, onSelect, onClose }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-          <h3 className="font-black text-base text-gray-900">
+          <h3 className="font-bold text-base text-gray-900">
             {initial ? "تغيير اللون / المقاس" : "إضافة منتج"}
           </h3>
           <button
@@ -394,15 +394,15 @@ export default function ProductPicker({ initial = null, onSelect, onClose }) {
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="w-9 h-9 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
+                    className="w-9 h-9 border border-gray-300 rounded-lg font-bold text-gray-700 hover:bg-gray-50"
                   >
                     −
                   </button>
-                  <span className="w-10 text-center text-sm font-black">{quantity}</span>
+                  <span className="w-10 text-center text-sm font-bold">{quantity}</span>
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.min(100, q + 1))}
-                    className="w-9 h-9 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
+                    className="w-9 h-9 border border-gray-300 rounded-lg font-bold text-gray-700 hover:bg-gray-50"
                   >
                     +
                   </button>

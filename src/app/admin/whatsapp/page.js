@@ -530,7 +530,7 @@ export default function WhatsappRepliesPage() {
             <MessageSquare className="text-[#008060]" size={22} />
           </div>
           <div>
-            <h1 className="text-xl font-black text-[#202223]">ردود واتساب</h1>
+            <h1 className="text-xl font-bold text-[#202223]">ردود واتساب</h1>
             <p className="text-sm text-gray-500">
               رسائل تأكيد الطلبات وردود العملاء عليها، وكل رد مرتبط بصاحبه
               وطلبه. يظهر اسم العميل وحالة الرد في القائمة، ويمكن الضغط على
@@ -552,19 +552,19 @@ export default function WhatsappRepliesPage() {
       {!loading && !error && (conversations.length > 0 || archivedThreads.length > 0) && (
         <div className="grid grid-cols-3 gap-3 mb-5">
           <div className="bg-white rounded-2xl border border-gray-200 p-4">
-            <p className="text-2xl font-black text-[#202223]">
+            <p className="text-2xl font-bold text-[#202223]">
               {stats.total}
             </p>
             <p className="text-sm text-gray-500">إجمالي المحادثات</p>
           </div>
           <div className="bg-white rounded-2xl border border-gray-200 p-4">
-            <p className="text-2xl font-black text-amber-700">
+            <p className="text-2xl font-bold text-amber-700">
               {stats.waiting}
             </p>
             <p className="text-sm text-gray-500">في انتظار الرد</p>
           </div>
           <div className="bg-white rounded-2xl border border-gray-200 p-4">
-            <p className="text-2xl font-black text-green-700">
+            <p className="text-2xl font-bold text-green-700">
               {stats.confirmed}
             </p>
             <p className="text-sm text-gray-500">تم التأكيد</p>
@@ -765,12 +765,12 @@ export default function WhatsappRepliesPage() {
                       />
                     </span>
                   )}
-                  <span className="w-10 h-10 rounded-full bg-[#008060] text-white flex items-center justify-center font-black text-lg shrink-0">
+                  <span className="w-10 h-10 rounded-full bg-[#008060] text-white flex items-center justify-center font-bold text-lg shrink-0">
                     {initial}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black text-[#202223]">
+                      <span className="font-bold text-[#202223]">
                         {conv.customerName || "اسم غير معروف"}
                       </span>
                       <span
@@ -830,7 +830,7 @@ export default function WhatsappRepliesPage() {
                   </span>
                   {conv.unread > 0 && (
                     <span
-                      className="shrink-0 min-w-6 h-6 px-1.5 rounded-full bg-[#008060] text-white text-xs font-black flex items-center justify-center"
+                      className="shrink-0 min-w-6 h-6 px-1.5 rounded-full bg-[#008060] text-white text-xs font-bold flex items-center justify-center"
                       aria-label={`${conv.unread} رسالة غير مقروءة`}
                       title={`${conv.unread} رسالة غير مقروءة`}
                     >
@@ -851,7 +851,7 @@ export default function WhatsappRepliesPage() {
                     {conv.order ? (
                       <section>
                         <div className="flex items-center gap-2 mb-2">
-                          <h3 className="font-black text-[#202223]">
+                          <h3 className="font-bold text-[#202223]">
                             الطلب {conv.order.label}
                           </h3>
                           {conv.order.number != null && (
@@ -899,7 +899,7 @@ export default function WhatsappRepliesPage() {
                             ))}
                           </ul>
                         )}
-                        <p className="text-sm font-black text-[#202223]">
+                        <p className="text-sm font-bold text-[#202223]">
                           الإجمالي {formatMoney(conv.order.total)}
                         </p>
                         <p className="text-sm text-gray-600">
@@ -1075,7 +1075,7 @@ export default function WhatsappRepliesPage() {
             className="bg-white rounded-2xl border border-gray-200 p-6 max-w-md w-full"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-black text-lg text-[#202223] mb-2">
+            <h2 className="font-bold text-lg text-[#202223] mb-2">
               {deleteTarget.kind === "bulk"
                 ? `حذف ${countLabel(deleteTarget.count)}؟`
                 : "حذف هذه المحادثة؟"}

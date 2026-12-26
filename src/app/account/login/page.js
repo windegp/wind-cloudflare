@@ -204,7 +204,7 @@ export default function AccountLoginPage() {
             type="button"
             onClick={resendCode}
             disabled={busy || cooldown > 0}
-            className="w-full rounded-xl border border-[#E0E0E0] px-4 py-3 text-[13px] font-black text-[#111] disabled:cursor-default disabled:border-[#EFEFEF] disabled:text-[#AAA]"
+            className="w-full rounded-xl border border-[#E0E0E0] px-4 py-3 text-[13px] font-bold text-[#111] disabled:cursor-default disabled:border-[#EFEFEF] disabled:text-[#AAA]"
           >
             {cooldown > 0 ? `إعادة إرسال الكود بعد ${cooldown} ثانية` : "إعادة إرسال الكود"}
           </button>

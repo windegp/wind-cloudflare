@@ -562,12 +562,12 @@ export default function OrderDetailsPage() {
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black text-[#202223]">
+                <h1 className="text-xl sm:text-2xl font-bold text-[#202223]">
                   {orderDisplayLabel(order, id)}
                 </h1>
 
                 {isWind && (
-                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-md bg-gray-100 text-gray-600 border border-gray-200">
+                  <span className="text-[12px] font-bold px-2.5 py-1 rounded-md bg-gray-100 text-gray-600 border border-gray-200">
                     WIND Web
                   </span>
                 )}
@@ -641,7 +641,7 @@ export default function OrderDetailsPage() {
         {/* تنبيه السلة المتروكة */}
         {isAbandoned && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl overflow-hidden mb-5">
-            <div className="bg-amber-400 text-amber-950 px-4 py-2.5 font-black text-sm">
+            <div className="bg-amber-400 text-amber-950 px-4 py-2.5 font-bold text-sm">
               هذا الطلب سلة متروكة
             </div>
             <div className="p-4 text-sm text-amber-900">
@@ -692,10 +692,10 @@ export default function OrderDetailsPage() {
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
               <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
                 <div>
-                  <h2 className="font-black text-sm text-gray-900">
+                  <h2 className="font-bold text-sm text-gray-900">
                     تجهيز الطلب
                   </h2>
-                  <p className="text-[11px] text-gray-500 mt-1">
+                  <p className="text-[12px] text-gray-500 mt-1">
                     المنتجات والكميات والأصناف المختارة
                   </p>
                 </div>
@@ -748,10 +748,10 @@ export default function OrderDetailsPage() {
                                 {productName}
                               </p>
                               {product.isFree === true && (
-                                <p className="text-[11px] font-semibold text-emerald-700 mt-1">هدية مجانية من العرض</p>
+                                <p className="text-[12px] font-semibold text-emerald-700 mt-1">هدية مجانية من العرض</p>
                               )}
                               {product.isCustomerChoiceGiftSelection === true && product.isFree !== true && (
-                                <p className="text-[11px] font-semibold text-gray-500 mt-1">اختيار ضمن العرض</p>
+                                <p className="text-[12px] font-semibold text-gray-500 mt-1">اختيار ضمن العرض</p>
                               )}
 
                               {variants.length > 0 && (
@@ -779,11 +779,11 @@ export default function OrderDetailsPage() {
                               </p>
                             )}
 
-                            <p className="text-sm font-black text-gray-900">
+                            <p className="text-sm font-bold text-gray-900">
                               {money(price)}
                             </p>
 
-                            <p className="text-[11px] text-gray-500 mt-1">
+                            <p className="text-[12px] text-gray-500 mt-1">
                               الإجمالي: {money(price * quantity)}
                             </p>
                           </div>
@@ -799,10 +799,10 @@ export default function OrderDetailsPage() {
             {/* ملخص المدفوعات */}
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b border-gray-100">
-                <h2 className="font-black text-sm text-gray-900">
+                <h2 className="font-bold text-sm text-gray-900">
                   المدفوعات
                 </h2>
-                <p className="text-[11px] text-gray-500 mt-1">
+                <p className="text-[12px] text-gray-500 mt-1">
                   ملخص المبالغ وحالة الدفع
                 </p>
               </div>
@@ -842,8 +842,8 @@ export default function OrderDetailsPage() {
                 </div>
 
                 <div className="border-t border-gray-200 pt-4 mt-2 flex justify-between items-center gap-4">
-                  <span className="text-base font-black text-gray-900">الإجمالي</span>
-                  <span className="text-xl font-black text-gray-900">{money(totalAmount)}</span>
+                  <span className="text-base font-bold text-gray-900">الإجمالي</span>
+                  <span className="text-xl font-bold text-gray-900">{money(totalAmount)}</span>
                 </div>
 
                 <div className="flex justify-between gap-4 text-xs">
@@ -876,7 +876,7 @@ export default function OrderDetailsPage() {
             {/* السجل الزمني */}
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b border-gray-100">
-                <h2 className="font-black text-sm text-gray-900">السجل الزمني</h2>
+                <h2 className="font-bold text-sm text-gray-900">السجل الزمني</h2>
               </div>
 
               <div className="p-5">
@@ -904,8 +904,8 @@ export default function OrderDetailsPage() {
             {Array.isArray(order.editHistory) && order.editHistory.length > 0 && (
               <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
                 <div className="px-5 py-4 border-b border-gray-100">
-                  <h2 className="font-black text-sm text-gray-900">سجل التعديلات</h2>
-                  <p className="text-[11px] text-gray-500 mt-1">
+                  <h2 className="font-bold text-sm text-gray-900">سجل التعديلات</h2>
+                  <p className="text-[12px] text-gray-500 mt-1">
                     كل تعديل على الطلب — من عدّل، ومتى، وماذا تغيّر
                   </p>
                 </div>
@@ -964,7 +964,7 @@ export default function OrderDetailsPage() {
 
             {/* الملاحظات */}
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm p-5">
-              <h2 className="font-black text-sm text-gray-900 mb-3">
+              <h2 className="font-bold text-sm text-gray-900 mb-3">
                 ملاحظات الطلب
               </h2>
 
@@ -981,7 +981,7 @@ export default function OrderDetailsPage() {
 
             {/* التفاصيل الإضافية */}
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm p-5">
-              <h2 className="font-black text-sm text-gray-900 mb-4">
+              <h2 className="font-bold text-sm text-gray-900 mb-4">
                 تفاصيل إضافية
               </h2>
 
@@ -989,7 +989,7 @@ export default function OrderDetailsPage() {
                 <div className="space-y-3">
                   {additionalDetails.map(([label, value]) => (
                     <div key={label}>
-                      <p className="text-[11px] text-gray-500 mb-1">{label}</p>
+                      <p className="text-[12px] text-gray-500 mb-1">{label}</p>
                       <p className="text-xs font-bold text-gray-800 break-words">
                         {String(value)}
                       </p>
@@ -1005,13 +1005,13 @@ export default function OrderDetailsPage() {
 
             {/* العميل */}
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm p-5">
-              <h2 className="font-black text-sm text-gray-900 mb-4 flex items-center gap-2">
+              <h2 className="font-bold text-sm text-gray-900 mb-4 flex items-center gap-2">
                 <User size={15} />
                 العميل
               </h2>
 
                             <div className="flex items-center justify-between gap-2 mb-3">
-                <p className="text-sm font-black text-blue-700">
+                <p className="text-sm font-bold text-blue-700">
                   {customerName}
                 </p>
                 <CopyButton value={customerName} label="اسم العميل" />
@@ -1019,7 +1019,7 @@ export default function OrderDetailsPage() {
 
               <div className="space-y-3">
                                 <div>
-                  <p className="text-[11px] text-gray-500 mb-1">البريد الإلكتروني</p>
+                  <p className="text-[12px] text-gray-500 mb-1">البريد الإلكتروني</p>
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-gray-800 break-all" dir="ltr">
                       {order.Email || 'غير مسجل'}
@@ -1031,7 +1031,7 @@ export default function OrderDetailsPage() {
                 </div>
 
                                 <div>
-                  <p className="text-[11px] text-gray-500 mb-1">رقم الهاتف</p>
+                  <p className="text-[12px] text-gray-500 mb-1">رقم الهاتف</p>
                   <div className="flex items-center justify-between gap-2">
                     {customerPhone ? (
                       <a
@@ -1054,7 +1054,7 @@ export default function OrderDetailsPage() {
 
                                 {alternatePhone && (
                   <div>
-                    <p className="text-[11px] text-gray-500 mb-1">الهاتف البديل</p>
+                    <p className="text-[12px] text-gray-500 mb-1">الهاتف البديل</p>
                     <div className="flex items-center justify-between gap-2">
                       <a
                         href={`tel:${String(alternatePhone).replace(/[^\d+]/g, '')}`}
@@ -1073,7 +1073,7 @@ export default function OrderDetailsPage() {
 
             {/* عنوان الشحن */}
             <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm p-5">
-              <h2 className="font-black text-sm text-gray-900 mb-4 flex items-center gap-2">
+              <h2 className="font-bold text-sm text-gray-900 mb-4 flex items-center gap-2">
                 <MapPin size={15} />
                 عنوان الشحن
               </h2>

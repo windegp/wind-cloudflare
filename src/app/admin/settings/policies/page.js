@@ -140,7 +140,7 @@ export default function SettingsPolicies() {
       <div className="max-w-5xl mx-auto">
         <header className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-2xl font-black flex items-center gap-2">
+            <h1 className="text-2xl font-bold flex items-center gap-2">
               <Settings className="text-[#008060]" /> إعدادات السياسات
             </h1>
             <p className="text-gray-500 text-sm font-bold">تحكم في محتوى الصفحات القانونية باستخدام HTML</p>
@@ -175,7 +175,7 @@ export default function SettingsPolicies() {
           <div className="md:col-span-3 p-6">
             {activeTab === 'refund-policy' && (
               <div className="mb-6 p-4 bg-gray-50 rounded-2xl border border-gray-200">
-                <label className="block text-xs font-black text-gray-500 mb-2 uppercase tracking-widest">
+                <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-widest">
                   عدد أيام الاسترجاع (Structured Data لجوجل)
                 </label>
                 <div className="flex items-center gap-3">
@@ -201,13 +201,13 @@ export default function SettingsPolicies() {
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-gray-400 mt-2">
+                <p className="text-[12px] text-gray-400 mt-2">
                   هذا الرقم يُستخدم في بيانات الموقع المهيكلة لجوجل (Structured Data) فقط — حدّثه ليطابق نص السياسة المكتوب أسفل هذا الحقل.
                 </p>
               </div>
             )}
             <div className="flex justify-between items-center mb-4">
-              <span className="text-xs font-black text-gray-400 flex items-center gap-1 uppercase tracking-widest">
+              <span className="text-xs font-bold text-gray-400 flex items-center gap-1 uppercase tracking-widest">
                 <Code2 size={14} /> HTML Editor
               </span>
               <button 

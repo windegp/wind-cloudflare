@@ -87,15 +87,15 @@ export default async function GuidePage({ params }) {
         </picture>
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white">
           <div className="max-w-3xl mx-auto px-4 md:px-8 pb-8 pt-24">
-            <nav className="text-[11px] font-bold font-tajawal mb-3" aria-label="مسار التنقل">
+            <nav className="text-[12px] font-bold font-store mb-3" aria-label="مسار التنقل">
               <Link href="/guides" className="hover:underline underline-offset-4">
                 دليل الشراء
               </Link>
             </nav>
-            <h1 className="text-2xl md:text-4xl font-bold font-cairo leading-snug">
+            <h1 className="text-2xl md:text-4xl font-bold font-store leading-snug">
               {guide.title}
             </h1>
-            <p className="text-[#E5E5E5] text-sm md:text-base leading-[1.85] font-tajawal mt-3 line-clamp-3">
+            <p className="text-[#E5E5E5] text-sm md:text-base leading-[1.85] font-store mt-3 line-clamp-3">
               {guide.excerpt}
             </p>
           </div>
@@ -116,9 +116,9 @@ export default async function GuidePage({ params }) {
         {others.length > 0 && (
           <section className="mt-14" aria-label="مواضيع أخرى">
             <div className="flex items-center justify-between gap-3 bg-[#E9E9E9] px-4 md:px-[18px] py-4 mb-4">
-              <h2 className="text-[#1A1A1A] text-xl font-bold font-cairo">{relatedTitle}</h2>
+              <h2 className="text-[#1A1A1A] text-xl font-bold font-store">{relatedTitle}</h2>
               {relatedSubtitle && (
-                <span className="text-[#777777] text-[11px] font-tajawal">{relatedSubtitle}</span>
+                <span className="text-[#777777] text-[12px] font-store">{relatedSubtitle}</span>
               )}
             </div>
             <div className="grid gap-3.5 md:grid-cols-2">
@@ -141,7 +141,7 @@ export default async function GuidePage({ params }) {
                     />
                   </picture>
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white px-4 pb-4 pt-12">
-                    <h3 className="text-[17px] font-bold font-cairo leading-snug">{other.title}</h3>
+                    <h3 className="text-[17px] font-bold font-store leading-snug">{other.title}</h3>
                     <span className="inline-block mt-3 bg-white text-[#1A1A1A] text-xs font-bold px-[18px] py-2">
                       قراءة الدليل
                     </span>

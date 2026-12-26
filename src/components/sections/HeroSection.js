@@ -138,13 +138,13 @@ export default function HeroSection({ data }) {
             >
               
               {/* ب-1. العنوان الصغير (Tag) - أسود فقط، Bold */}
-              <span className="text-[#1A1A1A] text-xs md:text-sm font-bold tracking-widest uppercase mb-3 block font-tajawal">
+              <span className="text-[#1A1A1A] text-xs md:text-sm font-bold tracking-widest uppercase mb-3 block font-store">
                 {slide.tag || "WIND EXCLUSIVE"}
               </span>
               
               {/* ب-2. النص الرئيسي العريض جداً وضخم (استخدام Cairo ExtraBold) */}
               {/* حجم خط ضخم ومسافة بادئة ضيقة leading-[1.1] تطابق المرجع */}
-              {React.createElement(index === 0 ? 'h1' : 'div', { className: "text-4xl md:text-5xl lg:text-6xl font-black text-[#1A1A1A] mb-8 leading-[1.1] tracking-tighter", style: {fontFamily: "'Cairo', sans-serif"} }, slide.title)}
+              {React.createElement(index === 0 ? 'h1' : 'div', { className: "text-4xl md:text-5xl lg:text-6xl font-semibold text-[#1A1A1A] mb-8 leading-[1.1] tracking-tighter", style: {fontFamily: "var(--font-store), system-ui, sans-serif"} }, slide.title)}
               
               {/* ب-3. الـ 3 نقاط المتغيرة حسب كل صورة مع الدوائر الصغيرة */}
               <div className="flex flex-col gap-3.5 mb-12 pr-1">
@@ -153,7 +153,7 @@ export default function HeroSection({ data }) {
                     {/* الدائرة السوداء الصغيرة - مينيماليست تماماً */}
                     <span className="w-1.5 h-1.5 rounded-full bg-[#1A1A1A] shrink-0"></span>
                     {/* نص النقطة - أسود وبولد */}
-                    <span className="text-[15px] font-bold text-[#1A1A1A] font-tajawal">{feature}</span>
+                    <span className="text-[15px] font-bold text-[#1A1A1A] font-store">{feature}</span>
                   </div>
                 ))}
               </div>
@@ -162,7 +162,7 @@ export default function HeroSection({ data }) {
               <a 
                 href={slide.productLink} 
                 className="inline-flex justify-center items-center bg-[#1A1A1A] text-white px-12 py-4 font-bold text-[13px] tracking-wide hover:bg-[#333] transition-colors duration-300 w-fit rounded-none shadow-md"
-                style={{fontFamily: "'Tajawal', sans-serif"}}
+                style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}
               >
                 {slide.buttonText || "تسوق الإطلالة"}
               </a>
@@ -177,7 +177,7 @@ export default function HeroSection({ data }) {
         
         {/* عنوان القسم محاذي تماماً ليمين الصورة */}
         <div className="flex items-center gap-2.5 mb-5 pt-2">
-          <h2 className="text-[#1A1A1A] text-xl md:text-2xl font-black tracking-tight" style={{fontFamily: "'Cairo', sans-serif"}}>
+          <h2 className="text-[#1A1A1A] text-xl md:text-2xl font-bold tracking-tight" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
             تصفح الأقسام
           </h2>
           <span className="text-black text-2xl mb-1 font-bold">›</span>
@@ -197,7 +197,7 @@ export default function HeroSection({ data }) {
                 href={category.link} 
                 // أبيض وأسود فقط، حواف دائرية كاملة (Pill shape)
                 className="whitespace-nowrap flex items-center gap-1.5 bg-white border border-[#EAEAEA] text-[#1A1A1A] px-6 py-3 rounded-full text-sm font-bold hover:bg-[#1A1A1A] hover:text-white hover:border-[#1A1A1A] transition-all shadow-sm hover:shadow-md"
-                style={{fontFamily: "'Tajawal', sans-serif"}}
+                style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}
               >
                 {category.title}
               </a>

@@ -349,7 +349,7 @@ export default function QuickViewModal({
     <>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;900&family=Tajawal:wght@400;500;700&display=swap');
-        .quick-view-wrapper * { font-family: 'Cairo', sans-serif; }
+        .quick-view-wrapper * { font-family:var(--font-store),system-ui,sans-serif; }
 
         @keyframes qvFadeIn { from { opacity: 0; transform: scale(0.96) translate(-50%, -50%); } to { opacity: 1; transform: scale(1) translate(-50%, -50%); } }
         
@@ -365,8 +365,8 @@ export default function QuickViewModal({
 
         .light-wind-tabs .wind-tabs-container details { background:#FFFFFF!important; border:1px solid #EAEAEA!important; border-radius:12px; margin-bottom:12px; padding:0 16px!important; transition:all .3s; }
         .light-wind-tabs .wind-tabs-container details[open] { border-color:#1A1A1A!important; background:#FAF9F6!important; }
-        .light-wind-tabs .wind-tabs-container summary { color:#1A1A1A!important; border:none!important; padding:16px 0!important; font-family:'Cairo',sans-serif; font-weight:700; font-size: 15px; cursor:pointer; }
-        .light-wind-tabs .wind-tabs-container div { color:#4B5563!important; font-family:'Tajawal',sans-serif; line-height:1.8; padding-bottom: 16px; }
+        .light-wind-tabs .wind-tabs-container summary { color:#1A1A1A!important; border:none!important; padding:16px 0!important; font-family:var(--font-store),system-ui,sans-serif; font-weight:700; font-size: 15px; cursor:pointer; }
+        .light-wind-tabs .wind-tabs-container div { color:#4B5563!important; font-family:var(--font-store),system-ui,sans-serif; line-height:1.8; padding-bottom: 16px; }
       `}</style>
 
       {/* 🌟 تم ربط الـ z-index بالمتغير ليتكيف مع النوافذ الأخرى */}
@@ -386,7 +386,7 @@ export default function QuickViewModal({
                   <button onClick={inlineGalleryNext} className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/50 hover:bg-white/90 text-[#1A1A1A] p-1.5 rounded-full backdrop-blur-sm transition-all opacity-0 group-hover:opacity-100 shadow-sm border border-gray-100/50"><ChevronLeft size={20} /></button>
                   <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-black/50 hover:bg-black/60 transition-colors backdrop-blur-md text-white px-3 py-1 rounded-full z-10" onClick={(e) => e.stopPropagation()}>
                     <button onClick={inlineGalleryPrev} className="p-0.5 hover:scale-110 transition-transform"><ChevronRight size={12} strokeWidth={3} /></button>
-                    <span className="text-[11px] font-bold tracking-widest min-w-[28px] text-center" dir="ltr">{qvGalleryImages.indexOf(qvActiveImage) + 1} / {qvGalleryImages.length}</span>
+                    <span className="text-[12px] font-bold tracking-widest min-w-[28px] text-center" dir="ltr">{qvGalleryImages.indexOf(qvActiveImage) + 1} / {qvGalleryImages.length}</span>
                     <button onClick={inlineGalleryNext} className="p-0.5 hover:scale-110 transition-transform"><ChevronLeft size={12} strokeWidth={3} /></button>
                   </div>
                 </>
@@ -395,14 +395,14 @@ export default function QuickViewModal({
 
             <div className="px-5 pt-4">
               <div className="flex justify-between items-start mb-1 gap-2">
-                <h3 className="text-base font-black text-[#1A1A1A] leading-tight flex-1" style={{fontFamily:"Cairo,sans-serif"}}>{product.title}</h3>
+                <h3 className="text-base font-bold text-[#1A1A1A] leading-tight flex-1" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>{product.title}</h3>
                 {/* بنشيك على الداتا اللي جاية في البروبس أو في الستيت */}
   {(qvReviewsData.count > 0 || product.reviewsCount > 0) && (
     <div onClick={() => setReviewsModalOpen(true)} className="flex items-center gap-1.5 cursor-pointer group mt-0.5">
       <span className="text-[14px] text-gray-500 font-bold mt-1 group-hover:text-[#1A1A1A] transition-colors underline decoration-transparent group-hover:decoration-gray-400 underline-offset-4">
         ({qvReviewsData.count || product.reviewsCount})
       </span>
-      <span className="text-lg font-black text-[#1A1A1A] mt-0.5" style={{fontFamily:"Cairo,sans-serif"}}>
+      <span className="text-lg font-bold text-[#1A1A1A] mt-0.5" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
         {qvReviewsData.rating || product.rating}
       </span>
       <Star className="text-[#1A1A1A] fill-[#1A1A1A] group-hover:scale-110 transition-transform" size={18} strokeWidth={2.5} />
@@ -411,7 +411,7 @@ export default function QuickViewModal({
               </div>
 
               <div className="flex items-baseline gap-2 mb-3">
-                <span className="text-xl font-bold text-[#1A1A1A]" style={{fontFamily:"Impact, sans-serif"}}>{product.price}</span>
+                <span className="text-xl font-bold text-[#1A1A1A]" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>{product.price}</span>
                 <span className="text-xs font-bold text-gray-500">ج.م</span>
                 {product.compareAtPrice && <span className="text-xs text-gray-400 line-through mr-2">{product.compareAtPrice} ج.م</span>}
               </div>
@@ -432,13 +432,13 @@ export default function QuickViewModal({
               {product.description && (
                 <button onClick={() => setDescModalOpen(true)} className="w-fit flex items-center gap-1.5 px-3 py-1.5 mb-5 rounded-full bg-[#FAF9F6] border border-[#EAEAEA] hover:bg-gray-100 transition-colors">
                   <Info size={14} className="text-[#005bd3]" />
-                  <span className="text-[11px] font-bold text-[#005bd3]">عرض تفاصيل المنتج والخامات</span>
+                  <span className="text-[12px] font-bold text-[#005bd3]">عرض تفاصيل المنتج والخامات</span>
                 </button>
               )}
 
               {qvColors.length > 0 && (
                 <div className="mb-4">
-                  <span className="text-[11px] font-bold text-gray-500 mb-1.5 block">اللون: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedColor}</span></span>
+                  <span className="text-[12px] font-bold text-gray-500 mb-1.5 block">اللون: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedColor}</span></span>
                   {qvColors.length > 1 && (
                     <div className="flex flex-wrap gap-2">
                       {qvColors.map((color, i) => {
@@ -460,8 +460,8 @@ export default function QuickViewModal({
               {qvSizes.length > 0 && (
                 <div className="mb-5">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-bold text-gray-500">المقاس: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedSize}</span></span>
-                    <button onClick={() => setSizeGuideOpen(true)} className="text-[10px] text-[#1A1A1A] font-bold flex items-center gap-1 border border-gray-200 bg-white hover:bg-gray-50 px-2.5 py-1 rounded-full transition-colors shadow-sm"><Info size={12} /> دليل القياسات</button>
+                    <span className="text-[12px] font-bold text-gray-500">المقاس: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedSize}</span></span>
+                    <button onClick={() => setSizeGuideOpen(true)} className="text-[12px] text-[#1A1A1A] font-bold flex items-center gap-1 border border-gray-200 bg-white hover:bg-gray-50 px-2.5 py-1 rounded-full transition-colors shadow-sm"><Info size={12} /> دليل القياسات</button>
                   </div>
                   {qvSizes.length > 1 && (
                     <div className="flex flex-wrap gap-2">
@@ -477,8 +477,8 @@ export default function QuickViewModal({
                 <button
                   onClick={handleAddToCartFromQuickView}
                   disabled={!canPurchase || isAdding}
-                  className="pay-btn-qv flex-1 font-black text-sm py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                  style={{fontFamily:"Cairo,sans-serif"}}
+                  className="pay-btn-qv flex-1 font-bold text-sm py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}
                 >
                   <ShoppingBag size={16} />
                   {isAdding ? (onVariantSelect ? variantLoadingLabel : "جاري الإضافة...") : (canPurchase ? (onVariantSelect ? variantActionLabel : `أضف إلي السلة — ${product.price * qvQuantity} ج.م`) : presentation.buttonText)}
@@ -506,8 +506,8 @@ export default function QuickViewModal({
       {isGalleryOpen && (
         <div className="fixed inset-0 z-[1000000] bg-[#FAF9F6]/98 flex flex-col backdrop-blur-md animate-in fade-in duration-200" onClick={() => setGalleryOpen(false)} dir="rtl">
           <div className="flex items-center justify-between px-5 py-4 border-b border-[#EAEAEA]" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center gap-3"><div className="w-[4px] h-5 bg-[#E6AE00] rounded-full" /><span className="text-[#1A1A1A] font-black text-sm" style={{fontFamily:"Cairo,sans-serif"}}>{product.title}</span></div>
-            <div className="flex items-center gap-3"><span className="text-gray-500 text-xs font-bold" style={{fontFamily:"Cairo,sans-serif"}}>{galleryIdx + 1} / {qvGalleryImages.length}</span><button onClick={() => setGalleryOpen(false)} className="bg-white hover:bg-gray-100 border border-[#EAEAEA] p-2 rounded-full text-[#1A1A1A] transition-colors shadow-sm"><X size={18} /></button></div>
+            <div className="flex items-center gap-3"><div className="w-[4px] h-5 bg-[#E6AE00] rounded-full" /><span className="text-[#1A1A1A] font-bold text-sm" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>{product.title}</span></div>
+            <div className="flex items-center gap-3"><span className="text-gray-500 text-xs font-bold" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>{galleryIdx + 1} / {qvGalleryImages.length}</span><button onClick={() => setGalleryOpen(false)} className="bg-white hover:bg-gray-100 border border-[#EAEAEA] p-2 rounded-full text-[#1A1A1A] transition-colors shadow-sm"><X size={18} /></button></div>
           </div>
           <div className="flex-1 relative flex items-center justify-center overflow-hidden" onClick={() => setGalleryOpen(false)} onTouchStart={onTouchStart} onTouchEnd={onGalleryTouchEnd}>
             <img key={galleryIdx} src={getImageUrl(product, qvGalleryImages[galleryIdx])} alt={productImageAlt(product, { index: galleryIdx, total: qvGalleryImages.length })} decoding="async" className="max-h-full max-w-full object-contain cursor-default select-none" draggable={false} onClick={(e) => e.stopPropagation()} />
@@ -528,7 +528,7 @@ export default function QuickViewModal({
         <div className="fixed inset-0 z-[1000000] flex items-end md:items-center justify-center bg-black/50 backdrop-blur-sm p-0 md:p-4" dir="rtl">
           <div className="quick-view-panel bg-white w-full md:max-w-xl rounded-t-2xl md:rounded-2xl border border-[#EAEAEA] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-[fadeIn_0.2s_ease-out]">
             <div className="p-4 border-b border-[#EAEAEA] flex justify-between items-center bg-[#FAF9F6] sticky top-0 z-10">
-              <h3 className="font-black text-lg text-[#1A1A1A] flex items-center gap-2"><div className="w-[4px] h-[20px] bg-[#E6AE00] rounded-full"></div> تقييمات العملاء</h3>
+              <h3 className="font-bold text-lg text-[#1A1A1A] flex items-center gap-2"><div className="w-[4px] h-[20px] bg-[#E6AE00] rounded-full"></div> تقييمات العملاء</h3>
               <button onClick={() => setReviewsModalOpen(false)} className="bg-white border border-[#EAEAEA] hover:bg-gray-100 p-1.5 rounded-full text-gray-500 transition-colors shadow-sm"><X size={20} /></button>
             </div>
             <div className="p-0 overflow-y-auto qv-scroll" dir="rtl"><ProductReviews productHandle={product.handle || product.seo?.handle || product.id} /></div>
@@ -540,7 +540,7 @@ export default function QuickViewModal({
         <div className="fixed inset-0 z-[1000000] flex items-end md:items-center justify-center bg-black/50 backdrop-blur-sm p-0 md:p-4" dir="rtl">
           <div className="quick-view-panel bg-white w-full md:max-w-xl rounded-t-2xl md:rounded-2xl border border-[#EAEAEA] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-[fadeIn_0.2s_ease-out]">
             <div className="p-4 border-b border-[#EAEAEA] flex justify-between items-center bg-[#FAF9F6] sticky top-0 z-10">
-              <h3 className="font-black text-lg text-[#1A1A1A] flex items-center gap-2"><div className="w-[4px] h-[20px] bg-[#E6AE00] rounded-full"></div> معلومات المنتج والتفاصيل</h3>
+              <h3 className="font-bold text-lg text-[#1A1A1A] flex items-center gap-2"><div className="w-[4px] h-[20px] bg-[#E6AE00] rounded-full"></div> معلومات المنتج والتفاصيل</h3>
               <button onClick={() => setDescModalOpen(false)} className="bg-white border border-[#EAEAEA] hover:bg-gray-100 p-1.5 rounded-full text-gray-500 transition-colors shadow-sm"><X size={20} /></button>
             </div>
             <div className="p-5 overflow-y-auto ql-editor-display light-wind-tabs qv-scroll" dir="rtl"><div dangerouslySetInnerHTML={{ __html: closedDescriptionHTML }} /></div>

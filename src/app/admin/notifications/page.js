@@ -231,11 +231,11 @@ export default function AdminNotificationsPage() {
   }), [notifications]);
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#F7F7F8] p-4 md:p-6" style={{ fontFamily: "'Cairo', sans-serif" }}>
+    <div dir="rtl" className="min-h-screen bg-[#F7F7F8] p-4 md:p-6" style={{ fontFamily: "var(--font-admin), system-ui, sans-serif" }}>
       <div className="mx-auto max-w-6xl">
         <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-black text-[#111] md:text-2xl">
+            <h1 className="flex items-center gap-2 text-xl font-bold text-[#111] md:text-2xl">
               <Bell size={22} strokeWidth={1.8} />
               إشعارات العملاء
             </h1>
@@ -255,7 +255,7 @@ export default function AdminNotificationsPage() {
             <button
               type="button"
               onClick={() => { setError(""); setEditing(emptyForm()); }}
-              className="flex items-center gap-2 rounded-lg bg-[#1A1A1A] px-4 py-2 text-[12px] font-black text-white hover:bg-black"
+              className="flex items-center gap-2 rounded-lg bg-[#1A1A1A] px-4 py-2 text-[12px] font-bold text-white hover:bg-black"
             >
               <Plus size={14} />
               إشعار جديد
@@ -285,8 +285,8 @@ export default function AdminNotificationsPage() {
             { label: "منتهي", value: stats.ended },
           ].map((card) => (
             <div key={card.label} className="rounded-xl border border-gray-200 bg-white px-4 py-3">
-              <div className="text-[11px] font-bold text-gray-500">{card.label}</div>
-              <div className="mt-1 text-2xl font-black text-[#111]">{card.value}</div>
+              <div className="text-[12px] font-bold text-gray-500">{card.label}</div>
+              <div className="mt-1 text-2xl font-bold text-[#111]">{card.value}</div>
             </div>
           ))}
         </section>
@@ -308,7 +308,7 @@ export default function AdminNotificationsPage() {
         ) : filtered.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-white p-10 text-center">
             <p className="text-[13px] font-bold text-gray-600">مفيش إشعارات.</p>
-            <p className="mt-1 text-[11.5px] text-gray-400">اضغط «إشعار جديد» وابدأ بأول إشعار للعملاء.</p>
+            <p className="mt-1 text-[12px] text-gray-400">اضغط «إشعار جديد» وابدأ بأول إشعار للعملاء.</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -324,26 +324,26 @@ export default function AdminNotificationsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-black"
+                          className="rounded-full px-2 py-0.5 text-[12px] font-bold"
                           style={{ backgroundColor: `${meta.color}14`, color: meta.color }}
                         >
                           {meta.label}
                         </span>
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${status.className}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${status.className}`}>
                           {status.label}
                         </span>
                         {notification.pinned ? (
-                          <span className="rounded-full bg-[#EFEFEF] px-2 py-0.5 text-[10px] font-black text-[#5A5A5A]">
+                          <span className="rounded-full bg-[#EFEFEF] px-2 py-0.5 text-[12px] font-bold text-[#5A5A5A]">
                             مثبّت
                           </span>
                         ) : null}
-                        <span className="text-[10.5px] font-bold text-gray-400">
+                        <span className="text-[12px] font-bold text-gray-400">
                           {AUDIENCES.find((a) => a.key === notification.audience)?.label || "الكل"}
                         </span>
                       </div>
-                      <h2 className="mt-1.5 truncate text-[14px] font-black text-[#111]">{notification.title}</h2>
+                      <h2 className="mt-1.5 truncate text-[14px] font-bold text-[#111]">{notification.title}</h2>
                       <p className="mt-0.5 line-clamp-2 text-[12px] leading-6 text-gray-600">{notification.body}</p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[10.5px] font-semibold text-gray-400">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] font-semibold text-gray-400">
                         <span>{formatNotificationTime(notification.startsAt)}</span>
                         <span>
                           من {new Date(notification.startsAt).toLocaleDateString("ar-EG")} إلى{" "}
@@ -366,7 +366,7 @@ export default function AdminNotificationsPage() {
                       <button
                         type="button"
                         onClick={() => toggleField(notification, { active: !notification.active })}
-                        className={`rounded-lg border px-2.5 py-2 text-[11px] font-black ${notification.active ? "border-gray-300 text-gray-700 hover:bg-gray-50" : "border-green-300 bg-green-50 text-green-700"}`}
+                        className={`rounded-lg border px-2.5 py-2 text-[12px] font-bold ${notification.active ? "border-gray-300 text-gray-700 hover:bg-gray-50" : "border-green-300 bg-green-50 text-green-700"}`}
                       >
                         {notification.active ? "إيقاف" : "تفعيل"}
                       </button>
@@ -412,9 +412,9 @@ export default function AdminNotificationsPage() {
 function Field({ label, hint, children }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11.5px] font-bold text-gray-700">{label}</span>
+      <span className="mb-1 block text-[12px] font-bold text-gray-700">{label}</span>
       {children}
-      {hint ? <span className="mt-1 block text-[10.5px] text-gray-400">{hint}</span> : null}
+      {hint ? <span className="mt-1 block text-[12px] text-gray-400">{hint}</span> : null}
     </label>
   );
 }
@@ -445,9 +445,9 @@ function NotificationForm({ form, products, saving, onChange, onClose, onSave })
 
   return (
     <div className="fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto bg-black/40 p-3 md:p-6">
-      <div dir="rtl" className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl" style={{ fontFamily: "'Cairo', sans-serif" }}>
+      <div dir="rtl" className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl" style={{ fontFamily: "var(--font-admin), system-ui, sans-serif" }}>
         <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3">
-          <h2 className="text-[14px] font-black text-[#111]">
+          <h2 className="text-[14px] font-bold text-[#111]">
             {form.id ? "تعديل إشعار" : "إشعار جديد"}
           </h2>
           <button type="button" onClick={onClose} className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100">
@@ -586,7 +586,7 @@ function NotificationForm({ form, products, saving, onChange, onClose, onSave })
 
             {form.type === "game" ? (
               <div className="rounded-xl border border-[#EFE3CE] bg-[#FDFBF7] p-3">
-                <div className="mb-2 text-[11.5px] font-black text-[#6B5A3E]">بيانات اللعبة</div>
+                <div className="mb-2 text-[12px] font-bold text-[#6B5A3E]">بيانات اللعبة</div>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="نوع الجائزة">
                     <select value={form.game.prizeType} onChange={(event) => setGame({ prizeType: event.target.value })} className={inputClass}>
@@ -630,15 +630,15 @@ function NotificationForm({ form, products, saving, onChange, onClose, onSave })
           </div>
 
           <div className="md:sticky md:top-4 md:self-start">
-            <div className="mb-2 text-[11.5px] font-black text-gray-700">معاينة حية</div>
+            <div className="mb-2 text-[12px] font-bold text-gray-700">معاينة حية</div>
             <div className="overflow-hidden rounded-xl border border-gray-200">
               <div className="flex items-center justify-between border-b border-gray-100 bg-[#FCFCFC] px-3 py-2">
-                <span className="text-[11px] font-black text-gray-700">الإشعارات</span>
-                <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 text-[9px] font-black text-white">1</span>
+                <span className="text-[12px] font-bold text-gray-700">الإشعارات</span>
+                <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 text-[12px] font-bold text-white">1</span>
               </div>
               <NotificationItem notification={previewNotification} unread preview />
             </div>
-            <p className="mt-2 text-[10.5px] leading-5 text-gray-400">
+            <p className="mt-2 text-[12px] leading-5 text-gray-400">
               ده نفس الكارت اللي العميل هيشوفه في الجرس، بنفس المكوّن.
             </p>
           </div>
@@ -656,7 +656,7 @@ function NotificationForm({ form, products, saving, onChange, onClose, onSave })
             type="button"
             onClick={onSave}
             disabled={saving}
-            className="flex items-center gap-2 rounded-lg bg-[#1A1A1A] px-4 py-2 text-[12px] font-black text-white hover:bg-black disabled:opacity-60"
+            className="flex items-center gap-2 rounded-lg bg-[#1A1A1A] px-4 py-2 text-[12px] font-bold text-white hover:bg-black disabled:opacity-60"
           >
             <Save size={14} />
             {saving ? "جاري الحفظ…" : "حفظ"}

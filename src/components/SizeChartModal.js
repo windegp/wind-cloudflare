@@ -37,7 +37,7 @@ export default function SizeChartModal({ isOpen, onClose, product }) {
             <span className="text-[12px] font-bold text-[#111] tracking-wide truncate max-w-[60%]">
               {product?.title}
             </span>
-            <span className="text-[11px] tracking-[0.12em] text-[#999] font-medium uppercase shrink-0">
+            <span className="text-[12px] tracking-[0.12em] text-[#999] font-medium uppercase shrink-0">
               دليل المقاسات
             </span>
           </div>
@@ -82,7 +82,7 @@ export default function SizeChartModal({ isOpen, onClose, product }) {
           {/* البراند في الأسفل */}
           <div className="flex items-center justify-between mt-8 pt-5 border-t border-[#F0F0F0]">
             <span className="text-[13px] font-bold text-[#111] tracking-wide">WIND Shopping</span>
-            <span className="text-[11px] text-[#999]" dir="ltr">windeg.com</span>
+            <span className="text-[12px] text-[#999]" dir="ltr">windeg.com</span>
           </div>
 
         </div>

@@ -65,7 +65,7 @@ export default function AdminSettings() {
             <div className="p-2 bg-white rounded-xl shadow-sm">
               <Settings className="text-[#008060]" size={24} />
             </div>
-            <h1 className="text-2xl font-black text-gray-900">إعدادات النظام</h1>
+            <h1 className="text-2xl font-bold text-gray-900">إعدادات النظام</h1>
           </div>
           <p className="text-gray-500 font-bold text-sm">تحكم في كافة مفاصل المتجر وبياناته الأساسية من مكان واحد.</p>
         </header>
@@ -83,7 +83,7 @@ export default function AdminSettings() {
                   {option.icon}
                 </div>
                 <div>
-                  <h2 className="text-lg font-black text-gray-800 mb-1">{option.title}</h2>
+                  <h2 className="text-lg font-bold text-gray-800 mb-1">{option.title}</h2>
                   <p className="text-xs text-gray-500 font-bold max-w-[200px] leading-relaxed">
                     {option.desc}
                   </p>

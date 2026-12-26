@@ -38,9 +38,9 @@ const EMPTY_CODE = {
 
 function StatusBadge({ active, expiresAt }) {
   const isExpired = expiresAt && new Date(expiresAt) < new Date();
-  if (isExpired) return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500">منتهي</span>;
-  if (!active)   return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-500">معطّل</span>;
-  return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600">نشط</span>;
+  if (isExpired) return <span className="px-2 py-0.5 rounded-full text-[12px] font-bold bg-gray-100 text-gray-500">منتهي</span>;
+  if (!active)   return <span className="px-2 py-0.5 rounded-full text-[12px] font-bold bg-red-50 text-red-500">معطّل</span>;
+  return <span className="px-2 py-0.5 rounded-full text-[12px] font-bold bg-emerald-50 text-emerald-600">نشط</span>;
 }
 
 function formatCodeValue(c) {
@@ -397,7 +397,7 @@ export default function PromotionsPage() {
               <div className="w-10 h-10 bg-red-50 rounded-full flex items-center justify-center">
                 <Trash2 size={18} className="text-red-500"/>
               </div>
-              <h3 className="font-black text-gray-900">حذف الكود</h3>
+              <h3 className="font-bold text-gray-900">حذف الكود</h3>
             </div>
             <p className="text-sm text-gray-500 mb-5">
               هل أنت متأكد من حذف الكود <strong className="text-gray-800">{deleteConfirm}</strong>؟ لا يمكن التراجع.
@@ -421,7 +421,7 @@ export default function PromotionsPage() {
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg my-4" dir="rtl">
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-              <h2 className="font-black text-gray-900">
+              <h2 className="font-bold text-gray-900">
                 {editingCode ? `تعديل: ${editingCode}` : "إنشاء كود جديد"}
               </h2>
               <button onClick={() => setShowForm(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition">
@@ -484,7 +484,7 @@ export default function PromotionsPage() {
                   placeholder='all = كل المنتجات   أو   handle1, handle2 لمنتجات محددة'
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-gray-400"
                 />
-                <p className="text-[10px] text-gray-400 mt-1">
+                <p className="text-[12px] text-gray-400 mt-1">
                   اكتب <code className="bg-gray-100 px-1 rounded">all</code> لكل المنتجات، أو handles مفصولة بفاصلة للمنتجات المحددة
                 </p>
               </div>
@@ -533,7 +533,7 @@ export default function PromotionsPage() {
                   min={new Date().toISOString().split("T")[0]}
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-gray-400"
                 />
-                <p className="text-[10px] text-gray-400 mt-1">اتركه فارغاً للكود الدائم</p>
+                <p className="text-[12px] text-gray-400 mt-1">اتركه فارغاً للكود الدائم</p>
               </div>
 
               {/* نشط/معطل */}
@@ -577,7 +577,7 @@ export default function PromotionsPage() {
               <Tag className="text-[#008060]" size={22}/>
             </div>
             <div>
-              <h1 className="text-2xl font-black text-gray-900">العروض والخصومات</h1>
+              <h1 className="text-2xl font-bold text-gray-900">العروض والخصومات</h1>
               <p className="text-xs text-gray-500 font-medium mt-0.5">إدارة أكواد الخصم وإعدادات الشحن</p>
             </div>
           </div>
@@ -608,7 +608,7 @@ export default function PromotionsPage() {
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-2">
                 <Truck size={18} className="text-gray-500"/>
-                <h2 className="font-black text-gray-800">إعدادات الشحن العامة</h2>
+                <h2 className="font-bold text-gray-800">إعدادات الشحن العامة</h2>
               </div>
               <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
@@ -619,7 +619,7 @@ export default function PromotionsPage() {
                     onChange={e => setShippingCost(e.target.value)}
                     className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"
                   />
-                  <p className="text-[10px] text-gray-400 mt-1">المبلغ الثابت المضاف على كل طلب</p>
+                  <p className="text-[12px] text-gray-400 mt-1">المبلغ الثابت المضاف على كل طلب</p>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-2">شحن مجاني عند الطلبات فوق (ج.م)</label>
@@ -629,7 +629,7 @@ export default function PromotionsPage() {
                     onChange={e => setFreeShippingThreshold(e.target.value)}
                     className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"
                   />
-                  <p className="text-[10px] text-gray-400 mt-1">
+                  <p className="text-[12px] text-gray-400 mt-1">
                     {Number(freeShippingThreshold) === 0
                       ? "🚫 معطّل — لا يوجد شحن مجاني تلقائي"
                       : `✅ الطلبات فوق ${freeShippingThreshold} ج.م تحصل على شحن مجاني`}
@@ -641,7 +641,7 @@ export default function PromotionsPage() {
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <p className="text-xs font-bold text-gray-700">خصم الطلب الأول (عملاء جدد)</p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">يُطبَّق تلقائياً على أي عميل طلبه الأول بناءً على الإيميل أو التليفون</p>
+                      <p className="text-[12px] text-gray-400 mt-0.5">يُطبَّق تلقائياً على أي عميل طلبه الأول بناءً على الإيميل أو التليفون</p>
                     </div>
                     <div onClick={() => setFirstOrderEnabled(p => !p)}
                       className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center ${firstOrderEnabled ? "bg-emerald-500" : "bg-gray-200"}`}>
@@ -651,7 +651,7 @@ export default function PromotionsPage() {
                   {firstOrderEnabled && (
                     <div className="flex items-center gap-3 mt-2">
                       <div className="flex-1">
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة الخصم %</label>
+                        <label className="block text-[12px] font-bold text-gray-500 mb-1">نسبة الخصم %</label>
                         <input
                           type="number" min="1" max="100"
                           value={firstOrderDiscount}
@@ -661,9 +661,9 @@ export default function PromotionsPage() {
                         />
                       </div>
                       <div className="flex-1 bg-emerald-50 border border-emerald-100 rounded-xl p-3">
-                        <p className="text-[10px] text-emerald-700 font-bold">✅ نشط</p>
-                        <p className="text-xs text-emerald-800 font-black mt-0.5">{firstOrderDiscount}% خصم للعملاء الجدد</p>
-                        <p className="text-[10px] text-emerald-600 mt-1">يُتحقق عبر الإيميل والتليفون</p>
+                        <p className="text-[12px] text-emerald-700 font-bold">✅ نشط</p>
+                        <p className="text-xs text-emerald-800 font-bold mt-0.5">{firstOrderDiscount}% خصم للعملاء الجدد</p>
+                        <p className="text-[12px] text-emerald-600 mt-1">يُتحقق عبر الإيميل والتليفون</p>
                       </div>
                     </div>
                   )}
@@ -674,7 +674,7 @@ export default function PromotionsPage() {
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <p className="text-xs font-bold text-gray-700">خصم الطلب القادم (في إيميل تأكيد أول طلب فقط)</p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">كود خاص بكل عميل، استعمال واحد، صلاحية 30 يوماً. لا يظهر في إيميلات الطلبات التالية.</p>
+                      <p className="text-[12px] text-gray-400 mt-0.5">كود خاص بكل عميل، استعمال واحد، صلاحية 30 يوماً. لا يظهر في إيميلات الطلبات التالية.</p>
                     </div>
                     <div onClick={() => setNextOrderEnabled(p => !p)}
                       className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center ${nextOrderEnabled ? "bg-emerald-500" : "bg-gray-200"}`}>
@@ -684,7 +684,7 @@ export default function PromotionsPage() {
                   {nextOrderEnabled && (
                     <div className="flex items-center gap-3 mt-2">
                       <div className="flex-1">
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة الخصم %</label>
+                        <label className="block text-[12px] font-bold text-gray-500 mb-1">نسبة الخصم %</label>
                         <input type="number" min="1" max="100" value={nextOrderPercent}
                           onChange={e => setNextOrderPercent(e.target.value)}
                           className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400" />
@@ -697,7 +697,7 @@ export default function PromotionsPage() {
                 <div className="sm:col-span-2 border-t border-gray-100 pt-5">
                   <div className="mb-3">
                     <p className="text-xs font-bold text-gray-700">منتجات «قد يعجبك أيضاً» في إيميل تأكيد الطلب</p>
-                    <p className="text-[10px] text-gray-400 mt-0.5">
+                    <p className="text-[12px] text-gray-400 mt-0.5">
                       تظهر لأي منتج ليس له قائمة خاصة به. لو المنتج المختار غير متاح أو مؤرشف يتم تخطيه واستكمال العدد من الاختيار التلقائي.
                     </p>
                   </div>
@@ -710,7 +710,7 @@ export default function PromotionsPage() {
                     <input type="checkbox" checked={emailRecommendationTopUp}
                       onChange={(e) => setEmailRecommendationTopUp(e.target.checked)}
                       className="w-4 h-4 rounded cursor-pointer" />
-                    <span className="text-[11px] font-bold text-gray-600">
+                    <span className="text-[12px] font-bold text-gray-600">
                       إكمال العدد إلى 6 من الاختيار التلقائي عند اختيار أقل من ستة
                     </span>
                   </label>
@@ -721,11 +721,11 @@ export default function PromotionsPage() {
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <p className="text-xs font-bold text-gray-700">خصم المشتركين في النشرة
-                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-black ${subEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[12px] font-bold ${subEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
                           {subEnabled ? "مفعّل" : "متوقف"}
                         </span>
                       </p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">يُطبَّق تلقائياً لو إيميل العميل مشترك في الفوتر (لأول طلب مكتمل فقط لو "لأول طلب فقط" شغال). الأكبر بين خصم المشتركين وخصم الطلب الأول يتطبق ويتجمع مع العروض والأكواد والشحن المجاني المفعّل. مغلق افتراضياً. اضغط "حفظ" بعد التغيير.</p>
+                      <p className="text-[12px] text-gray-400 mt-0.5">يُطبَّق تلقائياً لو إيميل العميل مشترك في الفوتر (لأول طلب مكتمل فقط لو "لأول طلب فقط" شغال). الأكبر بين خصم المشتركين وخصم الطلب الأول يتطبق ويتجمع مع العروض والأكواد والشحن المجاني المفعّل. مغلق افتراضياً. اضغط "حفظ" بعد التغيير.</p>
                     </div>
                     <div onClick={() => setSubEnabled(p => !p)}
                       className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center ${subEnabled ? "bg-emerald-500" : "bg-gray-200"}`}>
@@ -735,12 +735,12 @@ export default function PromotionsPage() {
                   {subEnabled && (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
                       <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1">اسم الخصم (يظهر للعميل وفي الطلب)</label>
+                        <label className="block text-[12px] font-bold text-gray-500 mb-1">اسم الخصم (يظهر للعميل وفي الطلب)</label>
                         <input type="text" maxLength={60} value={subName} onChange={e => setSubName(e.target.value)}
                           className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1">النوع</label>
+                        <label className="block text-[12px] font-bold text-gray-500 mb-1">النوع</label>
                         <select value={subType} onChange={e => setSubType(e.target.value)}
                           className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400 bg-white">
                           <option value="percent">نسبة %</option>
@@ -748,7 +748,7 @@ export default function PromotionsPage() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1">القيمة</label>
+                        <label className="block text-[12px] font-bold text-gray-500 mb-1">القيمة</label>
                         <input type="number" min="1" value={subValue} onChange={e => setSubValue(e.target.value)}
                           className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
                       </div>
@@ -768,11 +768,11 @@ export default function PromotionsPage() {
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <p className="text-xs font-bold text-gray-700">لعبة نافذة الاشتراك (كرة سلة)
-                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-black ${gameEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[12px] font-bold ${gameEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
                           {gameEnabled ? "مفعّلة" : "متوقفة"}
                         </span>
                       </p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">تفعيلها مستقل تماماً عن خصم اشتراك الفوتر أعلاه: يمكن تشغيل اللعبة وإيقاف اشتراك الفوتر أو العكس، ولا يجتمع الخصمان لعميل واحد. 3 محاولات: إحراز أي سلة يعطي نسبة اللعبة الثابتة، وعدم إحراز أي سلة يعطي نسبة الإخفاق. الاشتراك بالإيميل ورقم الموبايل، والخصم يُطبَّق تلقائياً عند الدفع.</p>
+                      <p className="text-[12px] text-gray-400 mt-0.5">تفعيلها مستقل تماماً عن خصم اشتراك الفوتر أعلاه: يمكن تشغيل اللعبة وإيقاف اشتراك الفوتر أو العكس، ولا يجتمع الخصمان لعميل واحد. 3 محاولات: إحراز أي سلة يعطي نسبة اللعبة الثابتة، وعدم إحراز أي سلة يعطي نسبة الإخفاق. الاشتراك بالإيميل ورقم الموبايل، والخصم يُطبَّق تلقائياً عند الدفع.</p>
                     </div>
                     <div onClick={() => setGameEnabled(p => !p)}
                       className={`w-11 h-6 rounded-full transition-colors cursor-pointer flex items-center shrink-0 ${gameEnabled ? "bg-emerald-500" : "bg-gray-200"}`}>
@@ -782,12 +782,12 @@ export default function PromotionsPage() {
                   {gameEnabled && (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
                       <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة الخصم عند إحراز أي سلة %</label>
+                        <label className="block text-[12px] font-bold text-gray-500 mb-1">نسبة الخصم عند إحراز أي سلة %</label>
                         <input type="number" min="1" max="100" value={gamePercent} onChange={e => setGamePercent(e.target.value)}
                           className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-gray-500 mb-1">نسبة حالة عدم إحراز أي سلة %</label>
+                        <label className="block text-[12px] font-bold text-gray-500 mb-1">نسبة حالة عدم إحراز أي سلة %</label>
                         <input type="number" min="0" max="100" value={gameMissPercent} onChange={e => setGameMissPercent(e.target.value)}
                           className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
                       </div>
@@ -805,7 +805,7 @@ export default function PromotionsPage() {
                 {/* ── نص اشتراك النشرة في الفوتر ── */}
                 <div className="sm:col-span-2 border-t border-gray-100 pt-5">
                   <p className="text-xs font-bold text-gray-700 mb-1">نص الاشتراك فوق خانة الإيميل في الفوتر</p>
-                  <p className="text-[10px] text-gray-400 mb-3">النص ده بيظهر لما خصم المشتركين مفعّل (لو فضيت الخانة بيرجع النص الافتراضي). لما تتوقف الخصم، الفوتر بيعرض تلقائياً "اشترك ليصلك أحدث العروض". اتأكد إن النص يطابق الخصم الفعلي.</p>
+                  <p className="text-[12px] text-gray-400 mb-3">النص ده بيظهر لما خصم المشتركين مفعّل (لو فضيت الخانة بيرجع النص الافتراضي). لما تتوقف الخصم، الفوتر بيعرض تلقائياً "اشترك ليصلك أحدث العروض". اتأكد إن النص يطابق الخصم الفعلي.</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input type="text" maxLength={80} value={nlTitle} onChange={e => setNlTitle(e.target.value)} placeholder={DEFAULT_NEWSLETTER_TITLE}
                       className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold focus:outline-none focus:border-gray-400"/>
@@ -829,7 +829,7 @@ export default function PromotionsPage() {
                   {saving ? "جاري الحفظ..." : "حفظ إعدادات الشحن"}
                 </button>
                 {!settingsChanged && origSettings && (
-                  <p className="text-[10px] text-gray-400 mt-2">لا توجد تغييرات للحفظ</p>
+                  <p className="text-[12px] text-gray-400 mt-2">لا توجد تغييرات للحفظ</p>
                 )}
               </div>
             </div>
@@ -839,7 +839,7 @@ export default function PromotionsPage() {
               <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Tag size={18} className="text-gray-500"/>
-                  <h2 className="font-black text-gray-800">أكواد الخصم</h2>
+                  <h2 className="font-bold text-gray-800">أكواد الخصم</h2>
                   <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full font-bold">{codes.length} كود</span>
                 </div>
                 <button onClick={openNewForm}
@@ -869,10 +869,10 @@ export default function PromotionsPage() {
                     <div key={c.id} className="px-6 py-4 flex items-center gap-4 hover:bg-gray-50 transition">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <code className="text-sm font-black text-gray-900 tracking-wider">{c.id}</code>
+                          <code className="text-sm font-bold text-gray-900 tracking-wider">{c.id}</code>
                           <StatusBadge active={c.active} expiresAt={c.expiresAt}/>
                           {c.firstOrderOnly && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-600">أول طلب</span>
+                            <span className="px-2 py-0.5 rounded-full text-[12px] font-bold bg-blue-50 text-blue-600">أول طلب</span>
                           )}
                         </div>
                         <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
@@ -906,7 +906,7 @@ export default function PromotionsPage() {
 
             {/* ملاحظة الأولوية */}
             <div className="bg-blue-50 border border-blue-100 rounded-2xl p-5">
-              <h3 className="text-sm font-black text-blue-800 mb-3 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-blue-800 mb-3 flex items-center gap-2">
                 <AlertCircle size={15}/> ترتيب الأولوية عند تطبيق الخصومات
               </h3>
               <div className="space-y-2 text-xs text-blue-700 font-medium">
@@ -918,7 +918,7 @@ export default function PromotionsPage() {
                   "خصم الباقة (bundleDiscount في المنتج) — مستقل ولا يتجمع مع كود الخصم%",
                 ].map((t, i) => (
                   <div key={i} className="flex items-center gap-2">
-                    <span className="w-5 h-5 bg-blue-200 text-blue-800 rounded-full flex items-center justify-center font-black text-[10px] shrink-0">{i + 1}</span>
+                    <span className="w-5 h-5 bg-blue-200 text-blue-800 rounded-full flex items-center justify-center font-bold text-[12px] shrink-0">{i + 1}</span>
                     <span>{t}</span>
                   </div>
                 ))}

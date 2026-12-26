@@ -8,7 +8,7 @@ import { AuthProvider } from "../context/AuthContext";
 import { SWRProvider } from "../components/SWRProvider"; // ✅ استيراد الـ SWRProvider الجديد
 import GlobalLoader from "../components/GlobalLoader";
 import Script from 'next/script';
-import { Cairo, Tajawal } from 'next/font/google';
+import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 
 import StoreLayout from "../components/layout/StoreLayout";
 import LiveTracker from "../components/LiveTracker";
@@ -16,18 +16,11 @@ import SubscriberGamePopup from "../components/SubscriberGamePopup";
 import { getSiteSettingsServer } from "../lib/getSiteSettingsServer";
 import { buildOrganizationJsonLd, buildWebSiteJsonLd, STORE_DESCRIPTION } from "../lib/seo-helpers";
 
-const cairo = Cairo({
-  subsets: ['arabic'],
-  weight: ['400', '700', '900'],
+const storeFont = IBM_Plex_Sans_Arabic({
+  subsets: ['arabic', 'latin'],
+  weight: ['300', '400', '500', '600', '700'],
   display: 'swap',
-  variable: '--font-cairo',
-});
-
-const tajawal = Tajawal({
-  subsets: ['arabic'],
-  weight: ['400', '700', '900'],
-  display: 'swap',
-  variable: '--font-tajawal',
+  variable: '--font-store',
 });
 
 // عنوان عام على نمط متاجر الملابس العامة (LC Waikiki/Max/DeFacto): تسوق + ملابس + خدمات، بدون حصر في فئة.
@@ -83,7 +76,7 @@ export default async function RootLayout({ children }) {
   const websiteJsonLd = buildWebSiteJsonLd();
 
   return (
-    <html lang="ar" dir="rtl" className={`${cairo.variable} ${tajawal.variable}`}> 
+    <html lang="ar" dir="rtl" className={storeFont.variable}> 
       <head>
         {/* 🔥 SEO JSON-LD — Organization/OnlineStore + WebSite. لا علاقة لها بأي Tracking/Pixel/CAPI/GA4 أدناه. */}
         <script
@@ -189,7 +182,7 @@ ttq.page() عند استقبال PageView، بينما باقي الأحداث �
         </Script>
       </head>
 
-      <body className={`${cairo.className} bg-white text-[#1A1A1A] antialiased overflow-x-hidden`}>
+      <body className={`${storeFont.className} bg-white text-[#1A1A1A] antialiased overflow-x-hidden`}>
         {/* ✅ تغليف الموقع بالكامل بـ SWRProvider لضمان حماية الكوتا عالمياً */}
         <SWRProvider>
           <GlobalLoaderProvider>

@@ -103,10 +103,10 @@ export default function TrackOrderForm() {
       {order && (
         <section className="mt-8 border border-gray-200 rounded-[3px] p-5" aria-live="polite">
           <p className="text-sm text-gray-500 mb-1">طلب رقم</p>
-          <p className="font-black text-lg mb-5" dir="ltr" style={{ textAlign: "right" }}>{order.orderNumber}</p>
+          <p className="font-bold text-lg mb-5" dir="ltr" style={{ textAlign: "right" }}>{order.orderNumber}</p>
 
           <p className="text-sm text-gray-500 mb-1">حالة الطلب</p>
-          <p className="font-black text-xl mb-5" style={{ color: order.stage === 0 ? "#b91c1c" : order.stage === -1 ? "#c2410c" : "#1A1A1A" }}>
+          <p className="font-bold text-xl mb-5" style={{ color: order.stage === 0 ? "#b91c1c" : order.stage === -1 ? "#c2410c" : "#1A1A1A" }}>
             {order.stage === 0 ? "ملغي" : order.stage === -1 ? "مرتجع" : STEPS[Math.max(0, order.stage - 1)] || STEPS[0]}
           </p>
 
@@ -120,7 +120,7 @@ export default function TrackOrderForm() {
                 const done = order.stage >= i + 1;
                 return (
                   <li key={label} className="flex-1 text-center">
-                    <div className={`mx-auto w-8 h-8 rounded-full flex items-center justify-center text-sm font-black ${done ? "bg-[#1A1A1A] text-white" : "bg-gray-200 text-gray-500"}`}>
+                    <div className={`mx-auto w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${done ? "bg-[#1A1A1A] text-white" : "bg-gray-200 text-gray-500"}`}>
                       {i + 1}
                     </div>
                     <p className={`mt-2 text-xs ${done ? "font-bold text-[#1A1A1A]" : "text-gray-500"}`}>{label}</p>

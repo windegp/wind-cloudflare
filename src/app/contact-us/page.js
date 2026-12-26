@@ -43,11 +43,11 @@ export default function ContactUsPage() {
   const c = CONTACT_INFO;
   const socials = [c.instagram, c.tiktok, c.facebook].filter(Boolean);
   return (
-    <main dir="rtl" className="bg-[#FAFAF8]" style={{ fontFamily: "'Cairo', sans-serif" }}>
+    <main dir="rtl" className="bg-[#FAFAF8]" style={{ fontFamily: "var(--font-store), system-ui, sans-serif" }}>
       <section className="bg-[#1A1A1A] text-white">
         <div className="max-w-5xl mx-auto px-5 py-14 md:py-20 text-center">
           <span className="inline-block text-[#F5C518] text-xs font-bold tracking-[0.25em] mb-4">CONTACT US</span>
-          <h1 className="text-3xl md:text-5xl font-black mb-4 leading-tight">تواصل معانا</h1>
+          <h1 className="text-3xl md:text-5xl font-bold mb-4 leading-tight">تواصل معانا</h1>
           <p className="text-gray-300 max-w-xl mx-auto leading-relaxed">
             عندك سؤال عن طلب أو مقاس أو شحن؟ ابعتلنا رسالتك وفريق WIND هيرد عليك في أقرب وقت.
           </p>
@@ -56,7 +56,7 @@ export default function ContactUsPage() {
 
       <div className="max-w-5xl mx-auto px-5 py-10 md:py-14 grid gap-8 lg:grid-cols-5">
         <section className="lg:col-span-3 bg-white border border-gray-200 rounded-[3px] p-6 md:p-8 shadow-sm" aria-labelledby="form-title">
-          <h2 id="form-title" className="text-xl md:text-2xl font-black text-[#1A1A1A] mb-1">ابعتلنا رسالة</h2>
+          <h2 id="form-title" className="text-xl md:text-2xl font-bold text-[#1A1A1A] mb-1">ابعتلنا رسالة</h2>
           <p className="text-gray-500 text-sm mb-6">املا البيانات وهنتواصل معاك.</p>
           <ContactForm />
         </section>
@@ -85,7 +85,7 @@ export default function ContactUsPage() {
       {c.map && (
         <section className="max-w-5xl mx-auto px-5 pt-2 pb-14" aria-labelledby="map-title">
           <div className="flex items-end justify-between mb-4">
-            <h2 id="map-title" className="text-xl md:text-2xl font-black text-[#1A1A1A]">موقعنا</h2>
+            <h2 id="map-title" className="text-xl md:text-2xl font-bold text-[#1A1A1A]">موقعنا</h2>
             <a href={c.map.href} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-[#1A1A1A] underline">افتح في خرائط جوجل</a>
           </div>
           <iframe
