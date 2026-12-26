@@ -894,7 +894,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
           </div>
 
           {/* Add to Cart Mobile — New Sticky */}
-          <div className={`fixed bottom-0 left-0 right-0 bg-white border-t border-[#E8E8E8] px-4 py-3 z-50 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] transition-all duration-300 ease-in-out ${isStickyVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-full pointer-events-none"}`}>
+          <div className={`fixed bottom-0 left-0 right-0 bg-white border-t border-[#E8E8E8] px-4 py-2 z-50 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] transition-all duration-300 ease-in-out ${isStickyVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-full pointer-events-none"}`}>
 
               {/* Options Popup */}
               {isStickyOptionsOpen && stickyCombinations.length > 0 && (
@@ -960,25 +960,30 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
   setTimeout(() => setIsAddingToCart(false), 700);
 }}
                   disabled={!canPurchase || isAddingToCart}
-                  className="flex-1 text-[13px] font-medium h-[42px] flex items-center justify-center rounded-lg text-white bg-black hover:bg-[#222] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
+                  className="flex-1 text-[13px] font-medium h-[46px] flex flex-col items-center justify-center rounded-lg text-white bg-black hover:bg-[#222] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black leading-tight"
                   style={{letterSpacing:'0.04em'}}
                 >
                   {isAddingToCart ? (
                     <svg className="animate-spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round">
                       <path d="M12 2a10 10 0 0 1 10 10" />
                     </svg>
-                  ) : (presentation.buttonText)}
+                  ) : (
+                    <>
+                      <span>{presentation.buttonText}</span>
+                      {product.price ? <span className="text-[11px] font-normal opacity-80 mt-[1px]">{product.price} ج.م</span> : null}
+                    </>
+                  )}
                 </button>
 
                 {/* Options Button */}
                 {stickyCombinations.length > 0 && (
                   <button
                     onClick={() => setIsStickyOptionsOpen(o => !o)}
-                    className="flex items-center justify-between gap-2 border border-[#E0E0E0] px-3 h-[42px] bg-white rounded-lg w-[45%] shrink-0"
+                    aria-label="اختيار اللون والمقاس"
+                    className="flex items-center justify-between gap-1.5 border border-[#E0E0E0] px-2.5 h-[46px] bg-white rounded-lg flex-1 min-w-0"
                   >
-                    <span className="text-[12px] text-[#111] truncate">
-                      {product.price ? `${product.price} ج.م - ` : ""}
-                      {[selectedColor, selectedSize].filter(Boolean).join(' / ') || "اختر"}
+                    <span className="text-[12px] text-[#111] text-right flex-1 min-w-0 break-words leading-tight">
+                      {[selectedColor, selectedSize].filter(Boolean).join(" · ") || "اختر اللون والمقاس"}
                     </span>
                     <ChevronDown size={13} className="text-[#111] shrink-0" />
                   </button>
