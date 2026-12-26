@@ -71,6 +71,11 @@ export async function processPaymentReceipt(id, { store = serverOrderStore, now 
       } else {
         state = "review"; reason = "PAYMENT_METHOD_MISMATCH";
       }
+    } else if (["FAILURE", "PENDING"].includes(event.status) && canonical.data.status === "pending_payment") {
+      // إشعار موقّع من كاشير: الرفض يُسجَّل على المحاولة فيتحول العميل لـCOD فورًا،
+      // ومحاولة جديدة معلّقة تمسحه.
+      writes.push({ collection: CHECKOUT_ATTEMPTS, id: event.orderId, version: canonical.version, merge: true,
+        data: { cardDeclinedAt: event.status === "FAILURE" ? timestamp : "" } });
     } else if (event.status === "SUCCESS" && !["APPROVED", "00"].includes(event.responseCode)) {
       state = "review"; reason = "PAYMENT_NOT_APPROVED";
     } else if (event.status === "SUCCESS") {

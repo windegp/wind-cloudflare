@@ -123,7 +123,14 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
     const existing = await store.get(CHECKOUT_ATTEMPTS, orderId);
     // قبل استبدال محاولة بطاقة غير مدفوعة أو إعادة فتح البوابة لها: نسأل كاشير.
     // نجاح متأخر يُطبَّق بدل أن يضيع؛ والالتباس يمنع الاستبدال بدل أن يخمّن.
-    if (existing?.data?.paymentMethod === "card" && existing.data.status === "pending_payment" && !testOrder) {
+    const declined = Boolean(existing?.data?.cardDeclinedAt);
+    // إعادة فتح البوابة لنفس المحاولة تبدأ دفعًا جديدًا: الرفض القديم لا يصلح دليلًا بعدها.
+    if (declined && !replaceable(existing.data)) {
+      await store.commit([{ collection: CHECKOUT_ATTEMPTS, id: orderId, version: existing.version, merge: true,
+        data: { cardDeclinedAt: "" } }]);
+    }
+    // كاشير أبلغ السيرفر بالرفض: لا حاجة لسؤاله ولا للانتظار.
+    if (!declined && existing?.data?.paymentMethod === "card" && existing.data.status === "pending_payment" && !testOrder) {
       const check = await lookupKashierOrder({ orderId });
       if (check.outcome === "paid") {
         const financials = existing.data.financials || {};
