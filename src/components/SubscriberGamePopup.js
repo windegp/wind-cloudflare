@@ -637,7 +637,7 @@ export default function SubscriberGamePopup() {
         .sg-dashes { display: inline-flex; gap: 8px; }
         .sg-dash { width: 26px; height: 3px; background: #d8d2c4; display: inline-block; }
         .sg-dash.on { background: #111; }
-        .sg-shot-label { color: #5f594d; font-size: 11px; letter-spacing: 2px; }
+        .sg-shot-label { color: #5f594d; font-size:12px; letter-spacing: 2px; }
         .sg-canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
         .sg-progress { direction: rtl; height: 8px; background: #ece6d8; border-radius: 999px; overflow: hidden; margin: 4px 2px 10px; }
         .sg-progress-fill { height: 100%; background: linear-gradient(90deg,#EF8438,#E86A33);
@@ -669,7 +669,7 @@ export default function SubscriberGamePopup() {
           border-radius: 999px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
         .sg-reveal-btn { transition: opacity .25s ease; }
         .sg-reveal-btn:disabled { opacity: .35; cursor: default; }
-        .sg-consent { color: #6b6559; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
+        .sg-consent { color: #6b6559; font-size:12px; line-height: 1.8; margin: 14px 0 0; }
         .sg-percent { color: #E86A33; font-size: 52px; font-weight:700; line-height: 1.1; margin: 0 0 6px; }
         .sg-shop-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
           border-radius: 999px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 22px; }

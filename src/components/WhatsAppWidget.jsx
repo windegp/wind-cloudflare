@@ -145,7 +145,7 @@ export default function WhatsAppWidget() {
 
         .wa-footer {
           padding: 12px 20px; background: #f9f9f9; text-align: center;
-          font-size: 11px; color: #999; border-top: 1px solid #e5e5e5;
+          font-size:12px; color: #999; border-top: 1px solid #e5e5e5;
         }
 
         @media screen and (max-width: 480px) {

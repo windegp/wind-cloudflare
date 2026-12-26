@@ -173,7 +173,7 @@ const PriceBadge = ({ price, compareAtPrice, size = "md" }) => (
 // AVAILABLE PILL
 // ─────────────────────────────────────────────
 const AvailablePill = () => (
-  <span className="wind-body text-[11px] px-2.5 py-1 rounded-full font-semibold"
+  <span className="wind-body text-[12px] px-2.5 py-1 rounded-full font-semibold"
     style={{ background: 'rgba(26,26,26,0.08)', color: '#555', border: '1px solid rgba(26,26,26,0.2)' }}>
     متوفر الآن
   </span>
@@ -384,7 +384,7 @@ export const FeaturedToday = ({ data }) => {
                         {mainCard.badgeType && mainCard.badgeType !== 'none' && (
                           <div className="absolute top-3 right-3 flex items-center gap-1.5
                                          bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-full
-                                         shadow-sm text-[#1A1A1A] text-[10px] md:text-xs font-bold wind-body
+                                         shadow-sm text-[#1A1A1A] text-[12px] md:text-xs font-bold wind-body
                                          uppercase tracking-wide z-10">
                             {mainCard.badgeType === 'list' ? (
                               <>
@@ -411,7 +411,7 @@ export const FeaturedToday = ({ data }) => {
                         <h3 className="wind-title text-[#1A1A1A] text-sm md:text-base line-clamp-2 leading-snug">
                           {mainCard.mainTitle}
                         </h3>
-                        <span className="wind-body text-[#8A8070] text-[11px] md:text-xs mt-1 block">
+                        <span className="wind-body text-[#8A8070] text-[12px] md:text-xs mt-1 block">
                           {mainCard.linkText}
                         </span>
                         <span className="gold-bar mt-2" />
@@ -458,7 +458,7 @@ export const FeaturedToday = ({ data }) => {
                             <h3 className="wind-title text-[#1A1A1A] text-sm md:text-base line-clamp-2 leading-snug">
                               {subCard.mainTitle}
                             </h3>
-                            <span className="wind-body text-[#8A8070] text-[11px] md:text-xs mt-1 block">
+                            <span className="wind-body text-[#8A8070] text-[12px] md:text-xs mt-1 block">
                               {subCard.linkText}
                             </span>
                             <span className="gold-bar mt-2" />
@@ -560,7 +560,7 @@ export const TopTenProducts = ({ data }) => {
                   <PriceBadge price={card.price || "—"} compareAtPrice={card.compareAtPrice} />
                   {card.category && (
                     <span className="wind-body text-[#8A8070] bg-[#FAF8F3] border border-[#EEEBE5]
-                                     text-[10px] md:text-xs px-2.5 py-1 rounded-full">
+                                     text-[12px] md:text-xs px-2.5 py-1 rounded-full">
                       {card.category}
                     </span>
                   )}
@@ -570,7 +570,7 @@ export const TopTenProducts = ({ data }) => {
                   <div className="flex items-center gap-2 bg-[#FAF8F3] border border-[#EEEBE5] px-3 py-1.5 rounded-full">
                     <Star size={14} className="text-[#1A1A1A] fill-[#1A1A1A]" />
                     <span className="wind-title text-[#1A1A1A] text-xs font-bold">{card.rating || "5.0"}</span>
-                    <span className="wind-body text-[#B0A898] text-[10px]">({card.reviewsCount || "—"})</span>
+                    <span className="wind-body text-[#B0A898] text-[12px]">({card.reviewsCount || "—"})</span>
                     <div className="w-px h-3.5 bg-[#EEEBE5]" />
                     <button className="wind-body text-[#1A1A1A] hover:text-[#555] text-xs font-bold transition-colors">
                       قيّم
@@ -654,7 +654,7 @@ export const MarqueeProducts = ({ data }) => {
                   {product.badge && (
                     <span className="absolute top-3 right-3 z-10
                                     bg-[#1A1A1A] text-white
-                                    wind-body text-[9px] md:text-[10px] font-bold
+                                    wind-body text-[12px] md:text-[12px] font-bold
                                     px-2.5 py-1 rounded-sm uppercase tracking-wider shadow-sm">
                       {product.badge}
                     </span>
@@ -662,7 +662,7 @@ export const MarqueeProducts = ({ data }) => {
                   {product.compareAtPrice && (
                     <span className="absolute top-3 left-3 z-10
                                     bg-white text-red-500 border border-red-100
-                                    wind-body text-[9px] font-bold px-2 py-1 rounded-sm shadow-sm">
+                                    wind-body text-[12px] font-bold px-2 py-1 rounded-sm shadow-sm">
                       تخفيض
                     </span>
                   )}
@@ -712,7 +712,7 @@ export const BestSellersSection = ({ data }) => {
             <div className="md:w-5/12 w-full relative group card-lift">
               <div className="absolute top-4 right-4 z-20">
                 <span className="wind-title bg-[#1A1A1A] text-white
-                                 text-[10px] md:text-xs font-bold px-4 py-1.5
+                                 text-[12px] md:text-xs font-bold px-4 py-1.5
                                  rounded-sm shadow-lg uppercase tracking-wider">
                   الأكثر طلباً #1
                 </span>
@@ -816,7 +816,7 @@ export const ExclusiveOffers = ({ data }) => {
 
               {p.compareAtPrice && (
                 <div className="absolute top-4 left-4 z-20
-                               bg-white text-[#1A1A1A] wind-body text-[10px] md:text-xs font-bold
+                               bg-white text-[#1A1A1A] wind-body text-[12px] md:text-xs font-bold
                                px-3.5 py-1.5 rounded-full shadow-md uppercase tracking-wide">
                   عرض خاص
                 </div>
@@ -948,7 +948,7 @@ export const TopRatedWeekly = ({ data, bundle }) => {
                   <div className="w-fit mb-3"><div className="px-3 pt-1.5 pb-3" style={{ background: '#1A1A1A', clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%)', borderRadius: '2px 2px 0 0' }}><span className="wind-title text-[#1A1A1A] text-sm leading-none block">#{idx + 1}</span></div></div>
                   <Link href={`/products/${p.id}`}><h3 className="wind-title text-[#1A1A1A] text-base md:text-lg line-clamp-2 leading-snug mb-1.5 hover:opacity-70 transition-opacity">{p.title}</h3></Link>
                   <span className="gold-bar mb-3" />
-                  <div className="flex items-center gap-2.5 mb-3 flex-wrap"><span className="wind-title text-[#1A1A1A] text-base md:text-lg font-bold">{p.price} LE</span><span className="wind-title text-[11px] font-bold px-2 py-0.5 rounded-sm bg-black text-white">متوفر</span></div>
+                  <div className="flex items-center gap-2.5 mb-3 flex-wrap"><span className="wind-title text-[#1A1A1A] text-base md:text-lg font-bold">{p.price} LE</span><span className="wind-title text-[12px] font-bold px-2 py-0.5 rounded-sm bg-black text-white">متوفر</span></div>
                   <div className="flex items-center gap-3 mb-3">
                     <div className="flex items-center gap-1.5"><Star size={14} className="text-[#1A1A1A] fill-[#1A1A1A]" /><span className="wind-title text-[#1A1A1A] text-sm font-bold">{p.weeklyAvg}</span><span className="wind-body text-[#B0A898] text-xs">({p.weeklyCount})</span></div>
                     <button className="wind-body flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full transition-all" style={{ color: '#666', background: 'rgba(26,26,26,0.06)', border: '1px solid rgba(26,26,26,0.15)' }}><Star size={11} strokeWidth={2} className="text-[#1A1A1A]" /> قيّم</button>
@@ -1034,7 +1034,7 @@ export const TopRatedAllTime = ({ data, bundle }) => {
                 <div className="flex flex-col justify-start flex-1 py-0.5 w-full text-right">
                   <div className="w-fit mb-2"><div className="bg-[#5799EF] px-3 pt-1.5 pb-2.5 rounded-t-sm" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%)' }}><span className="text-white font-bold text-sm md:text-base leading-none block pt-0.5">#{idx + 1}</span></div></div>
                   <Link href={`/products/${p.id}`}><h3 className="text-white font-bold text-base md:text-xl leading-tight line-clamp-2 mb-2 hover:underline">{p.title}</h3></Link>
-                  <div className="text-[#A3A3A3] text-sm md:text-base mb-3 flex items-center gap-3 font-medium"><span className="font-bold text-base md:text-lg text-white">{p.price} LE</span><span className="bg-gray-900/80 px-2.5 py-1 rounded text-[11px] md:text-xs border border-gray-800">متوفر الآن</span></div>
+                  <div className="text-[#A3A3A3] text-sm md:text-base mb-3 flex items-center gap-3 font-medium"><span className="font-bold text-base md:text-lg text-white">{p.price} LE</span><span className="bg-gray-900/80 px-2.5 py-1 rounded text-[12px] md:text-xs border border-gray-800">متوفر الآن</span></div>
                   <div className="flex items-center gap-4 mb-4">
                     <div className="flex items-center gap-1.5"><Star size={16} className="text-[#1A1A1A] fill-[#1A1A1A]" /><span className="text-white text-base font-medium pt-0.5">{p.allTimeAvg}</span><span className="text-[#A3A3A3] text-xs pt-0.5">({p.allTimeCount})</span></div>
                     <button className="flex items-center gap-1.5 text-[#5799EF] hover:bg-white/5 px-2.5 py-1 rounded transition-colors text-xs font-medium"><Star size={15} strokeWidth={2} className="text-[#5799EF]" /> قيّم</button>
@@ -1163,7 +1163,7 @@ export const CircularCollections = ({ data }) => {
                       {col.customName || col.name}
                     </h3>
                     {displayCount && (
-                      <span className="absolute top-0 -left-1 -translate-x-full -translate-y-1 text-[#1A1A1A] text-[11px] md:text-xs font-bold" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}} dir="ltr">
+                      <span className="absolute top-0 -left-1 -translate-x-full -translate-y-1 text-[#1A1A1A] text-[12px] md:text-xs font-bold" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}} dir="ltr">
                         {displayCount}
                       </span>
                     )}
@@ -1602,7 +1602,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
                   {isLongText && (
                     <button
                       onClick={() => toggleExpand(review?.id || index)}
-                      className={`text-[#999999] hover:text-[#1A1A1A] text-[11px] md:text-[12px] font-bold mt-1.5 underline underline-offset-4 transition-colors w-max ${isEnglish ? 'self-start' : 'self-start'}`}
+                      className={`text-[#999999] hover:text-[#1A1A1A] text-[12px] md:text-[12px] font-bold mt-1.5 underline underline-offset-4 transition-colors w-max ${isEnglish ? 'self-start' : 'self-start'}`}
                     >
                       {isExpanded ? (isEnglish ? "Show less" : "عرض أقل") : (isEnglish ? "Read more" : "اقرأ المزيد")}
                     </button>
@@ -1655,7 +1655,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
               <ChevronRight size={18} strokeWidth={2} />
             </button>
             <div className="flex items-center gap-3" dir="ltr">
-              <span className="text-[#1A1A1A] font-bold text-[11px] font-mono opacity-80 w-4 text-center">
+              <span className="text-[#1A1A1A] font-bold text-[12px] font-mono opacity-80 w-4 text-center">
                 {currentIndex + 1}
               </span>
               <div className="flex gap-1.5 items-center">

@@ -21,7 +21,7 @@ body {
   color: var(--wind-text);
   font-family: var(--font-store), system-ui, sans-serif !important; 
   margin: 0;
-  line-height: 1.4;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -603,4 +603,9 @@ html {
 }
 .admin-typography table, .admin-typography .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Arabic script: letter-spacing disconnects joined letters — keep it for Latin only */
+[dir="rtl"] *:not([dir="ltr"]):not([dir="ltr"] *) {
+  letter-spacing: normal !important;
 }

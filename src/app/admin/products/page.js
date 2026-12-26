@@ -231,7 +231,7 @@ if (Array.isArray(product.images) && product.images.length > 0) {
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse whitespace-nowrap">
-              <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 text-[11px] uppercase tracking-wider font-bold">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 text-[12px] uppercase tracking-wider font-bold">
                 <tr>
                   <th className="p-4 w-16 text-center">الصورة</th>
                   <th className="p-4">تفاصيل المنتج</th>
@@ -290,14 +290,14 @@ if (Array.isArray(product.images) && product.images.length > 0) {
                           <span className="font-bold text-sm text-[#005bd3] group-hover:underline cursor-pointer transition-all">
                             {product.title || 'بدون اسم'}
                           </span>
-                          <span className="text-[10px] text-gray-400 font-mono mt-0.5" dir="ltr">
+                          <span className="text-[12px] text-gray-400 font-mono mt-0.5" dir="ltr">
                             #{product.id.slice(0, 8)}
                           </span>
                         </div>
                       </td>
 
                       <td className="p-4">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-bold ${
                           status === 'active' ? 'bg-[#cceebd] text-[#006e52]' : 'bg-gray-100 text-gray-600'
                         }`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${status === 'active' ? 'bg-[#006e52]' : 'bg-gray-500'}`}></span>
@@ -316,13 +316,13 @@ if (Array.isArray(product.images) && product.images.length > 0) {
                       </td>
 
                       <td className="p-4">
-                        <span className="bg-gray-100 border border-gray-200 text-gray-600 text-[11px] px-2.5 py-1 rounded-lg font-medium flex items-center gap-1.5 w-fit">
+                        <span className="bg-gray-100 border border-gray-200 text-gray-600 text-[12px] px-2.5 py-1 rounded-lg font-medium flex items-center gap-1.5 w-fit">
                           <Tag size={12} className="text-gray-400" /> {displayCategory}
                         </span>
                       </td>
 
                       <td className="p-4 font-bold text-sm text-[#202223]">
-                        {displayPrice} <span className="text-[10px] text-gray-500 font-normal">ج.م</span>
+                        {displayPrice} <span className="text-[12px] text-gray-500 font-normal">ج.م</span>
                       </td>
 
                       <td className="p-4 text-center">

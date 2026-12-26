@@ -201,7 +201,7 @@ export default function SettingsPolicies() {
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-gray-400 mt-2">
+                <p className="text-[12px] text-gray-400 mt-2">
                   هذا الرقم يُستخدم في بيانات الموقع المهيكلة لجوجل (Structured Data) فقط — حدّثه ليطابق نص السياسة المكتوب أسفل هذا الحقل.
                 </p>
               </div>

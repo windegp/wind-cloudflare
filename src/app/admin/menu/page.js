@@ -108,7 +108,7 @@ const RenderMenuTree = ({ list, path = [], depth = 0, availableCollections, expa
                       <div className={`w-2 h-2 rounded-full ${isDark ? 'bg-gray-500' : 'bg-gray-300'}`}></div>
                     </div>
                   )}
-                  <span className={`font-bold text-[10px] px-2 py-1 rounded border ${isDark ? 'bg-[#333] border-[#555] text-gray-300' : 'bg-white border-gray-200 text-[#008060]'}`}>
+                  <span className={`font-bold text-[12px] px-2 py-1 rounded border ${isDark ? 'bg-[#333] border-[#555] text-gray-300' : 'bg-white border-gray-200 text-[#008060]'}`}>
                     مستوى {depth + 1}
                   </span>
                   <h3 className={`text-sm font-bold truncate max-w-[120px] sm:max-w-xs ${textColor}`}>{item.title || "بند جديد"}</h3>
@@ -124,7 +124,7 @@ const RenderMenuTree = ({ list, path = [], depth = 0, availableCollections, expa
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className={`block text-[10px] font-bold mb-1.5 uppercase ${labelColor}`}>ربط بقسم موجود (اختياري)</label>
+                  <label className={`block text-[12px] font-bold mb-1.5 uppercase ${labelColor}`}>ربط بقسم موجود (اختياري)</label>
                   <select 
                     className={`w-full p-2.5 rounded-lg text-sm outline-none transition-all cursor-pointer ${inputBg}`}
                     value={availableCollections.find(c => `/collections/${c.slug}` === item.link)?.slug || ""}
@@ -142,7 +142,7 @@ const RenderMenuTree = ({ list, path = [], depth = 0, availableCollections, expa
                 </div>
 
                 <div>
-                  <label className={`block text-[10px] font-bold mb-1.5 uppercase ${labelColor}`}>عنوان القسم (كما يظهر للعميل)</label>
+                  <label className={`block text-[12px] font-bold mb-1.5 uppercase ${labelColor}`}>عنوان القسم (كما يظهر للعميل)</label>
                   <input 
                     type="text" 
                     value={item.title} 
@@ -156,7 +156,7 @@ const RenderMenuTree = ({ list, path = [], depth = 0, availableCollections, expa
               <div className={`mt-4 pt-4 border-t flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 ${isDark ? 'border-[#444]' : 'border-gray-200/60'}`}>
                 <div className={`flex-1 w-full sm:w-auto flex items-center gap-2 px-3 py-2 rounded-lg border ${linkBg}`}>
                   <LinkIcon size={14} className="shrink-0" />
-                  <span className="text-[11px] font-mono truncate w-full" dir="ltr" title={item.link}>{item.link}</span>
+                  <span className="text-[12px] font-mono truncate w-full" dir="ltr" title={item.link}>{item.link}</span>
                 </div>
                 
                 <button 

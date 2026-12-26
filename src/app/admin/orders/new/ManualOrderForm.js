@@ -13,7 +13,7 @@ import { manualOrderButtonState, manualOrderWarnings } from "@/lib/manualOrderFe
 
 const FIELD_CLASS =
   "w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-800 outline-none transition focus:border-gray-400 placeholder:text-gray-400";
-const LABEL_CLASS = "mb-1.5 block text-[11px] font-semibold text-gray-500";
+const LABEL_CLASS = "mb-1.5 block text-[12px] font-semibold text-gray-500";
 
 function Field({ label, children }) {
   return (
@@ -196,7 +196,7 @@ export default function ManualOrderForm({
                     <p className="truncate text-[13px] font-semibold text-gray-800">
                       {line.title || line.productHandle || line.productId}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-gray-400">
+                    <p className="mt-0.5 text-[12px] text-gray-400">
                       {[line.selectedColor, line.selectedSize].filter(Boolean).join(" / ") || "بدون خيارات"}
                       {line.price ? ` • ${money(line.price)}` : ""}
                     </p>
@@ -262,7 +262,7 @@ export default function ManualOrderForm({
                 />
                 <span className="text-xs font-semibold text-amber-900">
                   طلب تجريبي
-                  <span className="mt-0.5 block text-[11px] font-normal text-amber-800">
+                  <span className="mt-0.5 block text-[12px] font-normal text-amber-800">
                     بيتعلم «تجربة» في قائمة الطلبات، وبيتخطى Meta Purchase وعدّاد العميل. الإيميلات بتوصل عادي.
                   </span>
                 </span>
@@ -277,7 +277,7 @@ export default function ManualOrderForm({
             <span>إجمالي المنتجات (تقديري من كتالوج المنتجات)</span>
             <span className="font-semibold text-gray-800">{money(estimatedTotal)}</span>
           </div>
-          <p className="mt-1 text-[11px] text-gray-400">
+          <p className="mt-1 text-[12px] text-gray-400">
             الشحن والعروض وخصم أول طلب وكود الخصم بيتحسبوا على السيرفر وقت الإنشاء، والإجمالي النهائي بيظهر بعد الحفظ.
           </p>
 
@@ -299,7 +299,7 @@ export default function ManualOrderForm({
                 افتح الطلب
               </a>
               {warnings.length ? (
-                <ul className="mt-2 space-y-1 border-t border-emerald-100 pt-2 text-[11px] font-semibold text-amber-700">
+                <ul className="mt-2 space-y-1 border-t border-emerald-100 pt-2 text-[12px] font-semibold text-amber-700">
                   {warnings.map((warning) => (
                     <li key={warning.code}>⚠ {warning.message}</li>
                   ))}

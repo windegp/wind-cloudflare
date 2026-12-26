@@ -386,7 +386,7 @@ export default function QuickViewModal({
                   <button onClick={inlineGalleryNext} className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/50 hover:bg-white/90 text-[#1A1A1A] p-1.5 rounded-full backdrop-blur-sm transition-all opacity-0 group-hover:opacity-100 shadow-sm border border-gray-100/50"><ChevronLeft size={20} /></button>
                   <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-black/50 hover:bg-black/60 transition-colors backdrop-blur-md text-white px-3 py-1 rounded-full z-10" onClick={(e) => e.stopPropagation()}>
                     <button onClick={inlineGalleryPrev} className="p-0.5 hover:scale-110 transition-transform"><ChevronRight size={12} strokeWidth={3} /></button>
-                    <span className="text-[11px] font-bold tracking-widest min-w-[28px] text-center" dir="ltr">{qvGalleryImages.indexOf(qvActiveImage) + 1} / {qvGalleryImages.length}</span>
+                    <span className="text-[12px] font-bold tracking-widest min-w-[28px] text-center" dir="ltr">{qvGalleryImages.indexOf(qvActiveImage) + 1} / {qvGalleryImages.length}</span>
                     <button onClick={inlineGalleryNext} className="p-0.5 hover:scale-110 transition-transform"><ChevronLeft size={12} strokeWidth={3} /></button>
                   </div>
                 </>
@@ -432,13 +432,13 @@ export default function QuickViewModal({
               {product.description && (
                 <button onClick={() => setDescModalOpen(true)} className="w-fit flex items-center gap-1.5 px-3 py-1.5 mb-5 rounded-full bg-[#FAF9F6] border border-[#EAEAEA] hover:bg-gray-100 transition-colors">
                   <Info size={14} className="text-[#005bd3]" />
-                  <span className="text-[11px] font-bold text-[#005bd3]">عرض تفاصيل المنتج والخامات</span>
+                  <span className="text-[12px] font-bold text-[#005bd3]">عرض تفاصيل المنتج والخامات</span>
                 </button>
               )}
 
               {qvColors.length > 0 && (
                 <div className="mb-4">
-                  <span className="text-[11px] font-bold text-gray-500 mb-1.5 block">اللون: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedColor}</span></span>
+                  <span className="text-[12px] font-bold text-gray-500 mb-1.5 block">اللون: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedColor}</span></span>
                   {qvColors.length > 1 && (
                     <div className="flex flex-wrap gap-2">
                       {qvColors.map((color, i) => {
@@ -460,8 +460,8 @@ export default function QuickViewModal({
               {qvSizes.length > 0 && (
                 <div className="mb-5">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-bold text-gray-500">المقاس: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedSize}</span></span>
-                    <button onClick={() => setSizeGuideOpen(true)} className="text-[10px] text-[#1A1A1A] font-bold flex items-center gap-1 border border-gray-200 bg-white hover:bg-gray-50 px-2.5 py-1 rounded-full transition-colors shadow-sm"><Info size={12} /> دليل القياسات</button>
+                    <span className="text-[12px] font-bold text-gray-500">المقاس: <span className="text-[#1A1A1A] ml-1 capitalize">{qvSelectedSize}</span></span>
+                    <button onClick={() => setSizeGuideOpen(true)} className="text-[12px] text-[#1A1A1A] font-bold flex items-center gap-1 border border-gray-200 bg-white hover:bg-gray-50 px-2.5 py-1 rounded-full transition-colors shadow-sm"><Info size={12} /> دليل القياسات</button>
                   </div>
                   {qvSizes.length > 1 && (
                     <div className="flex flex-wrap gap-2">

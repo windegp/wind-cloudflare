@@ -249,7 +249,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/20 to-transparent" />
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-  <div className="flex items-center gap-2 text-white/65 text-[11px] font-store mb-4">
+  <div className="flex items-center gap-2 text-white/65 text-[12px] font-store mb-4">
     <Link href="/" className="hover:text-white transition-colors">الرئيسية</Link>
     <span className="text-white/35">›</span>
     <span className="text-white/90">{categoryData.name}</span>
@@ -270,7 +270,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
           <div className="px-4 md:px-8 pt-12 pb-8 text-center">
             <div className="flex items-center justify-center gap-3 mb-4">
               <span className="h-px w-8 bg-[#1A1A1A]/30" />
-              <span className="text-[#888] text-[11px] font-bold tracking-[0.3em] uppercase font-store">
+              <span className="text-[#888] text-[12px] font-bold tracking-[0.3em] uppercase font-store">
                 {categoryData.subtitle || "WIND COLLECTION"}
               </span>
               <span className="h-px w-8 bg-[#1A1A1A]/30" />
@@ -375,7 +375,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
                     disabled={loadingMore}
                     className={`group flex flex-col items-center gap-3 transition-all duration-300 ${loadingMore ? 'opacity-50 cursor-wait' : 'hover:translate-y-1'}`}
                   >
-                    <span className="text-[10px] md:text-[11px] font-bold text-[#1A1A1A] tracking-[0.4em] uppercase font-store">
+                    <span className="text-[12px] md:text-[12px] font-bold text-[#1A1A1A] tracking-[0.4em] uppercase font-store">
                       {loadingMore ? 'جاري التحميل' : 'اكتشف المزيد'}
                     </span>
                     <div className="relative flex items-center justify-center w-12 h-12">

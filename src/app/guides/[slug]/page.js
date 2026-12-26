@@ -87,7 +87,7 @@ export default async function GuidePage({ params }) {
         </picture>
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white">
           <div className="max-w-3xl mx-auto px-4 md:px-8 pb-8 pt-24">
-            <nav className="text-[11px] font-bold font-store mb-3" aria-label="مسار التنقل">
+            <nav className="text-[12px] font-bold font-store mb-3" aria-label="مسار التنقل">
               <Link href="/guides" className="hover:underline underline-offset-4">
                 دليل الشراء
               </Link>
@@ -118,7 +118,7 @@ export default async function GuidePage({ params }) {
             <div className="flex items-center justify-between gap-3 bg-[#E9E9E9] px-4 md:px-[18px] py-4 mb-4">
               <h2 className="text-[#1A1A1A] text-xl font-bold font-store">{relatedTitle}</h2>
               {relatedSubtitle && (
-                <span className="text-[#777777] text-[11px] font-store">{relatedSubtitle}</span>
+                <span className="text-[#777777] text-[12px] font-store">{relatedSubtitle}</span>
               )}
             </div>
             <div className="grid gap-3.5 md:grid-cols-2">

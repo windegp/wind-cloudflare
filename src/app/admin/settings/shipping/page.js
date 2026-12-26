@@ -157,7 +157,7 @@ export default function ShippingSettingsPage() {
                 onChange={(e) => handleRateChange(gov, e.target.value)}
                 className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm text-left"
               />
-              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">ج.م</span>
+              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-gray-400">ج.م</span>
             </div>
           </div>
         ))}

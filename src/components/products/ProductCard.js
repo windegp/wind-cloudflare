@@ -279,7 +279,7 @@ mergedProduct;
         onMouseLeave={() => setIsHovered(false)}
       >
         <div className="relative aspect-4-5 bg-[#EFEFEF] overflow-hidden cursor-pointer" onClick={handleOpenQuickView}>
-          {discount && <div className="absolute top-2.5 right-2.5 z-20 bg-[#E04040] text-white text-[11px] font-semibold px-2.5 py-1 rounded-full shadow-sm font-store">تخفيض</div>}
+          {discount && <div className="absolute top-2.5 right-2.5 z-20 bg-[#E04040] text-white text-[12px] font-semibold px-2.5 py-1 rounded-full shadow-sm font-store">تخفيض</div>}
           <Link href={productLink} className="block w-full h-full" onClick={(e) => e.stopPropagation()}>
             <div className="relative w-full h-full">
               <img
@@ -315,7 +315,7 @@ mergedProduct;
         </div>
 
         <div className="flex flex-col text-right px-1 pb-6 mt-4">
-          <span className="text-[#888888] text-[11px] font-bold tracking-widest mb-2 font-store">{smartCategoryText}</span>
+          <span className="text-[#888888] text-[12px] font-bold tracking-widest mb-2 font-store">{smartCategoryText}</span>
           <Link href={productLink}>
             <h3 className="text-[#1A1A1A] text-[14px] md:text-[15px] font-semibold line-clamp-1 hover:text-[#888] transition-colors mb-1.5 font-store">{title}</h3>
           </Link>
@@ -350,7 +350,7 @@ mergedProduct;
                       "border-r-[#315F51] bg-[#EAF4F0] text-[#315F51]",
                     ][index % 3]
                   }`}>
-                    <p className="text-[10px] md:text-[11px] font-bold leading-relaxed">
+                    <p className="text-[12px] md:text-[12px] font-bold leading-relaxed">
                       {offer.displayText || offer.name || "عرض خاص"}
                     </p>
                   </div>

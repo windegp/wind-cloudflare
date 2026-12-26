@@ -117,7 +117,7 @@ function StatusBadge({ status, small = false }) {
   const label = ADMIN_STATUS_LABELS[status] || status;
   return (
     <span className={`inline-flex items-center rounded-full border font-medium
-      ${small ? "text-[10px] px-1.5 py-0.5" : "text-xs px-2 py-1"}
+      ${small ? "text-[12px] px-1.5 py-0.5" : "text-xs px-2 py-1"}
       ${colors.bg} ${colors.text} ${colors.border}`}>
       {label}
     </span>
@@ -606,7 +606,7 @@ function ProductCard({
                       </span>
 
                       {/* Updated */}
-                      <span className="text-[10px] text-gray-400 w-20 text-left hidden sm:block">
+                      <span className="text-[12px] text-gray-400 w-20 text-left hidden sm:block">
                         {timeAgo(v.inventoryUpdatedAt)}
                       </span>
 

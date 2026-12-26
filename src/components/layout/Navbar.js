@@ -161,7 +161,7 @@ export default function Navbar() {
               {announcements.map((text, index) => (
                 <span 
                   key={index}
-                  className={`text-[10px] md:text-[11px] font-light tracking-[0.15em] absolute inset-0 flex items-center justify-center whitespace-nowrap font-store
+                  className={`text-[12px] md:text-[12px] font-light tracking-[0.15em] absolute inset-0 flex items-center justify-center whitespace-nowrap font-store
                   ${index === adIndex ? 'animate-slide-right-text' : 'opacity-0'}`}
                 >
                   {text}
@@ -186,7 +186,7 @@ export default function Navbar() {
                 <span className="w-[13px] h-[1.5px] bg-current transition-all group-hover:w-[20px]"></span>
                 <span className="w-[20px] h-[1.5px] bg-current"></span>
               </span>
-              <span className="hidden md:block text-[10px] font-bold tracking-widest uppercase">Menu</span>
+              <span className="hidden md:block text-[12px] font-bold tracking-widest uppercase">Menu</span>
             </button>
             <button
               type="button"
@@ -246,7 +246,7 @@ export default function Navbar() {
                   <span>رجوع</span>
                 </button>
               ) : (
-                <span className="text-[9px] font-bold text-[#999] tracking-[0.4em] uppercase italic">WIND</span>
+                <span className="text-[12px] font-bold text-[#999] tracking-[0.4em] uppercase italic">WIND</span>
               )}
               <button onClick={closeMenu} className="text-[#999] hover:text-[#111] transition-colors p-2 border border-[#E8E8E8] rounded-full">
                 <X size={18} />

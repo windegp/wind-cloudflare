@@ -81,7 +81,7 @@ export default function ImageUploader({ onUploadSuccess, purpose = "review" }) {
                 <ImageIcon size={22} strokeWidth={1.5} />
               </div>
               <p className="text-sm font-bold text-[#1A1A1A] font-store mb-1">اضغط لإضافة صور</p>
-              <p className="text-[11px] text-gray-400 font-store">يمكنك اختيار أكثر من صورة معاً</p>
+              <p className="text-[12px] text-gray-400 font-store">يمكنك اختيار أكثر من صورة معاً</p>
             </>
           )}
         </div>
@@ -95,7 +95,7 @@ export default function ImageUploader({ onUploadSuccess, purpose = "review" }) {
       </label>
 
       {error && (
-        <p className="mt-3 text-[11px] font-bold text-red-500 bg-red-50 p-2 rounded-lg text-center font-store border border-red-100">
+        <p className="mt-3 text-[12px] font-bold text-red-500 bg-red-50 p-2 rounded-lg text-center font-store border border-red-100">
           {error}
         </p>
       )}

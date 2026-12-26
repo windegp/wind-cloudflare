@@ -16,7 +16,7 @@ export default function GuidesSection({ guides = [], section }) {
         <div className="flex items-center justify-between gap-3 px-1 md:px-[2px] mb-4">
           <h2 className="text-[#1A1A1A] text-xl font-bold font-store">{title}</h2>
           {subtitle && (
-            <span className="text-[#777777] text-[11px] font-store">{subtitle}</span>
+            <span className="text-[#777777] text-[12px] font-store">{subtitle}</span>
           )}
         </div>
         <div className="bg-white p-3.5 md:p-5">

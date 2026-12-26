@@ -506,7 +506,7 @@ export default function CustomersPage() {
           <h1 className="text-2xl font-bold flex items-center gap-2"><Users className="text-[#008060]" /> إدارة العملاء</h1>
           
         <div className="flex items-center gap-3">
-            <button onClick={fixOldData} className="text-[10px] text-gray-400 hover:text-red-500 transition-colors px-2 border-r border-gray-200" title="إصلاح بيانات أرشيف شوبيفاي للظهور في الترتيب">
+            <button onClick={fixOldData} className="text-[12px] text-gray-400 hover:text-red-500 transition-colors px-2 border-r border-gray-200" title="إصلاح بيانات أرشيف شوبيفاي للظهور في الترتيب">
               تحديث الأرشيف
             </button>
            <button onClick={exportToExcelForAds} disabled={isExporting} className="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm hover:bg-gray-50 transition-all disabled:opacity-50">
@@ -595,7 +595,7 @@ export default function CustomersPage() {
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-right">
-                    <thead className="bg-white border-b border-gray-100 text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+                    <thead className="bg-white border-b border-gray-100 text-[12px] font-bold text-gray-400 uppercase tracking-wider">
                       <tr>
                         <th className="px-6 py-5 w-12 text-center">
                           <input 
@@ -646,11 +646,11 @@ export default function CustomersPage() {
                               >
                                 {c['First Name']} {c['Last Name']}
                               </p>
-                              {c.data_source === 'WIND_Web' && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[9px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
+                              {c.data_source === 'WIND_Web' && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[12px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
                             </td>
                             <td className="px-6 py-4">
-                              <p className="text-[11px] font-bold text-gray-600 mb-1">{c.Email || 'بدون إيميل'}</p>
-                              <p className="text-[10px] text-gray-500" dir="ltr">{c.Phone || '---'}</p>
+                              <p className="text-[12px] font-bold text-gray-600 mb-1">{c.Email || 'بدون إيميل'}</p>
+                              <p className="text-[12px] text-gray-500" dir="ltr">{c.Phone || '---'}</p>
                             </td>
                             <td className="px-6 py-4 text-sm font-bold text-center">{c['Total Orders'] || 0}</td>
                             <td className="px-6 py-4 text-sm font-bold text-[#008060]">{c['Total Spent'] || 0} EGP</td>

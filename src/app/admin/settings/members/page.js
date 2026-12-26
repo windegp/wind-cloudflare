@@ -37,7 +37,7 @@ function RoleBadge({ role }) {
           ? "bg-gray-100 text-gray-500"
           : "bg-emerald-50 text-emerald-600";
   return (
-    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${color}`}>
+    <span className={`px-2 py-0.5 rounded-full text-[12px] font-bold ${color}`}>
       {ROLE_LABELS_AR[role] || role}
     </span>
   );
@@ -426,9 +426,9 @@ export default function MembersPage() {
                     <span className="font-bold text-[#202223]">{m.name || "بدون اسم"}</span>
                     <RoleBadge role={m.role} />
                     {m.active ? (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-600">نشط</span>
+                      <span className="px-2 py-0.5 rounded-full text-[12px] font-bold bg-emerald-50 text-emerald-600">نشط</span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-red-500">معطّل</span>
+                      <span className="px-2 py-0.5 rounded-full text-[12px] font-bold bg-red-50 text-red-500">معطّل</span>
                     )}
                   </div>
                   <p className="text-sm text-gray-500 break-all" dir="ltr">{m.email}</p>

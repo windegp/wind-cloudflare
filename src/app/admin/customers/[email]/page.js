@@ -105,7 +105,7 @@ export default function CustomerDetailsPage() {
                 <div className="flex gap-4">
                   <div className="w-10 h-10 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center shrink-0"><Mail size={18}/></div>
                   <div className="overflow-hidden">
-                    <p className="text-[10px] text-gray-400 font-bold uppercase mb-1">البريد الإلكتروني</p>
+                    <p className="text-[12px] text-gray-400 font-bold uppercase mb-1">البريد الإلكتروني</p>
                     <p className="text-sm font-bold font-mono truncate" dir="ltr">{displayEmail || 'لا يوجد بريد إلكتروني'}</p>
                   </div>
                 </div>
@@ -113,7 +113,7 @@ export default function CustomerDetailsPage() {
                 <div className="flex gap-4">
                   <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center shrink-0"><Phone size={18}/></div>
                   <div>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase mb-1">رقم الهاتف</p>
+                    <p className="text-[12px] text-gray-400 font-bold uppercase mb-1">رقم الهاتف</p>
                     <p className="text-sm font-bold tracking-widest" dir="ltr">{customer.Phone || customer['Default Address Phone'] || 'غير متوفر'}</p>
                   </div>
                 </div>
@@ -121,10 +121,10 @@ export default function CustomerDetailsPage() {
                 <div className="flex gap-4">
                   <div className="w-10 h-10 bg-green-50 text-green-600 rounded-xl flex items-center justify-center shrink-0"><MapPin size={18}/></div>
                   <div>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase mb-1">العنوان التفصيلي</p>
+                    <p className="text-[12px] text-gray-400 font-bold uppercase mb-1">العنوان التفصيلي</p>
                     <p className="text-xs font-bold leading-relaxed text-gray-800">
                       {customer['Default Address Address1'] || 'لم يتم تسجيل عنوان تفصيلي'}
-                      {customer['Default Address City'] && <span className="block mt-1 text-[10px] text-gray-500">{customer['Default Address City']}</span>}
+                      {customer['Default Address City'] && <span className="block mt-1 text-[12px] text-gray-500">{customer['Default Address City']}</span>}
                     </p>
                   </div>
                 </div>
@@ -132,8 +132,8 @@ export default function CustomerDetailsPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[10px] text-gray-400 font-bold mb-2">عدد الطلبات</p><p className="text-2xl font-bold">{customer['Total Orders'] || 0}</p></div>
-               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[10px] text-gray-400 font-bold mb-2">إجمالي الصرف</p><p className="text-xl font-bold text-[#008060]">{customer['Total Spent'] || 0} ج</p></div>
+               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">عدد الطلبات</p><p className="text-2xl font-bold">{customer['Total Orders'] || 0}</p></div>
+               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">إجمالي الصرف</p><p className="text-xl font-bold text-[#008060]">{customer['Total Spent'] || 0} ج</p></div>
             </div>
           </div>
 
@@ -154,11 +154,11 @@ export default function CustomerDetailsPage() {
                       <div className="w-16 h-16 rounded-2xl bg-gray-50 border border-gray-100 shrink-0 overflow-hidden shadow-sm">{o.productImage ? <img src={o.productImage} className="w-full h-full object-cover group-hover:scale-105 transition-transform" /> : <div className="w-full h-full flex items-center justify-center text-gray-300"><Package size={24}/></div>}</div>
                       <div className="flex-1">
                         <p className="text-sm font-bold text-[#005bd3] group-hover:underline">#{orderLink}</p>
-                        <p className="text-[11px] text-gray-500 mt-1 font-bold line-clamp-1">{displayProductName}</p>
+                        <p className="text-[12px] text-gray-500 mt-1 font-bold line-clamp-1">{displayProductName}</p>
                       </div>
                       <div className="text-left shrink-0">
                         <p className="text-md font-bold">{o.Total} EGP</p>
-                        <p className={`text-[9px] font-bold px-2 py-0.5 rounded-full mt-1 uppercase text-center ${isAbandoned ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                        <p className={`text-[12px] font-bold px-2 py-0.5 rounded-full mt-1 uppercase text-center ${isAbandoned ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                           {isAbandoned ? 'سلة متروكة' : o['Financial Status']}
                         </p>
                       </div>

@@ -603,7 +603,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">اسم العميل</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">اسم العميل</span>
             <input
               type="text"
               value={customer.name}
@@ -612,7 +612,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">رقم الهاتف</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">رقم الهاتف</span>
             <input
               type="tel"
               inputMode="tel"
@@ -623,7 +623,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">الهاتف البديل</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">الهاتف البديل</span>
             <input
               type="tel"
               inputMode="tel"
@@ -634,7 +634,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">البريد الإلكتروني</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">البريد الإلكتروني</span>
             <input
               type="email"
               dir="ltr"
@@ -644,7 +644,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block sm:col-span-2">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">عنوان الشارع</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">عنوان الشارع</span>
             <input
               type="text"
               value={customer.address1}
@@ -653,7 +653,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block sm:col-span-2">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">
               تفاصيل العنوان (رقم العمارة، الدور، علامة مميزة)
             </span>
             <input
@@ -664,7 +664,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">المدينة / المنطقة</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">المدينة / المنطقة</span>
             <input
               type="text"
               value={customer.city}
@@ -673,7 +673,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">المحافظة</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">المحافظة</span>
             <select
               disabled={customerOnly}
               value={customer.province}
@@ -692,7 +692,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             </select>
           </label>
         </div>
-        <p className="text-[11px] text-gray-500">
+        <p className="text-[12px] text-gray-500">
           {customerOnly
             ? "المحافظة مقفولة بعد التجهيز — تغييرها يحتاج إلغاء الشحنة وإعادة إنشاء الطلب للتوصيل."
             : "تغيير المحافظة بيعيد حساب الشحن على المحافظة الجديدة."}
@@ -933,7 +933,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                           <span className="block text-xs font-bold text-gray-800 truncate">
                             {product.title || pid}
                           </span>
-                          <span className="block text-[11px] text-gray-500">
+                          <span className="block text-[12px] text-gray-500">
                             {money(product.price)}
                           </span>
                         </button>
@@ -945,7 +945,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             );
           })}
           {chosenGiftLines.length > 0 && (
-            <p className="text-[11px] text-gray-500">
+            <p className="text-[12px] text-gray-500">
               ستُضاف للطلب: {chosenGiftLines.length} هدية مختارة.
             </p>
           )}

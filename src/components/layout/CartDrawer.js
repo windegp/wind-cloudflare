@@ -672,14 +672,14 @@ export default function CartDrawer() {
                     <ShoppingBasket className="w-5 h-5 text-[#1A1A1A]" />
                   </div>
                   {cartItems.length > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 bg-[#1A1A1A] text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
+                    <span className="absolute -top-1.5 -right-1.5 bg-[#1A1A1A] text-white text-[12px] font-bold w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
                       {cartDisplayRows.reduce((acc, row) => acc + row.qty, 0)}
                     </span>
                   )}
                 </div>
                 <div>
                   <h2 className="font-light text-[#1A1A1A] text-base leading-tight">حقيبة التسوق</h2>
-                  <p className="text-[11px] text-gray-500 font-normal">
+                  <p className="text-[12px] text-gray-500 font-normal">
                     {cartDisplayRows.length === 0 ? 'لا توجد منتجات' : `${cartDisplayRows.length} منتجات`}
                   </p>
                 </div>
@@ -719,12 +719,12 @@ export default function CartDrawer() {
                             {item.title}
                           </h3>
                           {(item.selectedColor || item.selectedSize) && (
-                            <p className="text-[11px] text-gray-400 font-medium mt-0.5 line-clamp-1">
+                            <p className="text-[12px] text-gray-400 font-medium mt-0.5 line-clamp-1">
                               {formatVariable(item.selectedColor)}{item.selectedColor && item.selectedSize ? ' / ' : ''}{formatVariable(item.selectedSize)}
                             </p>
                           )}
                           {row.isPendingCustomerChoiceGift ? (
-                            <p className="mt-1.5 text-[11px] text-amber-700 leading-5">
+                            <p className="mt-1.5 text-[12px] text-amber-700 leading-5">
                               اختيار معلّق — لن يُحتسب ضمن الطلب قبل اكتمال العرض.
                             </p>
                           ) : benefit ? (
@@ -744,7 +744,7 @@ export default function CartDrawer() {
 
 <div className="flex items-center justify-between mt-3">
   {row.isCustomerChoiceGift ? (
-    <span className={`text-[10px] font-bold rounded-full px-2 py-1 ${row.isPendingCustomerChoiceGift ? "text-amber-700 bg-amber-50 border border-amber-100" : benefit?.free ? "text-emerald-700 bg-emerald-50 border border-emerald-100" : "text-gray-600 bg-gray-100 border border-gray-200"}`}>
+    <span className={`text-[12px] font-bold rounded-full px-2 py-1 ${row.isPendingCustomerChoiceGift ? "text-amber-700 bg-amber-50 border border-amber-100" : benefit?.free ? "text-emerald-700 bg-emerald-50 border border-emerald-100" : "text-gray-600 bg-gray-100 border border-gray-200"}`}>
       {row.isPendingCustomerChoiceGift ? "اختيار هدية" : benefit?.free ? (
         <span className="inline-flex items-center gap-1">
           <Tag size={11} className="shrink-0" />
@@ -753,7 +753,7 @@ export default function CartDrawer() {
       ) : "اختيار ضمن العرض"}
     </span>
   ) : row.isAutoAddedGift ? (
-    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2 py-1">
+    <span className="inline-flex items-center gap-1 text-[12px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2 py-1">
       <Tag size={11} className="shrink-0" />
       {getBenefitDiscountTypeLabel(benefit)}
     </span>
@@ -840,13 +840,13 @@ export default function CartDrawer() {
                               className="w-full h-full object-cover"
                             />
                           </span>
-                          <span className="block mt-2 text-[11px] font-bold text-gray-800 line-clamp-2 min-h-[32px]">
+                          <span className="block mt-2 text-[12px] font-bold text-gray-800 line-clamp-2 min-h-[32px]">
                             {formatVariable(product.title)}
                           </span>
-                          <span className="block mt-1 text-[11px] text-gray-500">
+                          <span className="block mt-1 text-[12px] text-gray-500">
                             {product.price} ج.م
                           </span>
-                          <span className="block mt-1 text-[10px] font-bold text-amber-700">
+                          <span className="block mt-1 text-[12px] font-bold text-amber-700">
                             إضافة المنتج المؤهل
                           </span>
                         </button>
@@ -898,11 +898,11 @@ export default function CartDrawer() {
                               <span className="block w-full h-[126px] rounded-lg overflow-hidden bg-white border border-gray-200">
                                 <img src={getImageUrl(product)} alt={product.title || "منتج هدية"} className="w-full h-full object-cover" />
                               </span>
-                              <span className="block mt-2 text-[11px] font-bold text-gray-800 line-clamp-2 min-h-[32px]">
+                              <span className="block mt-2 text-[12px] font-bold text-gray-800 line-clamp-2 min-h-[32px]">
                                 {formatVariable(product.title)}
                               </span>
-                              <span className="block mt-1 text-[11px] text-gray-500">{product.price} ج.م</span>
-                              <span className="block mt-1 text-[10px] font-bold text-[#1A1A1A]">
+                              <span className="block mt-1 text-[12px] text-gray-500">{product.price} ج.م</span>
+                              <span className="block mt-1 text-[12px] font-bold text-[#1A1A1A]">
                                 {canSelectMoreCustomerChoiceGifts ? "اختيار الهدية" : "اكتمل العدد"}
                               </span>
                             </button>

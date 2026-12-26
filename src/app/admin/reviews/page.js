@@ -759,14 +759,14 @@ export default function ReviewsAdminPage() {
                       <tr key={p.id} className="hover:bg-gray-50 transition-all">
                         <td className="px-6 py-4">
                           <span className="text-sm font-bold text-[#1A1A1A] block mb-1 line-clamp-1">{p.title}</span>
-                          <span className="text-[10px] font-mono bg-gray-100 px-2 py-0.5 rounded text-gray-500">{p.handle}</span>
+                          <span className="text-[12px] font-mono bg-gray-100 px-2 py-0.5 rounded text-gray-500">{p.handle}</span>
                         </td>
                         <td className="px-6 py-4 text-center">
                           <div className="flex flex-col items-center gap-1">
                             <div className="flex items-center gap-1 bg-[#FFF8D6] text-[#8A6D00] border border-[#FFE885] px-2.5 py-1 rounded-md text-xs font-bold">
                               {avgRating} <Star size={12} fill="currentColor" /> 
                             </div>
-                            <span className="text-[11px] text-gray-500 font-bold">({count} تقييم)</span>
+                            <span className="text-[12px] text-gray-500 font-bold">({count} تقييم)</span>
                           </div>
                         </td>
                         <td className="px-6 py-4 text-center">
@@ -774,11 +774,11 @@ export default function ReviewsAdminPage() {
     {/* فلترة التقييمات الـ 20 اللي حملناهم عشان نعرف مصدر المنتج ده إيه */}
     {reviews.filter(r => r.productHandle === p.handle).length > 0 
       ? [...new Set(reviews.filter(r => r.productHandle === p.handle).map(r => r.source === 'manual' ? 'يدوي' : 'CSV'))].map((src, i) => (
-          <span key={i} className="text-[9px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-md font-bold">
+          <span key={i} className="text-[12px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-md font-bold">
             {src}
           </span>
         ))
-      : <span className="text-[10px] text-gray-400">---</span>
+      : <span className="text-[12px] text-gray-400">---</span>
     }
   </div>
 </td>
@@ -837,7 +837,7 @@ export default function ReviewsAdminPage() {
               <div className="p-0 overflow-y-auto flex-1 bg-gray-50/50">
                 <table className="w-full text-right border-collapse">
                   <thead>
-                    <tr className="bg-white border-b border-gray-100 text-[11px] font-bold text-gray-500 uppercase">
+                    <tr className="bg-white border-b border-gray-100 text-[12px] font-bold text-gray-500 uppercase">
                       <th className="px-6 py-3">العميل والتاريخ</th>
                       <th className="px-6 py-3">التقييم</th>
                       <th className="px-6 py-3">النص والمصدر</th>
@@ -854,7 +854,7 @@ export default function ReviewsAdminPage() {
                           <tr key={review.id} className="bg-white hover:bg-gray-50 transition-colors">
                             <td className="px-6 py-4">
                               <div className="text-sm font-bold text-gray-900">{review.reviewerName}</div>
-                              <div className="text-[11px] text-gray-400 mt-1 flex items-center gap-1"><Calendar size={10} /> {rDate}</div>
+                              <div className="text-[12px] text-gray-400 mt-1 flex items-center gap-1"><Calendar size={10} /> {rDate}</div>
                             </td>
                             <td className="px-6 py-4">
                               <div className="flex text-[#F5C518]">
@@ -863,7 +863,7 @@ export default function ReviewsAdminPage() {
                             </td>
                             <td className="px-6 py-4 text-xs text-gray-700">
                               <p className="mb-1 leading-relaxed">{review.text}</p>
-                              <span className="text-[9px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">المصدر: {review.source === 'manual' ? 'يدوي' : 'CSV'}</span>
+                              <span className="text-[12px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">المصدر: {review.source === 'manual' ? 'يدوي' : 'CSV'}</span>
                             </td>
                             <td className="px-6 py-4 text-center">
                               <button onClick={() => handleDeleteReview(review.id, review.productHandle, review.rating)} className="text-red-400 hover:text-red-600">

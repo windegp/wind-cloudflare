@@ -654,7 +654,7 @@ export default function OrdersListPage() {
                     disabled={savingId === r.order.id}
                     aria-label="تغيير حالة الطلب"
                     onClick={(e) => e.stopPropagation()}
-                    className={`text-[11px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${FULFILLMENT_BADGE[r.fulfillment]}`}
+                    className={`text-[12px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${FULFILLMENT_BADGE[r.fulfillment]}`}
                   >
                     {FULFILLMENT_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
@@ -668,14 +668,14 @@ export default function OrdersListPage() {
                     disabled={savingId === r.order.id}
                     aria-label="تغيير حالة الدفع"
                     onClick={(e) => e.stopPropagation()}
-                    className={`text-[11px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${PAYMENT_TONE[r.pay.tone]}`}
+                    className={`text-[12px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${PAYMENT_TONE[r.pay.tone]}`}
                   >
                     {PAYMENT_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>{paymentOptionLabel(o.value, r.order['Payment Method'])}</option>
                     ))}
                   </select>
                 ) : (
-                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${PAYMENT_TONE[r.pay.tone]}`}>{r.pay.label}</span>
+                  <span className={`px-2.5 py-1 rounded-full text-[12px] font-bold ${PAYMENT_TONE[r.pay.tone]}`}>{r.pay.label}</span>
                 );
                 const hrefOf = (r) => `/admin/orders/${encodeURIComponent(r.orderLink)}`;
                 // ضغطة عادية على أي مكان فاضي في الصف تفتح الطلب؛ الروابط الحقيقية داخل الخلايا
@@ -739,7 +739,7 @@ export default function OrdersListPage() {
                                 <span className="flex items-center gap-2">
                                   <span>{orderDisplayLabel(r.order)}</span>
                                   {r.order.isTest ? (
-                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">تجربة</span>
+                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[12px] font-bold text-amber-800">تجربة</span>
                                   ) : null}
                                 </span>
                               </Link></td>
@@ -783,7 +783,7 @@ export default function OrdersListPage() {
                                 <div className="flex items-center gap-2 text-[15px] font-bold text-[#303030] leading-tight">
                                   <span>{orderDisplayLabel(r.order)}</span>
                                   {r.order.isTest ? (
-                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">تجربة</span>
+                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[12px] font-bold text-amber-800">تجربة</span>
                                   ) : null}
                                 </div>
                                 <div className="text-[13px] text-[#303030] mt-1 truncate">{r.order['Billing Name'] || 'عميل مجهول'}</div>

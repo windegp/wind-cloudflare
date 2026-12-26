@@ -102,18 +102,18 @@ export default function TestModeToggle() {
           وضع التجربة
         </span>
         {active ? (
-          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800" dir="ltr">
+          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[12px] font-bold text-amber-800" dir="ltr">
             {formatRemaining(remaining)}
           </span>
         ) : (
-          <span className="text-[11px] font-semibold text-gray-400">مقفول</span>
+          <span className="text-[12px] font-semibold text-gray-400">مقفول</span>
         )}
         {active ? (
           <button
             type="button"
             onClick={() => run("close")}
             disabled={busy}
-            className="whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-60"
+            className="whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-[12px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-60"
           >
             قفل الآن
           </button>
@@ -122,7 +122,7 @@ export default function TestModeToggle() {
             type="button"
             onClick={() => setOpen((prev) => !prev)}
             disabled={busy}
-            className="whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+            className="whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[12px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
           >
             تشغيل ٣٠ دقيقة
           </button>
@@ -147,7 +147,7 @@ export default function TestModeToggle() {
               className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-800 outline-none focus:border-gray-400"
             />
           </div>
-          <p className="text-[11px] text-gray-500">
+          <p className="text-[12px] text-gray-500">
             الطلبات اللي بتتعمل بالهوية دي خلال النافذة بتتعلّم «تجربة» وبتتخطى Meta وTikTok وGA والعدادات.
           </p>
           <button
@@ -161,7 +161,7 @@ export default function TestModeToggle() {
         </div>
       ) : null}
 
-      {error ? <p className="mt-1.5 text-[11px] font-semibold text-red-600">{error}</p> : null}
+      {error ? <p className="mt-1.5 text-[12px] font-semibold text-red-600">{error}</p> : null}
     </div>
   );
 }

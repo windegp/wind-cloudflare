@@ -567,7 +567,7 @@ export default function OrderDetailsPage() {
                 </h1>
 
                 {isWind && (
-                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-md bg-gray-100 text-gray-600 border border-gray-200">
+                  <span className="text-[12px] font-bold px-2.5 py-1 rounded-md bg-gray-100 text-gray-600 border border-gray-200">
                     WIND Web
                   </span>
                 )}
@@ -695,7 +695,7 @@ export default function OrderDetailsPage() {
                   <h2 className="font-bold text-sm text-gray-900">
                     تجهيز الطلب
                   </h2>
-                  <p className="text-[11px] text-gray-500 mt-1">
+                  <p className="text-[12px] text-gray-500 mt-1">
                     المنتجات والكميات والأصناف المختارة
                   </p>
                 </div>
@@ -748,10 +748,10 @@ export default function OrderDetailsPage() {
                                 {productName}
                               </p>
                               {product.isFree === true && (
-                                <p className="text-[11px] font-semibold text-emerald-700 mt-1">هدية مجانية من العرض</p>
+                                <p className="text-[12px] font-semibold text-emerald-700 mt-1">هدية مجانية من العرض</p>
                               )}
                               {product.isCustomerChoiceGiftSelection === true && product.isFree !== true && (
-                                <p className="text-[11px] font-semibold text-gray-500 mt-1">اختيار ضمن العرض</p>
+                                <p className="text-[12px] font-semibold text-gray-500 mt-1">اختيار ضمن العرض</p>
                               )}
 
                               {variants.length > 0 && (
@@ -783,7 +783,7 @@ export default function OrderDetailsPage() {
                               {money(price)}
                             </p>
 
-                            <p className="text-[11px] text-gray-500 mt-1">
+                            <p className="text-[12px] text-gray-500 mt-1">
                               الإجمالي: {money(price * quantity)}
                             </p>
                           </div>
@@ -802,7 +802,7 @@ export default function OrderDetailsPage() {
                 <h2 className="font-bold text-sm text-gray-900">
                   المدفوعات
                 </h2>
-                <p className="text-[11px] text-gray-500 mt-1">
+                <p className="text-[12px] text-gray-500 mt-1">
                   ملخص المبالغ وحالة الدفع
                 </p>
               </div>
@@ -905,7 +905,7 @@ export default function OrderDetailsPage() {
               <section className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm overflow-hidden">
                 <div className="px-5 py-4 border-b border-gray-100">
                   <h2 className="font-bold text-sm text-gray-900">سجل التعديلات</h2>
-                  <p className="text-[11px] text-gray-500 mt-1">
+                  <p className="text-[12px] text-gray-500 mt-1">
                     كل تعديل على الطلب — من عدّل، ومتى، وماذا تغيّر
                   </p>
                 </div>
@@ -989,7 +989,7 @@ export default function OrderDetailsPage() {
                 <div className="space-y-3">
                   {additionalDetails.map(([label, value]) => (
                     <div key={label}>
-                      <p className="text-[11px] text-gray-500 mb-1">{label}</p>
+                      <p className="text-[12px] text-gray-500 mb-1">{label}</p>
                       <p className="text-xs font-bold text-gray-800 break-words">
                         {String(value)}
                       </p>
@@ -1019,7 +1019,7 @@ export default function OrderDetailsPage() {
 
               <div className="space-y-3">
                                 <div>
-                  <p className="text-[11px] text-gray-500 mb-1">البريد الإلكتروني</p>
+                  <p className="text-[12px] text-gray-500 mb-1">البريد الإلكتروني</p>
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-gray-800 break-all" dir="ltr">
                       {order.Email || 'غير مسجل'}
@@ -1031,7 +1031,7 @@ export default function OrderDetailsPage() {
                 </div>
 
                                 <div>
-                  <p className="text-[11px] text-gray-500 mb-1">رقم الهاتف</p>
+                  <p className="text-[12px] text-gray-500 mb-1">رقم الهاتف</p>
                   <div className="flex items-center justify-between gap-2">
                     {customerPhone ? (
                       <a
@@ -1054,7 +1054,7 @@ export default function OrderDetailsPage() {
 
                                 {alternatePhone && (
                   <div>
-                    <p className="text-[11px] text-gray-500 mb-1">الهاتف البديل</p>
+                    <p className="text-[12px] text-gray-500 mb-1">الهاتف البديل</p>
                     <div className="flex items-center justify-between gap-2">
                       <a
                         href={`tel:${String(alternatePhone).replace(/[^\d+]/g, '')}`}

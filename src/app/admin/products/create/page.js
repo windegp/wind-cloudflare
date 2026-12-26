@@ -850,7 +850,7 @@ if (collectionsToRevalidate.length > 0) {
                     <div key={i} className="relative aspect-square-fallback rounded-lg overflow-hidden border border-gray-200 group bg-gray-50">
                       <img src={src} className="w-full h-full object-cover" alt="product media"/>
                       
-                      <div className="absolute top-1.5 right-1.5 bg-black/70 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">
+                      <div className="absolute top-1.5 right-1.5 bg-black/70 text-white text-[12px] font-bold px-1.5 py-0.5 rounded shadow">
                         {i === 0 ? "الغلاف" : i + 1}
                       </div>
 
@@ -1086,14 +1086,14 @@ if (collectionsToRevalidate.length > 0) {
                       
                       {isColorOption(option.name) && (
                         <div className="col-span-1 sm:col-span-2 mt-1">
-                          <span className="text-[10px] text-gray-500 font-bold mb-2 block">ألوان مقترحة (اضغط للإضافة السريعة):</span>
+                          <span className="text-[12px] text-gray-500 font-bold mb-2 block">ألوان مقترحة (اضغط للإضافة السريعة):</span>
                           <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto custom-scrollbar p-1">
                             {csvColors.map(c => (
                               <button 
                                 key={c} 
                                 type="button" 
                                 onClick={() => appendOptionValue(index, c)}
-                                className="bg-white hover:bg-[#008060] hover:text-white text-[#202223] text-[11px] px-3 py-1.5 rounded-full transition-colors border border-gray-300 shadow-sm"
+                                className="bg-white hover:bg-[#008060] hover:text-white text-[#202223] text-[12px] px-3 py-1.5 rounded-full transition-colors border border-gray-300 shadow-sm"
                               >
                                 {c}
                               </button>
@@ -1104,14 +1104,14 @@ if (collectionsToRevalidate.length > 0) {
 
                       {isSizeOption(option.name) && (
                         <div className="col-span-1 sm:col-span-2 mt-1">
-                          <span className="text-[10px] text-gray-500 font-bold mb-2 block">مقاسات مقترحة (اضغط للإضافة السريعة):</span>
+                          <span className="text-[12px] text-gray-500 font-bold mb-2 block">مقاسات مقترحة (اضغط للإضافة السريعة):</span>
                           <div className="flex flex-wrap gap-2">
                             {csvSizes.map(s => (
                               <button 
                                 key={s} 
                                 type="button" 
                                 onClick={() => appendOptionValue(index, s)}
-                                className="bg-white hover:bg-[#008060] hover:text-white text-[#202223] text-[11px] px-3 py-1.5 rounded-full transition-colors border border-gray-300 shadow-sm"
+                                className="bg-white hover:bg-[#008060] hover:text-white text-[#202223] text-[12px] px-3 py-1.5 rounded-full transition-colors border border-gray-300 shadow-sm"
                               >
                                 {s}
                               </button>
@@ -1190,7 +1190,7 @@ if (collectionsToRevalidate.length > 0) {
                     maxLength={70} 
                     className="w-full bg-white border border-gray-300 px-3 py-2 rounded-lg text-sm outline-none focus:border-[#008060] focus:ring-1 focus:ring-[#008060] text-[#202223]" 
                   />
-                  <p className="text-[10px] text-gray-500 mt-1">{seoTitle.length} / 70</p>
+                  <p className="text-[12px] text-gray-500 mt-1">{seoTitle.length} / 70</p>
                 </div>
                 <div>
                   <label className="block text-xs text-gray-600 mb-1.5">الوصف (Meta description)</label>
@@ -1200,7 +1200,7 @@ if (collectionsToRevalidate.length > 0) {
                     maxLength={320} 
                     className="w-full bg-white border border-gray-300 px-3 py-2 rounded-lg text-sm outline-none h-20 resize-none focus:border-[#008060] focus:ring-1 focus:ring-[#008060] text-[#202223]"
                   ></textarea>
-                  <p className="text-[10px] text-gray-500 mt-1">{seoDesc.length} / 320</p>
+                  <p className="text-[12px] text-gray-500 mt-1">{seoDesc.length} / 320</p>
                 </div>
                 <div>
                   <label className="block text-xs text-gray-600 mb-1.5">الرابط (URL handle)</label>
@@ -1237,7 +1237,7 @@ if (collectionsToRevalidate.length > 0) {
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden flex flex-col max-h-[500px]">
               <div className="p-4 border-b border-gray-200 bg-gray-50">
                 <h3 className="text-sm font-bold text-[#202223]">أقسام المتجر (Collections)</h3>
-                <p className="text-[10px] text-gray-500 mt-1">اختر الأقسام التي سيظهر فيها المنتج.</p>
+                <p className="text-[12px] text-gray-500 mt-1">اختر الأقسام التي سيظهر فيها المنتج.</p>
               </div>
               
               <div className="p-2 overflow-y-auto custom-scrollbar flex-1">
@@ -1260,7 +1260,7 @@ if (collectionsToRevalidate.length > 0) {
                           </div>
                           <div className="flex flex-col flex-1">
                             <span className={`text-sm font-bold ${isChecked ? 'text-[#008060]' : 'text-[#202223]'}`}>{col.name}</span>
-                            <span className="text-[10px] text-gray-500" dir="ltr">{col.slug}</span>
+                            <span className="text-[12px] text-gray-500" dir="ltr">{col.slug}</span>
                           </div>
                         </label>
                       );
@@ -1424,7 +1424,7 @@ if (collectionsToRevalidate.length > 0) {
                     placeholder="0"
                     className="w-full bg-white border border-gray-300 px-3 py-2 rounded-lg text-sm outline-none focus:border-[#008060] focus:ring-1 focus:ring-[#008060] text-[#202223]"
                   />
-                  <p className="text-[10px] text-gray-400 mt-1">0 = بدون خصم</p>
+                  <p className="text-[12px] text-gray-400 mt-1">0 = بدون خصم</p>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1.5">حد الشحن المجاني (بالجنيه)</label>
@@ -1437,7 +1437,7 @@ if (collectionsToRevalidate.length > 0) {
                     placeholder="1850"
                     className="w-full bg-white border border-gray-300 px-3 py-2 rounded-lg text-sm outline-none focus:border-[#008060] focus:ring-1 focus:ring-[#008060] text-[#202223]"
                   />
-                  <p className="text-[10px] text-gray-400 mt-1">0 = شحن مجاني دائماً</p>
+                  <p className="text-[12px] text-gray-400 mt-1">0 = شحن مجاني دائماً</p>
                 </div>
               </div>
 
@@ -1472,7 +1472,7 @@ if (collectionsToRevalidate.length > 0) {
                         }
                         <div className="flex flex-col flex-1 min-w-0">
                           <span className="text-xs font-bold line-clamp-1 text-[#1a1a1a]">{prod.title}</span>
-                          <span className="text-[10px] text-gray-400" dir="ltr">{handle}</span>
+                          <span className="text-[12px] text-gray-400" dir="ltr">{handle}</span>
                         </div>
                       </label>
                     );
@@ -1480,7 +1480,7 @@ if (collectionsToRevalidate.length > 0) {
                 }
               </div>
 
-              <p className="text-[10px] text-gray-400 mt-3">الـ handles المحددة (يمكنك التعديل اليدوي):</p>
+              <p className="text-[12px] text-gray-400 mt-3">الـ handles المحددة (يمكنك التعديل اليدوي):</p>
               <textarea
                 name="bundleProducts"
                 value={metafields.bundleProducts}
@@ -1522,7 +1522,7 @@ if (collectionsToRevalidate.length > 0) {
                       )
                   })}
                 </div>
-                <p className="text-[10px] text-gray-400 mt-2">الروابط المحددة حالياً (يمكنك التعديل اليدوي):</p>
+                <p className="text-[12px] text-gray-400 mt-2">الروابط المحددة حالياً (يمكنك التعديل اليدوي):</p>
                 <textarea 
                   name="cartCrossSellHandles"
                   value={metafields.cartCrossSellHandles}
@@ -1549,7 +1549,7 @@ if (collectionsToRevalidate.length > 0) {
                     onChange={(e) => handleMetafieldChange({ target: { name: 'hideRelatedSection', value: e.target.checked ? "Yes" : "No" }})}
                     className="w-4 h-4 text-red-600 rounded cursor-pointer"
                   />
-                  <label htmlFor="hideRelatedSection" className="text-[10px] font-bold text-red-600 cursor-pointer">إخفاء القسم تماماً</label>
+                  <label htmlFor="hideRelatedSection" className="text-[12px] font-bold text-red-600 cursor-pointer">إخفاء القسم تماماً</label>
                 </div>
               </div>
               
@@ -1581,7 +1581,7 @@ if (collectionsToRevalidate.length > 0) {
                       )
                   })}
                 </div>
-                <p className="text-[10px] text-gray-400 mt-2">الروابط المحددة حالياً (يمكنك التعديل اليدوي):</p>
+                <p className="text-[12px] text-gray-400 mt-2">الروابط المحددة حالياً (يمكنك التعديل اليدوي):</p>
                 <textarea 
                   name="pageCrossSellHandles"
                   value={metafields.pageCrossSellHandles}
@@ -1597,7 +1597,7 @@ if (collectionsToRevalidate.length > 0) {
               <h3 className="text-base font-bold text-[#1A1A1A] mb-1 flex items-center gap-2">
                 <div className="w-1 h-4 bg-[#F5C518] rounded-full"></div> منتجات إيميل تأكيد الطلب
               </h3>
-              <p className="text-[11px] text-gray-400 mb-4">
+              <p className="text-[12px] text-gray-400 mb-4">
                 تظهر في قسم «قد يعجبك أيضاً» داخل إيميل تأكيد الطلب لهذا المنتج — حتى 6 منتجات بالترتيب.
                 لو مافيش اختيار، بيتم استخدام المنتجات الافتراضية من صفحة العروض والخصومات.
               </p>
@@ -1691,7 +1691,7 @@ if (collectionsToRevalidate.length > 0) {
                           }
                           <div className="flex flex-col flex-1 min-w-0">
                             <span className="text-xs font-bold line-clamp-1 text-[#1a1a1a]">{prod.title}</span>
-                            <span className="text-[10px] text-gray-400" dir="ltr">{handle}</span>
+                            <span className="text-[12px] text-gray-400" dir="ltr">{handle}</span>
                           </div>
                         </label>
                       );
@@ -1700,7 +1700,7 @@ if (collectionsToRevalidate.length > 0) {
                 </div>
 
                 {/* عرض الـ handles المختارة + تعديل يدوي */}
-                <p className="text-[10px] text-gray-400 mt-2">الـ handles المحددة (يمكنك التعديل اليدوي):</p>
+                <p className="text-[12px] text-gray-400 mt-2">الـ handles المحددة (يمكنك التعديل اليدوي):</p>
                 <textarea
                   name="customHtmlProducts"
                   value={metafields.customHtmlProducts}
