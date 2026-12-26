@@ -1,5 +1,6 @@
 "use client";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
+import { paymentReviewBadge, latePaymentBadge } from '@/lib/latePaymentLabels';
 import { buildOrderCopyText, COPY_ORDER_LABEL } from "@/lib/orderCopyText";
 
 import React, { useState, useEffect } from 'react';
@@ -282,6 +283,8 @@ export default function OrderDetailsPage() {
 
   const isWind = order.data_source === 'WIND_Web';
   const isAbandoned = String(order['Financial Status'] || '').toLowerCase() === 'abandoned';
+  // علامة دفعة كارت متأخرة/تحتاج مراجعة — يراها من يجهّز الشحنة قبل التحصيل.
+  const paymentBadge = paymentReviewBadge(order) || latePaymentBadge(order);
 
   // بوابة زر التعديل (إخفاء واجهة فقط — السيرفر يعيد التحقق عند الحفظ).
   const fulfillmentValue = normalizeFulfillment(order["Fulfillment Status"]) || "unfulfilled";
@@ -855,6 +858,15 @@ export default function OrderDetailsPage() {
                     <span className="text-gray-500">مرجع الدفع</span>
                     <span className="font-mono text-gray-700 break-all">
                       {order['Payment Reference']}
+                    </span>
+                  </div>
+                )}
+
+                {paymentBadge && (
+                  <div className="flex justify-between gap-4 text-xs">
+                    <span className="text-gray-500">{paymentBadge.tone === 'review' ? 'مراجعة الدفع' : 'دفعة متأخرة'}</span>
+                    <span className={`font-bold ${paymentBadge.tone === 'review' ? 'text-red-700' : 'text-amber-700'}`}>
+                      {paymentBadge.text}
                     </span>
                   </div>
                 )}

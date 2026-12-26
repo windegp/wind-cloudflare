@@ -5,6 +5,7 @@ import { serverOrderStore } from "@/lib/serverOrderStore";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { KASHIER_RETURN_FIELDS, verifyKashierReturnSignature } from "@/lib/kashierReturn";
 import { ensurePaidOrder } from "@/lib/durablePaidOrder";
+import { applyLateCardPayment } from "@/lib/lateCardPayment";
 import { runOrderOutboxInline } from "@/lib/checkoutInlineOutbox";
 import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
 import { dispatchInBackground } from "@/lib/whatsappSend";
@@ -74,9 +75,11 @@ export async function POST(request) {
     return unverified(401);
   }
 
-  // مسار البطاقة فقط، وعلى محاولة ما زالت قابلة للدفع (أو مدفوعة بالفعل).
-  if (stored.paymentMethod !== "card") return unverified();
-  if (!["pending_payment", "paid"].includes(stored.status)) return unverified();
+  // محاولة بطاقة، أو محاولة استُبدلت بطلب COD: رجوع موقّع ناجح على الثانية
+  // دفعة كارت متأخرة، تُعالج بعد التحقق من التوقيع والمبلغ.
+  const cardAttempt = stored.paymentMethod === "card";
+  // محاولة COD حالتها "confirmed": قيد الحالة يخص البطاقة وحدها.
+  if (cardAttempt && !["pending_payment", "paid"].includes(stored.status)) return unverified();
 
   // رجوع يخصّ طلبًا آخر لا يُصدَّق لهذا الطلب.
   if (params.merchantOrderId !== orderId) return unverified();
@@ -94,6 +97,7 @@ export async function POST(request) {
     return NextResponse.json({ status: "failed" }, { headers: HEADERS });
   }
 
+  const transactionId = params.transactionId && params.transactionId !== "null" ? params.transactionId : "";
   const expectedAmount = Number(stored.financials?.total);
   const expectedCurrency = String(stored.financials?.currency || "EGP").toUpperCase();
   const receivedAmount = Number(params.amount);
@@ -101,6 +105,12 @@ export async function POST(request) {
   if (!Number.isFinite(expectedAmount) || !Number.isFinite(receivedAmount) ||
       Math.abs(expectedAmount - receivedAmount) > 0.01 ||
       receivedCurrency !== expectedCurrency) {
+    // مبلغ مختلف على محاولة استُبدلت بـCOD: تُسجَّل الدفعة وعلامة المراجعة
+    // والإشعار، ولا تتغيّر الحالة المالية.
+    if (!cardAttempt) {
+      const late = await applyLateCardPayment({ orderId, transactionId, amount: receivedAmount, currency: receivedCurrency });
+      console.error(JSON.stringify({ event: "kashier_return_late_payment", outcome: late.outcome, orderId }));
+    }
     console.error(JSON.stringify({ event: "kashier_return_rejected", reason: "AMOUNT_OR_CURRENCY_MISMATCH", orderId }));
     return unverified();
   }
@@ -109,7 +119,18 @@ export async function POST(request) {
   // الوحيدة التي يستخدمها الويب هوك (مفتاحها معرّف المحاولة مع CAS على المحاولة
   // وعلى مستند الطلب)، فلا يتكرر الطلب ولا يُصرف رقمان. لو لم يجهز الآن،
   // نرجّع pending فتكمل الصفحة استطلاعها والويب هوك/الاسترداد يُنهي الإنشاء.
-  const transactionId = params.transactionId && params.transactionId !== "null" ? params.transactionId : "";
+  if (!cardAttempt) {
+    // طلب صار COD بعد محاولة بطاقة: لا إنشاء طلب ولا عدّادات — شبكة الأمان
+    // تسجّل الدفعة على الطلب وتُبلغ الأدمن، والعميل يرى نجاحًا فقط لو طُبِّقت.
+    const late = await applyLateCardPayment({ orderId, transactionId, amount: receivedAmount, currency: receivedCurrency });
+    // duplicate: الويب هوك سبق وسجّل نفس العملية.
+    if (late.outcome === "applied" || late.outcome === "duplicate") {
+      return NextResponse.json({ status: "paid", total: expectedAmount }, { headers: HEADERS });
+    }
+    console.error(JSON.stringify({ event: "kashier_return_late_payment", outcome: late.outcome, orderId }));
+    return unverified();
+  }
+
   let outcome = null;
   try {
     outcome = await ensurePaidOrder({ orderId, transactionId, store: serverOrderStore });

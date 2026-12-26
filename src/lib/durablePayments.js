@@ -1,9 +1,12 @@
 import { CHECKOUT_ATTEMPTS, checkoutFingerprint } from "@/lib/durableCheckout";
 import { ensurePaidOrder } from "@/lib/durablePaidOrder";
+import { applyLateCardPayment } from "@/lib/lateCardPayment";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
 
 export const PAYMENT_RECEIPTS = "WindPaymentReceipts";
-const terminal = state => ["applied", "review", "observed"].includes(state);
+const terminal = state => ["applied", "review", "observed",
+  // دفعة كارت متأخرة على طلب COD: نهائية أيضًا، فلا يُعاد إرسالها.
+  "late_payment_applied", "late_payment_review"].includes(state);
 
 /** Accept only after authenticating Kashier's signature. No side effects, no quote TTL check.
  * Receipt is durable before processing, so a crash between these commits is recoverable.
@@ -56,7 +59,18 @@ export async function processPaymentReceipt(id, { store = serverOrderStore, now 
       // Recovery retries it and the status exposes its age to operators.
       state = "awaiting_order"; reason = "CANONICAL_ORDER_MISSING";
     } else if (canonical.data.paymentMethod !== "card") {
-      state = "review"; reason = "PAYMENT_METHOD_MISMATCH";
+      // طلب COD (أو محاولة بطاقة استُبدلت به): الدفعة الناجحة المتأخرة تُعالج
+      // مرة واحدة في شبكة الأمان، فلا تُترك في review بلا أن يراها أحد.
+      if (event.status === "SUCCESS" && ["APPROVED", "00"].includes(event.responseCode)) {
+        const late = await applyLateCardPayment({ orderId: event.orderId, transactionId: event.transactionId,
+          amount: event.amount, currency: event.currency, store, now });
+        // تعارض متكرر: لا نغلق الإيصال، فيعيد كاشير الإرسال بدل أن تضيع الدفعة.
+        if (late.outcome === "contention") throw new OrderStoreError("ORDER_WRITE_CONFLICT");
+        state = late.outcome === "applied" ? "late_payment_applied" : "late_payment_review";
+        reason = late.outcome === "applied" ? "LATE_CARD_PAYMENT_APPLIED" : `LATE_CARD_PAYMENT_${String(late.outcome).toUpperCase()}`;
+      } else {
+        state = "review"; reason = "PAYMENT_METHOD_MISMATCH";
+      }
     } else if (event.status === "SUCCESS" && !["APPROVED", "00"].includes(event.responseCode)) {
       state = "review"; reason = "PAYMENT_NOT_APPROVED";
     } else if (event.status === "SUCCESS") {
