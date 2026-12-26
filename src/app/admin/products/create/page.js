@@ -746,7 +746,7 @@ if (collectionsToRevalidate.length > 0) {
               <ArrowRight size={20} />
             </button>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black text-[#202223] flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#202223] flex items-center gap-2">
                 {isEditing ? "تعديل المنتج" : "إضافة منتج جديد"}
               </h1>
             </div>
@@ -1384,7 +1384,7 @@ if (collectionsToRevalidate.length > 0) {
 
             {/* ══ Bundle Widget ══ */}
             <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm col-span-1 lg:col-span-2">
-              <h3 className="text-base font-black text-[#1A1A1A] mb-1 flex items-center gap-2">
+              <h3 className="text-base font-bold text-[#1A1A1A] mb-1 flex items-center gap-2">
                 <div className="w-1 h-4 bg-[#d93025] rounded-full"></div>
                 Bundle — منتجات يتم شراؤها معاً
               </h3>
@@ -1492,7 +1492,7 @@ if (collectionsToRevalidate.length > 0) {
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-              <h3 className="text-base font-black text-[#1A1A1A] mb-4 flex items-center gap-2">
+              <h3 className="text-base font-bold text-[#1A1A1A] mb-4 flex items-center gap-2">
                 <div className="w-1 h-4 bg-[#F5C518] rounded-full"></div> منتجات مقترحة داخل السلة (Cart Cross-sell)
               </h3>
               <div className="mb-4">
@@ -1539,7 +1539,7 @@ if (collectionsToRevalidate.length > 0) {
             
             <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
               <div className="flex justify-between items-center mb-4">
-                 <h3 className="text-base font-black text-[#1A1A1A] flex items-center gap-2">
+                 <h3 className="text-base font-bold text-[#1A1A1A] flex items-center gap-2">
                    <div className="w-1 h-4 bg-[#F5C518] rounded-full"></div> منتجات "قد يعجبك" المخصصة
                  </h3>
                  <div className="flex items-center gap-2">
@@ -1594,7 +1594,7 @@ if (collectionsToRevalidate.length > 0) {
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-              <h3 className="text-base font-black text-[#1A1A1A] mb-1 flex items-center gap-2">
+              <h3 className="text-base font-bold text-[#1A1A1A] mb-1 flex items-center gap-2">
                 <div className="w-1 h-4 bg-[#F5C518] rounded-full"></div> منتجات إيميل تأكيد الطلب
               </h3>
               <p className="text-[11px] text-gray-400 mb-4">
@@ -1609,7 +1609,7 @@ if (collectionsToRevalidate.length > 0) {
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-              <h3 className="text-base font-black text-[#1A1A1A] mb-4 flex items-center gap-2">
+              <h3 className="text-base font-bold text-[#1A1A1A] mb-4 flex items-center gap-2">
                 <div className="w-1 h-4 bg-[#F5C518] rounded-full"></div> بلوك HTML مخصص (Custom Block)
               </h3>
               

@@ -10,8 +10,10 @@ module.exports = {
         windGray: '#1A1A1A',
       },
       fontFamily: {
-        // نربط الخط الأساسي للمشروع بمتغير خط Cairo
-        sans: ['var(--font-cairo)', 'Cairo', 'sans-serif'],
+        // WIND typography: store = IBM Plex Sans Arabic, admin = Rubik
+        sans: ['var(--font-store)', 'system-ui', 'sans-serif'],
+        store: ['var(--font-store)', 'system-ui', 'sans-serif'],
+        admin: ['var(--font-admin)', 'system-ui', 'sans-serif'],
       },
     },
   },

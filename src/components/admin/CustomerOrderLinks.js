@@ -75,7 +75,7 @@ export default function CustomerOrderLinks({ customerId }) {
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 mb-6" dir="rtl">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-black text-[#202223]">ربط طلب بحساب</h2>
+        <h2 className="text-sm font-bold text-[#202223]">ربط طلب بحساب</h2>
         <span className="text-[10px] text-gray-400">يُسجَّل كل ربط وفكّ في سجل لا يُعدَّل</span>
       </div>
 

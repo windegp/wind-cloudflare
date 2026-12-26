@@ -277,7 +277,7 @@ export default function ProfessionalMenuManager() {
               <Layers size={28}/>
             </div>
             <div>
-              <h1 className="text-xl md:text-2xl font-black tracking-tight text-[#202223]">القوائم (Navigation)</h1>
+              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-[#202223]">القوائم (Navigation)</h1>
               <p className="text-xs text-gray-500 mt-1">نظام إدارة الأقسام الشجرية المترابطة</p>
             </div>
           </div>

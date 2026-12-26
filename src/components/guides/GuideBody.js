@@ -24,7 +24,7 @@ export default function GuideBody({ body }) {
   let inFaq = false;
 
   return (
-    <div className="text-[#444444] text-base md:text-[17px] leading-[1.95] font-tajawal">
+    <div className="text-[#444444] text-base md:text-[17px] leading-[1.95] font-store">
       {parseCollectionContent(body).map((block, index) => {
         if (block.type === "heading") {
           const text = block.segments.map((s) => s.text).join("");
@@ -33,7 +33,7 @@ export default function GuideBody({ body }) {
             return (
               <h3
                 key={index}
-                className="text-[#1A1A1A] text-base md:text-lg font-bold font-cairo mt-0 pt-5 border-t border-[#EAEAEA]"
+                className="text-[#1A1A1A] text-base md:text-lg font-bold font-store mt-0 pt-5 border-t border-[#EAEAEA]"
               >
                 {renderSegments(block.segments)}
               </h3>
@@ -42,14 +42,14 @@ export default function GuideBody({ body }) {
           return block.level === 2 ? (
             <h2
               key={index}
-              className="text-[#1A1A1A] text-xl md:text-2xl font-bold font-cairo mt-11 mb-3 first:mt-0 border-r-[3px] border-[#1A1A1A] pr-3 leading-snug"
+              className="text-[#1A1A1A] text-xl md:text-2xl font-bold font-store mt-11 mb-3 first:mt-0 border-r-[3px] border-[#1A1A1A] pr-3 leading-snug"
             >
               {renderSegments(block.segments)}
             </h2>
           ) : (
             <h3
               key={index}
-              className="text-[#1A1A1A] text-lg md:text-xl font-bold font-cairo mt-8 mb-2 border-r-[3px] border-[#1A1A1A]/25 pr-3 leading-snug"
+              className="text-[#1A1A1A] text-lg md:text-xl font-bold font-store mt-8 mb-2 border-r-[3px] border-[#1A1A1A]/25 pr-3 leading-snug"
             >
               {renderSegments(block.segments)}
             </h3>

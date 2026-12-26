@@ -624,14 +624,14 @@ export default function SubscriberGamePopup() {
           to { opacity: 1; transform: translateY(0); } }
         .sg-card { background: #FAF8F3; border: 1px solid #ece6d8; color: #111; width: 100%; max-width: 342px;
           border-radius: 28px; padding: 50px 16px 16px; position: relative;
-          box-shadow: 0 8px 24px rgba(0,0,0,.08); font-family: 'Cairo', sans-serif;
+          box-shadow: 0 8px 24px rgba(0,0,0,.08); font-family:var(--font-store),system-ui,sans-serif;
           animation: sg-rise .35s ease both; }
         .sg-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px;
           border-radius: 50%; background: transparent; color: #111; border: 0; font-size: 16px; cursor: pointer;
           display: flex; align-items: center; justify-content: center; line-height: 1; z-index: 2;
           font-family: inherit; }
         .sg-close:hover { background: rgba(17,17,17,.06); }
-        .sg-title { text-align: center; color: #111; font-size: 17px; font-weight: 800; margin: 0; white-space: nowrap; }
+        .sg-title { text-align: center; color: #111; font-size: 17px; font-weight:700; margin: 0; white-space: nowrap; }
         .sg-sub { text-align: center; color: #5f594d; font-size: 13px; margin: 6px 0 0; line-height: 1.5; }
         .sg-shots { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 4px; }
         .sg-dashes { display: inline-flex; gap: 8px; }
@@ -645,7 +645,7 @@ export default function SubscriberGamePopup() {
         .sg-pill { background: #111; color: #fff; border-radius: 999px; text-align: center;
           padding: 9px; font-size: 13px; font-weight: 700; }
         .sg-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
-          border-radius: 999px; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }
+          border-radius: 999px; font-size: 16px; font-weight:700; cursor: pointer; font-family: inherit; }
         .sg-btn:disabled { opacity: .55; cursor: default; }
         .sg-input { width: 100%; box-sizing: border-box; padding: 12px; margin-bottom: 10px;
           border: 1px solid #ccc; border-radius: 12px; font-size: 15px; font-family: inherit;
@@ -655,11 +655,11 @@ export default function SubscriberGamePopup() {
         .sg-sync-error { color: #b3261e; }
         .sg-sync-retry { background: none; border: 0; padding: 0; color: #111; font-family: inherit;
           font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
-        .sg-win { font-size: 34px; font-weight: 900; margin: 4px 0; text-align: center; }
+        .sg-win { font-size: 34px; font-weight:700; margin: 4px 0; text-align: center; }
         .sg-form { margin-top: 16px; }
         .sg-end { text-align: center; padding: 12px 6px 10px; }
         .sg-end-kicker { color: #6b6559; font-size: 12px; letter-spacing: 2px; margin: 0 0 10px; }
-        .sg-end-title { font-size: 24px; font-weight: 800; margin: 0 0 8px; }
+        .sg-end-title { font-size: 24px; font-weight:700; margin: 0 0 8px; }
         .sg-end-sub { color: #5f594d; font-size: 13px; line-height: 1.8; margin: 0 0 22px; }
         .sg-line-input { width: 100%; box-sizing: border-box; padding: 10px 2px; margin-bottom: 18px;
           border: 0; border-bottom: 1.5px solid #d8d2c4; background: transparent;
@@ -670,7 +670,7 @@ export default function SubscriberGamePopup() {
         .sg-reveal-btn { transition: opacity .25s ease; }
         .sg-reveal-btn:disabled { opacity: .35; cursor: default; }
         .sg-consent { color: #6b6559; font-size: 11px; line-height: 1.8; margin: 14px 0 0; }
-        .sg-percent { color: #E86A33; font-size: 52px; font-weight: 900; line-height: 1.1; margin: 0 0 6px; }
+        .sg-percent { color: #E86A33; font-size: 52px; font-weight:700; line-height: 1.1; margin: 0 0 6px; }
         .sg-shop-btn { background: #111; color: #fff; border: 0; width: 100%; padding: 13px;
           border-radius: 999px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 22px; }
         .sg-remind { text-align: center; padding: 36px 8px 22px; }

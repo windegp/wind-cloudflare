@@ -702,7 +702,7 @@ export default function ReviewsAdminPage() {
     <div className="min-h-screen bg-[#f4f6f8] p-4 sm:p-8 font-sans text-[#202223]" dir="rtl">
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
-          <h1 className="text-2xl font-black flex items-center gap-2">
+          <h1 className="text-2xl font-bold flex items-center gap-2">
             <MessageSquare className="text-[#008060]" /> 
             <span>إدارة التقييمات والإعجابات</span>
           </h1>
@@ -763,7 +763,7 @@ export default function ReviewsAdminPage() {
                         </td>
                         <td className="px-6 py-4 text-center">
                           <div className="flex flex-col items-center gap-1">
-                            <div className="flex items-center gap-1 bg-[#FFF8D6] text-[#8A6D00] border border-[#FFE885] px-2.5 py-1 rounded-md text-xs font-black">
+                            <div className="flex items-center gap-1 bg-[#FFF8D6] text-[#8A6D00] border border-[#FFE885] px-2.5 py-1 rounded-md text-xs font-bold">
                               {avgRating} <Star size={12} fill="currentColor" /> 
                             </div>
                             <span className="text-[11px] text-gray-500 font-bold">({count} تقييم)</span>
@@ -826,7 +826,7 @@ export default function ReviewsAdminPage() {
               
               <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-[#FAF9F6]">
                 <div>
-                  <h2 className="text-lg font-black text-gray-900 flex items-center gap-2">
+                  <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                     <MessageSquare className="text-[#008060]" size={20} /> تقييمات المنتج
                   </h2>
                   <p className="text-xs text-gray-500 font-bold mt-1">{selectedProductForReviews.title}</p>
@@ -898,7 +898,7 @@ export default function ReviewsAdminPage() {
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <div className="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl relative slide-down">
               <button onClick={() => setShowAddModal(false)} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500"><X size={16} /></button>
-              <h2 className="text-xl font-black text-gray-900 mb-6">إضافة تقييم جديد</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-6">إضافة تقييم جديد</h2>
               
               <form onSubmit={handleAddManualReview} className="space-y-4">
                 <div>
@@ -933,7 +933,7 @@ export default function ReviewsAdminPage() {
                   <textarea required value={newReview.text} onChange={(e) => setNewReview({...newReview, text: e.target.value})} placeholder="مثال: خامة ممتازة وتدفئة رائعة..." rows="3" className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-[#008060]"></textarea>
                 </div>
 
-                <button type="submit" disabled={isAdding} className="w-full py-3.5 mt-4 bg-[#008060] text-white font-black rounded-xl hover:bg-[#006e52] transition-colors flex justify-center items-center gap-2">
+                <button type="submit" disabled={isAdding} className="w-full py-3.5 mt-4 bg-[#008060] text-white font-bold rounded-xl hover:bg-[#006e52] transition-colors flex justify-center items-center gap-2">
                   {isAdding ? "جاري الإضافة..." : <><CheckCircle size={18} /> حفظ التقييم</>}
                 </button>
               </form>

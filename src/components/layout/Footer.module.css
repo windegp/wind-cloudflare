@@ -2,7 +2,7 @@
 .root {
   background: #F3F4F6;
   color: #111;
-  font-family: 'Cairo', 'Tajawal', sans-serif;
+  font-family:var(--font-store),system-ui,sans-serif;
   direction: rtl;
 }
 

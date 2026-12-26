@@ -44,12 +44,12 @@ const GlobalStyles = () => (
 
     /* ── Typography tokens ── */
     .wind-title {
-      font-family: 'Cairo', sans-serif;
-      font-weight: 800;
+      font-family:var(--font-store),system-ui,sans-serif;
+      font-weight:700;
       letter-spacing: -0.02em;
     }
     .wind-body {
-      font-family: 'Tajawal', sans-serif;
+      font-family:var(--font-store),system-ui,sans-serif;
       font-weight: 500;
     }
 
@@ -156,7 +156,7 @@ const SectionHeading = ({ title, subTitle, link, linkLabel = "عرض الكل", 
 // ─────────────────────────────────────────────
 const PriceBadge = ({ price, compareAtPrice, size = "md" }) => (
   <div className="flex items-baseline gap-2.5 flex-wrap">
-    <span className={`wind-title text-[#1A1A1A] font-black leading-none
+    <span className={`wind-title text-[#1A1A1A] font-bold leading-none
       ${size === 'lg' ? 'text-xl md:text-2xl' : 'text-sm md:text-base'}`}>
       {price} LE
     </span>
@@ -250,7 +250,7 @@ export const EditorialCenteredHero = ({ data }) => {
               >
                 
                 <span 
-                  className={`font-tajawal text-[#1A1A1A] text-[14px] md:text-[16px] font-bold tracking-widest uppercase mb-3 transition-all ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? 'translate-y-0 opacity-100 duration-[800ms] delay-[150ms]' : 'translate-y-12 opacity-0 duration-[300ms] delay-0'}`}
+                  className={`font-store text-[#1A1A1A] text-[14px] md:text-[16px] font-bold tracking-widest uppercase mb-3 transition-all ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? 'translate-y-0 opacity-100 duration-[800ms] delay-[150ms]' : 'translate-y-12 opacity-0 duration-[300ms] delay-0'}`}
                   style={{ willChange: 'opacity, transform' }}
                 >
                   {slide.tag || "WIND EXCLUSIVE"}
@@ -258,14 +258,14 @@ export const EditorialCenteredHero = ({ data }) => {
                 
                 <Title 
                   className={`text-[32px] md:text-[42px] lg:text-[48px] font-medium text-[#1A1A1A] leading-[1.2] tracking-normal text-center px-4 mb-8 md:mb-9 transition-all ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? 'translate-y-0 opacity-100 duration-[800ms] delay-[300ms]' : 'translate-y-12 opacity-0 duration-[300ms] delay-0'}`}
-                  style={{ fontFamily: "'Cairo', sans-serif", willChange: 'opacity, transform' }}
+                  style={{ fontFamily: "var(--font-store), system-ui, sans-serif", willChange: 'opacity, transform' }}
                 >
                   {slide.title}
                 </Title>
                 
                 <a 
                   href={slide.productLink} 
-                  className={`font-tajawal inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all ease-[cubic-bezier(0.22,1,0.36,1)] shadow-sm ${isActive ? 'translate-y-0 opacity-100 duration-[800ms] delay-[450ms]' : 'translate-y-12 opacity-0 duration-[300ms] delay-0'}`}
+                  className={`font-store inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all ease-[cubic-bezier(0.22,1,0.36,1)] shadow-sm ${isActive ? 'translate-y-0 opacity-100 duration-[800ms] delay-[450ms]' : 'translate-y-12 opacity-0 duration-[300ms] delay-0'}`}
                   style={{ willChange: 'opacity, transform' }}
                 >
                   {slide.buttonText || "تسوق الإطلالة"}
@@ -654,7 +654,7 @@ export const MarqueeProducts = ({ data }) => {
                   {product.badge && (
                     <span className="absolute top-3 right-3 z-10
                                     bg-[#1A1A1A] text-white
-                                    wind-body text-[9px] md:text-[10px] font-black
+                                    wind-body text-[9px] md:text-[10px] font-bold
                                     px-2.5 py-1 rounded-sm uppercase tracking-wider shadow-sm">
                       {product.badge}
                     </span>
@@ -662,7 +662,7 @@ export const MarqueeProducts = ({ data }) => {
                   {product.compareAtPrice && (
                     <span className="absolute top-3 left-3 z-10
                                     bg-white text-red-500 border border-red-100
-                                    wind-body text-[9px] font-black px-2 py-1 rounded-sm shadow-sm">
+                                    wind-body text-[9px] font-bold px-2 py-1 rounded-sm shadow-sm">
                       تخفيض
                     </span>
                   )}
@@ -712,7 +712,7 @@ export const BestSellersSection = ({ data }) => {
             <div className="md:w-5/12 w-full relative group card-lift">
               <div className="absolute top-4 right-4 z-20">
                 <span className="wind-title bg-[#1A1A1A] text-white
-                                 text-[10px] md:text-xs font-black px-4 py-1.5
+                                 text-[10px] md:text-xs font-bold px-4 py-1.5
                                  rounded-sm shadow-lg uppercase tracking-wider">
                   الأكثر طلباً #1
                 </span>
@@ -733,7 +733,7 @@ export const BestSellersSection = ({ data }) => {
                       {heroProduct.name}
                     </h3>
                     <div className="flex items-baseline gap-3">
-                      <span className="wind-title text-[#1A1A1A] font-black text-xl md:text-2xl drop-shadow">
+                      <span className="wind-title text-[#1A1A1A] font-bold text-xl md:text-2xl drop-shadow">
                         {heroProduct.price} LE
                       </span>
                       {heroProduct.compareAtPrice && (
@@ -816,7 +816,7 @@ export const ExclusiveOffers = ({ data }) => {
 
               {p.compareAtPrice && (
                 <div className="absolute top-4 left-4 z-20
-                               bg-white text-[#1A1A1A] wind-body text-[10px] md:text-xs font-black
+                               bg-white text-[#1A1A1A] wind-body text-[10px] md:text-xs font-bold
                                px-3.5 py-1.5 rounded-full shadow-md uppercase tracking-wide">
                   عرض خاص
                 </div>
@@ -876,7 +876,7 @@ export const MasterpieceCollections = ({ data }) => {
               style={{ height: index === 0 ? '540px' : '470px' }}
             >
               <span className="absolute top-5 left-5 z-10
-                              wind-title text-[70px] md:text-[100px] font-black leading-none
+                              wind-title text-[70px] md:text-[100px] font-bold leading-none
                               text-white/25 select-none drop-shadow
                               group-hover:text-[#1A1A1A]/50 transition-colors duration-600">
                 {String(index + 1).padStart(2, '0')}
@@ -893,7 +893,7 @@ export const MasterpieceCollections = ({ data }) => {
               <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/25 to-transparent pointer-events-none" />
 
               <div className="absolute bottom-7 right-6 left-6 text-right z-20">
-                <h3 className="wind-title text-white text-2xl md:text-3xl font-black mb-2.5 drop-shadow
+                <h3 className="wind-title text-white text-2xl md:text-3xl font-bold mb-2.5 drop-shadow
                               group-hover:-translate-y-1 transition-transform duration-400">
                   {col.customName || col.name}
                 </h3>
@@ -948,7 +948,7 @@ export const TopRatedWeekly = ({ data, bundle }) => {
                   <div className="w-fit mb-3"><div className="px-3 pt-1.5 pb-3" style={{ background: '#1A1A1A', clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%)', borderRadius: '2px 2px 0 0' }}><span className="wind-title text-[#1A1A1A] text-sm leading-none block">#{idx + 1}</span></div></div>
                   <Link href={`/products/${p.id}`}><h3 className="wind-title text-[#1A1A1A] text-base md:text-lg line-clamp-2 leading-snug mb-1.5 hover:opacity-70 transition-opacity">{p.title}</h3></Link>
                   <span className="gold-bar mb-3" />
-                  <div className="flex items-center gap-2.5 mb-3 flex-wrap"><span className="wind-title text-[#1A1A1A] text-base md:text-lg font-black">{p.price} LE</span><span className="wind-title text-[11px] font-bold px-2 py-0.5 rounded-sm bg-black text-white">متوفر</span></div>
+                  <div className="flex items-center gap-2.5 mb-3 flex-wrap"><span className="wind-title text-[#1A1A1A] text-base md:text-lg font-bold">{p.price} LE</span><span className="wind-title text-[11px] font-bold px-2 py-0.5 rounded-sm bg-black text-white">متوفر</span></div>
                   <div className="flex items-center gap-3 mb-3">
                     <div className="flex items-center gap-1.5"><Star size={14} className="text-[#1A1A1A] fill-[#1A1A1A]" /><span className="wind-title text-[#1A1A1A] text-sm font-bold">{p.weeklyAvg}</span><span className="wind-body text-[#B0A898] text-xs">({p.weeklyCount})</span></div>
                     <button className="wind-body flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full transition-all" style={{ color: '#666', background: 'rgba(26,26,26,0.06)', border: '1px solid rgba(26,26,26,0.15)' }}><Star size={11} strokeWidth={2} className="text-[#1A1A1A]" /> قيّم</button>
@@ -1032,9 +1032,9 @@ export const TopRatedAllTime = ({ data, bundle }) => {
                   <div className="absolute top-0 right-0 w-7 h-[50px] flex items-start justify-center pt-2 z-10 transition-transform group-hover:translate-y-px" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)', background: 'linear-gradient(180deg, #1d3557 0%, #457b9d 100%)', boxShadow: '0 6px 10px rgba(0,0,0,0.6)', borderTop: '1px solid rgba(255,255,255,0.1)' }}><Plus size={22} className="text-white drop-shadow-sm" /></div>
                 </Link>
                 <div className="flex flex-col justify-start flex-1 py-0.5 w-full text-right">
-                  <div className="w-fit mb-2"><div className="bg-[#5799EF] px-3 pt-1.5 pb-2.5 rounded-t-sm" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%)' }}><span className="text-white font-extrabold text-sm md:text-base leading-none block pt-0.5">#{idx + 1}</span></div></div>
+                  <div className="w-fit mb-2"><div className="bg-[#5799EF] px-3 pt-1.5 pb-2.5 rounded-t-sm" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%)' }}><span className="text-white font-bold text-sm md:text-base leading-none block pt-0.5">#{idx + 1}</span></div></div>
                   <Link href={`/products/${p.id}`}><h3 className="text-white font-bold text-base md:text-xl leading-tight line-clamp-2 mb-2 hover:underline">{p.title}</h3></Link>
-                  <div className="text-[#A3A3A3] text-sm md:text-base mb-3 flex items-center gap-3 font-medium"><span className="font-black text-base md:text-lg text-white">{p.price} LE</span><span className="bg-gray-900/80 px-2.5 py-1 rounded text-[11px] md:text-xs border border-gray-800">متوفر الآن</span></div>
+                  <div className="text-[#A3A3A3] text-sm md:text-base mb-3 flex items-center gap-3 font-medium"><span className="font-bold text-base md:text-lg text-white">{p.price} LE</span><span className="bg-gray-900/80 px-2.5 py-1 rounded text-[11px] md:text-xs border border-gray-800">متوفر الآن</span></div>
                   <div className="flex items-center gap-4 mb-4">
                     <div className="flex items-center gap-1.5"><Star size={16} className="text-[#1A1A1A] fill-[#1A1A1A]" /><span className="text-white text-base font-medium pt-0.5">{p.allTimeAvg}</span><span className="text-[#A3A3A3] text-xs pt-0.5">({p.allTimeCount})</span></div>
                     <button className="flex items-center gap-1.5 text-[#5799EF] hover:bg-white/5 px-2.5 py-1 rounded transition-colors text-xs font-medium"><Star size={15} strokeWidth={2} className="text-[#5799EF]" /> قيّم</button>
@@ -1065,7 +1065,7 @@ export const MostLikedAllTime = ({ data, bundle }) => {
     <section className="bg-[#FAF9F6] py-12 border-y border-[#EAEAEA]" dir="rtl">
       <div className="max-w-[1400px] mx-auto px-4">
         <div className="mb-10 text-center flex flex-col items-center">
-          <h2 className="text-[#1A1A1A] text-2xl md:text-4xl font-black tracking-tight" style={{fontFamily:"Cairo,sans-serif"}}>{data.title || "القطع الأكثر طلباً وحباً"}</h2>
+          <h2 className="text-[#1A1A1A] text-2xl md:text-4xl font-bold tracking-tight" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>{data.title || "القطع الأكثر طلباً وحباً"}</h2>
           {data.subTitle && <p className="text-gray-500 text-sm md:text-base mt-2 max-w-lg">{data.subTitle}</p>}
           <div className="w-12 h-1 bg-[#1A1A1A] mt-5 rounded-full"></div>
         </div>
@@ -1079,14 +1079,14 @@ export const MostLikedAllTime = ({ data, bundle }) => {
               <button onClick={(e) => { e.preventDefault(); setQuickViewProduct(p); }} className="absolute bottom-[95px] left-3 z-20 bg-white/90 backdrop-blur-sm text-[#1A1A1A] border border-[#EAEAEA] p-2.5 rounded-full shadow-md opacity-100 md:opacity-0 md:-translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 hover:bg-[#1A1A1A] hover:text-white"><Eye size={18} /></button>
               <Link href={`/products/${p.id}`} className="block relative w-full aspect-3-4 overflow-hidden bg-[#F0EEE6]"><img src={p.images?.[0] || p.mainImage} alt={productImageAlt(p)} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" /></Link>
               <Link href={`/products/${p.id}`} className="flex flex-col justify-between flex-1 p-4 text-right">
-                <h3 className="text-[#1A1A1A] text-sm md:text-base font-bold line-clamp-2 group-hover:text-gray-500 transition-colors leading-snug" style={{fontFamily:"Cairo,sans-serif"}}>{p.title}</h3>
-                <p className="text-[#1A1A1A] text-base md:text-lg font-black mt-3" style={{fontFamily:"Impact, sans-serif"}}>{p.price} <span className="text-xs font-bold text-gray-500 font-sans">ج.م</span></p>
+                <h3 className="text-[#1A1A1A] text-sm md:text-base font-bold line-clamp-2 group-hover:text-gray-500 transition-colors leading-snug" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>{p.title}</h3>
+                <p className="text-[#1A1A1A] text-base md:text-lg font-bold mt-3" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>{p.price} <span className="text-xs font-bold text-gray-500 font-sans">ج.م</span></p>
               </Link>
             </div>
           ))}
         </div>
         {(data.viewAllLink || data.linkUrl) && (
-          <div className="mt-12 flex justify-center"><Link href={data.viewAllLink || data.linkUrl} className="text-center bg-white text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white font-bold py-3.5 px-10 rounded-full transition-all duration-300 text-sm md:text-base border border-[#EAEAEA] shadow-sm" style={{fontFamily:"Cairo,sans-serif"}}>استكشف المجموعة بالكامل</Link></div>
+          <div className="mt-12 flex justify-center"><Link href={data.viewAllLink || data.linkUrl} className="text-center bg-white text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white font-bold py-3.5 px-10 rounded-full transition-all duration-300 text-sm md:text-base border border-[#EAEAEA] shadow-sm" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>استكشف المجموعة بالكامل</Link></div>
         )}
       </div>
       {quickViewProduct && <QuickViewModal product={quickViewProduct} isOpen={!!quickViewProduct} onClose={() => setQuickViewProduct(null)} />}
@@ -1123,13 +1123,13 @@ export const CircularCollections = ({ data }) => {
       <div className="max-w-[1400px] mx-auto pb-12 pt-10" dir="rtl">
         <div className="text-center mb-10 px-4">
           <div className={`transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${isSectionVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-            <h2 className="text-[#1A1A1A] text-2xl md:text-[28px] font-medium tracking-wide" style={{fontFamily: "'Cairo', sans-serif"}}>
+            <h2 className="text-[#1A1A1A] text-2xl md:text-[28px] font-medium tracking-wide" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
               {data.title || "Season Collection"}
             </h2>
           </div>
           <div className={`mt-3.5 transition-all duration-[600ms] delay-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${isSectionVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
             {data.subTitle && (
-              <p className="text-[#757575] text-base md:text-lg max-w-2xl mx-auto font-medium font-tajawal">
+              <p className="text-[#757575] text-base md:text-lg max-w-2xl mx-auto font-medium font-store">
                 {data.subTitle}
               </p>
             )}
@@ -1159,11 +1159,11 @@ export const CircularCollections = ({ data }) => {
                 </div>
                 <div className="mt-5 flex items-center justify-center w-full relative">
                   <div className="relative inline-block">
-                    <h3 className="text-[#1A1A1A] text-base md:text-xl font-bold group-hover:text-[#666] transition-colors line-clamp-1 text-center" style={{fontFamily: "'Cairo', sans-serif"}}>
+                    <h3 className="text-[#1A1A1A] text-base md:text-xl font-bold group-hover:text-[#666] transition-colors line-clamp-1 text-center" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
                       {col.customName || col.name}
                     </h3>
                     {displayCount && (
-                      <span className="absolute top-0 -left-1 -translate-x-full -translate-y-1 text-[#1A1A1A] text-[11px] md:text-xs font-bold" style={{fontFamily: "'Cairo', sans-serif"}} dir="ltr">
+                      <span className="absolute top-0 -left-1 -translate-x-full -translate-y-1 text-[#1A1A1A] text-[11px] md:text-xs font-bold" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}} dir="ltr">
                         {displayCount}
                       </span>
                     )}
@@ -1238,7 +1238,7 @@ export const TabbedHighlights = ({ data }) => {
     <section ref={sectionRef} className="bg-white overflow-hidden pt-8 pb-16" dir="rtl">
       <div className="max-w-[1400px] mx-auto">
         <div className={`text-center mb-10 px-4 transition-all duration-[600ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${isSectionVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'}`}>
-          <h2 className="text-[#1A1A1A] text-2xl md:text-[28px] font-medium tracking-wide" style={{fontFamily: "'Cairo', sans-serif"}}>
+          <h2 className="text-[#1A1A1A] text-2xl md:text-[28px] font-medium tracking-wide" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
             {data.title || "This Week's Highlights"}
           </h2>
         </div>
@@ -1247,7 +1247,7 @@ export const TabbedHighlights = ({ data }) => {
             <button
               key={idx}
               onClick={() => setActiveTab(idx)}
-              className={`pb-2 text-[15px] md:text-[16px] relative transition-colors duration-300 font-tajawal whitespace-nowrap ${
+              className={`pb-2 text-[15px] md:text-[16px] relative transition-colors duration-300 font-store whitespace-nowrap ${
   activeTab === idx ? 'text-[#1A1A1A] font-medium' : 'text-[#AAAAAA] hover:text-[#1A1A1A]'
 }`}
             >
@@ -1284,7 +1284,7 @@ export const TabbedHighlights = ({ data }) => {
           <div className={`mt-6 flex justify-center px-4 transition-all duration-[600ms] delay-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${isSectionVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'}`}>
             <Link
               href={data.viewAllLink || data.linkUrl}
-              className="font-tajawal inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all duration-300 shadow-sm"
+              className="font-store inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all duration-300 shadow-sm"
             >
               تصفح كل المنتجات
             </Link>
@@ -1329,7 +1329,7 @@ export const BannerProductGrid = ({ data }) => {
       <div className="max-w-[1400px] mx-auto px-4 md:px-10 lg:px-14">
         {data.topDescription && (
           <div className={`text-center mb-8 px-2 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-            <p className="text-[#1A1A1A] text-[22px] md:text-[28px] leading-[1.5] max-w-4xl mx-auto font-medium font-tajawal">
+            <p className="text-[#1A1A1A] text-[22px] md:text-[28px] leading-[1.5] max-w-4xl mx-auto font-medium font-store">
               {data.topDescription}
             </p>
           </div>
@@ -1346,19 +1346,19 @@ export const BannerProductGrid = ({ data }) => {
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
               <div className="absolute bottom-6 md:bottom-12 right-6 md:right-12 flex flex-col items-start z-10 text-right">
                 {data.bannerSubTitle && (
-                  <span className="text-white/90 text-[14px] md:text-[16px] font-bold tracking-widest mb-3 font-tajawal">
+                  <span className="text-white/90 text-[14px] md:text-[16px] font-bold tracking-widest mb-3 font-store">
                     {data.bannerSubTitle}
                   </span>
                 )}
                 {data.bannerTitle && (
-                  <h2 className="text-white text-3xl md:text-5xl font-bold mb-6 leading-tight" style={{fontFamily: "'Cairo', sans-serif"}}>
+                  <h2 className="text-white text-3xl md:text-5xl font-bold mb-6 leading-tight" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
                     {data.bannerTitle}
                   </h2>
                 )}
                 {data.buttonText && (
                   <Link 
                     href={data.buttonLink || "#"} 
-                    className="font-tajawal inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all duration-300 shadow-md"
+                    className="font-store inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all duration-300 shadow-md"
                   >
                     {data.buttonText}
                   </Link>
@@ -1423,7 +1423,7 @@ export const VisualBreakSection = ({ data }) => {
       <div className="max-w-4xl mx-auto px-6 text-center flex flex-col items-center">
         {data.promoSubTitle && (
           <span 
-            className={`font-bold mb-6 md:mb-8 tracking-wide transition-all duration-[700ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} text-base md:text-lg font-tajawal`}
+            className={`font-bold mb-6 md:mb-8 tracking-wide transition-all duration-[700ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} text-base md:text-lg font-store`}
             style={{ willChange: 'opacity, transform' }}
           >
             {data.promoSubTitle}
@@ -1432,7 +1432,7 @@ export const VisualBreakSection = ({ data }) => {
 
         {data.promoTitle && (
           <h2 
-            className={`text-4xl md:text-[56px] font-bold mb-8 md:mb-12 leading-[1.2] transition-all duration-[700ms] delay-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} font-tajawal`}
+            className={`text-4xl md:text-[56px] font-bold mb-8 md:mb-12 leading-[1.2] transition-all duration-[700ms] delay-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} font-store`}
             style={{ willChange: 'opacity, transform' }}
           >
             {data.promoTitle}
@@ -1441,7 +1441,7 @@ export const VisualBreakSection = ({ data }) => {
 
         {data.promoDescription && (
           <p 
-            className={`text-[15px] md:text-lg text-gray-300 mb-10 md:mb-16 max-w-xl leading-relaxed transition-all duration-[700ms] delay-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} font-tajawal`}
+            className={`text-[15px] md:text-lg text-gray-300 mb-10 md:mb-16 max-w-xl leading-relaxed transition-all duration-[700ms] delay-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} font-store`}
             style={{ willChange: 'opacity, transform' }}
           >
             {data.promoDescription}
@@ -1451,7 +1451,7 @@ export const VisualBreakSection = ({ data }) => {
         {(data.buttonText && data.buttonLink) && (
           <Link 
             href={data.buttonLink} 
-            className={`font-tajawal inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all duration-[700ms] delay-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)] shadow-sm ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}`}
+            className={`font-store inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-[#1A1A1A] rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white transition-all duration-[700ms] delay-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)] shadow-sm ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}`}
             style={{ willChange: 'opacity, transform' }}
           >
             {data.buttonText}
@@ -1539,7 +1539,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
   return (
     <section ref={sectionRef} className="bg-[#F5F5F5] py-12 md:py-16 flex flex-col items-center justify-center" dir="rtl">
       <div className={`mb-6 md:mb-8 px-4 text-center transition-all duration-[800ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${isSectionVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-        <h2 className="text-[#1A1A1A] font-bold text-[19px] md:text-[23px] uppercase tracking-[0.15em]" style={{ fontFamily: "'Cairo', sans-serif" }}>
+        <h2 className="text-[#1A1A1A] font-bold text-[19px] md:text-[23px] uppercase tracking-[0.15em]" style={{ fontFamily: "var(--font-store), system-ui, sans-serif" }}>
           {data?.title || "Happy Customers"}
         </h2>
       </div>
@@ -1571,7 +1571,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
                 }}
               >
                 <h3
-                  className={`text-[#1A1A1A] font-bold mb-0.5 transition-all duration-500 ease-out ${isActive ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'} ${isEnglish ? 'text-[14px] md:text-[17px] font-sans' : 'text-[15px] md:text-[18px] font-tajawal'}`}
+                  className={`text-[#1A1A1A] font-bold mb-0.5 transition-all duration-500 ease-out ${isActive ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'} ${isEnglish ? 'text-[14px] md:text-[17px] font-sans' : 'text-[15px] md:text-[18px] font-store'}`}
                   style={{ transitionDelay: isActive ? '100ms' : '0ms' }}
                 >
                   <span dir={isEnglish ? "ltr" : "rtl"} className="inline-block">       
@@ -1596,7 +1596,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
                   className={`min-h-[105px] md:min-h-[115px] flex flex-col justify-start mb-5 transition-all duration-500 ease-out ${isActive ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'}`}
                   style={{ transitionDelay: isActive ? '300ms' : '0ms' }}
                 >
-                  <p className={`text-[#333333] leading-[1.7] ${!isExpanded ? 'line-clamp-4' : ''} ${isEnglish ? 'text-[13px] md:text-[15px] font-sans' : 'text-[14px] md:text-[16px] font-tajawal'}`}>
+                  <p className={`text-[#333333] leading-[1.7] ${!isExpanded ? 'line-clamp-4' : ''} ${isEnglish ? 'text-[13px] md:text-[15px] font-sans' : 'text-[14px] md:text-[16px] font-store'}`}>
                     "{safeText}"
                   </p>
                   {isLongText && (
@@ -1630,7 +1630,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
                   </button>
 
                   {isOrphanReview ? (
-                    <span className={`text-[#666666] font-bold line-clamp-1 ${isEnglish ? 'text-[12px] md:text-[14px] font-sans' : 'text-[13px] md:text-[15px] font-tajawal'}`}>
+                    <span className={`text-[#666666] font-bold line-clamp-1 ${isEnglish ? 'text-[12px] md:text-[14px] font-sans' : 'text-[13px] md:text-[15px] font-store'}`}>
                       {isEnglish ? "General Review" : "تقييم عام"}
                     </span>
                   ) : (
@@ -1638,7 +1638,7 @@ export const CustomerReviewsSection = ({ data, bundle }) => {
                       onClick={() => handleOpenQuickView(productData)}
                       className="group border-b border-[#CCCCCC] hover:border-[#1A1A1A] pb-0.5 transition-colors cursor-pointer"
                     >
-                      <span className={`text-[#1A1A1A] font-bold line-clamp-1 ${isEnglish ? 'text-[12px] md:text-[14px] font-sans' : 'text-[13px] md:text-[15px] font-tajawal'}`}>
+                      <span className={`text-[#1A1A1A] font-bold line-clamp-1 ${isEnglish ? 'text-[12px] md:text-[14px] font-sans' : 'text-[13px] md:text-[15px] font-store'}`}>
                         {productData?.title || "Wind Exclusive Piece"}
                       </span>
                     </button>
@@ -1775,14 +1775,14 @@ export const FloatingCollectionsSection = ({ data }) => {
           <h4 
             ref={sectionRef} 
             className={`text-[#1A1A1A] text-[14px] md:text-[16px] font-semibold mb-4 uppercase tracking-[0.2em] transition-all ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'translate-y-0 opacity-100 duration-[800ms] delay-[150ms]' : 'translate-y-10 opacity-0 duration-[300ms] delay-0'}`} 
-            style={{ fontFamily: "'Cairo', sans-serif", willChange: 'opacity, transform' }}
+            style={{ fontFamily: "var(--font-store), system-ui, sans-serif", willChange: 'opacity, transform' }}
           >
             {data?.floatingSubTitle || "The product idea"}
           </h4>
 
           <h2 
             className={`text-[#1A1A1A] text-[18px] md:text-[28px] font-semibold leading-[1.3] md:leading-[1.25] mb-10 max-w-3xl transition-all ease-[cubic-bezier(0.16,1,0.3,1)] ${isVisible ? 'translate-y-0 opacity-100 duration-[800ms] delay-[300ms]' : 'translate-y-10 opacity-0 duration-[300ms] delay-0'}`} 
-            style={{ fontFamily: "'Tajawal', sans-serif", willChange: 'opacity, transform' }}
+            style={{ fontFamily: "var(--font-store), system-ui, sans-serif", willChange: 'opacity, transform' }}
           >
             {data?.floatingTitle || "Fashion with a focus on green materials, ethical manufacturing and less-waste."}
           </h2>
@@ -1790,7 +1790,7 @@ export const FloatingCollectionsSection = ({ data }) => {
           <a 
             href={data?.floatingBtnLink || "/collections/all"} 
             className={`text-[#1A1A1A] text-[15px] md:text-[17px] font-semibold border-b-[1.5px] border-[#1A1A1A] pb-1 hover:opacity-60 transition-all ease-[cubic-bezier(0.16,1,0.3,1)] uppercase tracking-widest ${isVisible ? 'translate-y-0 opacity-100 duration-[800ms] delay-[450ms]' : 'translate-y-10 opacity-0 duration-[300ms] delay-0'}`}
-            style={{ fontFamily: "'Tajawal', sans-serif", willChange: 'opacity, transform' }}
+            style={{ fontFamily: "var(--font-store), system-ui, sans-serif", willChange: 'opacity, transform' }}
           >
             {data?.floatingBtnText || "View All Collection"}
           </a>
@@ -1829,19 +1829,19 @@ export const FloatingCollectionsSection = ({ data }) => {
               <div className="relative z-10 w-full flex flex-col items-end justify-end pb-10 md:pb-14 text-right px-6 md:px-12">
                 <span 
                   className="text-white text-[14px] md:text-[16px] font-semibold tracking-[0.2em] uppercase mb-4 drop-shadow-md" 
-                  style={{ fontFamily: "'Cairo', sans-serif" }}
+                  style={{ fontFamily: "var(--font-store), system-ui, sans-serif" }}
                 >
                   {subtitle}
                 </span>
                 <h3 
                   className="text-white text-[20px] md:text-[28px] font-semibold mb-5 drop-shadow-md leading-tight max-w-xl" 
-                  style={{ fontFamily: "'Tajawal', sans-serif" }}
+                  style={{ fontFamily: "var(--font-store), system-ui, sans-serif" }}
                 >
                   {title}
                 </h3>
                 <a 
                   href={link} 
-                  className="font-tajawal inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-white rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white hover:border-[#1A1A1A] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] shadow-sm"
+                  className="font-store inline-flex justify-center items-center bg-white text-[#1A1A1A] border border-white rounded-[3px] px-9 py-3.5 font-bold text-[13px] md:text-[14px] tracking-widest uppercase hover:bg-[#1A1A1A] hover:text-white hover:border-[#1A1A1A] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] shadow-sm"
                 >
                   {btnText}
                 </a>

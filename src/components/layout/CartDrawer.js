@@ -621,7 +621,7 @@ export default function CartDrawer() {
   }
 
   @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;900&family=Tajawal:wght@400;500;700&display=swap');
-  .cart-drawer * { font-family: 'Cairo', sans-serif; }
+  .cart-drawer * { font-family:var(--font-store),system-ui,sans-serif; }
   @keyframes slideInLeft { from { transform: translateX(-100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
   .cart-panel { animation: slideInLeft 0.28s cubic-bezier(0.22,1,0.36,1) forwards; }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -672,7 +672,7 @@ export default function CartDrawer() {
                     <ShoppingBasket className="w-5 h-5 text-[#1A1A1A]" />
                   </div>
                   {cartItems.length > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 bg-[#1A1A1A] text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
+                    <span className="absolute -top-1.5 -right-1.5 bg-[#1A1A1A] text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
                       {cartDisplayRows.reduce((acc, row) => acc + row.qty, 0)}
                     </span>
                   )}

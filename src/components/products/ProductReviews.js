@@ -239,10 +239,10 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
         <div className="max-w-[1400px] mx-auto px-4">
 
           <div className="flex flex-row justify-between items-center gap-4 mb-6">
-            <h2 className="text-xl md:text-2xl font-black text-[#1A1A1A] tracking-tight" style={{fontFamily:"Cairo,sans-serif"}}>
+            <h2 className="text-xl md:text-2xl font-bold text-[#1A1A1A] tracking-tight" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
               تقييمات العملاء
             </h2>
-            <button onClick={() => setShowAddModal(true)} className="bg-white border-2 border-[#1A1A1A] text-[#1A1A1A] px-5 py-2 font-bold text-sm hover:bg-[#1A1A1A] hover:text-white transition-all duration-300 rounded-[2px]" style={{fontFamily:"Cairo,sans-serif"}}>
+            <button onClick={() => setShowAddModal(true)} className="bg-white border-2 border-[#1A1A1A] text-[#1A1A1A] px-5 py-2 font-bold text-sm hover:bg-[#1A1A1A] hover:text-white transition-all duration-300 rounded-[2px]" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>
               + أضف تجربتك
             </button>
           </div>
@@ -255,15 +255,15 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
           )}
 
           {loading ? (
-            <div className="text-center text-gray-400 py-10 text-sm font-bold animate-pulse font-cairo">جاري التحميل...</div>
+            <div className="text-center text-gray-400 py-10 text-sm font-bold animate-pulse font-store">جاري التحميل...</div>
           ) : filteredReviews.length === 0 ? (
             <div className="text-center bg-[#FAF9F6] rounded-xl p-10 border border-[#EAEAEA]">
               <Star className="mx-auto text-gray-300 mb-4" size={40} fill="currentColor" />
-              <p className="text-[#1A1A1A] font-bold mb-2 font-cairo">
+              <p className="text-[#1A1A1A] font-bold mb-2 font-store">
                 {filter === "images" ? "لا توجد تقييمات تحتوي على صور حالياً" : "كن أول من يشاركنا رأيه!"}
               </p>
               {filter !== "all" && (
-                <button onClick={() => setFilter("all")} className="text-[#E6AE00] text-sm font-bold underline mt-2 font-cairo">عرض كل التقييمات</button>
+                <button onClick={() => setFilter("all")} className="text-[#E6AE00] text-sm font-bold underline mt-2 font-store">عرض كل التقييمات</button>
               )}
             </div>
           ) : (
@@ -272,12 +272,12 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
                 <div key={rev.id} className="bg-white rounded-[2px] shadow-sm p-6 md:p-8 relative">
                   <div className="flex justify-between items-start mb-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-[#FAF9F6] border border-[#EAEAEA] flex items-center justify-center text-[#1A1A1A] font-black text-sm uppercase">
+                      <div className="w-10 h-10 rounded-full bg-[#FAF9F6] border border-[#EAEAEA] flex items-center justify-center text-[#1A1A1A] font-bold text-sm uppercase">
                         {rev.reviewerName?.charAt(0) || "ع"}
                       </div>
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <h3 className="font-bold text-[15px] md:text-[18px] text-[#1A1A1A] font-cairo">
+                          <h3 className="font-bold text-[15px] md:text-[18px] text-[#1A1A1A] font-store">
                             {rev.reviewerName}
                           </h3>
                           {/* الشارة تعني «مشترٍ حقيقي»، فلا تُعرض إلا بحقل يكتبه الخادم.
@@ -299,7 +299,7 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
                     </div>
                     <span className="text-xs text-gray-400 font-medium">{formatDate(rev.date)}</span>
                   </div>
-                  <p className="text-[#333333] text-[14px] md:text-[16px] leading-[1.7] font-tajawal">
+                  <p className="text-[#333333] text-[14px] md:text-[16px] leading-[1.7] font-store">
                     "{rev.text}"
                   </p>
                   {rev.imageUrls && rev.imageUrls.length > 0 && (
@@ -319,7 +319,7 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
                 <button 
                   onClick={fetchMoreFromFirebase} 
                   disabled={loadingMore} 
-                  className="mt-4 w-full flex items-center justify-center gap-2 py-3 bg-white border-2 border-[#1A1A1A] text-[#1A1A1A] rounded-xl font-bold text-sm hover:bg-[#1A1A1A] hover:text-white transition-all shadow-sm font-cairo"
+                  className="mt-4 w-full flex items-center justify-center gap-2 py-3 bg-white border-2 border-[#1A1A1A] text-[#1A1A1A] rounded-xl font-bold text-sm hover:bg-[#1A1A1A] hover:text-white transition-all shadow-sm font-store"
                 >
                   {loadingMore ? "جاري التحميل..." : "مشاهدة المزيد من التقييمات"}
                   <ChevronDown size={16} />
@@ -334,7 +334,7 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-[fadeIn_0.3s_ease-out]" dir="rtl">
           <div className="bg-white rounded-2xl p-6 md:p-8 max-w-md w-full border border-[#EAEAEA] shadow-2xl relative">
             <button onClick={() => setShowAddModal(false)} className="absolute top-4 left-4 p-2 bg-[#FAF9F6] hover:bg-gray-100 rounded-full text-gray-500 transition-colors border border-[#EAEAEA]"><X size={16} /></button>
-            <h2 className="text-xl font-black text-[#1A1A1A] mb-6" style={{fontFamily:"Cairo,sans-serif"}}>شاركنا تجربتك</h2>
+            <h2 className="text-xl font-bold text-[#1A1A1A] mb-6" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>شاركنا تجربتك</h2>
             <form onSubmit={handleSubmitReview} className="space-y-4">
               <div className="flex items-center justify-center gap-2 mb-6 bg-[#FAF9F6] p-4 rounded-xl border border-[#EAEAEA]" dir="ltr">
                 {[1, 2, 3, 4, 5].map((ratingValue) => (
@@ -371,7 +371,7 @@ export default function ProductReviews({ productHandle, onReviewStatsUpdate }) {
                 )}
               </div>
               
-              <button type="submit" disabled={isSubmitting} className="w-full py-3.5 mt-4 bg-[#1A1A1A] text-white font-black text-sm rounded-full hover:bg-black shadow-md transition-all">
+              <button type="submit" disabled={isSubmitting} className="w-full py-3.5 mt-4 bg-[#1A1A1A] text-white font-bold text-sm rounded-full hover:bg-black shadow-md transition-all">
                 {isSubmitting ? "جاري الإرسال..." : "تأكيد وإرسال"}
               </button>
             </form>

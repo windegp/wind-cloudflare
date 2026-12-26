@@ -15,7 +15,7 @@ export default function IconBadge({ count, tone = "dark", ...rest }) {
   return (
     <span
       {...rest}
-      className={`pointer-events-none absolute z-20 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white px-[3px] pb-[2px] text-[9px] font-black leading-none tabular-nums text-white ${BADGE_POSITION} ${tone === "alert" ? "bg-[#E11D2E]" : "bg-[#1A1A1A]"}`}
+      className={`pointer-events-none absolute z-20 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white px-[3px] pb-[2px] text-[9px] font-bold leading-none tabular-nums text-white ${BADGE_POSITION} ${tone === "alert" ? "bg-[#E11D2E]" : "bg-[#1A1A1A]"}`}
     >
       {count}
     </span>

@@ -187,7 +187,7 @@ function VariantEditDrawer({ variant, product, onSave, onClose, lowStockThreshol
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-center justify-between rounded-t-2xl">
           <div>
-            <h3 className="font-black text-gray-900 text-sm">{product.title}</h3>
+            <h3 className="font-bold text-gray-900 text-sm">{product.title}</h3>
             <p className="text-xs text-gray-500 mt-0.5">
               {colorValue} · {sizeValue}
             </p>
@@ -249,7 +249,7 @@ function VariantEditDrawer({ variant, product, onSave, onClose, lowStockThreshol
           {/* Quantity */}
           <div>
             <label className="block text-xs font-bold text-gray-700 mb-2">
-              الكمية الحالية: <span className="text-black font-black">{currentQty}</span>
+              الكمية الحالية: <span className="text-black font-bold">{currentQty}</span>
             </label>
             <div className="flex gap-2 mb-2">
               {[
@@ -279,7 +279,7 @@ function VariantEditDrawer({ variant, product, onSave, onClose, lowStockThreshol
             />
             {qtyChanged && (
               <p className="text-xs text-gray-500 mt-1.5">
-                الكمية الجديدة: <span className="font-black text-black">{computedNewQty}</span>
+                الكمية الجديدة: <span className="font-bold text-black">{computedNewQty}</span>
               </p>
             )}
             {showLowStockHint && (
@@ -384,7 +384,7 @@ function BulkEditPanel({ product, selectedKeys, onSave, onClose, lowStockThresho
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm">
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <div>
-            <h3 className="font-black text-gray-900 text-sm">تعديل جماعي</h3>
+            <h3 className="font-bold text-gray-900 text-sm">تعديل جماعي</h3>
             <p className="text-xs text-gray-500">{count} variant محدد</p>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-xl">
@@ -897,7 +897,7 @@ export default function InventoryPage() {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-black text-gray-900 flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
               <Package size={24} className="text-[#008060]" />
               إدارة المخزون
             </h1>

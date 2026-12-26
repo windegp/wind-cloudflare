@@ -247,7 +247,7 @@ export default function MembersPage() {
   return (
     <div className="min-h-screen bg-[#f4f6f8] p-4 sm:p-8 font-sans" dir="rtl">
       <div className="max-w-5xl mx-auto">
-        <h1 className="text-2xl font-black text-[#202223] mb-2">إدارة الأعضاء</h1>
+        <h1 className="text-2xl font-bold text-[#202223] mb-2">إدارة الأعضاء</h1>
         <p className="text-gray-500 text-sm mb-6">
           أضف موظفين للوحة التحكم وحدّد دور كل واحد. المالك فقط يستطيع رؤية هذه الصفحة.
         </p>

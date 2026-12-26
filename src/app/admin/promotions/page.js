@@ -397,7 +397,7 @@ export default function PromotionsPage() {
               <div className="w-10 h-10 bg-red-50 rounded-full flex items-center justify-center">
                 <Trash2 size={18} className="text-red-500"/>
               </div>
-              <h3 className="font-black text-gray-900">حذف الكود</h3>
+              <h3 className="font-bold text-gray-900">حذف الكود</h3>
             </div>
             <p className="text-sm text-gray-500 mb-5">
               هل أنت متأكد من حذف الكود <strong className="text-gray-800">{deleteConfirm}</strong>؟ لا يمكن التراجع.
@@ -421,7 +421,7 @@ export default function PromotionsPage() {
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg my-4" dir="rtl">
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-              <h2 className="font-black text-gray-900">
+              <h2 className="font-bold text-gray-900">
                 {editingCode ? `تعديل: ${editingCode}` : "إنشاء كود جديد"}
               </h2>
               <button onClick={() => setShowForm(false)} className="p-1.5 hover:bg-gray-100 rounded-lg transition">
@@ -577,7 +577,7 @@ export default function PromotionsPage() {
               <Tag className="text-[#008060]" size={22}/>
             </div>
             <div>
-              <h1 className="text-2xl font-black text-gray-900">العروض والخصومات</h1>
+              <h1 className="text-2xl font-bold text-gray-900">العروض والخصومات</h1>
               <p className="text-xs text-gray-500 font-medium mt-0.5">إدارة أكواد الخصم وإعدادات الشحن</p>
             </div>
           </div>
@@ -608,7 +608,7 @@ export default function PromotionsPage() {
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-2">
                 <Truck size={18} className="text-gray-500"/>
-                <h2 className="font-black text-gray-800">إعدادات الشحن العامة</h2>
+                <h2 className="font-bold text-gray-800">إعدادات الشحن العامة</h2>
               </div>
               <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
@@ -662,7 +662,7 @@ export default function PromotionsPage() {
                       </div>
                       <div className="flex-1 bg-emerald-50 border border-emerald-100 rounded-xl p-3">
                         <p className="text-[10px] text-emerald-700 font-bold">✅ نشط</p>
-                        <p className="text-xs text-emerald-800 font-black mt-0.5">{firstOrderDiscount}% خصم للعملاء الجدد</p>
+                        <p className="text-xs text-emerald-800 font-bold mt-0.5">{firstOrderDiscount}% خصم للعملاء الجدد</p>
                         <p className="text-[10px] text-emerald-600 mt-1">يُتحقق عبر الإيميل والتليفون</p>
                       </div>
                     </div>
@@ -721,7 +721,7 @@ export default function PromotionsPage() {
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <p className="text-xs font-bold text-gray-700">خصم المشتركين في النشرة
-                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-black ${subEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${subEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
                           {subEnabled ? "مفعّل" : "متوقف"}
                         </span>
                       </p>
@@ -768,7 +768,7 @@ export default function PromotionsPage() {
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <p className="text-xs font-bold text-gray-700">لعبة نافذة الاشتراك (كرة سلة)
-                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-black ${gameEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+                        <span className={`mr-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${gameEnabled ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
                           {gameEnabled ? "مفعّلة" : "متوقفة"}
                         </span>
                       </p>
@@ -839,7 +839,7 @@ export default function PromotionsPage() {
               <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Tag size={18} className="text-gray-500"/>
-                  <h2 className="font-black text-gray-800">أكواد الخصم</h2>
+                  <h2 className="font-bold text-gray-800">أكواد الخصم</h2>
                   <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full font-bold">{codes.length} كود</span>
                 </div>
                 <button onClick={openNewForm}
@@ -869,7 +869,7 @@ export default function PromotionsPage() {
                     <div key={c.id} className="px-6 py-4 flex items-center gap-4 hover:bg-gray-50 transition">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <code className="text-sm font-black text-gray-900 tracking-wider">{c.id}</code>
+                          <code className="text-sm font-bold text-gray-900 tracking-wider">{c.id}</code>
                           <StatusBadge active={c.active} expiresAt={c.expiresAt}/>
                           {c.firstOrderOnly && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-600">أول طلب</span>
@@ -906,7 +906,7 @@ export default function PromotionsPage() {
 
             {/* ملاحظة الأولوية */}
             <div className="bg-blue-50 border border-blue-100 rounded-2xl p-5">
-              <h3 className="text-sm font-black text-blue-800 mb-3 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-blue-800 mb-3 flex items-center gap-2">
                 <AlertCircle size={15}/> ترتيب الأولوية عند تطبيق الخصومات
               </h3>
               <div className="space-y-2 text-xs text-blue-700 font-medium">
@@ -918,7 +918,7 @@ export default function PromotionsPage() {
                   "خصم الباقة (bundleDiscount في المنتج) — مستقل ولا يتجمع مع كود الخصم%",
                 ].map((t, i) => (
                   <div key={i} className="flex items-center gap-2">
-                    <span className="w-5 h-5 bg-blue-200 text-blue-800 rounded-full flex items-center justify-center font-black text-[10px] shrink-0">{i + 1}</span>
+                    <span className="w-5 h-5 bg-blue-200 text-blue-800 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0">{i + 1}</span>
                     <span>{t}</span>
                   </div>
                 ))}

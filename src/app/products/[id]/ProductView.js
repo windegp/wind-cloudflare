@@ -1367,7 +1367,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
 
         {product.metafields?.hideRelatedSection !== "Yes" && relatedProducts.length > 0 && (
           <section className="py-10 lg:py-14" aria-label="منتجات قد تعجبك" data-related-products="true">
-            <h2 className="text-[22px] lg:text-[26px] font-medium text-[#1A1A1A] tracking-wide mb-8 lg:mb-10" style={{fontFamily:"'Cairo', sans-serif"}}>منتجات قد تعجبك</h2>
+            <h2 className="text-[22px] lg:text-[26px] font-medium text-[#1A1A1A] tracking-wide mb-8 lg:mb-10" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>منتجات قد تعجبك</h2>
             <div className="flex lg:grid lg:grid-cols-4 gap-4 lg:gap-8 overflow-x-auto hide-scrollbar-horizontal pb-4 -mx-5 px-5 lg:mx-0 lg:px-0 snap-x snap-mandatory" dir="rtl">
               {relatedProducts.map(rp => (
                 <div key={rp.id} className="flex-shrink-0 w-[75vw] sm:w-[40vw] lg:w-auto snap-center">

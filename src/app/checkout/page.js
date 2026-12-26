@@ -1604,11 +1604,11 @@ router.push(`/thank-you?orderId=${orderId}`);
     <div className="min-h-screen bg-white text-gray-800" dir="rtl">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;900&display=swap');
-        * { font-family: 'Cairo', sans-serif; }
+        * { font-family:var(--font-store),system-ui,sans-serif; }
 
         .section-label {
           font-size: 15px;
-          font-weight: 800;
+          font-weight:700;
           letter-spacing: 0.06em;
           text-transform: uppercase;
           color: #374151;
@@ -1678,8 +1678,8 @@ router.push(`/thank-you?orderId=${orderId}`);
       {/* HEADER */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-20">
         <div className="max-w-[1080px] mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="text-2xl font-black text-gray-900 tracking-tight">
-            WIND <span className="font-black text-gray-900">Shopping</span>
+          <Link href="/" className="text-2xl font-bold text-gray-900 tracking-tight">
+            WIND <span className="font-bold text-gray-900">Shopping</span>
           </Link>
           <div className="hidden md:flex items-center gap-2 text-xs text-gray-400 font-medium select-none">
             <span className="text-gray-900 font-semibold">السلة</span>
@@ -1710,7 +1710,7 @@ router.push(`/thank-you?orderId=${orderId}`);
           </div>
           <div className="text-left">
             <span className="block text-[10px] text-gray-500 font-medium">سعر المنتجات</span>
-            <span className="font-black text-xl text-gray-900">ج.م {shownProductsAfter}.00</span>
+            <span className="font-bold text-xl text-gray-900">ج.م {shownProductsAfter}.00</span>
           </div>
         </div>
 
@@ -1720,7 +1720,7 @@ router.push(`/thank-you?orderId=${orderId}`);
               <div key={idx} className="flex items-center gap-3">
                 <div className="relative w-12 h-12 bg-gray-100 rounded-lg overflow-visible shrink-0">
                   <img src={item.image || item.images?.[0] || 'https://placehold.co/100'} alt={item.title} className="w-full h-full object-cover rounded-lg border border-gray-200" />
-                  <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-sm font-black shadow">{item.qty}</span>
+                  <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-sm font-bold shadow">{item.qty}</span>
                 </div>
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-gray-800 leading-tight">{item.title}</p>
@@ -1770,7 +1770,7 @@ router.push(`/thank-you?orderId=${orderId}`);
               ))}
               <div className="flex justify-between text-gray-700 font-semibold"><span>سعر المنتجات</span><span>ج.م {shownProductsAfter}.00</span></div>
               <div className="flex justify-between text-red-700 font-semibold text-sm"><span>تكلفة الشحن</span><span>{shippingText}</span></div>
-              <div className="flex justify-between font-black text-lg pt-2 border-t border-gray-100">
+              <div className="flex justify-between font-bold text-lg pt-2 border-t border-gray-100">
                 <span>الإجمالي</span>
                 <span>{totalText}</span>
               </div>
@@ -1947,7 +1947,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                   <div className="mt-2 flex items-center gap-2.5 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 animate-in fade-in slide-in-from-top-1 duration-300">
                     <span className="text-lg">🎉</span>
                     <div>
-                      <p className="text-xs font-black text-emerald-800">مبروك! خصم {shippingSettings.firstOrderDiscount}% على طلبك الأول</p>
+                      <p className="text-xs font-bold text-emerald-800">مبروك! خصم {shippingSettings.firstOrderDiscount}% على طلبك الأول</p>
                       <p className="text-[10px] text-emerald-600 mt-0.5">تم التطبيق تلقائياً — سيظهر في ملخص طلبك</p>
                     </div>
                   </div>
@@ -2059,7 +2059,7 @@ router.push(`/thank-you?orderId=${orderId}`);
             }}
             className="rounded-focus w-8 h-4 bg-gray-50 border border-gray-300 rounded-sm flex items-center justify-center shadow-sm hover:bg-gray-100 cursor-pointer transition-all"
           >
-            <span className="text-[11px] font-black text-gray-600">+{hiddenIcons.length}</span>
+            <span className="text-[11px] font-bold text-gray-600">+{hiddenIcons.length}</span>
           </button>
 
           {showAllIcons && (
@@ -2126,7 +2126,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                         <li>افتح تطبيق إنستا باي</li>
                         <li>
                           حوّل المبلغ <strong>{totalText}</strong> للرقم:{' '}
-                          <span className="font-mono font-black text-white bg-gray-900 px-2 py-0.5 rounded select-all">01026628476</span>
+                          <span className="font-mono font-bold text-white bg-gray-900 px-2 py-0.5 rounded select-all">01026628476</span>
                         </li>
                         <li>أرسل صورة الإيصال على واتساب للتأكيد</li>
                       </ol>
@@ -2153,7 +2153,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                     alt={cartItems[0]?.title || ''}
                     className="w-full h-full object-cover rounded-lg"
                   />
-                  <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-sm font-black shadow">
+                  <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-sm font-bold shadow">
                     {checkoutPieceCount}
                   </span>
                 </div>
@@ -2165,7 +2165,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
-                    <span className="block font-black text-xl text-gray-900">ج.م {shownProductsAfter}.00</span>
+                    <span className="block font-bold text-xl text-gray-900">ج.م {shownProductsAfter}.00</span>
                     <span className="block text-[11px] font-semibold text-red-700">
                       تكلفة الشحن: {shippingText}
                     </span>
@@ -2181,7 +2181,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                     <div key={idx} className="flex items-center gap-3">
                       <div className="relative w-10 h-10 bg-gray-100 rounded-lg overflow-visible shrink-0">
                         <img src={item.image || item.images?.[0] || 'https://placehold.co/100'} alt={item.title} className="w-full h-full object-cover rounded-lg border border-gray-200" />
-                        <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-sm font-black shadow">{item.qty}</span>
+                        <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-sm font-bold shadow">{item.qty}</span>
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-gray-800 leading-tight truncate">{item.title}</p>
@@ -2236,7 +2236,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                       <span>تكلفة الشحن</span>
                       <span>{shippingText}</span>
                     </div>
-                    <div className="flex justify-between font-black text-base pt-2 border-t border-gray-100">
+                    <div className="flex justify-between font-bold text-base pt-2 border-t border-gray-100">
                       <span>الإجمالي</span>
                       <span>{totalText}</span>
                     </div>
@@ -2253,7 +2253,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 className="flex items-center justify-between border border-gray-200 rounded-xl bg-gray-50 px-3.5 py-2.5 mb-3 text-xs"
               >
                 <span className="font-semibold text-gray-500">{payLine.label}</span>
-                <span className="font-extrabold text-gray-900">{payLine.value}</span>
+                <span className="font-bold text-gray-900">{payLine.value}</span>
               </div>
             )}
 
@@ -2261,7 +2261,7 @@ router.push(`/thank-you?orderId=${orderId}`);
             <button
               type="submit"
               disabled={loading || shippingPending}
-              className="pay-btn rounded-focus w-full font-black py-4 rounded-xl text-base transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed mb-6"
+              className="pay-btn rounded-focus w-full font-bold py-4 rounded-xl text-base transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed mb-6"
             >
               {loading ? (
                 <>
@@ -2294,7 +2294,7 @@ router.push(`/thank-you?orderId=${orderId}`);
                 <div key={idx} className="flex items-center gap-4">
                   <div className="relative w-14 h-14 bg-gray-200 rounded-xl overflow-visible shrink-0">
                     <img src={item.image || item.images?.[0] || 'https://placehold.co/100'} alt={item.title} className="w-full h-full object-cover rounded-xl border border-gray-300" />
-                    <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[20px] h-[20px] px-1 flex items-center justify-center rounded-sm font-black shadow">{item.qty}</span>
+                    <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] min-w-[20px] h-[20px] px-1 flex items-center justify-center rounded-sm font-bold shadow">{item.qty}</span>
                   </div>
                   <div className="flex-1 min-w-0">
 
@@ -2366,10 +2366,10 @@ router.push(`/thank-you?orderId=${orderId}`);
               </div>
               <div className="flex justify-between items-center pt-4 border-t border-gray-300">
                 <div>
-                  <span className="text-xl font-black text-gray-900">الإجمالي</span>
+                  <span className="text-xl font-bold text-gray-900">الإجمالي</span>
                   <span className="text-xs text-gray-400 mr-1.5">• جنيه مصري</span>
                 </div>
-                <span className="text-3xl font-black text-gray-900">{totalText}</span>
+                <span className="text-3xl font-bold text-gray-900">{totalText}</span>
               </div>
             </div>
 

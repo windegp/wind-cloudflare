@@ -83,11 +83,11 @@ export default function NotificationItem({
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h4 className={`text-[13.5px] leading-6 text-[#111] ${unread ? "font-black" : "font-semibold"}`}>
+          <h4 className={`text-[13.5px] leading-6 text-[#111] ${unread ? "font-bold" : "font-semibold"}`}>
             {notification.title}
           </h4>
           {notification.pinned && (
-            <span className="rounded-full bg-[#EFEFEF] px-2 py-0.5 text-[9px] font-black text-[#5A5A5A]">مثبّت</span>
+            <span className="rounded-full bg-[#EFEFEF] px-2 py-0.5 text-[9px] font-bold text-[#5A5A5A]">مثبّت</span>
           )}
           <span className="text-[10px] font-bold text-[#9A9A9A]">{meta.label}</span>
         </div>
@@ -121,14 +121,14 @@ export default function NotificationItem({
                 title={copied ? "تم النسخ" : "نسخ الكود"}
                 className="inline-flex items-center gap-2 rounded-lg border border-[#E2E2E2] bg-white px-2.5 py-1.5 text-[#555] transition-colors hover:border-[#1A1A1A] hover:text-[#1A1A1A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1A1A]/30"
               >
-                <bdi dir="ltr" className="text-[11.5px] font-black tracking-[0.18em]">{code}</bdi>
+                <bdi dir="ltr" className="text-[11.5px] font-bold tracking-[0.18em]">{code}</bdi>
                 {copied
                   ? <Check size={13} strokeWidth={2.6} className="text-green-600" aria-hidden="true" />
                   : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
               </button>
             ) : null}
             {hasLink && !preview ? (
-              <span className="text-[11.5px] font-black text-[#E11D2E] underline">
+              <span className="text-[11.5px] font-bold text-[#E11D2E] underline">
                 {notification.ctaLabel}
               </span>
             ) : null}

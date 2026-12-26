@@ -191,7 +191,7 @@ if (Array.isArray(product.images) && product.images.length > 0) {
         
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-[#202223]">المنتجات</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#202223]">المنتجات</h1>
             <p className="text-sm text-gray-500 mt-1">إدارة جميع منتجات متجرك، وتحديث المخزون والأسعار.</p>
           </div>
           <div className="flex items-center gap-3 flex-wrap">

@@ -601,12 +601,12 @@ export default function SuccessPage() {
     <div className="min-h-[70vh] w-full bg-white flex flex-col items-center justify-start" dir="rtl">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
-        * { font-family: 'Cairo', sans-serif; }
+        * { font-family:var(--font-store),system-ui,sans-serif; }
       `}</style>
       <Suspense fallback={
         <div className="flex flex-col items-center gap-3 py-20">
           <div className="w-10 h-10 border-4 border-[#3a76b5] border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-[#3a76b5] font-black animate-pulse">جاري تأكيد الطلب...</p>
+          <p className="text-[#3a76b5] font-bold animate-pulse">جاري تأكيد الطلب...</p>
         </div>
       }>
         <SuccessContent />

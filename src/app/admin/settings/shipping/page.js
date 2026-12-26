@@ -108,7 +108,7 @@ export default function ShippingSettingsPage() {
     <div className="max-w-2xl mx-auto p-6" dir="rtl">
       <div className="flex items-center gap-2 mb-1">
         <Truck size={22} />
-        <h1 className="text-xl font-black text-gray-900">تكلفة الشحن حسب المحافظة</h1>
+        <h1 className="text-xl font-bold text-gray-900">تكلفة الشحن حسب المحافظة</h1>
       </div>
       <p className="text-sm text-gray-500 mb-6">
         اسيب حقل المحافظة فاضي لو عايز يستخدم السعر العام تلقائياً. أي محافظة ليها سعر مخصص هيتم استخدامه بدل السعر العام (مش بالإضافة له).

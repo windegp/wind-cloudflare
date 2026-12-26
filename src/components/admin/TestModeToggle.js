@@ -102,7 +102,7 @@ export default function TestModeToggle() {
           وضع التجربة
         </span>
         {active ? (
-          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-black text-amber-800" dir="ltr">
+          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800" dir="ltr">
             {formatRemaining(remaining)}
           </span>
         ) : (

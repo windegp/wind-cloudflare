@@ -73,15 +73,15 @@ export default function ImageUploader({ onUploadSuccess, purpose = "review" }) {
           {loading ? (
             <div className="flex flex-col items-center gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-[#1A1A1A]" />
-              <p className="text-sm font-bold text-[#1A1A1A] font-cairo">جاري رفع {uploadCount} صور...</p>
+              <p className="text-sm font-bold text-[#1A1A1A] font-store">جاري رفع {uploadCount} صور...</p>
             </div>
           ) : (
             <>
               <div className="w-12 h-12 mb-3 bg-[#FAF9F6] rounded-full flex items-center justify-center group-hover:bg-[#1A1A1A] group-hover:text-white transition-colors duration-300">
                 <ImageIcon size={22} strokeWidth={1.5} />
               </div>
-              <p className="text-sm font-bold text-[#1A1A1A] font-cairo mb-1">اضغط لإضافة صور</p>
-              <p className="text-[11px] text-gray-400 font-tajawal">يمكنك اختيار أكثر من صورة معاً</p>
+              <p className="text-sm font-bold text-[#1A1A1A] font-store mb-1">اضغط لإضافة صور</p>
+              <p className="text-[11px] text-gray-400 font-store">يمكنك اختيار أكثر من صورة معاً</p>
             </>
           )}
         </div>
@@ -95,7 +95,7 @@ export default function ImageUploader({ onUploadSuccess, purpose = "review" }) {
       </label>
 
       {error && (
-        <p className="mt-3 text-[11px] font-bold text-red-500 bg-red-50 p-2 rounded-lg text-center font-cairo border border-red-100">
+        <p className="mt-3 text-[11px] font-bold text-red-500 bg-red-50 p-2 rounded-lg text-center font-store border border-red-100">
           {error}
         </p>
       )}

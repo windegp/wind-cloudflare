@@ -162,7 +162,7 @@ export default function AdminLayout({ children }) {
         isOpen ? 'translate-x-0 w-64' : 'translate-x-full lg:translate-x-0 lg:w-20'
       }`}>
         <div className="p-4 lg:p-5 border-b border-gray-300 flex justify-between items-center h-16 lg:h-20 bg-[#ebebeb]">
-          {isOpen && <h1 className="font-black text-xl tracking-tight text-[#202223] ml-2 text-center flex-1">WIND</h1>}
+          {isOpen && <h1 className="font-bold text-xl tracking-tight text-[#202223] ml-2 text-center flex-1">WIND</h1>}
           <button onClick={() => setIsOpen(!isOpen)} className="text-gray-600 hover:bg-gray-300 p-2 rounded-lg transition-colors mx-auto lg:mx-0 hidden lg:block">
             <Menu size={20}/>
           </button>
@@ -225,7 +225,7 @@ export default function AdminLayout({ children }) {
           <button onClick={() => setIsOpen(true)} className="p-2 -m-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
             <Menu size={24}/>
           </button>
-          <h1 className="font-black text-lg text-[#202223]">WIND</h1>
+          <h1 className="font-bold text-lg text-[#202223]">WIND</h1>
           <div className="w-8"></div>
         </div>
 

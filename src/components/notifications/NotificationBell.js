@@ -294,9 +294,9 @@ export default function NotificationBell() {
               </button>
               <div className="flex items-center gap-2">
                 <Bell size={16} strokeWidth={1.8} />
-                <h3 className="text-[13px] font-black text-[#111]">الإشعارات</h3>
+                <h3 className="text-[13px] font-bold text-[#111]">الإشعارات</h3>
                 {unread > 0 && (
-                  <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 text-[9px] font-black text-white">
+                  <span className="rounded-full bg-[#E11D2E] px-2 py-0.5 text-[9px] font-bold text-white">
                     {badge}
                   </span>
                 )}
@@ -332,14 +332,14 @@ export default function NotificationBell() {
                   type="button"
                   onClick={markAllRead}
                   disabled={unread === 0}
-                  className="rounded-lg px-2.5 py-1.5 text-[11px] font-black text-[#1A1A1A] transition-colors hover:bg-[#F1F1F1] disabled:cursor-default disabled:text-[#B5B5B5]"
+                  className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-[#1A1A1A] transition-colors hover:bg-[#F1F1F1] disabled:cursor-default disabled:text-[#B5B5B5]"
                 >
                   تحديد الكل كمقروء
                 </button>
                 <button
                   type="button"
                   onClick={clearAll}
-                  className="rounded-lg px-2.5 py-1.5 text-[11px] font-black text-[#B23B3B] transition-colors hover:bg-[#FBEDED]"
+                  className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-[#B23B3B] transition-colors hover:bg-[#FBEDED]"
                 >
                   مسح الكل
                 </button>

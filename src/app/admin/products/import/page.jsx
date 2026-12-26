@@ -197,7 +197,7 @@ export default function ImportShopifyCSV() {
 
   return (
     <div className="max-w-3xl mx-auto py-12 px-4 text-right" dir="rtl">
-      <h1 className="text-3xl font-black text-white mb-6 border-r-8 border-[#F5C518] pr-4">
+      <h1 className="text-3xl font-bold text-white mb-6 border-r-8 border-[#F5C518] pr-4">
         WIND <span className="text-[#F5C518]">IMPORTER</span>
       </h1>
       
@@ -227,7 +227,7 @@ export default function ImportShopifyCSV() {
         <button 
           onClick={processAndUpload}
           disabled={loading || !file}
-          className={`w-full mt-8 py-4 rounded-xl font-black text-lg transition-all transform active:scale-95 ${loading || !file ? 'bg-gray-800 text-gray-500 cursor-not-allowed' : 'bg-[#F5C518] text-black hover:bg-white shadow-[0_0_30px_rgba(245,197,24,0.2)]'}`}
+          className={`w-full mt-8 py-4 rounded-xl font-bold text-lg transition-all transform active:scale-95 ${loading || !file ? 'bg-gray-800 text-gray-500 cursor-not-allowed' : 'bg-[#F5C518] text-black hover:bg-white shadow-[0_0_30px_rgba(245,197,24,0.2)]'}`}
         >
           {loading ? 'جاري الرفع الآن...' : 'ابدأ الاستيراد الذكي 🚀'}
         </button>
