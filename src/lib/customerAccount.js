@@ -158,16 +158,15 @@ export async function attachAccountFields({
   marketingOptIn,
   now = Date.now(),
   accountCreatedAtMs = null,
-  forceAccountCreatedAt = false,
   store = serverOrderStore,
 } = {}) {
   if (!id) return false;
   const existing = await store.get(CUSTOMERS_COLLECTION, id).catch(() => null);
   const iso = new Date(now).toISOString();
   const data = {
-    accountCreatedAt: !forceAccountCreatedAt && existing?.data?.accountCreatedAt
-      ? existing.data.accountCreatedAt
-      : new Date(accountCreatedAtMs ?? now).toISOString(),
+    // التاريخ المخزَّن لا يُكتب فوقه أبدًا؛ ولا كتابة بلا تاريخ مقصود.
+    accountCreatedAt: existing?.data?.accountCreatedAt
+      || new Date(accountCreatedAtMs ?? now).toISOString(),
     accountPhone: normalizeAccountPhone(phone) || existing?.data?.accountPhone || "",
     lastLoginAt: iso,
   };
