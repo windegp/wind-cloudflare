@@ -192,8 +192,8 @@ export async function readOldestOrderTime(phone, { store = serverOrderStore } = 
 export async function resolveAccountDateMs(phone, { accountCreatedAt = null, store = serverOrderStore } = {}) {
   const storedMs = parseOrderTime(accountCreatedAt);
   if (storedMs !== null) return { ms: storedMs, source: "stored" };
-  const oldestMs = await readOldestOrderTime(phone, { store }).catch(() => null);
-  if (oldestMs !== null) return { ms: oldestMs, source: "oldest_order" };
+  // لا تاريخ مخزَّن = لا قطع معروف → كل الطلبات القديمة تُعدّ غير مملوكة
+  // فتُخفى (fail closed). كان الرجوع إلى أقدم طلب يُلغي الإخفاء كله.
   return { ms: null, source: "none" };
 }
 
