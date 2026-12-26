@@ -249,16 +249,16 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/20 to-transparent" />
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-  <div className="flex items-center gap-2 text-white/65 text-[11px] font-tajawal mb-4">
+  <div className="flex items-center gap-2 text-white/65 text-[12px] font-store mb-4">
     <Link href="/" className="hover:text-white transition-colors">الرئيسية</Link>
     <span className="text-white/35">›</span>
     <span className="text-white/90">{categoryData.name}</span>
   </div>
-  <h1 className="text-white text-xl md:text-3xl font-light tracking-wide leading-tight mb-4" style={{ fontFamily: "'Cairo', sans-serif" }}>
+  <h1 className="text-white text-xl md:text-3xl font-light tracking-wide leading-tight mb-4" style={{ fontFamily: "var(--font-store), system-ui, sans-serif" }}>
     {categoryData.name}
   </h1>
   {categoryData.description && (
-    <p className="text-white/75 text-xs md:text-sm font-tajawal leading-relaxed max-w-md">
+    <p className="text-white/75 text-xs md:text-sm font-store leading-relaxed max-w-md">
       {categoryData.description}
     </p>
   )}
@@ -270,16 +270,16 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
           <div className="px-4 md:px-8 pt-12 pb-8 text-center">
             <div className="flex items-center justify-center gap-3 mb-4">
               <span className="h-px w-8 bg-[#1A1A1A]/30" />
-              <span className="text-[#888] text-[11px] font-bold tracking-[0.3em] uppercase font-tajawal">
+              <span className="text-[#888] text-[12px] font-bold tracking-[0.3em] uppercase font-store">
                 {categoryData.subtitle || "WIND COLLECTION"}
               </span>
               <span className="h-px w-8 bg-[#1A1A1A]/30" />
             </div>
-            <h1 className="text-3xl md:text-5xl font-black text-[#1A1A1A] mb-4" style={{ fontFamily: "'Cairo', sans-serif" }}>
+            <h1 className="text-3xl md:text-5xl font-bold text-[#1A1A1A] mb-4" style={{ fontFamily: "var(--font-store), system-ui, sans-serif" }}>
               {categoryData.name}
             </h1>
             {categoryData.description && (
-              <p className="text-[#888] max-w-2xl mx-auto font-tajawal text-sm md:text-base leading-relaxed">
+              <p className="text-[#888] max-w-2xl mx-auto font-store text-sm md:text-base leading-relaxed">
                 {categoryData.description}
               </p>
             )}
@@ -294,14 +294,14 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
 
               {/* Right side: Filter + Sort */}
               <div className="flex items-center gap-8">
-                <button className="flex items-center gap-1.5 text-[#1A1A1A] text-[13px] font-tajawal hover:text-[#888] transition-colors">
+                <button className="flex items-center gap-1.5 text-[#1A1A1A] text-[13px] font-store hover:text-[#888] transition-colors">
   <span>تصفية</span>
   <ChevronDown size={14} strokeWidth={2} />
 </button>
                 <div className="relative" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => setShowSortDropdown(!showSortDropdown)}
-                    className="flex items-center gap-2 text-[#1A1A1A] text-[13px] font-bold font-tajawal hover:text-[#888] transition-colors"
+                    className="flex items-center gap-2 text-[#1A1A1A] text-[13px] font-bold font-store hover:text-[#888] transition-colors"
                   >
                    
                     <span>{SORT_OPTIONS.find(o => o.value === sortBy)?.label || 'ترتيب'}</span>
@@ -313,7 +313,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
                         <button
                           key={option.value}
                           onClick={() => { setSortBy(option.value); setShowSortDropdown(false); }}
-                          className={`w-full text-right px-4 py-3 text-[13px] font-tajawal transition-colors hover:bg-[#FAF8F3] ${
+                          className={`w-full text-right px-4 py-3 text-[13px] font-store transition-colors hover:bg-[#FAF8F3] ${
                             sortBy === option.value ? 'text-[#1A1A1A] font-bold bg-[#FAF8F3]' : 'text-[#666] font-medium'
                           }`}
                         >
@@ -327,7 +327,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
 
               {/* Left side: Product count + Grid view */}
               <div className="flex items-center gap-4">
-                <span className="text-[#888] text-[12px] font-tajawal">
+                <span className="text-[#888] text-[12px] font-store">
                   {products.length} منتج
                 </span>
                <div className="flex items-center gap-1.5">
@@ -375,7 +375,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
                     disabled={loadingMore}
                     className={`group flex flex-col items-center gap-3 transition-all duration-300 ${loadingMore ? 'opacity-50 cursor-wait' : 'hover:translate-y-1'}`}
                   >
-                    <span className="text-[10px] md:text-[11px] font-bold text-[#1A1A1A] tracking-[0.4em] uppercase font-cairo">
+                    <span className="text-[12px] md:text-[12px] font-bold text-[#1A1A1A] tracking-[0.4em] uppercase font-store">
                       {loadingMore ? 'جاري التحميل' : 'اكتشف المزيد'}
                     </span>
                     <div className="relative flex items-center justify-center w-12 h-12">
@@ -394,12 +394,12 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
             </>
           ) : !loading ? (
             <div className="text-center py-24 md:py-32 border border-[#EAEAEA] rounded-3xl bg-white shadow-sm max-w-3xl mx-auto">
-              <p className="text-gray-500 mb-8 text-lg font-bold font-cairo">
+              <p className="text-gray-500 mb-8 text-lg font-bold font-store">
                 لا توجد قطع متوفرة في &ldquo;{categoryData.name}&rdquo; حالياً.
               </p>
               <Link
                 href="/"
-                className="bg-[#1A1A1A] text-white px-10 py-3.5 font-bold text-sm hover:bg-black transition-all duration-300 rounded-full shadow-md active:scale-95 inline-block font-cairo"
+                className="bg-[#1A1A1A] text-white px-10 py-3.5 font-bold text-sm hover:bg-black transition-all duration-300 rounded-full shadow-md active:scale-95 inline-block font-store"
               >
                 اكتشف باقي المجموعات
               </Link>
@@ -410,7 +410,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
         {/* ── COLLECTION CONTENT (admin bottomDescription, structured) ── */}
         {categoryData.bottomDescription && (
           <section className="mt-20 pt-10 border-t border-[#EAEAEA] max-w-4xl mx-auto px-4 md:px-8" aria-label={`عن ${categoryData.name}`}>
-            <div className="text-[#555] text-sm md:text-base leading-loose font-tajawal">
+            <div className="text-[#555] text-sm md:text-base leading-loose font-store">
               {parseCollectionContent(categoryData.bottomDescription).map((block, index) => {
                 const renderSegments = (segments) => segments.map((segment, i) =>
                   segment.type === "link" ? (
@@ -423,9 +423,9 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
                 );
                 if (block.type === "heading") {
                   return block.level === 2 ? (
-                    <h2 key={index} className="text-[#1A1A1A] text-lg md:text-xl font-bold font-cairo mt-8 mb-3 first:mt-0">{renderSegments(block.segments)}</h2>
+                    <h2 key={index} className="text-[#1A1A1A] text-lg md:text-xl font-bold font-store mt-8 mb-3 first:mt-0">{renderSegments(block.segments)}</h2>
                   ) : (
-                    <h3 key={index} className="text-[#1A1A1A] text-base md:text-lg font-bold font-cairo mt-6 mb-2">{renderSegments(block.segments)}</h3>
+                    <h3 key={index} className="text-[#1A1A1A] text-base md:text-lg font-bold font-store mt-6 mb-2">{renderSegments(block.segments)}</h3>
                   );
                 }
                 if (block.type === "list") {
@@ -448,7 +448,7 @@ export default function CategoryView({ initialSlug, initialCategoryData, initial
               href={`/guides/${COLLECTION_GUIDE_LINKS[currentSlug].slug}`}
               className="block border border-[#EAEAEA] rounded-2xl p-6 hover:border-[#1A1A1A]/40 hover:shadow-md transition-all duration-300 bg-white text-center"
             >
-              <span className="block text-[#1A1A1A] font-bold font-cairo text-lg">
+              <span className="block text-[#1A1A1A] font-bold font-store text-lg">
                 {COLLECTION_GUIDE_LINKS[currentSlug].label}
               </span>
               <span className="inline-block mt-2 text-sm font-bold text-[#1A1A1A] underline underline-offset-4 decoration-[#1A1A1A]/30">

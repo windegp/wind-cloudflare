@@ -298,7 +298,7 @@ export default function Dashboard() {
             <p className="text-xs text-gray-500 mt-0.5">مباشر (Live View)</p>
           </div>
         </div>
-        <div className={`text-3xl font-black w-full sm:w-auto text-right sm:text-left ${liveVisitors > 0 ? 'text-[#008060]' : 'text-gray-400'}`}>
+        <div className={`text-3xl font-bold w-full sm:w-auto text-right sm:text-left ${liveVisitors > 0 ? 'text-[#008060]' : 'text-gray-400'}`}>
           {liveVisitors}
         </div>
       </div>

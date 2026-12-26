@@ -147,7 +147,7 @@ function ProductPicker({ title, hint, products, selected, search, onSearch, onTo
     <section className="rounded-xl border border-gray-200 overflow-hidden">
       <div className="p-3 bg-gray-50 border-b border-gray-200">
         <div className="font-bold text-sm text-gray-800">{title}</div>
-        <p className="text-[11px] text-gray-500 mt-1">{hint}</p>
+        <p className="text-[12px] text-gray-500 mt-1">{hint}</p>
         <div className="relative mt-3">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
@@ -184,14 +184,14 @@ function ProductPicker({ title, hint, products, selected, search, onSearch, onTo
               )}
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-bold text-gray-800 truncate">{product.title || "منتج بدون اسم"}</span>
-                <span className="block text-[10px] text-gray-400 truncate">{product.handle || product.id}</span>
+                <span className="block text-[12px] text-gray-400 truncate">{product.handle || product.id}</span>
               </span>
-              <span className="text-[10px] text-gray-400">{checked ? "محدد" : ""}</span>
+              <span className="text-[12px] text-gray-400">{checked ? "محدد" : ""}</span>
             </label>
           );
         })}
       </div>
-      <div className="px-3 py-2 bg-gray-50 border-t border-gray-200 text-[10px] text-gray-500">
+      <div className="px-3 py-2 bg-gray-50 border-t border-gray-200 text-[12px] text-gray-500">
         {products.filter((product) => hasProduct(product, selected)).length} منتج محدد
       </div>
     </section>
@@ -603,7 +603,7 @@ export default function AdminOffersPage() {
             <Tag size={22} className="text-[#008060]" />
           </span>
           <div>
-            <h1 className="text-2xl font-black text-gray-900">العروض والقسائم</h1>
+            <h1 className="text-2xl font-bold text-gray-900">العروض والقسائم</h1>
             <p className="text-xs text-gray-500 mt-1">عروض تلقائية وقسائم شراء يفعّلها العميل بكود خصم.</p>
           </div>
         </div>
@@ -629,8 +629,8 @@ export default function AdminOffersPage() {
         <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center gap-3">
           <span className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center"><Package size={20} /></span>
           <div>
-            <h2 className="font-black text-gray-900">قواعد الشحن المجاني</h2>
-            <p className="text-[11px] text-gray-500 mt-1">ميزة إضافية لمنتجات تختارها فقط. الشحن المجاني العام يظل مُدارًا من قسم أكواد الخصم والشحن.</p>
+            <h2 className="font-bold text-gray-900">قواعد الشحن المجاني</h2>
+            <p className="text-[12px] text-gray-500 mt-1">ميزة إضافية لمنتجات تختارها فقط. الشحن المجاني العام يظل مُدارًا من قسم أكواد الخصم والشحن.</p>
           </div>
         </div>
         <div className="p-4 sm:p-5 space-y-4">
@@ -638,7 +638,7 @@ export default function AdminOffersPage() {
             <input type="checkbox" checked={shippingRule.enabled} onChange={(event) => updateShippingRule("enabled", event.target.checked)} className="w-4 h-4 accent-[#008060] mt-0.5" />
             <span>
               <span className="block text-sm font-bold text-gray-800">تفعيل الشحن المجاني للمنتجات المحددة</span>
-              <span className="block text-[11px] text-gray-500 mt-1">عند إيقاف هذا الخيار، لن تطبق هذه القاعدة على السلة.</span>
+              <span className="block text-[12px] text-gray-500 mt-1">عند إيقاف هذا الخيار، لن تطبق هذه القاعدة على السلة.</span>
             </span>
           </label>
           <ProductPicker
@@ -688,16 +688,16 @@ export default function AdminOffersPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="bg-white border border-gray-200 rounded-xl p-4">
           <div className="text-xs text-gray-500">إجمالي العروض</div>
-          <div className="text-2xl font-black mt-1">{offers.length}</div>
+          <div className="text-2xl font-bold mt-1">{offers.length}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-4">
           <div className="text-xs text-gray-500">مفعّلة</div>
-          <div className="text-2xl font-black text-emerald-700 mt-1">{offers.filter((item) => item.active === true).length}</div>
+          <div className="text-2xl font-bold text-emerald-700 mt-1">{offers.filter((item) => item.active === true).length}</div>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-4">
           <div className="text-xs text-gray-500">المنتجات المحمّلة للاختيار</div>
-          <div className="text-2xl font-black mt-1">{products.length}</div>
-          {products.length >= 1000 && <p className="text-[10px] text-amber-700 mt-1">تم بلوغ حد العرض الحالي: 1000 منتج.</p>}
+          <div className="text-2xl font-bold mt-1">{products.length}</div>
+          {products.length >= 1000 && <p className="text-[12px] text-amber-700 mt-1">تم بلوغ حد العرض الحالي: 1000 منتج.</p>}
         </div>
       </div>
 
@@ -711,8 +711,8 @@ export default function AdminOffersPage() {
       <section className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
           <div>
-            <h2 className="font-black text-gray-900">العروض والقسائم المحفوظة</h2>
-            <p className="text-[11px] text-gray-500 mt-1">يُطبّق خصم نقدي واحد فقط: أكبر خصم بين القسيمة المدخلة والعرض التلقائي وخصم الطلب الأول، دون جمع الخصومات.</p>
+            <h2 className="font-bold text-gray-900">العروض والقسائم المحفوظة</h2>
+            <p className="text-[12px] text-gray-500 mt-1">يُطبّق خصم نقدي واحد فقط: أكبر خصم بين القسيمة المدخلة والعرض التلقائي وخصم الطلب الأول، دون جمع الخصومات.</p>
           </div>
           <div className="relative w-full sm:w-64">
             <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -736,12 +736,12 @@ export default function AdminOffersPage() {
                 <article key={offer.id} className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-black text-gray-900">{offer.name || "عرض بدون اسم"}</h3>
-                      <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${status.className}`}>{status.label}</span>
-                      {offer.type === "free_shipping" && <span className="px-2 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700">قديم — استخدم قواعد الشحن</span>}
+                      <h3 className="font-bold text-gray-900">{offer.name || "عرض بدون اسم"}</h3>
+                      <span className={`px-2 py-1 rounded-full text-[12px] font-bold ${status.className}`}>{status.label}</span>
+                      {offer.type === "free_shipping" && <span className="px-2 py-1 rounded-full text-[12px] font-bold bg-amber-50 text-amber-700">قديم — استخدم قواعد الشحن</span>}
                     </div>
                     <p className="text-sm text-gray-700 mt-1">{offerDescription(offer)}</p>
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500 mt-2">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-gray-500 mt-2">
                       <span>الأولوية: {Number(offer.priority) || 100}</span>
                       <span>الحد الأدنى: {Number(offer.minCart) || 0} ج.م</span>
                       {offer.type !== "buy_x_get_y_select_gift" && <span>سقف الخصم: {Number(offer.maxDiscount) > 0 ? `${offer.maxDiscount} ج.م` : "بدون سقف"}</span>}
@@ -778,7 +778,7 @@ export default function AdminOffersPage() {
       </section>
 
       <section className="bg-blue-50 border border-blue-100 rounded-xl p-4 text-xs text-blue-800 space-y-1">
-        <p className="font-black">ملاحظات طريقة الحساب</p>
+        <p className="font-bold">ملاحظات طريقة الحساب</p>
         <p>• في عروض اشترِ X واحصل على Y، يُحسب الشرط لكل منتج مؤهل بشكل مستقل؛ لا تُجمع كميات منتجات مختلفة، وكل منتج يحقق الشرط يمنح هديته مرة واحدة فقط.</p>
         <p>• في عرض خصم النسبة على الأرخص، N هو الحد الأدنى لعدد القطع المؤهلة؛ بعد تحققه يُخصم من أرخص قطعة واحدة في كامل الطلب.</p>
         <p>• قيمة «الحد الأدنى» تُقاس على مجموع المنتجات المؤهلة للعرض، وليس إجمالي الطلب.</p>
@@ -793,8 +793,8 @@ export default function AdminOffersPage() {
           <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl my-3" dir="rtl">
             <div className="sticky top-0 bg-white z-10 px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between rounded-t-2xl">
               <div>
-                <h2 className="font-black text-gray-900">{editingId ? "تعديل العرض" : "إنشاء عرض جديد"}</h2>
-                <p className="text-[11px] text-gray-500 mt-1">{activeType}</p>
+                <h2 className="font-bold text-gray-900">{editingId ? "تعديل العرض" : "إنشاء عرض جديد"}</h2>
+                <p className="text-[12px] text-gray-500 mt-1">{activeType}</p>
               </div>
               <button onClick={() => setShowForm(false)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500"><X size={18} /></button>
             </div>
@@ -806,7 +806,7 @@ export default function AdminOffersPage() {
                   <input value={form.name} onChange={(event) => updateField("name", event.target.value)} placeholder="مثال: الجمعة البيضاء - 40% على أرخص قطعة عند شراء قطعتين" className={fieldClass} />
                 </div>
                 <div className="sm:col-span-2 border-t border-gray-100 pt-4 space-y-4">
-  <div className="font-black text-sm text-gray-800">
+  <div className="font-bold text-sm text-gray-800">
     معلومات العرض التي تظهر في صفحة المنتج
   </div>
 
@@ -854,17 +854,17 @@ export default function AdminOffersPage() {
                     <div><label className={labelClass}>عدد القطع المطلوب شراؤها (X)</label><input type="number" min="1" step="1" value={form.config.buyQty} onChange={(event) => updateConfig("buyQty", event.target.value)} className={fieldClass} /></div>
                     <div><label className={labelClass}>عدد القطع المجانية (Y)</label><input type="number" min="1" step="1" value={form.config.getQty} onChange={(event) => updateConfig("getQty", event.target.value)} className={fieldClass} /></div>
                     {form.type === "buy_x_get_y" ? (
-                      <div className="sm:col-span-2 text-[11px] text-gray-500">يُحسب العدد لكل منتج على حدة؛ لا تُجمع كميات منتجات مختلفة. كل منتج يحقق الشرط يمنح هديته مرة واحدة فقط مهما زادت كميته.</div>
+                      <div className="sm:col-span-2 text-[12px] text-gray-500">يُحسب العدد لكل منتج على حدة؛ لا تُجمع كميات منتجات مختلفة. كل منتج يحقق الشرط يمنح هديته مرة واحدة فقط مهما زادت كميته.</div>
                     ) : (
-                      <div className="sm:col-span-2 text-[11px] text-gray-500">تُجمع القطع من كل المنتجات التي تحددها في مجموعة الشراء، ثم يختار العميل الهدايا بنفسه من مجموعة الهدايا.</div>
+                      <div className="sm:col-span-2 text-[12px] text-gray-500">تُجمع القطع من كل المنتجات التي تحددها في مجموعة الشراء، ثم يختار العميل الهدايا بنفسه من مجموعة الهدايا.</div>
                     )}
                   </>
                 )}
                 {form.type === "nth_percent" && (
                   <>
-                    <div><label className={labelClass}>عدد القطع المؤهلة المطلوبة (N)</label><input type="number" min="2" step="1" value={form.config.nth} onChange={(event) => updateConfig("nth", event.target.value)} className={fieldClass} /><p className="text-[10px] text-gray-400 mt-1">مثال: N=2 يعني وجود قطعتين مؤهلتين لتفعيل الخصم على الأرخص.</p></div>
+                    <div><label className={labelClass}>عدد القطع المؤهلة المطلوبة (N)</label><input type="number" min="2" step="1" value={form.config.nth} onChange={(event) => updateConfig("nth", event.target.value)} className={fieldClass} /><p className="text-[12px] text-gray-400 mt-1">مثال: N=2 يعني وجود قطعتين مؤهلتين لتفعيل الخصم على الأرخص.</p></div>
                     <div><label className={labelClass}>نسبة الخصم على أرخص قطعة (%)</label><input type="number" min="1" max="100" step="1" value={form.config.percent} onChange={(event) => updateConfig("percent", event.target.value)} className={fieldClass} /></div>
-                    <div className="sm:col-span-2 text-[11px] text-gray-500">عند بلوغ N قطع مؤهلة أو أكثر، يُطبّق الخصم مرة واحدة على أرخص قطعة في الطلب كله.</div>
+                    <div className="sm:col-span-2 text-[12px] text-gray-500">عند بلوغ N قطع مؤهلة أو أكثر، يُطبّق الخصم مرة واحدة على أرخص قطعة في الطلب كله.</div>
                   </>
                 )}
                 {form.type === "cart_percent" && (
@@ -872,24 +872,24 @@ export default function AdminOffersPage() {
                 )}
                 {(form.type === "cart_fixed" || form.type === "coupon_fixed") && (
                   <>
-                    {form.type === "coupon_fixed" && <div className="sm:col-span-2"><label className={labelClass}>كود القسيمة *</label><input value={form.couponCode} onChange={(event) => updateField("couponCode", event.target.value.toUpperCase())} placeholder="مثال: WIND200" className={fieldClass} dir="ltr" /><p className="text-[10px] text-gray-400 mt-1">يدخل العميل هذا الكود في خانة كود الخصم بالسلة.</p></div>}
+                    {form.type === "coupon_fixed" && <div className="sm:col-span-2"><label className={labelClass}>كود القسيمة *</label><input value={form.couponCode} onChange={(event) => updateField("couponCode", event.target.value.toUpperCase())} placeholder="مثال: WIND200" className={fieldClass} dir="ltr" /><p className="text-[12px] text-gray-400 mt-1">يدخل العميل هذا الكود في خانة كود الخصم بالسلة.</p></div>}
                     <div><label className={labelClass}>مبلغ الخصم (ج.م)</label><input type="number" min="1" step="1" value={form.config.amount} onChange={(event) => updateConfig("amount", event.target.value)} className={fieldClass} /></div>
                   </>
                 )}
 
                 {form.type !== "buy_x_get_y_select_gift" && (
                   <>
-                    <div><label className={labelClass}>الحد الأدنى لقيمة المنتجات المؤهلة (ج.م)</label><input type="number" min="0" step="1" value={form.minCart} onChange={(event) => updateField("minCart", event.target.value)} className={fieldClass} /><p className="text-[10px] text-gray-400 mt-1">اكتب 0 لإلغاء الحد الأدنى.</p></div>
-                    <div><label className={labelClass}>أقصى مبلغ للخصم (ج.م)</label><input type="number" min="0" step="1" value={form.maxDiscount} onChange={(event) => updateField("maxDiscount", event.target.value)} className={fieldClass} /><p className="text-[10px] text-gray-400 mt-1">اكتب 0 ليكون الخصم بلا سقف.</p></div>
+                    <div><label className={labelClass}>الحد الأدنى لقيمة المنتجات المؤهلة (ج.م)</label><input type="number" min="0" step="1" value={form.minCart} onChange={(event) => updateField("minCart", event.target.value)} className={fieldClass} /><p className="text-[12px] text-gray-400 mt-1">اكتب 0 لإلغاء الحد الأدنى.</p></div>
+                    <div><label className={labelClass}>أقصى مبلغ للخصم (ج.م)</label><input type="number" min="0" step="1" value={form.maxDiscount} onChange={(event) => updateField("maxDiscount", event.target.value)} className={fieldClass} /><p className="text-[12px] text-gray-400 mt-1">اكتب 0 ليكون الخصم بلا سقف.</p></div>
                   </>
                 )}
-                <div><label className={labelClass}>الأولوية عند التعادل</label><input type="number" min="0" step="1" value={form.priority} onChange={(event) => updateField("priority", event.target.value)} className={fieldClass} /><p className="text-[10px] text-gray-400 mt-1">الرقم الأقل يفوز عند تساوي الخصم بين عرضين.</p></div>
+                <div><label className={labelClass}>الأولوية عند التعادل</label><input type="number" min="0" step="1" value={form.priority} onChange={(event) => updateField("priority", event.target.value)} className={fieldClass} /><p className="text-[12px] text-gray-400 mt-1">الرقم الأقل يفوز عند تساوي الخصم بين عرضين.</p></div>
                 {form.type !== "buy_x_get_y_select_gift" && (
                   <div className="flex items-center gap-3">
                     <input id="offer-exclude-discounted" type="checkbox" checked={form.excludeDiscounted} onChange={(event) => updateField("excludeDiscounted", event.target.checked)} className="w-4 h-4 accent-[#008060]" />
                     <label htmlFor="offer-exclude-discounted" className="text-sm font-bold text-gray-700">
                       <span className="block">استثناء المنتجات المخفّضة بالفعل</span>
-                      <span className="block mt-1 text-[10px] font-normal text-gray-500">المنتجات المخفّضة تدخل العرض افتراضيًا؛ فعّل هذا الخيار لاستثنائها.</span>
+                      <span className="block mt-1 text-[12px] font-normal text-gray-500">المنتجات المخفّضة تدخل العرض افتراضيًا؛ فعّل هذا الخيار لاستثنائها.</span>
                     </label>
                   </div>
                 )}
@@ -898,7 +898,7 @@ export default function AdminOffersPage() {
               <div className="border-t border-gray-100 pt-5 space-y-3">
                 {form.type === "buy_x_get_y_select_gift" ? (
                   <>
-                    <div className="font-black text-sm text-gray-800">مجموعات المنتجات</div>
+                    <div className="font-bold text-sm text-gray-800">مجموعات المنتجات</div>
                     <ProductPicker
                       title="المنتجات المؤهلة للشراء *"
                       hint="تُجمع كميات هذه المنتجات معًا لتحقيق شرط X، ويمكن اختيار أكثر من منتج."
@@ -920,7 +920,7 @@ export default function AdminOffersPage() {
                   </>
                 ) : (
                   <>
-                <div className="font-black text-sm text-gray-800">نطاق المنتجات</div>
+                <div className="font-bold text-sm text-gray-800">نطاق المنتجات</div>
                 <div className="flex flex-wrap gap-4 text-sm">
                   <label className="flex items-center gap-2"><input type="radio" name="offer-scope" checked={form.productScope === "all"} onChange={() => updateField("productScope", "all")} className="accent-[#008060]" /> كل المنتجات</label>
                   <label className="flex items-center gap-2"><input type="radio" name="offer-scope" checked={form.productScope === "selected"} onChange={() => updateField("productScope", "selected")} className="accent-[#008060]" /> منتجات محددة فقط</label>
@@ -955,7 +955,7 @@ export default function AdminOffersPage() {
                 <div><label className={labelClass}>ينتهي في (اختياري)</label><input type="date" value={form.endsAt} onChange={(event) => updateField("endsAt", event.target.value)} min={form.startsAt || undefined} className={fieldClass} /></div>
                 <label className="flex items-center gap-3 rounded-xl border border-gray-200 p-3">
                   <input type="checkbox" checked={form.active} onChange={(event) => updateField("active", event.target.checked)} className="w-4 h-4 accent-[#008060]" />
-                  <span><span className="block text-sm font-bold text-gray-800">العرض مفعّل</span><span className="block text-[10px] text-gray-500 mt-1">يمكن حفظ العرض معطّلًا لتجهيزه لاحقًا.</span></span>
+                  <span><span className="block text-sm font-bold text-gray-800">العرض مفعّل</span><span className="block text-[12px] text-gray-500 mt-1">يمكن حفظ العرض معطّلًا لتجهيزه لاحقًا.</span></span>
                 </label>
               </div>
 

@@ -46,8 +46,8 @@ export default function ContactForm() {
   if (status === "sent") {
     return (
       <div className="text-center py-10" role="status">
-        <div className="mx-auto mb-5 w-14 h-14 rounded-full bg-[#F5C518] flex items-center justify-center text-2xl text-[#1A1A1A] font-black">✓</div>
-        <h3 className="text-xl font-black text-[#1A1A1A] mb-2">وصلتنا رسالتك</h3>
+        <div className="mx-auto mb-5 w-14 h-14 rounded-full bg-[#F5C518] flex items-center justify-center text-2xl text-[#1A1A1A] font-bold">✓</div>
+        <h3 className="text-xl font-bold text-[#1A1A1A] mb-2">وصلتنا رسالتك</h3>
         <p className="text-gray-600 mb-6">هنرد عليك على بريدك أو رقمك في أقرب وقت.</p>
         <button type="button" onClick={() => setStatus("idle")} className="border border-[#1A1A1A] text-[#1A1A1A] px-6 py-2.5 rounded-[3px] font-bold hover:bg-[#1A1A1A] hover:text-white transition">
           إرسال رسالة تانية
@@ -97,7 +97,7 @@ export default function ContactForm() {
       <button
         type="submit"
         disabled={status === "sending"}
-        className="w-full bg-[#1A1A1A] text-white py-3.5 rounded-[3px] font-black text-base hover:bg-black transition disabled:opacity-60"
+        className="w-full bg-[#1A1A1A] text-white py-3.5 rounded-[3px] font-bold text-base hover:bg-black transition disabled:opacity-60"
       >
         {status === "sending" ? "جاري الإرسال..." : "إرسال الرسالة"}
       </button>

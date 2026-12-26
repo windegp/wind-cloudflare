@@ -32,13 +32,13 @@ export default function GuideCard({ guide }) {
           className="w-full h-[250px] md:h-[300px] bg-[#111111] flex items-center justify-center"
           aria-hidden="true"
         >
-          <span className="text-white/40 text-sm font-tajawal tracking-widest">WIND</span>
+          <span className="text-white/40 text-sm font-store tracking-widest">WIND</span>
         </div>
       )}
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white px-4 pb-4 pt-14">
-        <h3 className="text-[17px] font-bold font-cairo leading-snug">{guide.title}</h3>
+        <h3 className="text-[17px] font-bold font-store leading-snug">{guide.title}</h3>
         {guide.excerpt && (
-          <p className="text-[#E5E5E5] text-[12.5px] leading-[1.7] font-tajawal mt-1.5 line-clamp-2">
+          <p className="text-[#E5E5E5] text-[12.5px] leading-[1.7] font-store mt-1.5 line-clamp-2">
             {guide.excerpt}
           </p>
         )}

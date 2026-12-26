@@ -2,7 +2,7 @@
 .root {
   background: #F3F4F6;
   color: #111;
-  font-family: 'Cairo', 'Tajawal', sans-serif;
+  font-family:var(--font-store),system-ui,sans-serif;
   direction: rtl;
 }
 
@@ -97,7 +97,7 @@
 
 /* ── LINKS ── */
 .colLabel {
-  font-size: 10px;
+  font-size:12px;
   color: #bbb;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -143,7 +143,7 @@
   opacity: 0.55;
 }
 .copy {
-  font-size: 11px;
+  font-size:12px;
   color: #aaa;
   margin: 0;
 }

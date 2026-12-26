@@ -319,7 +319,7 @@ export default function BostaSendPanel({ order, profile, onSent }) {
     <div className="bg-white border border-[#e1e3e5] rounded-xl shadow-sm px-4 py-3 mb-5 print:hidden" dir="rtl">
       {trackingNumber ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-black text-gray-900">تم الإرسال إلى بوسطة</span>
+          <span className="font-bold text-gray-900">تم الإرسال إلى بوسطة</span>
           <span className="text-gray-500">رقم التتبع:</span>
           <span className="font-mono font-bold text-gray-900" dir="ltr">
             {trackingNumber}

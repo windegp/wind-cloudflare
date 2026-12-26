@@ -304,7 +304,7 @@ try {
                         {/* 2. SEO Bottom Description */}
                         <div className="bg-white border border-gray-200 shadow-sm rounded-xl p-5 lg:p-6">
                             <h3 className="text-sm font-bold mb-1.5 text-[#202223]">وصف محركات البحث (SEO)</h3>
-                            <p className="text-[11px] text-gray-500 mb-4">هذا النص سيظهر أسفل المنتجات في صفحة القسم. للعناوين ابدأ السطر بـ ## وللنقاط ابدأ بـ - وللروابط الداخلية اكتب [نص الرابط](/collections/اسم-القسم).</p>
+                            <p className="text-[12px] text-gray-500 mb-4">هذا النص سيظهر أسفل المنتجات في صفحة القسم. للعناوين ابدأ السطر بـ ## وللنقاط ابدأ بـ - وللروابط الداخلية اكتب [نص الرابط](/collections/اسم-القسم).</p>
                             <textarea 
                                 rows={6} 
                                 value={formData.bottomDescription} 
@@ -347,7 +347,7 @@ try {
                                 <div>
                                     <div className="flex justify-between items-center mb-1.5">
                                         <label className="text-xs font-medium text-gray-600 block">عنوان الصفحة (Page title)</label>
-                                        <span className="text-[10px] text-gray-500">{(formData.seoTitle || "").length} of 70 characters used</span>
+                                        <span className="text-[12px] text-gray-500">{(formData.seoTitle || "").length} of 70 characters used</span>
                                     </div>
                                     <input 
                                         type="text" 
@@ -361,7 +361,7 @@ try {
                                 <div>
                                     <div className="flex justify-between items-center mb-1.5">
                                         <label className="text-xs font-medium text-gray-600 block">الوصف (Meta description)</label>
-                                        <span className="text-[10px] text-gray-500">{(formData.seoDescription || "").length} of 160 characters used</span>
+                                        <span className="text-[12px] text-gray-500">{(formData.seoDescription || "").length} of 160 characters used</span>
                                     </div>
                                     <textarea 
                                         rows={3}
@@ -394,7 +394,7 @@ try {
                         <div className="bg-white border border-gray-200 shadow-sm rounded-xl p-5 lg:p-6">
                             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">صورة الكولكشن</h3>
                             <div className="border border-dashed border-gray-300 rounded-lg flex flex-col items-center justify-center h-40 lg:h-48 bg-gray-50 mb-4 overflow-hidden">
-                                {formData.image ? <img src={formData.image} alt="Preview" className="w-full h-full object-cover" /> : <div className="text-center p-4"><ImageIcon size={28} className="text-gray-400 mx-auto mb-2" /><span className="text-[10px] text-gray-500">لا توجد صورة</span></div>}
+                                {formData.image ? <img src={formData.image} alt="Preview" className="w-full h-full object-cover" /> : <div className="text-center p-4"><ImageIcon size={28} className="text-gray-400 mx-auto mb-2" /><span className="text-[12px] text-gray-500">لا توجد صورة</span></div>}
                             </div>
                             <input type="url" value={formData.image} onChange={(e) => setFormData({...formData, image: e.target.value})} className="w-full bg-white border border-gray-300 rounded-lg p-2.5 text-xs text-[#202223] outline-none focus:border-[#008060] focus:ring-1 focus:ring-[#008060] transition-all font-mono" placeholder="رابط الصورة (URL)" dir="ltr" />
                         </div>
@@ -452,8 +452,8 @@ try {
                                                         </div>
                                                     </div>
                                                     <div className="p-2 sm:p-3 border-t border-gray-100">
-                                                        <p className="text-[11px] sm:text-xs font-bold text-[#202223] truncate" title={prod.title}>{prod.title}</p>
-                                                        <p className="text-[10px] sm:text-[11px] text-gray-500 mt-1">{prod.price} EGP</p>
+                                                        <p className="text-[12px] sm:text-xs font-bold text-[#202223] truncate" title={prod.title}>{prod.title}</p>
+                                                        <p className="text-[12px] sm:text-[12px] text-gray-500 mt-1">{prod.price} EGP</p>
                                                     </div>
                                                 </div>
                                             );
@@ -502,7 +502,7 @@ try {
                                 ) : (
                                     <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50">
                                         <ImageIcon className="text-gray-300 mb-2" size={28} />
-                                        <span className="text-[10px] text-gray-400">بدون صورة</span>
+                                        <span className="text-[12px] text-gray-400">بدون صورة</span>
                                     </div>
                                 )}
                             </div>
@@ -519,7 +519,7 @@ try {
                                             <Trash2 size={16} />
                                         </button>
                                     </div>
-                                    <a href={`/collections/${item.slug}`} target="_blank" rel="noreferrer" className="text-[11px] font-medium text-gray-500 hover:text-[#008060] flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-200 hover:border-[#008060]/30 transition-colors">
+                                    <a href={`/collections/${item.slug}`} target="_blank" rel="noreferrer" className="text-[12px] font-medium text-gray-500 hover:text-[#008060] flex items-center gap-1.5 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-200 hover:border-[#008060]/30 transition-colors">
                                         عرض <ExternalLink size={12} />
                                     </a>
                                 </div>

@@ -503,10 +503,10 @@ export default function CustomersPage() {
     <div className="min-h-screen bg-[#f4f6f8] p-4 sm:p-8 font-sans text-[#202223]" dir="rtl">
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-          <h1 className="text-2xl font-black flex items-center gap-2"><Users className="text-[#008060]" /> إدارة العملاء</h1>
+          <h1 className="text-2xl font-bold flex items-center gap-2"><Users className="text-[#008060]" /> إدارة العملاء</h1>
           
         <div className="flex items-center gap-3">
-            <button onClick={fixOldData} className="text-[10px] text-gray-400 hover:text-red-500 transition-colors px-2 border-r border-gray-200" title="إصلاح بيانات أرشيف شوبيفاي للظهور في الترتيب">
+            <button onClick={fixOldData} className="text-[12px] text-gray-400 hover:text-red-500 transition-colors px-2 border-r border-gray-200" title="إصلاح بيانات أرشيف شوبيفاي للظهور في الترتيب">
               تحديث الأرشيف
             </button>
            <button onClick={exportToExcelForAds} disabled={isExporting} className="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm hover:bg-gray-50 transition-all disabled:opacity-50">
@@ -527,13 +527,13 @@ export default function CustomersPage() {
         <CustomerOrderLinks customerId={(selectedCustomers && selectedCustomers[0]) || ''} />
 
         <div className="flex gap-2 sm:gap-6 mb-6 border-b border-gray-200 overflow-x-auto scrollbar-hide">
-          <button onClick={() => handleTabChange('wind')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'wind' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
+          <button onClick={() => handleTabChange('wind')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'wind' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Monitor size={16}/> عملاء موقع WIND
           </button>
-          <button onClick={() => handleTabChange('shopify')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'shopify' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
+          <button onClick={() => handleTabChange('shopify')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'shopify' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Archive size={16}/> أرشيف شوبيفاي
           </button>
-          <button onClick={() => handleTabChange('all')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'all' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
+          <button onClick={() => handleTabChange('all')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'all' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Layers size={16}/> كل العملاء
           </button>
         </div>
@@ -554,7 +554,7 @@ export default function CustomersPage() {
                 <div className="w-20 h-20 bg-[#008060]/5 rounded-full flex items-center justify-center mx-auto mb-6">
                   <Users size={40} className="text-[#008060]/30" />
                 </div>
-                <h3 className="text-xl font-black text-gray-900 mb-2">
+                <h3 className="text-xl font-bold text-gray-900 mb-2">
                   {activeTab === 'wind' ? 'عملاء موقع WIND' : activeTab === 'shopify' ? 'أرشيف شوبيفاي' : 'كل العملاء'}
                 </h3>
                 <p className="text-sm text-gray-400 mb-8 max-w-xs mx-auto leading-relaxed">
@@ -563,7 +563,7 @@ export default function CustomersPage() {
                 <button 
                   type="button"
                   onClick={() => setIsArchiveVisible(true)}
-                  className="bg-[#008060] text-white px-10 py-4 rounded-2xl font-black shadow-lg hover:bg-[#006e52] transition-all transform hover:scale-105 active:scale-95"
+                  className="bg-[#008060] text-white px-10 py-4 rounded-2xl font-bold shadow-lg hover:bg-[#006e52] transition-all transform hover:scale-105 active:scale-95"
                 >
                   إظهار العملاء الآن
                 </button>
@@ -595,7 +595,7 @@ export default function CustomersPage() {
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-right">
-                    <thead className="bg-white border-b border-gray-100 text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+                    <thead className="bg-white border-b border-gray-100 text-[12px] font-bold text-gray-400 uppercase tracking-wider">
                       <tr>
                         <th className="px-6 py-5 w-12 text-center">
                           <input 
@@ -616,7 +616,7 @@ export default function CustomersPage() {
                     </thead>
                     <tbody className="divide-y divide-gray-50">
                       {isSwrLoading && currentCustomers.length === 0 ? (
-                        <tr><td colSpan="5" className="text-center py-20 text-[#008060] font-black animate-pulse">جاري سحب الداتا...</td></tr>
+                        <tr><td colSpan="5" className="text-center py-20 text-[#008060] font-bold animate-pulse">جاري سحب الداتا...</td></tr>
                       ) : currentCustomers.length === 0 ? (
                         <tr>
                           <td colSpan="5" className="text-center py-20 text-gray-400">
@@ -642,18 +642,18 @@ export default function CustomersPage() {
                             <td className="px-6 py-4">
                               <p 
                                 onClick={() => router.push(`/admin/customers/${encodeURIComponent(c.id)}`)}
-                                className="text-sm font-black text-[#005bd3] group-hover:underline cursor-pointer"
+                                className="text-sm font-bold text-[#005bd3] group-hover:underline cursor-pointer"
                               >
                                 {c['First Name']} {c['Last Name']}
                               </p>
-                              {c.data_source === 'WIND_Web' && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[9px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
+                              {c.data_source === 'WIND_Web' && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[12px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
                             </td>
                             <td className="px-6 py-4">
-                              <p className="text-[11px] font-bold text-gray-600 mb-1">{c.Email || 'بدون إيميل'}</p>
-                              <p className="text-[10px] text-gray-500" dir="ltr">{c.Phone || '---'}</p>
+                              <p className="text-[12px] font-bold text-gray-600 mb-1">{c.Email || 'بدون إيميل'}</p>
+                              <p className="text-[12px] text-gray-500" dir="ltr">{c.Phone || '---'}</p>
                             </td>
-                            <td className="px-6 py-4 text-sm font-black text-center">{c['Total Orders'] || 0}</td>
-                            <td className="px-6 py-4 text-sm font-black text-[#008060]">{c['Total Spent'] || 0} EGP</td>
+                            <td className="px-6 py-4 text-sm font-bold text-center">{c['Total Orders'] || 0}</td>
+                            <td className="px-6 py-4 text-sm font-bold text-[#008060]">{c['Total Spent'] || 0} EGP</td>
                           </tr>
                         ))
                       )}
@@ -680,7 +680,7 @@ export default function CustomersPage() {
             <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl relative">
               <button onClick={() => setShowDeleteModal(false)} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500"><X size={16} /></button>
               <div className="w-14 h-14 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-5 mx-auto"><AlertTriangle size={28} /></div>
-              <h3 className="text-xl font-black text-center text-gray-900 mb-2">تأكيد الحذف</h3>
+              <h3 className="text-xl font-bold text-center text-gray-900 mb-2">تأكيد الحذف</h3>
               <p className="text-sm text-gray-500 text-center mb-6">{activeSegment === 'Email_Subscriber'
                 ? `حذف كامل: سيتم حذف (${selectedCustomers.length}) مشترك وتسجيل اشتراكهم نهائياً، ويرجع لهم البوب أب/اللعبة ويقدروا يسجلوا من جديد ويأخذوا الخصم كعملاء جدد. من عنده طلبات سابقة لن يُحذف من هنا.`
                 : `هل أنت متأكد من حذف (${selectedCustomers.length}) عميل؟ من عنده طلبات سابقة لن يُحذف، وسيُبلغك التنبيه بعددهم.`}</p>
@@ -699,7 +699,7 @@ export default function CustomersPage() {
             <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl relative" role="dialog" aria-modal="true" aria-label="تأكيد حذف تسجيل الاشتراك">
               <button onClick={() => setShowOrphanModal(false)} disabled={isDeleting} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500 disabled:opacity-50"><X size={16} /></button>
               <div className="w-14 h-14 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-5 mx-auto"><AlertTriangle size={28} /></div>
-              <h3 className="text-xl font-black text-center text-gray-900 mb-2">تأكيد الحذف النهائي</h3>
+              <h3 className="text-xl font-bold text-center text-gray-900 mb-2">تأكيد الحذف النهائي</h3>
               <p className="text-sm text-gray-500 text-center mb-6">
                 حذف نهائي لتسجيل اشتراك <span className="font-bold text-gray-800" dir="ltr">{orphanEmail}</span>؟
                 هيقدر يسجل من جديد كعميل جديد ويرجع له البوب أب/اللعبة.

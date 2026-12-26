@@ -536,13 +536,13 @@ export default function HomeManagerPage() {
                 </div>
                 <div className="flex-1 grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-bold text-gray-600 mb-1.5">نوع القسم</label>
+                    <label className="block text-[12px] font-bold text-gray-600 mb-1.5">نوع القسم</label>
                     <select value={section.category} onChange={(e) => handleLayoutCategoryChange(index, e.target.value)} className="w-full p-2.5 border rounded-lg text-sm outline-none">
                       {Object.keys(SECTION_TYPES).map(key => <option key={key} value={key}>{SECTION_TYPES[key].label}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-gray-400 mb-1.5">التصميم المرتبط</label>
+                    <label className="block text-[12px] font-bold text-gray-400 mb-1.5">التصميم المرتبط</label>
                     <input type="text" value={section.designId} readOnly className="w-full p-2.5 border bg-gray-50 rounded-lg text-sm text-gray-500 font-mono" dir="ltr" />
                   </div>
                 </div>
@@ -596,7 +596,7 @@ export default function HomeManagerPage() {
                             <span className="text-xs text-gray-400">لا توجد صورة</span>
                           )}
                         </div>
-                      <p className="text-[11px] text-gray-500 mt-2">المقاس الموصى به للديسكتوب والتابلت: 1920 × 700 px.</p>
+                      <p className="text-[12px] text-gray-500 mt-2">المقاس الموصى به للديسكتوب والتابلت: 1920 × 700 px.</p>
                       </div>
 
                       <div className="border border-dashed border-blue-300 rounded-lg p-3 bg-blue-50/40">
@@ -624,7 +624,7 @@ export default function HomeManagerPage() {
                           )}
                         </div>
                         <input type="text" value={slide.mobileImage || ""} onChange={(e) => handleSlideChange(index, 'mobileImage', e.target.value)} placeholder="أو الصق رابط صورة الهاتف" className="w-full mt-2 p-2 border rounded-lg font-mono text-xs outline-none focus:border-[#1A1A1A]" dir="ltr" />
-                        <p className="text-[11px] text-gray-500 mt-2 leading-relaxed">المقاس الموصى به للهاتف 1300 × 1500 px (نسبة 13:15). JPG / PNG / WebP / GIF حتى 5MB. يفضّل إضافتها لكل الشرائح ليبقى ارتفاع البانر موحداً.</p>
+                        <p className="text-[12px] text-gray-500 mt-2 leading-relaxed">المقاس الموصى به للهاتف 1300 × 1500 px (نسبة 13:15). JPG / PNG / WebP / GIF حتى 5MB. يفضّل إضافتها لكل الشرائح ليبقى ارتفاع البانر موحداً.</p>
                       </div>
                     </div>
                     
@@ -636,7 +636,7 @@ export default function HomeManagerPage() {
                     {currentHeroDesignId === 'MODERN_SLIDER' && (
                       <div className="col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg border">
                         <div className="col-span-2"><label className="block text-xs font-bold mb-1.5 text-gray-600">الوصف الطويل (يظهر في الهيرو القديم فقط)</label><textarea value={slide.desc} onChange={(e) => handleSlideChange(index, 'desc', e.target.value)} className="w-full p-2.5 border rounded-lg text-sm outline-none focus:border-[#1A1A1A]" rows="2" /></div>
-                        <div><label className="block text-[11px] font-bold mb-1.5">رابط البوستر المصغر (للهيرو القديم)</label><input type="text" value={slide.thumbnail} onChange={(e) => handleSlideChange(index, 'thumbnail', e.target.value)} className="w-full p-2 border rounded font-mono text-xs outline-none focus:border-gray-400" dir="ltr" /></div>
+                        <div><label className="block text-[12px] font-bold mb-1.5">رابط البوستر المصغر (للهيرو القديم)</label><input type="text" value={slide.thumbnail} onChange={(e) => handleSlideChange(index, 'thumbnail', e.target.value)} className="w-full p-2 border rounded font-mono text-xs outline-none focus:border-gray-400" dir="ltr" /></div>
                       </div>
                     )}
                   </div>
@@ -673,7 +673,7 @@ export default function HomeManagerPage() {
                 <div key={sectionIndex} className="bg-white border border-gray-200 rounded-xl shadow-sm mb-3">
                   <div onClick={() => toggleAccordion(sectionIndex)} className="p-4 flex justify-between items-center cursor-pointer hover:bg-gray-50 border-b border-transparent data-[expanded=true]:border-gray-200" data-expanded={isExpanded}>
                     <div className="flex items-center gap-3">
-                      <span className="bg-gray-100 font-bold text-[10px] px-2.5 py-1 rounded border">{config?.label}</span>
+                      <span className="bg-gray-100 font-bold text-[12px] px-2.5 py-1 rounded border">{config?.label}</span>
                       <span className="font-bold text-sm">
                         {section.category === 'VISUAL_BREAK_SECTION' ? "الفاصل المرئي" : section.data?.title || (config?.hasBannerConfig ? "قسم الغلاف" : (config?.hasFloatingConfig ? "القسم العائم" : "بدون عنوان"))}
                       </span>
@@ -904,7 +904,7 @@ export default function HomeManagerPage() {
                                     <div key={itemIndex} className="border border-gray-200 bg-white rounded-lg shadow-sm">
                                       <button onClick={() => toggleOverride(sectionIndex, itemIndex)} className={`w-full p-3 flex justify-between items-center text-sm font-bold ${isCardOpen ? 'bg-gray-100 border-b border-gray-200' : 'hover:bg-gray-50'}`}>
                                         <span className="flex items-center gap-2">
-                                          <span className={`${isProduct ? 'bg-[#1A1A1A]' : 'bg-blue-600'} text-white px-2 py-0.5 rounded text-[10px]`}>
+                                          <span className={`${isProduct ? 'bg-[#1A1A1A]' : 'bg-blue-600'} text-white px-2 py-0.5 rounded text-[12px]`}>
                                             {isProduct ? '👕 منتج' : '📁 قسم'} (بطاقة {itemIndex + 1})
                                           </span> 
                                           {item.customName || item.originalName}
@@ -916,23 +916,23 @@ export default function HomeManagerPage() {
                                         <div className="p-4 bg-gray-50 animate-[fadeIn_0.2s_ease-out]">
                                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                                             <div>
-                                              <label className="block text-[10px] font-bold text-gray-500 mb-1">اسم العرض المخصص (العنوان الرئيسي للكارت)</label>
+                                              <label className="block text-[12px] font-bold text-gray-500 mb-1">اسم العرض المخصص (العنوان الرئيسي للكارت)</label>
                                               <input type="text" value={item.customName || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'customName', e.target.value)} className="w-full p-2 text-xs border rounded outline-none" placeholder={item.originalName} />
                                             </div>
                                             <div>
-                                              <label className="block text-[10px] font-bold text-gray-500 mb-1">تعديل الصورة الأساسية للكارت</label>
+                                              <label className="block text-[12px] font-bold text-gray-500 mb-1">تعديل الصورة الأساسية للكارت</label>
                                               <input type="text" value={item.customImage || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'customImage', e.target.value)} className="w-full p-2 text-xs border rounded outline-none font-mono" dir="ltr" placeholder="رابط صورة جديدة" />
                                             </div>
                                             <div>
-                                              <label className="block text-[10px] font-bold text-gray-500 mb-1">العنوان الصغير للكارت (Badge/Subtitle)</label>
+                                              <label className="block text-[12px] font-bold text-gray-500 mb-1">العنوان الصغير للكارت (Badge/Subtitle)</label>
                                               <input type="text" value={item.badge || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'badge', e.target.value)} className="w-full p-2 text-xs border rounded outline-none" placeholder="مثال: NEW ARRIVAL" />
                                             </div>
                                             <div>
-                                              <label className="block text-[10px] font-bold text-gray-500 mb-1">اسم زر الكارت (linkText)</label>
+                                              <label className="block text-[12px] font-bold text-gray-500 mb-1">اسم زر الكارت (linkText)</label>
                                               <input type="text" value={item.linkText || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'linkText', e.target.value)} className="w-full p-2 text-xs border rounded outline-none" placeholder="مثال: Shop Collection" />
                                             </div>
                                             <div className="col-span-2">
-                                              <label className="block text-[10px] font-bold text-gray-500 mb-1">رابط التوجيه (URL - أوتوماتيك إذا لم يكتب شيء)</label>
+                                              <label className="block text-[12px] font-bold text-gray-500 mb-1">رابط التوجيه (URL - أوتوماتيك إذا لم يكتب شيء)</label>
                                               <input type="text" value={item.linkUrl || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'linkUrl', e.target.value)} className="w-full p-2 text-xs border rounded outline-none font-mono" dir="ltr" />
                                             </div>
                                           </div>
@@ -940,8 +940,8 @@ export default function HomeManagerPage() {
                                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 border-t border-gray-200 pt-3">
                                             {['TOP_TEN_SECTION', 'EXCLUSIVE_OFFERS_SECTION', 'MARQUEE_SECTION', 'BEST_SELLERS_SECTION', 'BANNER_PRODUCT_GRID_SECTION'].includes(section.category) && (
                                               <>
-                                                <div><label className="block text-[10px] font-bold text-green-600 mb-1">السعر المخصص (الحالي)</label><input type="text" value={item.customPrice || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'customPrice', e.target.value)} className="w-full p-2 text-xs border border-green-200 bg-green-50 rounded outline-none" placeholder={item.originalPrice} /></div>
-                                                <div><label className="block text-[10px] font-bold text-red-500 mb-1">السعر قبل الخصم (لإظهار شارة التخفيض)</label><input type="text" value={item.compareAtPrice || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'compareAtPrice', e.target.value)} className="w-full p-2 text-xs border border-red-200 bg-red-50 text-red-700 rounded outline-none" placeholder="مثال: 1500" /></div>
+                                                <div><label className="block text-[12px] font-bold text-green-600 mb-1">السعر المخصص (الحالي)</label><input type="text" value={item.customPrice || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'customPrice', e.target.value)} className="w-full p-2 text-xs border border-green-200 bg-green-50 rounded outline-none" placeholder={item.originalPrice} /></div>
+                                                <div><label className="block text-[12px] font-bold text-red-500 mb-1">السعر قبل الخصم (لإظهار شارة التخفيض)</label><input type="text" value={item.compareAtPrice || ''} onChange={(e) => handleOverrideChange(sectionIndex, itemIndex, 'compareAtPrice', e.target.value)} className="w-full p-2 text-xs border border-red-200 bg-red-50 text-red-700 rounded outline-none" placeholder="مثال: 1500" /></div>
                                               </>
                                             )}
                                           </div>

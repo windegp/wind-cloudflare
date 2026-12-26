@@ -77,14 +77,14 @@ export default function EmailRecommendationPicker({
         </p>
         {handles.length > 0 && !disabled && (
           <button type="button" onClick={() => commit([])}
-            className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer">
+            className="text-[12px] font-bold text-red-600 hover:underline cursor-pointer">
             مسح الكل
           </button>
         )}
       </div>
 
       {selected.length === 0 ? (
-        <p className="text-[11px] text-gray-400 border border-dashed border-gray-200 rounded-lg p-3 text-center">
+        <p className="text-[12px] text-gray-400 border border-dashed border-gray-200 rounded-lg p-3 text-center">
           لا توجد منتجات مختارة — سيتم استخدام الاختيار الافتراضي.
         </p>
       ) : (
@@ -96,7 +96,7 @@ export default function EmailRecommendationPicker({
                 : <div className="w-8 h-8 rounded bg-gray-200" />}
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold line-clamp-1">{product?.title || handle}</p>
-                <p className="text-[10px] text-gray-400" dir="ltr">{handle}</p>
+                <p className="text-[12px] text-gray-400" dir="ltr">{handle}</p>
               </div>
               {!disabled && (
                 <div className="flex items-center gap-1">
@@ -124,7 +124,7 @@ export default function EmailRecommendationPicker({
           />
           <div className="max-h-52 overflow-y-auto custom-scrollbar border border-gray-200 rounded-lg mt-2 divide-y divide-gray-100">
             {results.length === 0 ? (
-              <p className="text-[11px] text-gray-400 p-3 text-center">لا توجد نتائج.</p>
+              <p className="text-[12px] text-gray-400 p-3 text-center">لا توجد نتائج.</p>
             ) : results.map((product) => {
               const handle = handleOf(product);
               const full = handles.length >= max;
@@ -141,9 +141,9 @@ export default function EmailRecommendationPicker({
                     : <div className="w-8 h-8 rounded bg-gray-200" />}
                   <span className="flex-1 min-w-0">
                     <span className="block text-xs font-bold line-clamp-1">{product.title}</span>
-                    <span className="block text-[10px] text-gray-400" dir="ltr">{handle}</span>
+                    <span className="block text-[12px] text-gray-400" dir="ltr">{handle}</span>
                   </span>
-                  <span className="text-[11px] font-bold text-emerald-700">{full ? "اكتمل العدد" : "إضافة +"}</span>
+                  <span className="text-[12px] font-bold text-emerald-700">{full ? "اكتمل العدد" : "إضافة +"}</span>
                 </button>
               );
             })}

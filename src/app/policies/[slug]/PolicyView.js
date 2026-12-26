@@ -63,7 +63,7 @@ export default function PolicyView() {
           min-height: 100vh;
           color: ${lightBackground ? "#1A1A1A" : "#fff"};
           padding: 0; /* تم إزالة الـ padding الكبير */
-          font-family: 'Cairo', sans-serif;
+          font-family:var(--font-store),system-ui,sans-serif;
           overflow-x: hidden;
         }
         .html-content {

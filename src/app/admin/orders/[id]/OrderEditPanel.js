@@ -596,14 +596,14 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       {/* بيانات العميل — القطع مش جزء من التعديل ده */}
       <div className="border border-gray-200 rounded-xl p-4 bg-white space-y-3">
         <div>
-          <p className="text-sm font-black text-gray-900">بيانات العميل</p>
+          <p className="text-sm font-bold text-gray-900">بيانات العميل</p>
           <p className="text-xs text-gray-500 mt-1">
             الاسم والعنوان ورقم الهاتف. القطع والكميات في الأقسام اللي تحت.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">اسم العميل</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">اسم العميل</span>
             <input
               type="text"
               value={customer.name}
@@ -612,7 +612,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">رقم الهاتف</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">رقم الهاتف</span>
             <input
               type="tel"
               inputMode="tel"
@@ -623,7 +623,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">الهاتف البديل</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">الهاتف البديل</span>
             <input
               type="tel"
               inputMode="tel"
@@ -634,7 +634,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">البريد الإلكتروني</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">البريد الإلكتروني</span>
             <input
               type="email"
               dir="ltr"
@@ -644,7 +644,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block sm:col-span-2">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">عنوان الشارع</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">عنوان الشارع</span>
             <input
               type="text"
               value={customer.address1}
@@ -653,7 +653,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block sm:col-span-2">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">
               تفاصيل العنوان (رقم العمارة، الدور، علامة مميزة)
             </span>
             <input
@@ -664,7 +664,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">المدينة / المنطقة</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">المدينة / المنطقة</span>
             <input
               type="text"
               value={customer.city}
@@ -673,7 +673,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             />
           </label>
           <label className="block">
-            <span className="block text-[11px] font-bold text-gray-600 mb-1">المحافظة</span>
+            <span className="block text-[12px] font-bold text-gray-600 mb-1">المحافظة</span>
             <select
               disabled={customerOnly}
               value={customer.province}
@@ -692,7 +692,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             </select>
           </label>
         </div>
-        <p className="text-[11px] text-gray-500">
+        <p className="text-[12px] text-gray-500">
           {customerOnly
             ? "المحافظة مقفولة بعد التجهيز — تغييرها يحتاج إلغاء الشحنة وإعادة إنشاء الطلب للتوصيل."
             : "تغيير المحافظة بيعيد حساب الشحن على المحافظة الجديدة."}
@@ -740,15 +740,15 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                 <button
                   type="button"
                   onClick={() => updateLine(line.uid, { quantity: Math.max(1, line.quantity - 1) })}
-                  className="w-8 h-8 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
+                  className="w-8 h-8 border border-gray-300 rounded-lg font-bold text-gray-700 hover:bg-gray-50"
                 >
                   −
                 </button>
-                <span className="w-8 text-center text-sm font-black">{line.quantity}</span>
+                <span className="w-8 text-center text-sm font-bold">{line.quantity}</span>
                 <button
                   type="button"
                   onClick={() => updateLine(line.uid, { quantity: Math.min(100, line.quantity + 1) })}
-                  className="w-8 h-8 border border-gray-300 rounded-lg font-black text-gray-700 hover:bg-gray-50"
+                  className="w-8 h-8 border border-gray-300 rounded-lg font-bold text-gray-700 hover:bg-gray-50"
                 >
                   +
                 </button>
@@ -812,7 +812,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       {/* الهدايا التلقائية (من إعادة الحساب) */}
       {autoGiftLines.length > 0 && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
-          <p className="text-xs font-black text-emerald-900">
+          <p className="text-xs font-bold text-emerald-900">
             هدايا العرض الحالية (حسب عروض دلوقتي) — اختَر اللون:
           </p>
           {autoGiftLines.map((line, i) => {
@@ -884,7 +884,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             const offerSelections = giftSelections.filter((g) => g.offerId === offer.id);
             return (
               <div key={offer.id} className="space-y-2">
-                <p className="text-xs font-black text-purple-900">
+                <p className="text-xs font-bold text-purple-900">
                   {offer.name}: الطلب مؤهل لـ {offer.requiredGiftQty} هدية —{" "}
                   {offer.satisfied ? "تم اختيارها ✓" : `اختَر ${offer.requiredGiftQty}`}
                 </p>
@@ -933,7 +933,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                           <span className="block text-xs font-bold text-gray-800 truncate">
                             {product.title || pid}
                           </span>
-                          <span className="block text-[11px] text-gray-500">
+                          <span className="block text-[12px] text-gray-500">
                             {money(product.price)}
                           </span>
                         </button>
@@ -945,7 +945,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             );
           })}
           {chosenGiftLines.length > 0 && (
-            <p className="text-[11px] text-gray-500">
+            <p className="text-[12px] text-gray-500">
               ستُضاف للطلب: {chosenGiftLines.length} هدية مختارة.
             </p>
           )}
@@ -954,11 +954,11 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
 
       {/* كود الخصم */}
       <div className="border border-gray-200 rounded-xl p-4 bg-white space-y-2">
-        <p className="text-sm font-black text-gray-900">كود خصم (اختياري)</p>
+        <p className="text-sm font-bold text-gray-900">كود خصم (اختياري)</p>
         {originalPromoCode && (
           <div className="flex flex-wrap items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
             <span className="text-xs text-gray-600">
-              العميل استخدم كود <span className="font-black">{originalPromoCode}</span> في
+              العميل استخدم كود <span className="font-bold">{originalPromoCode}</span> في
               الطلب الأصلي — طبّقه فقط لو لسه مستحقه.
             </span>
             <button
@@ -988,7 +988,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
 
       {/* خصم الطلب */}
       <div className="border border-gray-200 rounded-xl p-4 bg-white space-y-3">
-        <p className="text-sm font-black text-gray-900">خصم يدوي على الطلب كله (فوق العروض)</p>
+        <p className="text-sm font-bold text-gray-900">خصم يدوي على الطلب كله (فوق العروض)</p>
         <div className="flex flex-wrap items-center gap-2">
           <select
             disabled={customerOnly}
@@ -1030,7 +1030,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
       {/* التجاوز اليدوي — مالك/أدمن فقط */}
       {isOwnerOrAdmin && (
         <div className="border border-amber-200 bg-amber-50 rounded-xl p-4 space-y-3">
-          <p className="text-sm font-black text-gray-900">
+          <p className="text-sm font-bold text-gray-900">
             تجاوز يدوي للإجمالي (خصم شفوي — اختياري)
           </p>
           <p className="text-xs text-gray-600">
@@ -1097,7 +1097,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-gray-500">الإجمالي بعد التعديل</span>
-              <span className="font-black text-gray-900">{money(finalTotal)}</span>
+              <span className="font-bold text-gray-900">{money(finalTotal)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-gray-500">الفرق</span>
@@ -1174,7 +1174,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
         <div className="fixed inset-0 z-50 bg-black/40 flex items-start sm:items-center justify-center p-3 overflow-y-auto" dir="rtl">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg my-6">
             <div className="px-5 py-4 border-b border-gray-100">
-              <h3 className="font-black text-base text-gray-900">مراجعة التعديل قبل الحفظ</h3>
+              <h3 className="font-bold text-base text-gray-900">مراجعة التعديل قبل الحفظ</h3>
               <p className="text-xs text-gray-500 mt-1">
                 الإجماليات محسوبة بالعروض والإعدادات الشغالة وقت التعديل — الحفظ
                 نهائي ويُسجَّل في سجل الطلب.
@@ -1182,7 +1182,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
             </div>
             <div className="p-5 space-y-4">
               <div>
-                <p className="text-xs font-black text-gray-700 mb-1">سطور الطلب بعد التعديل:</p>
+                <p className="text-xs font-bold text-gray-700 mb-1">سطور الطلب بعد التعديل:</p>
                 {previewData.lineItems.map((l, i) => (
                   <p key={i} className="text-sm text-gray-700">
                     {l.isOfferBenefitLine || l.isOfferBenefit || l.isCustomerChoiceGiftSelection
@@ -1198,7 +1198,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
 
               {previewData.customerChanges?.length > 0 && (
                 <div className="border-t border-gray-100 pt-3">
-                  <p className="text-xs font-black text-gray-700 mb-1">بيانات العميل بعد التعديل:</p>
+                  <p className="text-xs font-bold text-gray-700 mb-1">بيانات العميل بعد التعديل:</p>
                   {previewData.customerChanges.map((change) => (
                     <p key={change.field} className="text-xs text-gray-600">
                       {change.label}: من «{change.from || "فارغ"}» إلى «{change.to || "فارغ"}»
@@ -1220,7 +1220,7 @@ export default function OrderEditPanel({ order, version, profile, onSaved, onCan
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">الإجمالي الجديد</span>
-                  <span className="font-black text-base">{money(finalTotal)}</span>
+                  <span className="font-bold text-base">{money(finalTotal)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">الفرق</span>

@@ -692,7 +692,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                 <Star key={i} size={13} fill={i < Math.round(realRating) ? "currentColor" : "none"} className={i >= Math.round(realRating) ? "text-[#DDDDDD]" : ""} />
               ))}
             </div>
-            <span className="text-[11px] text-[#999]">
+            <span className="text-[12px] text-[#999]">
               {realReviewsCount > 0 ? `(${realReviewsCount})` : "(أضف أول تقييم)"}
             </span>
           </a>
@@ -707,7 +707,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
               const curr = parseFloat(String(product.price).replace(/[^0-9.]/g, ''));
               const pct = orig > curr ? Math.round((orig - curr) / orig * 100) : 0;
               return pct > 0 ? (
-                <span className="text-[11px] font-bold bg-[#fdecea] text-[#C0392B] px-2 py-0.5 rounded-full">{pct}%</span>
+                <span className="text-[12px] font-bold bg-[#fdecea] text-[#C0392B] px-2 py-0.5 rounded-full">{pct}%</span>
               ) : null;
             })()}
           </div>
@@ -734,7 +734,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
         </div>
 
         {offer.description && (
-          <p className="text-[11px] sm:text-[12px] text-[#315F51] leading-[1.8] text-right break-words">
+          <p className="text-[12px] sm:text-[12px] text-[#315F51] leading-[1.8] text-right break-words">
             {offer.description}
           </p>
         )}
@@ -742,7 +742,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
     ))}
 
     {productOffers.some((offer) => offer.campaignLabel) && (
-      <p className="pt-2 text-[11px] sm:text-[12px] font-bold text-[#888888] text-right">
+      <p className="pt-2 text-[12px] sm:text-[12px] font-bold text-[#888888] text-right">
         {productOffers.find((offer) => offer.campaignLabel)?.campaignLabel}
       </p>
     )}
@@ -996,7 +996,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
                 </div>
               </div>
             </div>
-            <div className="flex-1 text-[11px] text-[#4a4a4a] leading-snug">
+            <div className="flex-1 text-[12px] text-[#4a4a4a] leading-snug">
               Guaranteed <span className="font-semibold text-[#1a1a1a]">secure & safe</span> checkout
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1097,7 +1097,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
 
             {/* Category */}
             {breadcrumbCategory && (
-              <p className="text-[10px] text-[#AAAAAA] tracking-[0.12em] uppercase mb-3 font-medium">{breadcrumbCategory.cleanName}</p>
+              <p className="text-[12px] text-[#AAAAAA] tracking-[0.12em] uppercase mb-3 font-medium">{breadcrumbCategory.cleanName}</p>
             )}
 
             {/* Title */}
@@ -1148,7 +1148,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
         </div>
 
         {offer.description && (
-          <p className="text-[11px] sm:text-[12px] text-[#315F51] leading-[1.8] text-right break-words">
+          <p className="text-[12px] sm:text-[12px] text-[#315F51] leading-[1.8] text-right break-words">
             {offer.description}
           </p>
         )}
@@ -1156,7 +1156,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
     ))}
 
     {productOffers.some((offer) => offer.campaignLabel) && (
-      <p className="pt-2 text-[11px] sm:text-[12px] font-bold text-[#888888] text-right">
+      <p className="pt-2 text-[12px] sm:text-[12px] font-bold text-[#888888] text-right">
         {productOffers.find((offer) => offer.campaignLabel)?.campaignLabel}
       </p>
     )}
@@ -1178,7 +1178,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
             {safeColors.length > 0 && (
               <div className="mt-7 mb-7">
                 <div className="flex items-baseline gap-2 mb-4">
-                  <span className="text-[11px] text-[#AAAAAA] tracking-[0.1em] uppercase font-medium">{safeColors.length > 1 ? "اختر اللون" : "اللون"}</span>
+                  <span className="text-[12px] text-[#AAAAAA] tracking-[0.1em] uppercase font-medium">{safeColors.length > 1 ? "اختر اللون" : "اللون"}</span>
                   {selectedColor && <span className="text-[#111] text-[13px] font-medium capitalize">{selectedColor}</span>}
                 </div>
                 <div ref={colorsRef} className="flex flex-wrap gap-3">
@@ -1204,10 +1204,10 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
               <div className="mb-8">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-[11px] text-[#AAAAAA] tracking-[0.1em] uppercase font-medium">{safeSizes.length > 1 ? "اختر المقاس" : "المقاس"}</span>
+                    <span className="text-[12px] text-[#AAAAAA] tracking-[0.1em] uppercase font-medium">{safeSizes.length > 1 ? "اختر المقاس" : "المقاس"}</span>
                     {selectedSize && <span className="text-[#111] text-[13px] font-medium capitalize">{selectedSize}</span>}
                   </div>
-                  <button onClick={() => setSizeGuideOpen(true)} className="text-[11px] text-[#333] flex items-center gap-1.5 border border-[#E0E0E0] hover:border-black px-3 py-1 transition-all">
+                  <button onClick={() => setSizeGuideOpen(true)} className="text-[12px] text-[#333] flex items-center gap-1.5 border border-[#E0E0E0] hover:border-black px-3 py-1 transition-all">
                     <Info size={10} /> دليل القياسات
                   </button>
                 </div>
@@ -1336,11 +1336,11 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
               </div>
             </div>
             <div className="flex items-center justify-between bg-[#FAFAFA] py-3 px-4 border border-[#EBEBEB] mb-8">
-              <div className="flex items-center gap-1.5 text-[11px] text-[#777]"><ShieldCheck size={13} className="text-[#333]" /> دفع آمن 100%</div>
+              <div className="flex items-center gap-1.5 text-[12px] text-[#777]"><ShieldCheck size={13} className="text-[#333]" /> دفع آمن 100%</div>
               <div className="flex items-center gap-3 text-[#AAAAAA]">
                 <CreditCard size={16}/><Banknote size={16}/>
-                <span className="border border-[#E0E0E0] px-1.5 py-0.5 text-[9px] text-[#333]">INSTAPAY</span>
-                <span className="border border-[#E0E0E0] px-1.5 py-0.5 text-[9px] text-[#333]">VISA</span>
+                <span className="border border-[#E0E0E0] px-1.5 py-0.5 text-[12px] text-[#333]">INSTAPAY</span>
+                <span className="border border-[#E0E0E0] px-1.5 py-0.5 text-[12px] text-[#333]">VISA</span>
               </div>
             </div>
 
@@ -1367,7 +1367,7 @@ const { data: swrRelated, isLoading: relatedLoading } = useRelatedProducts(activ
 
         {product.metafields?.hideRelatedSection !== "Yes" && relatedProducts.length > 0 && (
           <section className="py-10 lg:py-14" aria-label="منتجات قد تعجبك" data-related-products="true">
-            <h2 className="text-[22px] lg:text-[26px] font-medium text-[#1A1A1A] tracking-wide mb-8 lg:mb-10" style={{fontFamily:"'Cairo', sans-serif"}}>منتجات قد تعجبك</h2>
+            <h2 className="text-[22px] lg:text-[26px] font-medium text-[#1A1A1A] tracking-wide mb-8 lg:mb-10" style={{fontFamily: "var(--font-store), system-ui, sans-serif"}}>منتجات قد تعجبك</h2>
             <div className="flex lg:grid lg:grid-cols-4 gap-4 lg:gap-8 overflow-x-auto hide-scrollbar-horizontal pb-4 -mx-5 px-5 lg:mx-0 lg:px-0 snap-x snap-mandatory" dir="rtl">
               {relatedProducts.map(rp => (
                 <div key={rp.id} className="flex-shrink-0 w-[75vw] sm:w-[40vw] lg:w-auto snap-center">

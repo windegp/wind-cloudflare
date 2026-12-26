@@ -503,13 +503,13 @@ export default function OrdersListPage() {
       <div className="max-w-7xl mx-auto">
         
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-          <h1 className="text-2xl font-black flex items-center gap-2">
+          <h1 className="text-2xl font-bold flex items-center gap-2">
             <ShoppingBag className="text-[#008060]" /> جميع الطلبات
           </h1>
           <div className="flex flex-wrap items-center gap-3">
             <TestModeToggle />
             <span className="text-xs font-bold text-gray-500 bg-white px-4 py-2 rounded-xl border border-gray-200 shadow-sm hidden sm:block">
-              إجمالي المعروض: <span className="text-[#008060] font-black">{filteredOrders.length}</span> طلب
+              إجمالي المعروض: <span className="text-[#008060] font-bold">{filteredOrders.length}</span> طلب
             </span>
             <button
               onClick={refreshList}
@@ -553,16 +553,16 @@ export default function OrdersListPage() {
 
         {/* أزرار التنقل بين التابات */}
         <div className="flex gap-2 sm:gap-6 mb-6 border-b border-gray-200 overflow-x-auto scrollbar-hide">
-          <button onClick={() => handleTabChange('wind')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'wind' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
+          <button onClick={() => handleTabChange('wind')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'wind' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Monitor size={16}/> طلبات موقع WIND
           </button>
-          <button onClick={() => handleTabChange('abandoned')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'abandoned' ? 'border-b-2 text-red-600 border-red-600' : 'text-gray-400 hover:text-gray-600'}`}>
+          <button onClick={() => handleTabChange('abandoned')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'abandoned' ? 'border-b-2 text-red-600 border-red-600' : 'text-gray-400 hover:text-gray-600'}`}>
             <Archive size={16}/> سلات متروكة
           </button>
-          <button onClick={() => handleTabChange('shopify')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'shopify' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
+          <button onClick={() => handleTabChange('shopify')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'shopify' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Archive size={16}/> أرشيف شوبيفاي
           </button>
-          <button onClick={() => handleTabChange('all')} className={`flex items-center gap-2 pb-3 px-2 font-black text-sm transition-all whitespace-nowrap ${activeTab === 'all' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
+          <button onClick={() => handleTabChange('all')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'all' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Layers size={16}/> كل الطلبات
           </button>
         </div>
@@ -588,14 +588,14 @@ export default function OrdersListPage() {
               <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
                 <Archive size={40} className="text-gray-300" />
               </div>
-              <h3 className="text-xl font-black text-gray-900 mb-2">أرشيف الطلبات الضخم</h3>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">أرشيف الطلبات الضخم</h3>
               <p className="text-sm text-gray-400 mb-8 max-w-sm mx-auto leading-relaxed">
                 تم إيقاف التحميل التلقائي لهذا القسم لتوفير قراءات الفايربيز. اضغط للسحب اليدوي بنظام 20 بـ 20.
               </p>
               <button 
                 type="button"
                 onClick={() => setIsArchiveVisible(true)}
-                className="bg-[#008060] text-white px-10 py-4 rounded-2xl font-black shadow-lg hover:bg-[#006e52] transition-all transform hover:scale-105 active:scale-95"
+                className="bg-[#008060] text-white px-10 py-4 rounded-2xl font-bold shadow-lg hover:bg-[#006e52] transition-all transform hover:scale-105 active:scale-95"
               >
                 إظهار البيانات الآن
               </button>
@@ -654,7 +654,7 @@ export default function OrdersListPage() {
                     disabled={savingId === r.order.id}
                     aria-label="تغيير حالة الطلب"
                     onClick={(e) => e.stopPropagation()}
-                    className={`text-[11px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${FULFILLMENT_BADGE[r.fulfillment]}`}
+                    className={`text-[12px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${FULFILLMENT_BADGE[r.fulfillment]}`}
                   >
                     {FULFILLMENT_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
@@ -668,14 +668,14 @@ export default function OrdersListPage() {
                     disabled={savingId === r.order.id}
                     aria-label="تغيير حالة الدفع"
                     onClick={(e) => e.stopPropagation()}
-                    className={`text-[11px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${PAYMENT_TONE[r.pay.tone]}`}
+                    className={`text-[12px] font-bold rounded-full px-2.5 py-1 border-0 cursor-pointer disabled:opacity-50 ${PAYMENT_TONE[r.pay.tone]}`}
                   >
                     {PAYMENT_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>{paymentOptionLabel(o.value, r.order['Payment Method'])}</option>
                     ))}
                   </select>
                 ) : (
-                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${PAYMENT_TONE[r.pay.tone]}`}>{r.pay.label}</span>
+                  <span className={`px-2.5 py-1 rounded-full text-[12px] font-bold ${PAYMENT_TONE[r.pay.tone]}`}>{r.pay.label}</span>
                 );
                 const hrefOf = (r) => `/admin/orders/${encodeURIComponent(r.orderLink)}`;
                 // ضغطة عادية على أي مكان فاضي في الصف تفتح الطلب؛ الروابط الحقيقية داخل الخلايا
@@ -686,7 +686,7 @@ export default function OrdersListPage() {
                 };
                 const toggle = (id, checked) => setSelectedOrders((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
                 if (isLoading && currentOrders.length === 0) {
-                  return <div className="text-center py-20 text-[#008060] font-black animate-pulse">جاري سحب الداتا...</div>;
+                  return <div className="text-center py-20 text-[#008060] font-bold animate-pulse">جاري سحب الداتا...</div>;
                 }
                 if (currentOrders.length === 0) {
                   return (
@@ -739,7 +739,7 @@ export default function OrdersListPage() {
                                 <span className="flex items-center gap-2">
                                   <span>{orderDisplayLabel(r.order)}</span>
                                   {r.order.isTest ? (
-                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">تجربة</span>
+                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[12px] font-bold text-amber-800">تجربة</span>
                                   ) : null}
                                 </span>
                               </Link></td>
@@ -783,7 +783,7 @@ export default function OrdersListPage() {
                                 <div className="flex items-center gap-2 text-[15px] font-bold text-[#303030] leading-tight">
                                   <span>{orderDisplayLabel(r.order)}</span>
                                   {r.order.isTest ? (
-                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">تجربة</span>
+                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[12px] font-bold text-amber-800">تجربة</span>
                                   ) : null}
                                 </div>
                                 <div className="text-[13px] text-[#303030] mt-1 truncate">{r.order['Billing Name'] || 'عميل مجهول'}</div>
@@ -831,7 +831,7 @@ export default function OrdersListPage() {
             <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl relative">
               <button onClick={() => setShowDeleteModal(false)} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500"><X size={16} /></button>
               <div className="w-14 h-14 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-5 mx-auto"><AlertTriangle size={28} /></div>
-              <h3 className="text-xl font-black text-center text-gray-900 mb-2">تأكيد الحذف</h3>
+              <h3 className="text-xl font-bold text-center text-gray-900 mb-2">تأكيد الحذف</h3>
               <p className="text-sm text-gray-500 text-center mb-6">هل أنت متأكد من حذف ({selectedOrders.length}) طلب نهائياً؟</p>
               <div className="flex gap-3">
                 <button onClick={() => setShowDeleteModal(false)} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl">إلغاء</button>

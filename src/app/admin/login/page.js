@@ -76,7 +76,7 @@ export default function AdminLogin() {
         
         {/* الشعار */}
         <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-gray-200">
-          <h1 className="text-xl font-black text-[#202223] tracking-tighter">WIND</h1>
+          <h1 className="text-xl font-bold text-[#202223] tracking-tighter">WIND</h1>
         </div>
         <h2 className="text-xl font-bold text-[#202223] mb-6">لوحة الإدارة</h2>
         

@@ -319,8 +319,8 @@ export default function AreaSuggestions({
     >
       <div className={`overflow-hidden bg-white shadow-[0_10px_24px_-16px_rgba(15,23,42,0.25)] ${inline ? "rounded-xl border border-gray-300" : "rounded-b-xl border border-t-0 border-gray-300"}`}>
         <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2">
-          <span className="truncate text-[11px] font-medium text-gray-400">{governorateLabel || "كل المحافظات"}</span>
-          <span className="shrink-0 text-[10px] text-gray-400">{showSkeleton ? "" : areaCountLabel(items.length)}</span>
+          <span className="truncate text-[12px] font-medium text-gray-400">{governorateLabel || "كل المحافظات"}</span>
+          <span className="shrink-0 text-[12px] text-gray-400">{showSkeleton ? "" : areaCountLabel(items.length)}</span>
         </div>
 
         <div className="relative">
@@ -351,7 +351,7 @@ export default function AreaSuggestions({
                     }`}
                   >
                     <span className="truncate text-[13px] font-medium text-gray-800">{area.name}</span>
-                    <span className="shrink-0 truncate text-[11px] text-gray-400">
+                    <span className="shrink-0 truncate text-[12px] text-gray-400">
                       {area.governorate}
                       {area.zone && area.zone !== area.name ? ` • ${area.zone}` : ""}
                     </span>
@@ -366,7 +366,7 @@ export default function AreaSuggestions({
         {showOtherGovNote ? (
           <div
             data-testid="area-other-governorate-note"
-            className="border-t border-gray-100 bg-amber-50 px-4 py-2 text-[11px] text-amber-700"
+            className="border-t border-gray-100 bg-amber-50 px-4 py-2 text-[12px] text-amber-700"
           >
             {AREA_OTHER_GOVERNORATE_NOTE}
           </div>
@@ -384,7 +384,7 @@ export default function AreaSuggestions({
           </button>
         ) : null}
 
-        <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[11px] text-gray-400">
+        <div className="border-t border-gray-100 bg-gray-50/70 px-4 py-2 text-[12px] text-gray-400">
           اكتب حرفين على الأقل — النتائج من كل المحافظات
         </div>
       </div>
