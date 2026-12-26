@@ -1,0 +1,146 @@
+// الخطوة ١: سؤال كاشير قبل استبدال محاولة بطاقة غير مدفوعة.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  lookupKashierOrder: vi.fn(),
+  ensurePaidOrder: vi.fn(),
+  verifyAdminPermission: vi.fn(),
+}));
+vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }));
+vi.mock("@/lib/kashierOrderLookup", async (importOriginal) => ({
+  ...(await importOriginal()),
+  lookupKashierOrder: mocks.lookupKashierOrder,
+}));
+vi.mock("@/lib/durablePaidOrder", () => ({ ensurePaidOrder: mocks.ensurePaidOrder }));
+vi.mock("@/lib/verifyAdminIdToken", () => ({ verifyAdminPermission: mocks.verifyAdminPermission }));
+
+import { decideLookupOutcome, lookupKashierOrder, lookupBlocksReplacement } from "@/lib/kashierOrderLookup";
+import { persistVerifiedCheckout, CHECKOUT_ATTEMPTS } from "@/lib/durableCheckout";
+import { GET as kashierCheck } from "@/app/api/admin/kashier-check/route";
+
+// الوحدة مُحاكاة أعلاه لعزل بوابة الاستبدال؛ هنا نستخدم تنفيذها الحقيقي.
+const realLookup = (await vi.importActual("@/lib/kashierOrderLookup")).lookupKashierOrder;
+
+const ORDER_ID = "WIND-D-11111111-2222-4333-8444-555555555555";
+const quote = { subtotal: 1000, discount: 0, shipping: 250, total: 1250, cartItems: [{ id: "A", qty: 1 }], lineItems: [{ productId: "A", price: 1000, quantity: 1 }], discountLines: [], customerIdentity: { email: "new@example.com", phone: "01012345678", governorate: "Cairo" } };
+const input = { orderId: ORDER_ID, paymentMethod: "cod", quoteToken: "signed", formData: { email: "new@example.com", phone: "01012345678", firstName: "Ali", lastName: "Test", address: "Address", city: "Cairo", governorate: "Cairo" } };
+
+let store, docs, versions, serial;
+beforeEach(() => {
+  mocks.lookupKashierOrder.mockReset();
+  mocks.ensurePaidOrder.mockReset();
+  mocks.ensurePaidOrder.mockResolvedValue({ ok: true, orderNumber: 1901 });
+  mocks.verifyAdminPermission.mockReset();
+  docs = new Map(); versions = new Map(); serial = 0;
+  store = {
+    get: vi.fn(async (c, id) => docs.has(`${c}/${id}`) ? { data: structuredClone(docs.get(`${c}/${id}`)), version: versions.get(`${c}/${id}`) || "seed" } : null),
+    query: vi.fn(async () => []),
+    commit: vi.fn(async writes => {
+      if (writes.some(w => (w.create && docs.has(`${w.collection}/${w.id}`)) || (w.version && versions.get(`${w.collection}/${w.id}`) !== w.version))) throw Object.assign(new Error("conflict"), { code: "ORDER_WRITE_CONFLICT" });
+      for (const w of writes) { const key = `${w.collection}/${w.id}`;
+        docs.set(key, w.merge && docs.has(key) ? { ...docs.get(key), ...structuredClone(w.data) } : structuredClone(w.data));
+        versions.set(key, String(++serial)); }
+    }),
+  };
+  // محاولة بطاقة غير مدفوعة قائمة (سيُطلب استبدالها بـCOD).
+  docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { schemaVersion: 1, orderId: ORDER_ID, paymentMethod: "card", status: "pending_payment", fingerprint: "old", financials: { total: 1250, currency: "EGP" }, customer: {}, createdAt: "2026-12-26T10:00:00.000Z" });
+  versions.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, "v1");
+});
+const run = () => persistVerifiedCheckout({ ...input }, { store, verify: async () => structuredClone(quote), now: () => new Date("2026-12-26T12:00:00Z") });
+
+describe("decideLookupOutcome", () => {
+  const tx = (status, operation = "pay") => ({ operation, status, transactionId: "TX-1", amount: 1250, currency: "EGP", transactionResponseCode: "00" });
+
+  it("ignores a partial search hit for another order", () => {
+    expect(decideLookupOutcome({ items: [{ merchantOrderId: `${ORDER_ID}-OLD`, transactions: [tx("SUCCESS")] }], merchantOrderId: ORDER_ID }).outcome).toBe("none");
+  });
+
+  it("reads the status from the transaction, not from the order", () => {
+    expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, status: "CAPTURED", transactions: [tx("FAILURE")] }], merchantOrderId: ORDER_ID }).outcome).toBe("failed");
+    expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, status: "FAILED", transactions: [tx("SUCCESS")] }], merchantOrderId: ORDER_ID }).outcome).toBe("paid");
+  });
+
+  it("treats any successful pay as paid, and a pending one as unknown", () => {
+    const items = [{ merchantOrderId: ORDER_ID, transactions: [tx("SUCCESS"), tx("FAILURE")] }];
+    expect(decideLookupOutcome({ items, merchantOrderId: ORDER_ID }).outcome).toBe("paid");
+    expect(decideLookupOutcome({ items: [{ merchantOrderId: ORDER_ID, transactions: [tx("PENDING")] }], merchantOrderId: ORDER_ID }).outcome).toBe("unknown");
+    expect(decideLookupOutcome({ items: [], merchantOrderId: ORDER_ID }).outcome).toBe("none");
+  });
+
+  it("blocks replacement on anything but a certain answer", () => {
+    for (const outcome of ["unknown", "not_configured", "invalid_order_id", "contention"]) expect(lookupBlocksReplacement({ outcome })).toBe(true);
+    for (const outcome of ["paid", "failed", "none"]) expect(lookupBlocksReplacement({ outcome })).toBe(false);
+  });
+});
+
+describe("lookupKashierOrder", () => {
+  const ok = (body) => async () => ({ ok: true, status: 200, json: async () => body });
+
+  it("sends the raw secret key in Authorization and never in the URL", async () => {
+    let seen;
+    const fetchImpl = async (url, options) => { seen = { url, options }; return { ok: true, status: 200, json: async () => ({ status: "SUCCESS", data: [] }) }; };
+    await realLookup({ orderId: ORDER_ID, fetchImpl, secret: "ksk_live_secret" });
+    expect(seen.url).toBe(`https://api.kashier.io/v3/payment/orders?search=${encodeURIComponent(ORDER_ID)}`);
+    expect(seen.options.headers.Authorization).toBe("ksk_live_secret");
+    expect(seen.url).not.toContain("ksk_live_secret");
+  });
+
+  it("returns unknown for a network failure, a timeout and a 401", async () => {
+    expect((await realLookup({ orderId: ORDER_ID, fetchImpl: async () => { throw new Error("timeout"); }, secret: "k" })).outcome).toBe("unknown");
+    expect((await realLookup({ orderId: ORDER_ID, fetchImpl: async () => ({ ok: false, status: 401 }), secret: "k" }))).toMatchObject({ outcome: "unknown", httpStatus: 401 });
+    expect((await realLookup({ orderId: ORDER_ID, fetchImpl: ok({ status: "FAILED" }), secret: "k" })).outcome).toBe("unknown");
+  });
+
+  it("refuses to call Kashier without a key or a valid order id", async () => {
+    const fetchImpl = vi.fn();
+    expect(await realLookup({ orderId: ORDER_ID, fetchImpl, secret: "" })).toEqual({ outcome: "not_configured" });
+    expect(await realLookup({ orderId: "bad", fetchImpl, secret: "k" })).toEqual({ outcome: "invalid_order_id" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("قبل استبدال محاولة البطاقة", () => {
+  it("applies a late success instead of replacing the attempt", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "paid", transactionId: "TX-9", amount: 1250, currency: "EGP" });
+    const result = await run();
+    expect(mocks.ensurePaidOrder).toHaveBeenCalledWith(expect.objectContaining({ orderId: ORDER_ID, transactionId: "TX-9" }));
+    expect(result.status).toBe("paid");
+  });
+
+  it("refuses to replace when the answer is unclear", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown" });
+    await expect(run()).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    expect(store.commit).not.toHaveBeenCalled();
+  });
+
+  it("lets the customer switch when the attempt certainly failed", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "failed" });
+    expect(await run()).toMatchObject({ status: "confirmed" });
+    expect(mocks.lookupKashierOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("never asks Kashier for a customer who did not start a card attempt", async () => {
+    docs.delete(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`);
+    expect(await run()).toMatchObject({ status: "confirmed" });
+    expect(mocks.lookupKashierOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe("المسار التشخيصي", () => {
+  it("is closed without an admin session and returns no key", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({ ok: false, reason: "unauthorized", status: 401 });
+    const response = await kashierCheck(new Request(`https://windeg.com/api/admin/kashier-check?orderId=${ORDER_ID}`));
+    expect(response.status).toBe(401);
+    expect(mocks.lookupKashierOrder).not.toHaveBeenCalled();
+  });
+
+  it("returns the verdict and the Kashier status only", async () => {
+    mocks.verifyAdminPermission.mockResolvedValue({ ok: true, role: "owner" });
+    process.env.KASHIER_SECRET_KEY = "ksk_live_secret";
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "paid", orderFound: true, status: "SUCCESS", responseCode: "00", httpStatus: 200, transactionId: "TX-9", amount: 1250, currency: "EGP" });
+    const response = await kashierCheck(new Request(`https://windeg.com/api/admin/kashier-check?orderId=${ORDER_ID}`));
+    const body = await response.json();
+    expect(body).toEqual({ configured: true, outcome: "paid", orderFound: true, kashierStatus: "SUCCESS", responseCode: "00", httpStatus: 200, timeoutMs: 8000 });
+    expect(JSON.stringify(body)).not.toContain("ksk_live_secret");
+  });
+});
