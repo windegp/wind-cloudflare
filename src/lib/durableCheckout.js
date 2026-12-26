@@ -145,9 +145,12 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       // نتيجة غير معروفة تقفل الاستبدال **خلال** مهلة السماح فقط؛ بعدها
       // تُعدّ المحاولة ميتة فيكمل العميل (وإلا بقي محبوسًا للأبد). العمر من
       // createdAt السيرفري للمحاولة. وEXPIRED ميتة فورًا مهما كان العمر.
+      // عمر غير معروف (createdAt غائب أو غير مقروء): نعدّي (fail open) ونسجّل
+      // تحذيرًا — الحبس الدائم أسوأ من استبدال محاولة قد تكون ميتة.
       const createdAtMs = Date.parse(String(existing.data.createdAt || ""));
-      const ageMs = Number.isFinite(createdAtMs) ? now().getTime() - createdAtMs : null;
-      const stale = ageMs !== null && ageMs >= KASHIER_UNKNOWN_GRACE_MS;
+      const ageKnown = Number.isFinite(createdAtMs);
+      if (!ageKnown) console.error(JSON.stringify({ event: "checkout_attempt_age_unknown", orderId }));
+      const stale = !ageKnown || (now().getTime() - createdAtMs >= KASHIER_UNKNOWN_GRACE_MS);
       if (lookupBlocksReplacement(check) && !stale) {
         fail("PAYMENT_VERIFICATION_PENDING", 409,
           "جارٍ التحقق من عملية الدفع، يرجى المحاولة بعد دقائق. إذا خُصم المبلغ فلا تكرر الدفع وتواصل معنا.");

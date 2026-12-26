@@ -143,6 +143,17 @@ describe("قبل استبدال محاولة البطاقة", () => {
     expect(await run()).toMatchObject({ status: "confirmed" });
   });
 
+  it("lets a missing createdAt through with a warning", async () => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown" });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const attempt = docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`);
+    delete attempt.createdAt;
+    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, attempt);
+    expect(await run()).toMatchObject({ status: "confirmed" });
+    expect(errorSpy.mock.calls.flat().join(" ")).toContain("checkout_attempt_age_unknown");
+    errorSpy.mockRestore();
+  });
+
   it("lets EXPIRED through immediately, whatever the age", async () => {
     mocks.lookupKashierOrder.mockResolvedValue({ outcome: "failed", status: "EXPIRED" });
     expect(await run()).toMatchObject({ status: "confirmed" });
