@@ -3,7 +3,7 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { getCairoTimestamp, parseDateToMs } from "@/lib/analytics-helpers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { resolveAccountTarget } from "@/lib/customerAccount";
 
@@ -109,7 +109,15 @@ export async function ensureGoogleCustomer({ sub, email, name }, { store = serve
 /** طلبات الحساب، الأحدث أولًا. */
 export async function listGoogleOrders(sub, { store = serverOrderStore } = {}) {
   const rows = await store.query("Orders", { filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }], limit: 100 });
-  return rows.sort((a, b) => String(b.data["Created at"]).localeCompare(String(a.data["Created at"])));
+  // الترتيب بالوقت المفهوم لا بمقارنة نصية: الطلبات القديمة بصيغة en-US
+  // والجديدة ISO، فالمقارنة النصية تضع طلبًا قديمًا في مكان «آخر طلب».
+  return rows.sort((a, b) => {
+    const ta = parseDateToMs(a.data?.["Created at"]);
+    const tb = parseDateToMs(b.data?.["Created at"]);
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return tb - ta;
+    if (Number.isFinite(ta) !== Number.isFinite(tb)) return Number.isFinite(ta) ? -1 : 1;
+    return String(b.data?.["Created at"] ?? "").localeCompare(String(a.data?.["Created at"] ?? ""));
+  });
 }
 
 export async function readProfile(session, { store = serverOrderStore } = {}) {
