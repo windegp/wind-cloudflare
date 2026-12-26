@@ -216,19 +216,10 @@ export async function stampAccountLogin({ phone, now = Date.now(), store = serve
   // المسار السريع: مستند مفتاحه الهاتف.
   const direct = await store.get(CUSTOMERS_COLLECTION, normalizedPhone).catch(() => null);
   const directMs = parseOrderTime(direct?.data?.accountCreatedAt);
-  if (directMs !== null) {
-    const olderMs = await readOldestOrderBefore(normalizedPhone, directMs, { store });
-    if (olderMs === null) return { stamped: false, reason: "already_set" };
-    await attachAccountFields({
-      id: normalizedPhone,
-      phone: normalizedPhone,
-      now,
-      accountCreatedAtMs: olderMs,
-      forceAccountCreatedAt: true,
-      store,
-    });
-    return { stamped: true, corrected: true, id: normalizedPhone, accountCreatedAtMs: olderMs };
-  }
+  // التاريخ المخزَّن لا يُحرَّك للخلف أبدًا: تحريكه إلى أقدم طلب يُلغي الإخفاء
+  // كله (كل الطلبات تصبح «بعد تاريخ الحساب»). الختم يكتب الآن فقط حين لا يوجد
+  // تاريخ، ولا يقرأ أقدم طلب إطلاقًا.
+  if (directMs !== null) return { stamped: false, reason: "already_set" };
 
   const target = await resolveAccountTarget({ phone: normalizedPhone, email: "", store });
   if (target.status === "ambiguous") return { stamped: false, reason: "ambiguous_customer_documents" };
