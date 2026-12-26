@@ -215,3 +215,20 @@ describe("دفع أكده كاشير لا يُستبدل أبدًا", () => {
     expect(docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`).paymentMethod).toBe("card");
   });
 });
+
+describe("بطاقة مرفوضة", () => {
+  const ask = (statuses, orderStatus = "PENDING") => decideLookupOutcome({ merchantOrderId: ORDER_ID, items: [{
+    merchantOrderId: ORDER_ID, status: orderStatus,
+    transactions: statuses.map((status) => ({ operation: "pay", status, transactionResponseCode: "51" })) }] }).outcome;
+
+  it("كل العمليات فشلت: يكمل العميل حتى لو الطلب ما زال مفتوحًا", () => {
+    expect(ask(["FAILURE"])).toBe("failed");
+    expect(ask(["FAILURE", "FAILURE"])).toBe("failed");
+  });
+
+  it("عملية ناجحة أو معلّقة بين الفشل: لا قرار", () => {
+    expect(ask(["SUCCESS", "FAILURE"])).toBe("unknown");
+    expect(ask(["PENDING", "FAILURE"])).toBe("unknown");
+    expect(ask(["FAILURE", "PENDING"])).toBe("unknown");
+  });
+});

@@ -54,6 +54,13 @@ export function decideLookupOutcome({ items, merchantOrderId }) {
   // و`transactions[].status` وحده لا يكفي (3DS يبدأ بـSUCCESS ثم لا يكتمل).
   if (orderStatus === "CAPTURED") return { outcome: "paid", ...summary };
   if (NOT_PAID_ORDER_STATUS.has(orderStatus)) return { outcome: "failed", ...summary };
+  // البنك رفض: الطلب قد يبقى مفتوحًا لمحاولة أخرى، لكن آخر عملية دفع فشلت
+  // صراحة ولا عملية ناجحة أو معلّقة غيرها. لا يُحبس العميل عن COD.
+  const statuses = considered.map((tx) => String(tx?.status ?? "").toUpperCase());
+  if (["FAILURE", "FAILED", "DECLINED"].includes(statuses[statuses.length - 1]) &&
+      statuses.every((status) => ["FAILURE", "FAILED", "DECLINED"].includes(status))) {
+    return { outcome: "failed", ...summary };
+  }
   return { outcome: "unknown", ...summary };
 }
 
