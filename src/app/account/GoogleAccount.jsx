@@ -9,7 +9,7 @@ const input = "mt-1 h-[46px] w-full rounded-[10px] border border-[#D9D9D9] bg-wh
 const primary = "flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#1D4ED8] px-4 text-[15px] font-bold text-white disabled:opacity-60";
 const secondary = "flex min-h-[48px] w-full items-center justify-center rounded-xl border border-[#D9D9D9] bg-white px-4 text-[15px] font-bold text-[#1F2937]";
 const COMPLETION = ["firstName", "phone", "governorate", "city", "address", "birthdate"];
-const STATUS = { fulfilled: "تم الشحن", shipped: "تم الشحن", delivered: "تم التسليم", cancelled: "ملغي" };
+const STATUS = { fulfilled: "تم الشحن", shipped: "تم الشحن", prepared: "جاهز للشحن", delivered: "تم التسليم", returned: "مرتجع", cancelled: "ملغي" };
 const statusLabel = (data) => STATUS[String(data["Fulfillment Status"] || "").toLowerCase()] || "قيد التجهيز";
 
 function Field({ label, ...props }) {

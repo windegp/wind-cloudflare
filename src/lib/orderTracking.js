@@ -70,7 +70,11 @@ export function orderStage(order) {
   if (ful === "returned") return -1;
   if (ful === "delivered") return 4;
   if (ful === "shipped") return 3;
+  // «جاهز للشحن» خطوة مختلفة عن «جاري التجهيز»: بدونها كان تحديث الأدمن الأكثر
+  // شيوعًا لا يُظهر أي فرق للعميل.
   if (ful === "prepared") return 2;
+  // «لم يتم التجهيز» صراحةً = استُلم فقط، حتى لو دُفع.
+  if (ful === "unfulfilled") return 1;
   return fin === "paid" || fin === "pending" ? 2 : 1;
 }
 

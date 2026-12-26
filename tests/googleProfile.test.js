@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanProfile, ensureGoogleCustomer, saveProfile, readProfile } from "@/lib/googleProfile";
+import { cleanProfile, ensureGoogleCustomer, saveProfile, readProfile, listGoogleOrders } from "@/lib/googleProfile";
 
 function memory() {
   const docs = new Map();
@@ -62,5 +62,27 @@ describe("حساب الرقم", () => {
 
   it("يرفض بريدًا غير صحيح", () => {
     expect(cleanProfile({ email: "abc" })).toBeNull();
+  });
+});
+
+describe("ترتيب طلبات حساب جوجل", () => {
+  const store = (rows) => ({ query: async () => rows });
+  it("«آخر طلب» هو الأحدث وقتًا لا نصًا", async () => {
+    // صيغة en-US القديمة (سبتمبر) مقابل ISO (ديسمبر): المقارنة النصية تضع
+    // "9/15/2025…" قبل "2026-…" فتُظهر سبتمبر كأنه الأحدث.
+    const rows = [
+      { id: "old", data: { accountGoogleSub: "1", "Created at": "9/15/2025, 4:00:00 PM" } },
+      { id: "new", data: { accountGoogleSub: "1", "Created at": "2026-12-22 18:30:00" } },
+    ];
+    const sorted = await listGoogleOrders("1", { store: store(rows) });
+    expect(sorted.map((r) => r.id)).toEqual(["new", "old"]);
+  });
+  it("الطلبات بلا تاريخ صالح تنزل لآخر القائمة", async () => {
+    const rows = [
+      { id: "none", data: { accountGoogleSub: "1", "Created at": "" } },
+      { id: "dated", data: { accountGoogleSub: "1", "Created at": "2026-12-01 10:00:00" } },
+    ];
+    const sorted = await listGoogleOrders("1", { store: store(rows) });
+    expect(sorted.map((r) => r.id)).toEqual(["dated", "none"]);
   });
 });
