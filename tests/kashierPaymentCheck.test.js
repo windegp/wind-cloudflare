@@ -82,7 +82,7 @@ describe("decideLookupOutcome", () => {
   });
 
   it("blocks replacement on anything but a certain answer", () => {
-    for (const outcome of ["unknown", "not_configured", "invalid_order_id", "contention"]) expect(lookupBlocksReplacement({ outcome })).toBe(true);
+    for (const outcome of ["unknown", "invalid_order_id", "contention"]) expect(lookupBlocksReplacement({ outcome })).toBe(true);
     for (const outcome of ["paid", "failed", "none"]) expect(lookupBlocksReplacement({ outcome })).toBe(false);
   });
 });
@@ -214,4 +214,26 @@ describe("دفع أكده كاشير لا يُستبدل أبدًا", () => {
     await expect(run()).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
     expect(docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`).paymentMethod).toBe("card");
   });
+});
+
+describe("بطاقة مرفوضة", () => {
+  const ask = (statuses, orderStatus = "PENDING") => decideLookupOutcome({ merchantOrderId: ORDER_ID, items: [{
+    merchantOrderId: ORDER_ID, status: orderStatus,
+    transactions: statuses.map((status) => ({ operation: "pay", status, transactionResponseCode: "51" })) }] }).outcome;
+
+  it("كل العمليات فشلت: يكمل العميل حتى لو الطلب ما زال مفتوحًا", () => {
+    expect(ask(["FAILURE"])).toBe("failed");
+    expect(ask(["FAILURE", "FAILURE"])).toBe("failed");
+  });
+
+  it("عملية ناجحة أو معلّقة بين الفشل: لا قرار", () => {
+    expect(ask(["SUCCESS", "FAILURE"])).toBe("unknown");
+    expect(ask(["PENDING", "FAILURE"])).toBe("unknown");
+    expect(ask(["FAILURE", "PENDING"])).toBe("unknown");
+  });
+});
+
+describe("خطأ إعداد المفتاح", () => {
+  it.each([{ outcome: "not_configured" }, { outcome: "unknown", httpStatus: 401 }, { outcome: "unknown", httpStatus: 403 }])(
+    "لا يوقف الطلبات: %o", (result) => expect(lookupBlocksReplacement(result)).toBe(false));
 });
