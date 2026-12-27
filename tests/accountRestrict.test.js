@@ -246,10 +246,10 @@ describe("G2: اكتمال قراءة كل مستندات العميل", () => {
   it("قراءة غير مكتملة (المخزن ما بيرجّعش صفحات متتابعة) ⇒ ambiguous/incomplete_scan", async () => {
     docs.set(key("Customers", PHONE), { Phone: PHONE, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
     const stuck = makeStore();
-    stuck.query = async (collection) => {
+    stuck.query = async (collection, options = {}) => {
       if (collection !== "Customers") return [];
       // كل صفحة بترجّع حدّ الصفحة بالكامل، فمافيش صفحة أخيرة — الاكتمال مش مضمون.
-      return Array.from({ length: 1000 }, (_, i) => ({ id: `page-${i}`, data: { accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE } }));
+      return Array.from({ length: options.limit }, (_, i) => ({ id: `page-${i}`, data: { accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE } }));
     };
     const read = await readAccountCreatedAtDetailed(PHONE, { store: stuck });
     expect(read).toMatchObject({ state: "ambiguous", value: null, detail: "incomplete_scan" });

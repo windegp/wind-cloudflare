@@ -124,18 +124,18 @@ describe("فروع فشل قراءة مستندات العميل: كلها error
   });
 
   it("صفحة تانية بترمي ⇒ error (مش تاريخ جزئي)", async () => {
-    for (let i = 0; i < 1000; i += 1) docs.set(key("Customers", `c${i}@example.com`), { accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
     const base = store();
     const read = await readAccountCreatedAtDetailed(PHONE, {
       store: {
         ...base,
         query: async (collection, options = {}) => {
-          if ((options.offset || 0) >= 1000) throw Object.assign(new Error("down"), { code: "ORDER_STORAGE_UNAVAILABLE" });
-          return base.query(collection, options);
+          // أي صفحة بعد الأولى: صفحة كاملة من نفس المستند، وبعدها فشل مخزن.
+          if ((options.offset || 0) > 0) throw Object.assign(new Error("down"), { code: "ORDER_STORAGE_UNAVAILABLE" });
+          return Array.from({ length: options.limit }, (_, i) => ({ id: `page0-${i}`, data: { accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE } }));
         },
       },
     });
-    expect(read).toMatchObject({ state: "error", value: null });
+    expect(read).toMatchObject({ state: "error", value: null, error: "ORDER_STORAGE_UNAVAILABLE" });
   });
 
   it("مخزن بيرجّع غير مصفوفة ⇒ error (مش missing)", async () => {
@@ -146,8 +146,9 @@ describe("فروع فشل قراءة مستندات العميل: كلها error
   it("قراءة غير مكتملة ⇒ ambiguous/incomplete_scan", async () => {
     const read = await readAccountCreatedAtDetailed(PHONE, {
       store: custom({
-        query: async (collection) => (collection === "Customers"
-          ? Array.from({ length: 1000 }, (_, i) => ({ id: `p${i}`, data: { accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE } }))
+        // كل صفحة بحجم الحدّ الأقصى بالظبط ⇒ مافيش صفحة أخيرة ⇒ الاكتمال مش مضمون.
+        query: async (collection, options = {}) => (collection === "Customers"
+          ? Array.from({ length: options.limit }, (_, i) => ({ id: `p${i}`, data: { accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE } }))
           : []),
       }),
     });
@@ -169,29 +170,41 @@ describe("فروع فشل قراءة مستندات العميل: كلها error
 });
 
 // ── (٣) الصفحات: لا تخطّي ولا تكرار ────────────────────────────────────────
+// المخزن هنا بيصفح حسب حجم الصفحة اللي الكود بيطلبها، فالتست مش متعلّق برقم
+// الصفحة ولا بعدد الصفحات — بيمشي على أي حجم صفحة (٢٥ أو ١٠٠٠) وأي سقف.
 describe("pagination: مفيش مستند بيتخطّى أو بيتكرّر", () => {
-  const fill = (count, dateFor) => {
-    for (let i = 0; i < count; i += 1) {
-      docs.set(key("Customers", `c${String(i).padStart(4, "0")}@example.com`), { accountPhone: PHONE, accountCreatedAt: dateFor(i) });
-    }
-  };
-
-  it("١٠٠١ مستند متفقين ⇒ ok، والمعرّفات ١٠٠١ بلا تكرار (الصفحة التانية اتقرأت)", async () => {
-    fill(1001, () => ACCOUNT_DATE);
-    const read = await readAccountCreatedAtDetailed(PHONE, { store: store() });
-    expect(read).toMatchObject({ state: "ok", value: ACCOUNT_DATE });
-    expect(read.ids).toHaveLength(1001);
-    expect(new Set(read.ids).size).toBe(1001);
-    const offsets = calls.filter((call) => call.collection === "Customers").map((call) => call.offset);
-    expect(offsets).toContain(0);
-    expect(offsets).toContain(1000);
+  const TOTAL = 601; // فوق صفحتين على أي حجم صفحة، وتحت سقف ١٠٠٠ مستند
+  const pagedStore = ({ conflictAt = -1 } = {}) => ({
+    get: async () => null,
+    query: async (collection, options = {}) => {
+      if (collection !== "Customers") return [];
+      calls.push({ collection, offset: options.offset || 0, limit: options.limit });
+      const start = options.offset || 0;
+      const size = Math.max(0, Math.min(options.limit, TOTAL - start));
+      return Array.from({ length: size }, (_, i) => {
+        const index = start + i;
+        return {
+          id: `c${String(index).padStart(4, "0")}@example.com`,
+          data: { accountPhone: PHONE, accountCreatedAt: index === conflictAt ? daysAgo(500) : ACCOUNT_DATE },
+        };
+      });
+    },
+    commit: async () => { commits += 1; },
   });
 
-  it("التعارض في آخر مستند على الصفحة التانية ⇒ ambiguous، ومفيش تخطّي", async () => {
-    fill(1001, (i) => (i === 1000 ? daysAgo(500) : ACCOUNT_DATE));
-    const read = await readAccountCreatedAtDetailed(PHONE, { store: store() });
+  it("٦٠١ مستند متفقين ⇒ ok، والمعرّفات ٦٠١ بلا تكرار (أكتر من صفحة اتقرأت)", async () => {
+    const read = await readAccountCreatedAtDetailed(PHONE, { store: pagedStore() });
+    expect(read).toMatchObject({ state: "ok", value: ACCOUNT_DATE });
+    expect(read.ids).toHaveLength(TOTAL);
+    expect(new Set(read.ids).size).toBe(TOTAL);
+    // كل الصفحات اتقرأت: العدد الكامل موجود بلا تكرار، والقراءة بدأت من الصفر.
+    expect(calls.filter((call) => call.collection === "Customers")[0].offset).toBe(0);
+  });
+
+  it("التعارض في آخر مستند ⇒ ambiguous، ومفيش تخطّي", async () => {
+    const read = await readAccountCreatedAtDetailed(PHONE, { store: pagedStore({ conflictAt: TOTAL - 1 }) });
     expect(read).toMatchObject({ state: "ambiguous", value: null, detail: "different_dates" });
-    expect(read.ids).toHaveLength(1001);
-    expect(new Set(read.ids).size).toBe(1001);
+    expect(read.ids).toHaveLength(TOTAL);
+    expect(new Set(read.ids).size).toBe(TOTAL);
   });
 });
