@@ -38,6 +38,7 @@ function makeStore({ failQuery = false, failGet = false } = {}) {
         .filter(([k]) => k.startsWith(`${collection}/`))
         .map(([k, data]) => ({ id: k.slice(collection.length + 1), data: structuredClone(data) }))
         .filter((row) => !filter || String(row.data[filter.field] ?? "") === String(filter.value))
+        .slice(options.offset || 0)
         .slice(0, options.limit || 50);
     },
     commit: async (writes) => {
@@ -197,5 +198,60 @@ describe("الربط وخروج/دخول ما بيفكّوش التعتيم", ()
     expect(masked.map((row) => row.id)).toHaveLength(1);
     expect(masked[0]).not.toHaveProperty("data");
     expect(rows.find((row) => !row.masked)).toMatchObject({ masked: false });
+  });
+});
+
+// ── اكتمال قراءة مستندات العميل (G2) ────────────────────────────────────────
+// `limit` واحد كان ممكن يخلي تعارض في مستند مش مقروء يمر كأن المستندات كلها
+// متطابقة. القاعدة: إما تُقرأ كل المستندات المطابقة، أو ambiguous وبلا تاريخ.
+describe("G2: اكتمال قراءة كل مستندات العميل", () => {
+  it("٦ مستندات مطابقة: أول ٥ متفقين والسادس بتاريخ مختلف ⇒ ambiguous", async () => {
+    docs.set(key("Customers", PHONE), { Phone: PHONE, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
+    for (let i = 1; i <= 4; i += 1) {
+      docs.set(key("Customers", `same${i}@example.com`), { Email: `same${i}@example.com`, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
+    }
+    docs.set(key("Customers", "sixth@example.com"), { Email: "sixth@example.com", accountPhone: PHONE, accountCreatedAt: daysAgo(400) });
+    const read = await readAccountCreatedAtDetailed(PHONE, { store: makeStore() });
+    expect(read).toMatchObject({ state: "ambiguous", value: null, detail: "different_dates" });
+    expect(read.ids).toHaveLength(6);
+    // مفيش تفاصيل أي طلب: بلا تاريخ حساب كل الصفوف معتّمة.
+    docs.set(key("Orders", "A"), { Phone: PHONE, "Created at": daysAgo(2), "Financial Status": "paid", Total: 500, "Order Number": 1901 });
+    const page = await listAccountOrders({ phone: PHONE, rawPhone: PHONE, accountCreatedAt: read.value, accountDateMs: null, store: makeStore() });
+    expect(page.orders[0]).toMatchObject({ masked: true, orderNumber: null, status: "" });
+    expect(JSON.stringify(page.orders)).not.toContain("1901");
+  });
+
+  it("٦ مستندات: خمسة بتاريخ والسادس بلا تاريخ ⇒ ambiguous (missing_on_some)", async () => {
+    docs.set(key("Customers", PHONE), { Phone: PHONE, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
+    for (let i = 1; i <= 4; i += 1) {
+      docs.set(key("Customers", `same${i}@example.com`), { Email: `same${i}@example.com`, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
+    }
+    docs.set(key("Customers", "sixth@example.com"), { Email: "sixth@example.com", accountPhone: PHONE });
+    const read = await readAccountCreatedAtDetailed(PHONE, { store: makeStore() });
+    expect(read).toMatchObject({ state: "ambiguous", value: null, detail: "missing_on_some" });
+    expect(read.ids).toHaveLength(6);
+  });
+
+  it("التعارض في الصفحة التانية (٢٦ مستندًا) بيتقرأ مش بيتجاهَل", async () => {
+    docs.set(key("Customers", PHONE), { Phone: PHONE, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
+    for (let i = 1; i <= 24; i += 1) {
+      docs.set(key("Customers", `same${i}@example.com`), { Email: `same${i}@example.com`, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
+    }
+    docs.set(key("Customers", "late@example.com"), { Email: "late@example.com", accountPhone: PHONE, accountCreatedAt: daysAgo(500) });
+    const read = await readAccountCreatedAtDetailed(PHONE, { store: makeStore() });
+    expect(read).toMatchObject({ state: "ambiguous", detail: "different_dates" });
+    expect(read.ids).toHaveLength(26);
+  });
+
+  it("قراءة غير مكتملة (المخزن ما بيرجّعش صفحات متتابعة) ⇒ ambiguous/incomplete_scan", async () => {
+    docs.set(key("Customers", PHONE), { Phone: PHONE, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
+    const stuck = makeStore();
+    stuck.query = async (collection) => {
+      if (collection !== "Customers") return [];
+      // كل صفحة بترجّع ٢٥ صفًا، فمافيش صفحة أخيرة — يعني الاكتمال مش مضمون.
+      return Array.from({ length: 25 }, (_, i) => ({ id: `page-${i}`, data: { accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE } }));
+    };
+    const read = await readAccountCreatedAtDetailed(PHONE, { store: stuck });
+    expect(read).toMatchObject({ state: "ambiguous", value: null, detail: "incomplete_scan" });
   });
 });

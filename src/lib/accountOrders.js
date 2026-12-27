@@ -150,6 +150,33 @@ export function describeError(error) {
   return `${name}: ${message}`.replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
+const CUSTOMER_SCAN_PAGE = 25;
+// سقف نظري فقط: رقم واحد بآلاف المستندات هو حالة تعارض لا حالة ثقة. تجاوزه =
+// قراءة غير مكتملة ⇒ ambiguous، ومفيش تاريخ يُعتمد.
+const CUSTOMER_SCAN_MAX_PAGES = 40;
+
+/**
+ * كل المستندات المطابقة لفلتر واحد — بصفحات صريحة، مش صفحة واحدة بحدّ ثابت.
+ *
+ * ليه: `limit` واحد معناه إن أي مستند مطابق بعد الحدّ بيتقرأش، فيمر تعارض
+ * حقيقي كأن المستندات كلها متطابقة. القاعدة هنا: إما نقرأ الكل، أو نعلن أن
+ * القراءة غير مكتملة (`complete: false`) ولا نعتمد أي تاريخ. الصفحات بـ
+ * `offset` (والمخزن يقبل حتى ١٠٠٠٠) وبلا `orderBy`: ترتيب Firestore الافتراضي
+ * بـ`__name__` ثابت، فمافيش صف يتكرر أو يتخطّى.
+ */
+async function readAllCustomerMatches(store, filter) {
+  const rows = [];
+  for (let page = 0; page < CUSTOMER_SCAN_MAX_PAGES; page += 1) {
+    const batch = await store.query(CUSTOMERS_COLLECTION, {
+      filters: [filter], limit: CUSTOMER_SCAN_PAGE, offset: page * CUSTOMER_SCAN_PAGE,
+    });
+    const list = Array.isArray(batch) ? batch : [];
+    rows.push(...list);
+    if (list.length < CUSTOMER_SCAN_PAGE) return { rows, complete: true };
+  }
+  return { rows, complete: false };
+}
+
 /** آخر ١٠ أرقام من الرقم — مفتاح مقارنة بين صيغ الهاتف المختلفة. */
 const phoneKey = (value) => {
   const digits = String(value ?? "").replace(/\D/g, "");
@@ -163,7 +190,8 @@ const phoneKey = (value) => {
  *   ok        — تاريخ مخزَّن واحد صالح (أو كل المستندات المطابقة بنفس التاريخ)
  *   missing   — مفيش مستند، أو المستند بلا `accountCreatedAt`
  *   ambiguous — تعارض: أكتر من مستند مطابق باختلاف (تاريخان مختلفان، أو واحد
- *               بتاريخ وواحد بلا تاريخ، أو تاريخ تالف، أو رقم هاتف مختلف)
+ *               بتاريخ وواحد بلا تاريخ، أو تاريخ تالف، أو رقم هاتف مختلف)، أو
+ *               قراءة غير مكتملة (`incomplete_scan`) فلا نعرف إن كان فيه غيرهم
  *
  * ليه: قبل كده كان بياخد **أول** مستند يلقاه. مع مستندين لنفس الرقم، اختيار
  * الأقدم بيوسّع الكشف (طلبات أكتر تظهر)، واختيار الأحدث بيخفي حق العميل —
@@ -180,16 +208,22 @@ export async function readAccountCreatedAtDetailed(phone, { store = serverOrderS
     // كل المصادر بالتوازي: مستند بمفتاح الهاتف، ثم `accountPhone` (القيمة
     // المطبَّعة التي يكتبها مسار الحساب)، ثم `Phone` بكل صيغه. التوازي يحافظ
     // على زمن تحميل قريب من قراءة واحدة.
-    const lookups = [store.get(CUSTOMERS_COLLECTION, phone)];
+    const filters = [];
     for (const field of ["accountPhone", "Phone"]) {
-      for (const value of phoneVariants(phone)) {
-        lookups.push(store.query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value }], limit: 5 }));
-      }
+      for (const value of phoneVariants(phone)) filters.push({ field, op: "EQUAL", value });
     }
-    const results = await Promise.all(lookups);
+    const [direct, ...scans] = await Promise.all([
+      store.get(CUSTOMERS_COLLECTION, phone),
+      ...filters.map((filter) => readAllCustomerMatches(store, filter)),
+    ]);
     // مستند القراءة المباشرة مفتاحه الرقم نفسه، حتى لو المخزن ما رجّعش `id`.
-    if (results[0]) add({ ...results[0], id: results[0].id || phone });
-    for (const rows of results.slice(1)) for (const row of rows || []) add(row);
+    if (direct) add({ ...direct, id: direct.id || phone });
+    for (const scan of scans) for (const row of scan.rows) add(row);
+    // قراءة غير مكتملة: ممكن يكون فيه مستند مطابق لم يُقرأ، فما ينفعش نعتبر
+    // المقروء هو الكل. لا تاريخ، والحالة ambiguous.
+    if (scans.some((scan) => !scan.complete)) {
+      return { value: null, error: "", detail: "incomplete_scan", state: "ambiguous", ids: [...candidates.keys()] };
+    }
 
     const docs = [...candidates.values()];
     const ids = docs.map((doc) => doc.id);

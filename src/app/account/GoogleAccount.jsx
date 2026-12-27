@@ -201,7 +201,9 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
     );
   }
 
-  const last = orders[0];
+  // بطاقة «آخر طلب»: أول طلب صالح للعرض، وإلا أول صف معتّم (تاريخ وإجمالي).
+  // كانت `orders[0]` بلا حماية، فصف معتّم أول كان يقرأ `last.data` ويعطّل الواجهة.
+  const last = orders.find((order) => !order.masked) || orders[0];
   // disabled: سطر للعرض فقط — بلا زر ولا مسار يبدأ أي إجراء (حالة الربط المجهولة).
   const row = (label, hint, onClick, { disabled = false } = {}) => (disabled ? (
     <div className="flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-[#EEE] text-[15px]">
@@ -283,7 +285,7 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
               </p>
               {linkReview.googleMasked > 0 && (
                 <p className="text-[12px] leading-6 text-[#8A8078]">
-                  بعض طلبات حساب Google التي كانت ظاهرة قبل الربط ستظهر معتّمة بعده، لأنها سبقت إنشاء حساب رقمك.
+                  قد تظهر بعض طلبات حساب Google التي كانت متاحة للعرض قبل الربط مخفيةً جزئيًا بعده؛ لأنها سُجّلت قبل إنشاء حسابك باستخدام رقم الهاتف.
                 </p>
               )}
               <dl className="divide-y divide-[#EEE] rounded-xl border border-[#E5E7EB] text-[13px]">
@@ -333,7 +335,7 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
       <div>
         {accountDateState !== "ok" && orders.length + phoneOrders.length > 0 && (
           <p role="alert" className="mb-3 rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">
-            تعذّر التحقق من تاريخ حسابك.
+            تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.
           </p>
         )}
         {!byPhone && row("طلباتي", orders.length + phoneOrders.length ? `${orders.length + phoneOrders.length}` : "لا توجد", () => setShowOrders(!showOrders))}

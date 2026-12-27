@@ -1,6 +1,6 @@
 // حالة تاريخ الحساب المجهولة توصل للواجهة، والرسالة تظهر، ومفيش تفاصيل طلب
 // معتّم في props.
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -69,6 +69,8 @@ const { default: GoogleAccount } = await vi.importActual("@/app/account/GoogleAc
 
 const params = { searchParams: Promise.resolve({}) };
 
+beforeEach(() => { h.docs.clear(); h.captured.props = null; });
+
 describe("صفحة الحساب مع تعارض تاريخ الحساب", () => {
   it("بتبعت accountDateState=ambiguous، والصف المعتّم بلا أي تفاصيل في props", async () => {
     h.docs.set(`Customers/${PHONE}`, { Phone: PHONE, accountPhone: PHONE, accountCreatedAt: daysAgo(30) });
@@ -81,6 +83,24 @@ describe("صفحة الحساب مع تعارض تاريخ الحساب", () => 
   });
 });
 
+describe("نصا التعتيم بالحرف", () => {
+  it("الصياغتان المعتمدتان موجودتان كما هما في المكوّن", async () => {
+    const fs = await import("node:fs");
+    const source = fs.readFileSync("src/app/account/GoogleAccount.jsx", "utf8");
+    expect(source).toContain("تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.");
+    expect(source).toContain("قد تظهر بعض طلبات حساب Google التي كانت متاحة للعرض قبل الربط مخفيةً جزئيًا بعده؛ لأنها سُجّلت قبل إنشاء حسابك باستخدام رقم الهاتف.");
+  });
+});
+
+describe("صفحة الحساب بلا تاريخ حساب", () => {
+  it("من غير مستند عميل: accountDateState=missing والصفوف معتّمة", async () => {
+    renderToStaticMarkup(await AccountPage(params));
+    expect(h.captured.props.accountDateState).toBe("missing");
+    expect(h.captured.props.orders[0]).toMatchObject({ masked: true, orderNumber: null, status: "" });
+    expect(h.captured.props.orders[0]).not.toHaveProperty("data");
+  });
+});
+
 describe("رسالة تاريخ الحساب في الواجهة", () => {
   const order = { id: "masked-abc", masked: true, total: 100, currency: "EGP", createdAtMs: Date.now(), createdAtLabel: "١ ديسمبر ٢٠٢٦" };
   const initial = { firstName: "منى", phone: "0102••••476", address: "شارع", governorate: "القاهرة", city: "القاهرة", birthdate: "1995-04-02" };
@@ -90,7 +110,7 @@ describe("رسالة تاريخ الحساب في الواجهة", () => {
       initial, email: "m@x.com", byPhone: true, link: { linked: false, phoneMasked: "" },
       accountDateState: "ambiguous", phoneOrders: [order], orders: [order], logout: null,
     }));
-    expect(html).toContain("تعذّر التحقق من تاريخ حسابك.");
+    expect(html).toContain("تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.");
   });
 
   it("بطاقة آخر طلب معتّم بلا تفاصيل ولا تعطّل", () => {
@@ -103,16 +123,40 @@ describe("رسالة تاريخ الحساب في الواجهة", () => {
     expect(html).not.toContain("Order Number");
   });
 
+  it("بتظهر في الحالات التلاتة (مفقود/تالف/تعارض) وبلا أي تفاصيل طلبات", () => {
+    for (const state of ["missing", "ambiguous", "error"]) {
+      const html = renderToStaticMarkup(React.createElement(GoogleAccount, {
+        initial, email: "m@x.com", byPhone: true, link: { linked: false, phoneMasked: "" },
+        accountDateState: state, phoneOrders: [order], orders: [order], logout: null,
+      }));
+      expect(html).toContain("تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.");
+      expect(html).not.toContain("طلب #");
+    }
+  });
+
+  it("بطاقة آخر طلب بتاخد أول طلب صالح للعرض لو أول صف مخفي", () => {
+    const visible = {
+      id: "WIND-1902", masked: false, total: 800, currency: "EGP", createdAtMs: Date.now(), createdAtLabel: "٢٠ ديسمبر ٢٠٢٦",
+      data: { "Order Number": 1902, "Financial Status": "paid", Total: 800, lineItems: [{ title: "قميص كتان" }] },
+    };
+    const html = renderToStaticMarkup(React.createElement(GoogleAccount, {
+      initial, email: "m@x.com", byPhone: false, link: { linked: true, phoneMasked: "0102••••476" },
+      accountDateState: "ok", orders: [order, visible], phoneOrders: [], logout: null,
+    }));
+    expect(html).toContain("طلب #1902");
+    expect(html).toContain("قميص كتان");
+  });
+
   it("مش بتظهر في الحالة الطبيعية ولا لما مفيش طلبات", () => {
     const ok = renderToStaticMarkup(React.createElement(GoogleAccount, {
       initial, email: "m@x.com", byPhone: true, link: { linked: false, phoneMasked: "" },
       accountDateState: "ok", phoneOrders: [order], orders: [order], logout: null,
     }));
-    expect(ok).not.toContain("تعذّر التحقق من تاريخ حسابك.");
+    expect(ok).not.toContain("تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.");
     const empty = renderToStaticMarkup(React.createElement(GoogleAccount, {
       initial, email: "m@x.com", byPhone: true, link: { linked: false, phoneMasked: "" },
       accountDateState: "ambiguous", phoneOrders: [], orders: [], logout: null,
     }));
-    expect(empty).not.toContain("تعذّر التحقق من تاريخ حسابك.");
+    expect(empty).not.toContain("تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.");
   });
 });
