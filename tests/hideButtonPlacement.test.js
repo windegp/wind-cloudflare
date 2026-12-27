@@ -42,7 +42,7 @@ vi.mock("@/lib/serverOrderStore", () => ({
 vi.mock("@/lib/accountOrders", async () => {
   const actual = await vi.importActual("@/lib/accountOrders");
   const masked = { id: "masked-1", masked: true, total: 900, currency: "EGP", createdAtMs: Date.now() - 9e8, createdAtLabel: "١ ديسمبر ٢٠٢٦" };
-  const visible = { id: "WIND-1902", masked: false, total: 1340, currency: "EGP", createdAtMs: Date.now() - 1e8, createdAtLabel: "٢٠ ديسمبر ٢٠٢٦" };
+  const visible = { id: "WIND-1902", masked: false, orderNumber: 1902, status: "paid", items: [], total: 1340, currency: "EGP", createdAtMs: Date.now() - 1e8, createdAtLabel: "٢٠ ديسمبر ٢٠٢٦" };
   return {
     ...actual,
     listAccountOrders: vi.fn(async () => ({ orders: [], nextCursor: null })),
@@ -97,6 +97,16 @@ describe("طلبات الرقم داخل بطاقة الحساب (PhoneOrderRows
 });
 
 describe("طلبات جوجل المرتبط في صفحة الحساب (linkedOrders)", () => {
+  // إصلاح `accountDateMs`: كان `accountDate` جوّا `try`، واستخدامه هنا كان
+  // بيرمي ReferenceError بيتلقط في صمت، فالقسم ما كانش يظهر أصلًا. الاختبار ده
+  // بيثبت إن القسم بيرندر بصفوفه — مش بس إن الزر موجود.
+  it("القسم بيظهر بصفوفه في فرع الهاتف", async () => {
+    const html = renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain("طلبات حساب Google المرتبط");
+    expect(html).toContain("طلب رقم 1902");
+    expect(html).toContain("طلب سابق على حسابك");
+  });
+
   it("زر الإخفاء للطلب الظاهر فقط، ومش للطلب المعتّم", async () => {
     const html = renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain("طلبات حساب Google المرتبط");
