@@ -112,29 +112,10 @@ export default async function AccountPage({ searchParams }) {
   if (ordersError) console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_READ_ERROR", code: ordersError }));
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-10" dir="rtl">
-      <h1 className="text-2xl font-bold text-[#1A1A1A]">حسابي</h1>
-
-      <section className="mt-6 rounded-2xl border border-[#E8E4DF] bg-white p-5">
-        <dl className="grid gap-3 text-[14px] sm:grid-cols-2">
-          <div>
-            <dt className="text-[#8A8078]">رقم الهاتف</dt>
-            <dd className="mt-1 font-semibold text-[#1A1A1A]" dir="ltr">{maskPhone(phone)}</dd>
-          </div>
-          <div>
-            <dt className="text-[#8A8078]">عضو منذ</dt>
-            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(memberSinceMs) || "—"}</dd>
-          </div>
-        </dl>
-        <div className="mt-5">
-          <LogoutButton />
-        </div>
-      </section>
-
-      <section className="mt-6">
-        {/* الرقم لا يُرسل للمتصفح كاملًا. */}
-        <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} />
-      </section>
+    <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
+      <h1 className="sr-only">حسابي</h1>
+      {/* الرقم لا يُرسل للمتصفح كاملًا. */}
+      <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} />
 
       <section className="mt-8">
         <h2 className="text-lg font-bold text-[#1A1A1A]">طلباتي</h2>
@@ -163,6 +144,22 @@ export default async function AccountPage({ searchParams }) {
             </a>
           </div>
         ) : null}
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-[#E5E7EB] bg-white p-4">
+        <dl className="grid gap-3 text-[14px] sm:grid-cols-2">
+          <div>
+            <dt className="text-[#8A8078]">رقم الهاتف</dt>
+            <dd className="mt-1 font-semibold text-[#1A1A1A]" dir="ltr">{maskPhone(phone)}</dd>
+          </div>
+          <div>
+            <dt className="text-[#8A8078]">عضو منذ</dt>
+            <dd className="mt-1 font-semibold text-[#1A1A1A]">{formatDate(memberSinceMs) || "—"}</dd>
+          </div>
+        </dl>
+        <div className="mt-5">
+          <LogoutButton />
+        </div>
       </section>
     </main>
   );

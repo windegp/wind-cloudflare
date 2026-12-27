@@ -11,7 +11,8 @@ export const GOOGLE_PROFILES = "WindAccountGoogle";
 export const PHONE_PROFILES = "WindAccountPhone";
 const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120, birthdate: 10, offers: 3, email: 254 };
 const CARD_FIELDS = { firstName: "First Name", lastName: "Last Name", phone: "Phone",
-  governorate: "Default Address Province", city: "Default Address City", address: "Default Address Address1" };
+  governorate: "Default Address Province", city: "Default Address City", address: "Default Address Address1",
+  birthdate: "Birthdate" };
 const CARD_ID = /^[A-Za-z0-9_.@+-]{3,200}$/;
 
 /** { sub, email, name } لجلسة جوجل صالحة، وإلا null. */
@@ -55,8 +56,7 @@ async function upsertPhoneCard(phone, fields, store) {
     id = fields.email;
   }
   const card = await store.get("Customers", id);
-  const data = Object.fromEntries(Object.entries(CARD_FIELDS)
-    .filter(([field]) => fields[field]).map(([field, column]) => [column, fields[field]]));
+  const data = cardData(fields);
   data.Phone = phone;
   if (fields.email && !card?.data?.Email) data.Email = fields.email;
   if (!card) {
@@ -65,6 +65,14 @@ async function upsertPhoneCard(phone, fields, store) {
   } else {
     await store.commit([{ collection: "Customers", id, version: card.version, merge: true, data }]);
   }
+}
+
+/** حقول بطاقة الأدمن: لا نمسح قيمة بفارغ، عدا موافقة العروض فهي قرار صريح. */
+function cardData(fields) {
+  const data = Object.fromEntries(Object.entries(CARD_FIELDS)
+    .filter(([field]) => fields[field]).map(([field, column]) => [column, fields[field]]));
+  if (fields.offers !== undefined) data["WhatsApp Offers"] = fields.offers === "yes" ? "yes" : "no";
+  return data;
 }
 
 export function cleanProfile(input) {
@@ -82,8 +90,7 @@ async function upsertCard(email, fields, store) {
   if (!CARD_ID.test(email || "")) return;
   const card = await store.get("Customers", email);
   // لا نمسح قيمة موجودة بحقل فارغ.
-  const data = Object.fromEntries(Object.entries(CARD_FIELDS)
-    .filter(([field]) => fields[field]).map(([field, column]) => [column, fields[field]]));
+  const data = cardData(fields);
   if (!card) {
     await store.commit([{ collection: "Customers", id: email, create: true, data: {
       Email: email, "Total Orders": 0, "Total Spent": 0, data_source: "WIND_Google",

@@ -20,6 +20,11 @@ const DEFAULT_COUNTRY = "eg";
 const SUB = /^\d{5,64}$/;
 const PHONE = /^01[0125]\d{8}$/;
 
+const CACHE_MS = 5 * 60 * 1000;
+const cache = new Map();
+/** للاختبارات. */
+export function resetAccountEventCache() { cache.clear(); }
+
 /**
  * { accountId, fields } للمسجّل، أو null للزائر أو عند أي فشل قراءة.
  * `fields` قيم خام تُجزَّأ في المسار ولا تُسجَّل ولا تُخزَّن في المتصفح.
@@ -29,6 +34,11 @@ export async function readAccountEventData(request, { store = serverOrderStore }
     const session = await readAccountSession(request);
     // زائر: لا قراءة قاعدة بيانات إطلاقًا.
     if (!session) return null;
+
+    // الجلسة تُفحص في كل حدث؛ قراءة الملف والربط تُحفظ دقائق لتقليل القراءات.
+    const cacheKey = `${session.method}:${session.sub || session.phone}`;
+    const hit = cache.get(cacheKey);
+    if (store === serverOrderStore && hit && hit.expires > Date.now()) return hit.value;
 
     const profile = await readProfile(session, { store });
 
@@ -49,7 +59,7 @@ export async function readAccountEventData(request, { store = serverOrderStore }
     const accountId = (session.method === "google" ? session.sub : linkedSub) || session.phone;
     if (!accountId) return null;
 
-    return {
+    const value = {
       accountId: String(accountId),
       fields: {
         email: profile.email,
@@ -62,6 +72,11 @@ export async function readAccountEventData(request, { store = serverOrderStore }
         country: DEFAULT_COUNTRY,
       },
     };
+    if (store === serverOrderStore) {
+      if (cache.size >= 500) cache.clear();
+      cache.set(cacheKey, { value, expires: Date.now() + CACHE_MS });
+    }
+    return value;
   } catch (_) {
     // فشل قراءة الملف لا يمنع إرسال الحدث.
     return null;
