@@ -86,10 +86,14 @@ export async function POST(request) {
   // ── الإخفاء: يحتاج معرّف الطلب + ملكية + تاريخ حساب متحقق + صف غير معتّم ──
   const orderId = String(body?.orderId || "");
   if (!DOC_ID.test(orderId)) return reply({ success: false, error: "invalid_request" }, 400);
+  // جلسة جوجل غير مربوطة: مفيش رقم ⇒ مفيش تاريخ حساب نتحقق منه. الرفض هنا
+  // **قبل** قراءة مستند الطلب وقبل أي فحص ملكية: القراءة أولًا كانت بتفرّق بين
+  // طلب يحمل `accountGoogleSub` بتاع الجلسة (403 forbidden) وطلب ما يحملهوش
+  // (409)، فمجرّد الرد يكشف ملكية الطلب. دلوقتي الرد واحد قبل أي لمس للطلب.
+  if (!identity.phone) return reply({ success: false, error: "order_not_verifiable" }, 409);
   const doc = await serverOrderStore.get("Orders", orderId).catch(() => null);
   if (!doc) return reply({ success: false, error: "not_found" }, 404);
   if (!orderOwnedBy(doc.data, identity)) return reply({ success: false, error: "forbidden" }, 403);
-  if (!identity.phone) return reply({ success: false, error: "order_not_verifiable" }, 409);
 
   const dateRead = await readAccountCreatedAtDetailed(identity.phone);
   // غياب/تعارض/فشل تاريخ الحساب = مفيش إثبات ملكية زمني ⇒ مفيش إخفاء.

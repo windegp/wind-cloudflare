@@ -315,6 +315,34 @@ describe("جلسة Google غير مربوطة: 409 بلا كتابة ولا كش
     expect(commits).toHaveLength(1);
   });
 
+  it("جلسة غير مربوطة + طلب يحمل sub الجلسة ⇒ 409 قبل أي قراءة، والرد موحّد", async () => {
+    googleSession();
+    order("OWN_SUB", { accountGoogleSub: SUB });
+    const before = structuredClone(docs.get(key("Orders", "OWN_SUB")));
+    const res = await POST(request({ orderId: "OWN_SUB", hidden: true }));
+    const body = await res.json();
+    expect(res.status).toBe(409);
+    expect(body).toEqual({ success: false, error: "order_not_verifiable" });
+    expect(Object.keys(body).sort()).toEqual(["error", "success"]);
+    expect(commits).toHaveLength(0);
+    expect(docs.get(key("Orders", "OWN_SUB"))).toEqual(before);
+  });
+
+  it("نفس الجلسة غير المربوطة + طلب مش بتاعها ⇒ نفس 409 بالحرف (مفيش تسريب ملكية)", async () => {
+    googleSession();
+    order("FOREIGN", { accountGoogleSub: "9999999999" });
+    const before = structuredClone(docs.get(key("Orders", "FOREIGN")));
+    const res = await POST(request({ orderId: "FOREIGN", hidden: true }));
+    const body = await res.json();
+    // لو الفحص كان بعد الملكية، ده كان بيرجّع 403 — والفرق بين الردين بيكشف
+    // إن الطلب بيحمل sub الجلسة ولا لا.
+    expect(res.status).toBe(409);
+    expect(body).toEqual({ success: false, error: "order_not_verifiable" });
+    expect(Object.keys(body).sort()).toEqual(["error", "success"]);
+    expect(commits).toHaveLength(0);
+    expect(docs.get(key("Orders", "FOREIGN"))).toEqual(before);
+  });
+
   it("٣) الرفض ما بيسيبش أي علم ولا سجل مؤقت على مستند الطلب", async () => {
     googleSession();
     order("G", { accountGoogleSub: SUB });
