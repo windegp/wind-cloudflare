@@ -164,7 +164,10 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       const ageKnown = Number.isFinite(createdAtMs);
       if (!ageKnown) console.error(JSON.stringify({ event: "checkout_attempt_age_unknown", orderId }));
       const stale = !ageKnown || (now().getTime() - createdAtMs >= KASHIER_UNKNOWN_GRACE_MS);
-      if (lookupBlocksReplacement(check) && !stale) {
+      // COD وInstaPay لا يُحجبان: لا يمنعهما إلا دفع أكده كاشير (أعلاه). الخصم
+      // المتأخر تمسكه شبكة الأمان فيُعلَّم الطلب مدفوعًا ولا يُحصَّل مرتين.
+      // الحجب القصير يبقى لمحاولة كارت ثانية، لأنها خصم جديد محتمل.
+      if (paymentMethod === "card" && lookupBlocksReplacement(check) && !stale) {
         fail("PAYMENT_VERIFICATION_PENDING", 409,
           "جارٍ التحقق من عملية الدفع، يرجى المحاولة بعد دقائق. إذا خُصم المبلغ فلا تكرر الدفع وتواصل معنا.");
       }

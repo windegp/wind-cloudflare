@@ -47,7 +47,7 @@ beforeEach(() => {
   docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { schemaVersion: 1, orderId: ORDER_ID, paymentMethod: "card", status: "pending_payment", fingerprint: "old", financials: { total: 1250, currency: "EGP" }, customer: {}, createdAt: "2026-12-26T11:58:00.000Z" });
   versions.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, "v1");
 });
-const run = () => persistVerifiedCheckout({ ...input }, { store, verify: async () => structuredClone(quote), now: () => new Date("2026-12-26T12:00:00Z") });
+const run = (overrides = {}) => persistVerifiedCheckout({ ...input, ...overrides }, { store, verify: async () => structuredClone(quote), now: () => new Date("2026-12-26T12:00:00Z") });
 
 describe("decideLookupOutcome", () => {
   const tx = (status, code, operation = "pay") => ({ operation, status, transactionResponseCode: code, transactionId: "TX-1", amount: 1250, currency: "EGP" });
@@ -123,8 +123,13 @@ describe("قبل استبدال محاولة البطاقة", () => {
 
   it("refuses to replace when the answer is unclear", async () => {
     mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown" });
-    await expect(run()).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    await expect(run({ paymentMethod: "card" })).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
     expect(store.commit).not.toHaveBeenCalled();
+  });
+
+  it.each(["cod", "instapay"])("an unclear answer never blocks %s", async (paymentMethod) => {
+    mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown" });
+    expect(await run({ paymentMethod })).toMatchObject({ persisted: true, paymentMethod });
   });
 
   it("lets the customer switch when the attempt certainly failed", async () => {
@@ -133,14 +138,14 @@ describe("قبل استبدال محاولة البطاقة", () => {
     expect(mocks.lookupKashierOrder).toHaveBeenCalledTimes(1);
   });
 
-  it("blocks a recent unknown, and lets a stale unknown through after 30 minutes", async () => {
+  it("blocks a recent unknown, and lets a stale unknown through after 5 minutes", async () => {
     mocks.lookupKashierOrder.mockResolvedValue({ outcome: "unknown" });
-    // ٢٩ دقيقة: مقفول.
-    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { ...docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`), createdAt: "2026-12-26T11:31:00.000Z" });
-    await expect(run()).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
-    // ٣٠ دقيقة بالظبط: يعدّي.
-    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { ...docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`), createdAt: "2026-12-26T11:30:00.000Z" });
-    expect(await run()).toMatchObject({ status: "confirmed" });
+    // ٤ دقائق: محاولة كارت ثانية مقفولة.
+    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { ...docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`), createdAt: "2026-12-26T11:56:00.000Z" });
+    await expect(run({ paymentMethod: "card" })).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    // ٥ دقائق بالظبط: تعدّي.
+    docs.set(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`, { ...docs.get(`${CHECKOUT_ATTEMPTS}/${ORDER_ID}`), createdAt: "2026-12-26T11:55:00.000Z" });
+    expect(await run({ paymentMethod: "card" })).toMatchObject({ status: "pending_payment" });
   });
 
   it("lets a missing createdAt through with a warning", async () => {
