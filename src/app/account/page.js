@@ -138,6 +138,11 @@ export default async function AccountPage({ searchParams }) {
   // ولا تُطلب إطلاقًا إن كان التاريخ موجودًا.
   let memberSinceMs = null;
   let accountDateState = "ok";
+  // تاريخ التعتيم يُحسب مرة واحدة، ويُحفظ خارج بلوك `try` عشان يُستخدم في قسم
+  // الربط كذلك: `const` جوّا `try` مقيّد بالبلوك، فاستخدامه بعده كان بيرمي
+  // `ReferenceError` بيتلقط في صمت ⇒ قسم «طلبات حساب Google المرتبط» ما كانش
+  // يظهر أبدًا في فرع الهاتف.
+  let accountDateMs = null;
   try {
     const dateRead = await readAccountCreatedAtDetailed(phone);
     accountCreatedAt = dateRead.value;
@@ -145,13 +150,14 @@ export default async function AccountPage({ searchParams }) {
     // المصدر واحد للعرض والتعتيم: التاريخ المخزَّن فقط — بلا بديل من الطلبات وبلا كتابة.
     const accountDate = await resolveAccountDateMs(phone, { accountCreatedAt });
     memberSinceMs = accountDate.ms;
+    accountDateMs = accountDate.ms;
     // أثر تشخيصي واحد بديل عن مسار /api/account/diagnose المحذوف: من أين جاء
     // تاريخ الحساب. مطفأ افتراضيًا (المتغيّر غير مضبوط = لا سجل)، فلا ضجيج ولا
     // بيانات عميل في السجل — المصدر فقط.
     if (process.env.ACCOUNT_DIAGNOSTICS_ENABLED === "true") {
       console.error(JSON.stringify({ event: "account_date_source", source: accountDate.source }));
     }
-    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs: accountDate.ms, cursor });
+    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs, cursor });
     orders = page.orders;
     nextCursor = page.nextCursor;
     ordersError = page.error || "";
@@ -178,7 +184,7 @@ export default async function AccountPage({ searchParams }) {
       linkedGoogleSub = String(identity.googleSub || "");
       const seen = new Set(orders.map((order) => order.id));
       // نفس قاعدة restrict: أي طلب أقدم من إنشاء الحساب لا يظهر بعد الربط.
-      linkedOrders = (await subOrderRows(identity.googleSub, { accountDateMs: accountDate.ms }))
+      linkedOrders = (await subOrderRows(identity.googleSub, { accountDateMs }))
         .filter((order) => !seen.has(order.id));
     }
   } catch (_) { /* تعذّر قراءة الربط: تبقى الصفحة كما هي */ }
@@ -224,7 +230,14 @@ export default async function AccountPage({ searchParams }) {
             <h3 className="mt-6 text-[15px] font-bold text-[#1A1A1A]">طلبات حساب Google المرتبط</h3>
             <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
               {linkedOrders.map((order) => (
-                <OrderDetails key={order.id} order={order} />
+                <Fragment key={order.id}>
+                  <OrderDetails order={order} />
+                  {!order.masked && (
+                    <li className="px-3 pb-2 text-left">
+                      <HideOrderButton orderId={order.id} />
+                    </li>
+                  )}
+                </Fragment>
               ))}
             </ul>
           </>

@@ -59,8 +59,23 @@ export function GoogleOrders({ orders = [] }) {
         ))}
       </ul>
       <p className="mt-1 text-[12px] text-[#6B7280]">الشحن: {order.data.Shipping || 0} ج.م</p>
+      <div className="mt-2"><HideOrderButton orderId={order.id} /></div>
     </details>
   )));
+}
+
+// طلبات الرقم المؤكد كما تظهر داخل بطاقة الحساب. مكوّن مستقل عشان يُختبر
+// وحده: زر الإخفاء بيظهر لكل صف ظاهر، وما بيظهرش على صف معتّم (مفيش إثبات ملكية).
+export function PhoneOrderRows({ orders = [] }) {
+  return orders.map((order) => (
+    <div key={order.id} className="border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
+      <div className="flex justify-between">
+        <span>{order.masked ? "طلب مرتبط برقمك المؤكد" : `طلب #${order.orderNumber}`}</span>
+        <span className="font-bold">{order.total} ج.م</span>
+      </div>
+      {!order.masked && <div className="mt-1"><HideOrderButton orderId={order.id} /></div>}
+    </div>
+  ));
 }
 
 function Field({ label, ...props }) {
@@ -357,12 +372,7 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
             </ul>
           </details>
         )}
-        {showOrders && phoneOrders.map((order) => (
-          <div key={order.id} className="flex justify-between border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
-            <span>{order.masked ? "طلب مرتبط برقمك المؤكد" : `طلب #${order.orderNumber}`}</span>
-            <span className="font-bold">{order.total} ج.م</span>
-          </div>
-        ))}
+        {showOrders && <PhoneOrderRows orders={phoneOrders} />}
         {row("عنواني", values.address ? values.governorate : "أضف عنوانك", () => setView("edit"))}
         {row("بياناتي", fullName, () => setView("edit"))}
         {byPhone
