@@ -267,7 +267,24 @@ describe("٤) مسار الإبطال يتحقق من صلاحية الجلسة"
     const response = await revokeAll(await cookieRequest(SID));
     expect(response.status).toBe(429);
     expect(get(PHONE_IDENTITY_COLLECTION, PHONE)[SESSION_EPOCH_FIELD]).toBe(0);
-    expect(h.checkLimit).toHaveBeenCalledWith(`account:${PHONE_IDENTITY_COLLECTION}:${PHONE}`, "ACCOUNT_SESSIONS_REVOKE");
+    const key = h.checkLimit.mock.calls[0][0];
+    expect(key).toMatch(new RegExp(`^account:${PHONE_IDENTITY_COLLECTION}:[0-9a-f]{16}$`));
+    expect(key).not.toContain(PHONE);
+    expect(h.checkLimit.mock.calls[0][1]).toBe("ACCOUNT_SESSIONS_REVOKE");
+  });
+
+  it("مفتاح الهوية بصمة مستقرة، ومفيش رقم خام في أي مفتاح", async () => {
+    put(PHONE_IDENTITY_COLLECTION, PHONE, { [SESSION_EPOCH_FIELD]: 0 });
+    await writeSession(SID, { phone: PHONE, ...ALIVE() });
+    await revokeAll(await cookieRequest(SID));
+    await revokeAll(await cookieRequest(SID));
+    const keys = h.checkLimit.mock.calls.map(([k]) => k);
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) {
+      expect(k).not.toContain(PHONE);
+      expect(k).toMatch(new RegExp(`^account:${PHONE_IDENTITY_COLLECTION}:[0-9a-f]{16}$`));
+    }
+    expect(new Set(keys).size).toBe(1); // deterministic عبر النداءات
   });
 
   it("داخل الحد: يمر ويبطل", async () => {

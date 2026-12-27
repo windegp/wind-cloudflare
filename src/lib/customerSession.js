@@ -80,6 +80,16 @@ export function clearSessionCookieHeader() {
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
+/**
+ * بصمة قصيرة مستقرة لأي معرّف (HMAC-SHA256 بالسرّ، أول ١٦ hex).
+ * تُستخدم مفاتيح حدود فقط: مفتاح KV ما يحتويش رقم هاتف أو أي معرّف خام.
+ */
+export async function identityFingerprint(value, secret) {
+  if (value === undefined || value === null || value === "" || !secret) return null;
+  const signature = await sign(`id:${String(value)}`, secret);
+  return signature ? signature.slice(0, 16) : null;
+}
+
 /** يقرأ معرّف الجلسة من الطلب. */
 export async function readSessionFromRequest(request, secret, now = Date.now()) {
   const token = request?.cookies?.get?.(SESSION_COOKIE)?.value;

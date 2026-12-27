@@ -10,13 +10,20 @@
 //     النسخة: إما الاتنين أو ولا واحد. لو فشل، الكوكي **مش** بيتمسح، والرد 503.
 //   - الجلسة الحالية بتنتهي برضه: الكوكي بيتمسح في نفس الرد الناجح.
 //   - مفيش حذف لمستندات الجلسات (بتنتهي صلاحيتها وبيشيلها التنظيف الموجود).
+//
+// حدود المعدل: خمس محاولات لكل IP وخمس لكل هوية في الساعة، بنفس عدّاد KV
+// المستخدم في مسارات الدخول. العدّاد **مش ذرّي** (قراءة ثم زيادة ثم كتابة)،
+// فطلبات متزامنة ممكن تتجاوز السقف بقليل؛ والنافذة **ثابتة** (٥ في نافذة
+// الساعة، مش ٥ في أي ٦٠ دقيقة متحركة)؛ والنوع مش في MEMORY_FALLBACK_TYPES،
+// فلو KV وقع بيرجع **fail open** — الـendpoint محمي أصلًا بجلسة صالحة
+// وsame-origin.
 
 import { NextResponse } from "next/server";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { getClientIP, checkRateLimit, createRateLimitResponse } from "@/lib/rateLimit";
 import { readSession } from "@/lib/otpStore";
 import { identityOf, revokeSessions } from "@/lib/sessionEpoch";
-import { readSessionFromRequest, sessionIsValid, clearSessionCookieHeader } from "@/lib/customerSession";
+import { readSessionFromRequest, sessionIsValid, clearSessionCookieHeader, identityFingerprint } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
 const HEADERS = { "Cache-Control": "no-store, private" };
@@ -44,11 +51,14 @@ export async function DELETE(request) {
   }
 
   // حد لكل هوية كمان: الإبطال كتابة على مستند الهوية، والحساب الواحد ما ينفعش
-  // يكتب بلا حد من عناوين IP متعددة. لو KV وقع، العدّاد بيرجع fail open —
-  // مقبول لأن الـendpoint كله محمي بجلسة صالحة وsame-origin.
+  // يكتب بلا حد من عناوين IP متعددة. المفتاح بيستخدم بصمة HMAC مش المعرّف
+  // الخام، فمفتاح KV ما يحتويش رقم هاتف ولا sub.
   const identity = identityOf(record);
-  const perIdentity = await checkRateLimit(`account:${identity.collection}:${identity.id}`, "ACCOUNT_SESSIONS_REVOKE");
-  if (!perIdentity.allowed) return createRateLimitResponse(perIdentity.resetTime);
+  const fingerprint = await identityFingerprint(identity.id, secret);
+  if (fingerprint) {
+    const perIdentity = await checkRateLimit(`account:${identity.collection}:${fingerprint}`, "ACCOUNT_SESSIONS_REVOKE");
+    if (!perIdentity.allowed) return createRateLimitResponse(perIdentity.resetTime);
+  }
 
   try {
     const epochs = await revokeSessions(record);
