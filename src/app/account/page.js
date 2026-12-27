@@ -12,14 +12,16 @@
 
 import GoogleAccount from "./GoogleAccount";
 import { listGoogleOrders, readProfile } from "@/lib/googleProfile";
+import { Fragment } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
+import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
 import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
+import HideOrderButton from "./HideOrderButton";
 import RevokeAllSessionsButton from "./RevokeAllSessionsButton";
 import OrderDetails from "@/app/account/OrderDetails";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
@@ -65,6 +67,7 @@ export default async function AccountPage({ searchParams }) {
     let orders = [];
     let phoneOrders = [];
     let link = { linked: false, phoneMasked: "" };
+    let hiddenOrders = [];
     // حالة تاريخ حساب الهاتف: غيابه/فساده/تعارضه ⇒ تعتيم كامل ورسالة للمستخدم.
     let accountDateState = "ok";
     try {
@@ -88,6 +91,7 @@ export default async function AccountPage({ searchParams }) {
           phone: identity.phone, accountDateMs: accountDate.ms, max: ACCOUNT_ORDERS_LIST_MAX,
         });
         phoneOrders = mergeOrderRows(orders, page.orders).slice(orders.length);
+        hiddenOrders = await listHiddenOrders({ phone: identity.phone, googleSub: account.sub }).catch(() => []);
       } else if (identity.status === "unavailable") {
         // قراءة الربط فشلت: ممنوع نرجّع لقراءة خام (ممكن يكون الحساب مربوط
         // فعلًا فنكشف طلباته)، وممنوع نقول «غير مربوط» — الحالة مجهولة.
@@ -109,7 +113,7 @@ export default async function AccountPage({ searchParams }) {
     return (
       <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
         <GoogleAccount initial={profile} email={account.email} fallbackName={session.data.name}
-          orders={orders} phoneOrders={phoneOrders} link={link} accountDateState={accountDateState}
+          orders={orders} phoneOrders={phoneOrders} hiddenOrders={hiddenOrders} link={link} accountDateState={accountDateState}
           logout={<LogoutButton />} />
       </main>
     );
@@ -134,6 +138,11 @@ export default async function AccountPage({ searchParams }) {
   // ولا تُطلب إطلاقًا إن كان التاريخ موجودًا.
   let memberSinceMs = null;
   let accountDateState = "ok";
+  // تاريخ التعتيم يُحسب مرة واحدة، ويُحفظ خارج بلوك `try` عشان يُستخدم في قسم
+  // الربط كذلك: `const` جوّا `try` مقيّد بالبلوك، فاستخدامه بعده كان بيرمي
+  // `ReferenceError` بيتلقط في صمت ⇒ قسم «طلبات حساب Google المرتبط» ما كانش
+  // يظهر أبدًا في فرع الهاتف.
+  let accountDateMs = null;
   try {
     const dateRead = await readAccountCreatedAtDetailed(phone);
     accountCreatedAt = dateRead.value;
@@ -141,13 +150,14 @@ export default async function AccountPage({ searchParams }) {
     // المصدر واحد للعرض والتعتيم: التاريخ المخزَّن فقط — بلا بديل من الطلبات وبلا كتابة.
     const accountDate = await resolveAccountDateMs(phone, { accountCreatedAt });
     memberSinceMs = accountDate.ms;
+    accountDateMs = accountDate.ms;
     // أثر تشخيصي واحد بديل عن مسار /api/account/diagnose المحذوف: من أين جاء
     // تاريخ الحساب. مطفأ افتراضيًا (المتغيّر غير مضبوط = لا سجل)، فلا ضجيج ولا
     // بيانات عميل في السجل — المصدر فقط.
     if (process.env.ACCOUNT_DIAGNOSTICS_ENABLED === "true") {
       console.error(JSON.stringify({ event: "account_date_source", source: accountDate.source }));
     }
-    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs: accountDate.ms, cursor });
+    const page = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs, cursor });
     orders = page.orders;
     nextCursor = page.nextCursor;
     ordersError = page.error || "";
@@ -163,6 +173,7 @@ export default async function AccountPage({ searchParams }) {
   // الـsub والرقم معًا. تعتيم طلبات الرقم لا يتغير.
   let link = { linked: false, phoneMasked: "" };
   let linkedOrders = [];
+  let linkedGoogleSub = "";
   try {
     const identity = await readAccountLink({ phone });
     if (profileLinkUnavailable || identity.status === "unavailable") {
@@ -170,12 +181,19 @@ export default async function AccountPage({ searchParams }) {
       link = { linked: false, phoneMasked: "", unavailable: true };
     } else if (identity.googleSub) {
       link = { linked: true, phoneMasked: maskPhone(phone) };
+      linkedGoogleSub = String(identity.googleSub || "");
       const seen = new Set(orders.map((order) => order.id));
       // نفس قاعدة restrict: أي طلب أقدم من إنشاء الحساب لا يظهر بعد الربط.
-      linkedOrders = (await subOrderRows(identity.googleSub, { accountDateMs: accountDate.ms }))
+      linkedOrders = (await subOrderRows(identity.googleSub, { accountDateMs }))
         .filter((order) => !seen.has(order.id));
     }
   } catch (_) { /* تعذّر قراءة الربط: تبقى الصفحة كما هي */ }
+
+  // الطلبات المخفية: بصمات فقط (بلا معرّف مستند) عشان زر الإظهار.
+  let hiddenOrders = [];
+  try {
+    hiddenOrders = await listHiddenOrders({ phone, rawPhone, googleSub: linkedGoogleSub });
+  } catch (_) { hiddenOrders = []; }
 
   return (
     <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
@@ -196,7 +214,14 @@ export default async function AccountPage({ searchParams }) {
         ) : (
           <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
             {orders.map((order) => (
-              <OrderDetails key={order.id} order={order} />
+              <Fragment key={order.id}>
+                <OrderDetails order={order} />
+                {!order.masked && (
+                  <li className="px-3 pb-2 text-left">
+                    <HideOrderButton orderId={order.id} />
+                  </li>
+                )}
+              </Fragment>
             ))}
           </ul>
         )}
@@ -205,11 +230,33 @@ export default async function AccountPage({ searchParams }) {
             <h3 className="mt-6 text-[15px] font-bold text-[#1A1A1A]">طلبات حساب Google المرتبط</h3>
             <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
               {linkedOrders.map((order) => (
-                <OrderDetails key={order.id} order={order} />
+                <Fragment key={order.id}>
+                  <OrderDetails order={order} />
+                  {!order.masked && (
+                    <li className="px-3 pb-2 text-left">
+                      <HideOrderButton orderId={order.id} />
+                    </li>
+                  )}
+                </Fragment>
               ))}
             </ul>
           </>
         ) : null}
+        {hiddenOrders.length > 0 && (
+          <details className="mt-6 rounded-2xl border border-[#E8E4DF] bg-white">
+            <summary className="cursor-pointer px-4 py-3 text-[14px] font-bold text-[#1A1A1A]">
+              الطلبات المخفية ({hiddenOrders.length})
+            </summary>
+            <ul className="divide-y divide-[#F0ECE7]">
+              {hiddenOrders.map((row) => (
+                <li key={row.ref} className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] text-[#545454]">
+                  <span>{row.createdAtLabel || "—"} · {row.total} ج.م</span>
+                  <HideOrderButton hiddenRef={row.ref} hidden={false} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {nextCursor ? (
           <div className="mt-4 text-center">
             <a

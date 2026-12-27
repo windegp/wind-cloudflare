@@ -8,6 +8,7 @@ import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { resolveAccountTarget } from "@/lib/customerAccount";
 import { readAccountLink, linkUnavailableError } from "@/lib/accountLink";
 import { isCustomerVisibleOrder, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs } from "@/lib/accountOrders";
+import { isCustomerHiddenOrder } from "@/lib/orderHiding";
 
 export const GOOGLE_PROFILES = "WindAccountGoogle";
 export const PHONE_PROFILES = "WindAccountPhone";
@@ -128,7 +129,9 @@ export async function ensureGoogleCustomer({ sub, email, name }, { store = serve
 export async function listGoogleOrders(sub, { store = serverOrderStore } = {}) {
   const rows = await store.query("Orders", { filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }], limit: 100 });
   // سلة متروكة أو مسودة مش طلب: تُستبعد من قائمة العميل ومن أي مصدر تعبئة عنوان.
-  const orders = rows.filter(isCustomerVisibleOrder);
+  // والطلب المخفي عند العميل يُستبعد كذلك — ده المسار الخام لحساب جوجل قبل الربط،
+  // فلو ما اتفلترش هنا الإخفاء يتخطّى من الباب ده.
+  const orders = rows.filter(isCustomerVisibleOrder).filter((row) => !isCustomerHiddenOrder(row.data));
   // الترتيب بالوقت المفهوم لا بمقارنة نصية: الطلبات القديمة بصيغة en-US
   // والجديدة ISO، فالمقارنة النصية تضع طلبًا قديمًا في مكان «آخر طلب».
   return orders.sort((a, b) => {

@@ -1,8 +1,11 @@
 // رسم قائمة طلبات جوجل بعد الربط: الصف المعتّم يظهر بتاريخه وإجماليه فقط،
 // والصف العادي يظهر برقمه وحالته ومنتجاته.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+// زر الإخفاء جوّا الصف بيستخدم useRouter (بس لإعادة التحميل بعد الحفظ).
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const { GoogleOrders } = await import("@/app/account/GoogleAccount");
 

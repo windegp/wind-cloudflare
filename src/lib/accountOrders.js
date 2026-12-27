@@ -24,6 +24,7 @@
 // الذاكرة على ٢٠ صفًّا كحد أقصى.
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
+import { isCustomerHiddenOrder } from "@/lib/orderHiding";
 import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
 import { formatDate } from "@/app/account/accountFormat";
 
@@ -356,6 +357,11 @@ export async function maskedDisplayId(id) {
 }
 
 /** صفّ عرض واحد — نفس القاعدة في المسارين: المرتّب والاحتياطي. */
+/** صف العرض نفسه، مُصدَّر لمسار الإخفاء: نفس قاعدة التعتيم بالحرف، بلا نسخة تانية. */
+export async function mapOrderRowForHide(row, accountMs) {
+  return mapOrderRow(row, accountMs);
+}
+
 async function mapOrderRow(row, accountMs) {
   const data = row.data || {};
   const createdAtMs = parseOrderTime(data["Created at"]);
@@ -418,6 +424,8 @@ async function readSubOrders(sub, { accountDateMs = null, store = serverOrderSto
   // رقم ولا حالة ولا منتجات — بنفس شكل صفوف الهاتف المعتّمة (قرار ٢٠٢٦-١٢-٢٧).
   const entries = await Promise.all(rows
     .filter((row) => isWindowVisibleOrder(row, { now }))
+    // المخفي ما بيتبنيش أصلًا: ما بيوصلش للمتصفح ولا كمعتّم.
+    .filter((row) => !isCustomerHiddenOrder(row.data))
     .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs) })));
   return entries.sort((a, b) => (b.mapped.createdAtMs || 0) - (a.mapped.createdAtMs || 0));
 }
@@ -514,6 +522,87 @@ export async function listAccountOrders(options = {}) {
  * صف) وبعدها نقصّ عند `max`. صفحة زيادة واحدة على الأكثر، ومؤشّر
  * `listAccountOrders` هو اللي بيقول إن فيه صفوف بعدها.
  */
+/**
+ * الطلبات المخفية للجلسة الحالية — للقسم اللي بيسمح بالإظهار.
+ *
+ * بيرجّع **بصمة** لكل صف (`hiddenRef` = نفس HMAC المستخدم في `maskedDisplayId`)
+ * مش معرّف المستند: معرّف `Orders` بيحمل رقم الطلب جواه، فتمريره للمتصفح بيكشف
+ * الصف اللي العميل طلب يخفيه.
+ */
+export async function listHiddenOrders({
+  phone = "", rawPhone = "", googleSub = "", store = serverOrderStore, max = ACCOUNT_ORDERS_LIST_MAX,
+} = {}) {
+  const rows = [];
+  const seen = new Set();
+  const push = (row) => {
+    if (!row?.id || seen.has(row.id)) return;
+    seen.add(row.id);
+    rows.push(row);
+  };
+  if (googleSub) {
+    const subRows = await store.query("Orders", {
+      filters: [{ field: "accountGoogleSub", op: "EQUAL", value: googleSub }], limit: max + 1,
+    }).catch(() => []);
+    for (const row of subRows || []) push(row);
+  }
+  for (const variant of phoneVariants(phone, rawPhone)) {
+    const phoneRows = await store.query("Orders", {
+      filters: [{ field: "Phone", op: "EQUAL", value: variant }], limit: max + 1,
+    }).catch(() => []);
+    for (const row of phoneRows || []) push(row);
+  }
+  const hidden = rows
+    .filter((row) => isCustomerVisibleOrder(row))
+    .filter((row) => isCustomerHiddenOrder(row.data))
+    .slice(0, max);
+  const entries = await Promise.all(hidden.map(async (row) => {
+    const createdAtMs = parseOrderTime(row.data?.["Created at"]);
+    return {
+      ref: await maskedDisplayId(row.id),
+      createdAtMs,
+      createdAtLabel: formatDate(createdAtMs),
+      total: Number(row.data?.Total) || 0,
+      currency: String(row.data?.Currency || "EGP"),
+    };
+  }));
+  return entries.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+}
+
+/**
+ * حلّ `hiddenRef` إلى مستند الطلب — داخل طلبات الجلسة المخفية وحدها.
+ * @returns {Promise<{row: object}|null>}
+ */
+export async function resolveHiddenOrderRef({
+  ref, phone = "", rawPhone = "", googleSub = "", store = serverOrderStore,
+} = {}) {
+  const wanted = String(ref || "");
+  if (!wanted) return null;
+  const candidates = [];
+  const seen = new Set();
+  const push = (row) => {
+    if (!row?.id || seen.has(row.id)) return;
+    seen.add(row.id);
+    candidates.push(row);
+  };
+  if (googleSub) {
+    const subRows = await store.query("Orders", {
+      filters: [{ field: "accountGoogleSub", op: "EQUAL", value: googleSub }], limit: ACCOUNT_ORDERS_LIST_MAX + 1,
+    }).catch(() => []);
+    for (const row of subRows || []) push(row);
+  }
+  for (const variant of phoneVariants(phone, rawPhone)) {
+    const phoneRows = await store.query("Orders", {
+      filters: [{ field: "Phone", op: "EQUAL", value: variant }], limit: ACCOUNT_ORDERS_LIST_MAX + 1,
+    }).catch(() => []);
+    for (const row of phoneRows || []) push(row);
+  }
+  for (const row of candidates) {
+    if (!isCustomerHiddenOrder(row.data)) continue;
+    if (await maskedDisplayId(row.id) === wanted) return { row };
+  }
+  return null;
+}
+
 export async function listAllAccountOrders({
   phone, rawPhone = "", accountCreatedAt, accountDateMs, now = Date.now(),
   max = ACCOUNT_ORDERS_LIST_MAX, pageSize = ACCOUNT_ORDERS_PAGE_SIZE, store = serverOrderStore,
@@ -600,6 +689,7 @@ async function listAccountOrdersInner({
       const seen = new Set();
       const ordered = collected
         .filter(isCustomerVisibleOrder)
+        .filter((row) => !isCustomerHiddenOrder(row.data))
         .filter((row) => !seen.has(row.id) && seen.add(row.id))
         .map((row) => ({ row, at: parseOrderTime(row.data?.["Created at"]) }))
         .filter((entry) => entry.at !== null && entry.at >= windowStart)
@@ -620,6 +710,7 @@ async function listAccountOrdersInner({
   // والطلب الأسبق من إنشاء الحساب يظهر معتّمًا (قرار ٢٠٢٦-١٢-٢٧)، مش مخفيًا.
   const mapped = (await Promise.all(rows
     .filter(isCustomerVisibleOrder)
+    .filter((row) => !isCustomerHiddenOrder(row.data))
     .map((row) => mapOrderRow(row, accountMs))))
     .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
