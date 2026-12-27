@@ -129,9 +129,20 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
       <div>
         {!byPhone && row("طلباتي", orders.length ? `${orders.length}` : "لا توجد", () => setShowOrders(!showOrders))}
         {showOrders && orders.map(({ id, data }) => (
-          <div key={id} className="flex justify-between border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
-            <span>طلب #{data["Order Number"] || id} · {statusLabel(data)}</span><span className="font-bold">{data.Total} ج.م</span>
-          </div>
+          <details key={id} className="border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
+            <summary className="flex min-h-[32px] cursor-pointer items-center justify-between gap-3">
+              <span>طلب #{data["Order Number"] || id} · {statusLabel(data)}</span><span className="font-bold">{data.Total} ج.م</span>
+            </summary>
+            <ul className="mt-2 space-y-2">
+              {(data.lineItems || []).map((item, index) => (
+                <li key={index} className="flex items-center justify-between gap-3">
+                  <span>{item.title || item.name} × {item.quantity || 1}</span>
+                  {item.productId && <a className="shrink-0 py-2 text-[#1D4ED8] underline" href={`/products/${encodeURIComponent(item.productId)}`}>اطلبه مرة أخرى</a>}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-[12px] text-[#6B7280]">الشحن: {data.Shipping || 0} ج.م</p>
+          </details>
         ))}
         {row("عنواني", values.address ? values.governorate : "أضف عنوانك", () => setView("edit"))}
         {row("بياناتي", fullName, () => setView("edit"))}

@@ -134,6 +134,8 @@ export default function CustomerDetailsPage() {
             <div className="grid grid-cols-2 gap-4">
                <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">عدد الطلبات</p><p className="text-2xl font-bold">{customer['Total Orders'] || 0}</p></div>
                <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">إجمالي الصرف</p><p className="text-xl font-bold text-[#008060]">{customer['Total Spent'] || 0} ج</p></div>
+               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">عروض واتساب</p><p className="text-lg font-bold">{customer['WhatsApp Offers'] === 'yes' ? 'موافق' : customer['WhatsApp Offers'] === 'no' ? 'غير موافق' : '—'}</p></div>
+               <div className="bg-white p-6 rounded-3xl border border-gray-200 text-center"><p className="text-[12px] text-gray-400 font-bold mb-2">تاريخ الميلاد</p><p className="text-lg font-bold" dir="ltr">{customer.Birthdate || '—'}</p></div>
             </div>
           </div>
 
