@@ -36,6 +36,8 @@ const LINK_MESSAGES = {
 
 // قائمة طلبات حساب جوجل بعد الربط: صف أقدم من إنشاء الحساب يظهر معتّمًا
 // (تاريخ وإجمالي فقط، بلا رقم ولا حالة ولا منتجات)، والأحدث يظهر كاملًا.
+import HideOrderButton from "./HideOrderButton";
+
 export function GoogleOrders({ orders = [] }) {
   return orders.map((order) => (order.masked ? (
     <div key={order.id} className="flex justify-between border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
@@ -66,7 +68,7 @@ function Field({ label, ...props }) {
 }
 
 // byPhone: الرقم مؤكَّد ومعروض مخفيًا، والإيميل يكتبه العميل، وقائمة طلباته تعرضها الصفحة.
-export default function GoogleAccount({ initial, email, fallbackName = "", orders = [], phoneOrders = [], link = { linked: false, phoneMasked: "" }, accountDateState = "ok", logout, byPhone = false }) {
+export default function GoogleAccount({ initial, email, fallbackName = "", orders = [], phoneOrders = [], hiddenOrders = [], link = { linked: false, phoneMasked: "" }, accountDateState = "ok", logout, byPhone = false }) {
   const [values, setValues] = useState(initial);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -340,6 +342,21 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
         )}
         {!byPhone && row("طلباتي", orders.length + phoneOrders.length ? `${orders.length + phoneOrders.length}` : "لا توجد", () => setShowOrders(!showOrders))}
         {showOrders && <GoogleOrders orders={orders} />}
+        {hiddenOrders.length > 0 && (
+          <details className="mt-3 rounded-xl border border-[#E8E4DF] bg-white">
+            <summary className="cursor-pointer px-3 py-2 text-[13px] font-bold text-[#1F2937]">
+              الطلبات المخفية ({hiddenOrders.length})
+            </summary>
+            <ul className="divide-y divide-[#F0ECE7]">
+              {hiddenOrders.map((row) => (
+                <li key={row.ref} className="flex items-center justify-between gap-3 px-3 py-2 text-[12px] text-[#545454]">
+                  <span>{row.createdAtLabel || "—"} · {row.total} ج.م</span>
+                  <HideOrderButton hiddenRef={row.ref} hidden={false} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {showOrders && phoneOrders.map((order) => (
           <div key={order.id} className="flex justify-between border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
             <span>{order.masked ? "طلب مرتبط برقمك المؤكد" : `طلب #${order.orderNumber}`}</span>

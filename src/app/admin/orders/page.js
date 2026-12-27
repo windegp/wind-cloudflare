@@ -741,6 +741,9 @@ export default function OrdersListPage() {
                                   {r.order.isTest ? (
                                     <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[12px] font-bold text-amber-800">تجربة</span>
                                   ) : null}
+                                  {r.order.customerHidden === true ? (
+                                    <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-[12px] font-bold text-slate-700">مخفي عند العميل</span>
+                                  ) : null}
                                 </span>
                               </Link></td>
                               <td className="p-0 text-xs text-[#616161]" dir="ltr" style={{ textAlign: 'right' }}><Link href={hrefOf(r)} className="block px-3 py-3">{r.created.slice(0, 16)}</Link></td>
@@ -784,6 +787,9 @@ export default function OrdersListPage() {
                                   <span>{orderDisplayLabel(r.order)}</span>
                                   {r.order.isTest ? (
                                     <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[12px] font-bold text-amber-800">تجربة</span>
+                                  ) : null}
+                                  {r.order.customerHidden === true ? (
+                                    <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-[12px] font-bold text-slate-700">مخفي عند العميل</span>
                                   ) : null}
                                 </div>
                                 <div className="text-[13px] text-[#303030] mt-1 truncate">{r.order['Billing Name'] || 'عميل مجهول'}</div>

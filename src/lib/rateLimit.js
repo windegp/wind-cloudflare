@@ -116,6 +116,13 @@ const RATE_LIMITS = {
     blockDuration: 3600
   },
 
+  // إخفاء/إظهار طلب من حساب العميل: كتابة واحدة على مستند الطلب.
+  ACCOUNT_ORDER_HIDE: {
+    requests: 30,
+    window: 600,
+    blockDuration: 600
+  },
+
   // ربط حساب Google بحساب الرقم: مراجعة قراءة فقط ثم كتابة واحدة عند التأكيد.
   ACCOUNT_LINK: {
     requests: 10,
