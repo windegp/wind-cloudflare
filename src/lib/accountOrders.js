@@ -150,10 +150,13 @@ export function describeError(error) {
   return `${name}: ${message}`.replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
-const CUSTOMER_SCAN_PAGE = 25;
-// سقف نظري فقط: رقم واحد بآلاف المستندات هو حالة تعارض لا حالة ثقة. تجاوزه =
-// قراءة غير مكتملة ⇒ ambiguous، ومفيش تاريخ يُعتمد.
-const CUSTOMER_SCAN_MAX_PAGES = 40;
+// أكبر صفحة يقبلها المخزن (١٠٠٠). الصفحة الكبيرة معناها إن الحالة العادية
+// (مستند أو مستندان) بتتقري بطلب واحد بلا `offset` خالص، فمافيش أي احتمال
+// انزياح بين صفحات؛ والـ`offset` بيبدأ يشتغل بس فوق ١٠٠٠ مستند مطابق.
+const CUSTOMER_SCAN_PAGE = 1000;
+// سقف نظري: ١٠٠٠٠ مستند لكل فلتر (حد `offset` في المخزن). تجاوزه = قراءة غير
+// مكتملة ⇒ ambiguous، ومفيش تاريخ يُعتمد.
+const CUSTOMER_SCAN_MAX_PAGES = 10;
 
 /**
  * كل المستندات المطابقة لفلتر واحد — بصفحات صريحة، مش صفحة واحدة بحدّ ثابت.
@@ -170,9 +173,11 @@ async function readAllCustomerMatches(store, filter) {
     const batch = await store.query(CUSTOMERS_COLLECTION, {
       filters: [filter], limit: CUSTOMER_SCAN_PAGE, offset: page * CUSTOMER_SCAN_PAGE,
     });
-    const list = Array.isArray(batch) ? batch : [];
-    rows.push(...list);
-    if (list.length < CUSTOMER_SCAN_PAGE) return { rows, complete: true };
+    // مخزن بيرجّع غير مصفوفة = قراءة فاشلة، مش «مفيش مستندات»: نرمي فيتحوّل
+    // لـ`state: "error"`، وممنوع ينزل `missing`.
+    if (!Array.isArray(batch)) throw Object.assign(new Error("invalid_query_result"), { code: "INVALID_QUERY_RESULT" });
+    rows.push(...batch);
+    if (batch.length < CUSTOMER_SCAN_PAGE) return { rows, complete: true };
   }
   return { rows, complete: false };
 }
