@@ -50,11 +50,25 @@ export async function readAccountLink(identity = {}, { store = serverOrderStore 
     if (googleSub) {
       const doc = await store.get(GOOGLE_PROFILES, googleSub);
       const linkedPhone = validPhone(doc?.data?.verifiedPhone);
+      if (linkedPhone) {
+        // الربط لازم يكون متطابق من الطرفين: ملف الرقم لازم يشاور على نفس الـsub.
+        const phoneDoc = await store.get(PHONE_PROFILES, linkedPhone);
+        if (validSub(phoneDoc?.data?.googleSub) !== googleSub) {
+          return { googleSub, phone: linkedPhone, linked: false, status: "unavailable", error: "link_mismatch", detail: "" };
+        }
+      }
       return { googleSub, phone: linkedPhone || null, linked: Boolean(linkedPhone), status: linkedPhone ? "linked" : "unlinked" };
     }
     if (phone) {
       const doc = await store.get(PHONE_PROFILES, phone);
       const linkedSub = validSub(doc?.data?.googleSub);
+      if (linkedSub) {
+        // نفس القاعدة من الناحية التانية: ملف جوجل لازم يشاور على نفس الرقم.
+        const googleDoc = await store.get(GOOGLE_PROFILES, linkedSub);
+        if (validPhone(googleDoc?.data?.verifiedPhone) !== phone) {
+          return { googleSub: linkedSub, phone, linked: false, status: "unavailable", error: "link_mismatch", detail: "" };
+        }
+      }
       return { googleSub: linkedSub || null, phone, linked: Boolean(linkedSub), status: linkedSub ? "linked" : "unlinked" };
     }
     return { googleSub: null, phone: null, linked: false, status: "unlinked" };
@@ -119,6 +133,10 @@ export async function linkReview({ phone, rawPhone = "", googleSub, store = serv
   if (!sub || !mobile) return { ok: false, error: LINK_ERROR.INVALID };
   // نفس مصدر تاريخ الحساب اللي تستخدمه صفحة الحساب: المخزَّن وحده، وبلا كتابة.
   const stored = await readAccountCreatedAtDetailed(mobile, { store });
+  // فشل قراءة تاريخ الحساب = مشكلة قراءة (503)، مش طلب غلط — وبلا أي كتابة.
+  if (stored.state === "error") {
+    return { ok: false, error: LINK_ERROR.ORDERS_UNAVAILABLE, detail: stored.detail };
+  }
   const accountMs = (await resolveAccountDateMs(mobile, { accountCreatedAt: stored.value })).ms;
   if (!Number.isFinite(accountMs)) return { ok: false, error: LINK_ERROR.INVALID };
   // نفس سقف القائمة بالحرف (ACCOUNT_ORDERS_LIST_MAX)، فالرقم هنا ما يسبقش الرقم

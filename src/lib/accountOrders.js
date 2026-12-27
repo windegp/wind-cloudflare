@@ -150,27 +150,80 @@ export function describeError(error) {
   return `${name}: ${message}`.replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
-/** تقرأ التاريخ وترجع سبب الفشل أيضًا — للتشخيص على الشاشة. */
+/** آخر ١٠ أرقام من الرقم — مفتاح مقارنة بين صيغ الهاتف المختلفة. */
+const phoneKey = (value) => {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+};
+
+/**
+ * تاريخ إنشاء الحساب لهذا الرقم، **بحالته**.
+ *
+ * `state`:
+ *   ok        — تاريخ مخزَّن واحد صالح (أو كل المستندات المطابقة بنفس التاريخ)
+ *   missing   — مفيش مستند، أو المستند بلا `accountCreatedAt`
+ *   ambiguous — تعارض: أكتر من مستند مطابق باختلاف (تاريخان مختلفان، أو واحد
+ *               بتاريخ وواحد بلا تاريخ، أو تاريخ تالف، أو رقم هاتف مختلف)
+ *
+ * ليه: قبل كده كان بياخد **أول** مستند يلقاه. مع مستندين لنفس الرقم، اختيار
+ * الأقدم بيوسّع الكشف (طلبات أكتر تظهر)، واختيار الأحدث بيخفي حق العميل —
+ * فالاتنين تخمين. التعارض هنا يعني: مفيش كشف تفاصيل، والحالة تُعلَن للمستخدم.
+ * ولا دمج ولا تعديل لأي مستند — قراءة فقط.
+ */
 export async function readAccountCreatedAtDetailed(phone, { store = serverOrderStore } = {}) {
-  if (!phone) return { value: null, error: "", detail: "" };
+  if (!phone) return { value: null, error: "", detail: "", state: "missing", ids: [] };
+  const wanted = phoneKey(phone);
   const pick = (data) => (typeof data?.accountCreatedAt === "string" && data.accountCreatedAt ? data.accountCreatedAt : null);
+  const candidates = new Map();
   try {
-    const byId = await store.get(CUSTOMERS_COLLECTION, phone);
-    const direct = pick(byId?.data);
-    if (direct) return { value: direct, error: "", detail: "" };
-    // `accountPhone` هو الحقل الذي يكتبه مسار الحساب نفسه بالقيمة المطبَّعة
-    // (customerAccount.js:19-24)، فهو أول ما يُجرَّب. ثم `Phone` بكل صيغه،
-    // لأن مستند العميل قد يحمل الرقم كما كتبه في الطلب (‎+20…‎، 0020…).
+    const add = (row) => { if (row?.id && !candidates.has(row.id)) candidates.set(row.id, row); };
+    // كل المصادر بالتوازي: مستند بمفتاح الهاتف، ثم `accountPhone` (القيمة
+    // المطبَّعة التي يكتبها مسار الحساب)، ثم `Phone` بكل صيغه. التوازي يحافظ
+    // على زمن تحميل قريب من قراءة واحدة.
+    const lookups = [store.get(CUSTOMERS_COLLECTION, phone)];
     for (const field of ["accountPhone", "Phone"]) {
       for (const value of phoneVariants(phone)) {
-        const rows = await store.query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value }], limit: 1 });
-        const found = pick(rows?.[0]?.data);
-        if (found) return { value: found, error: "", detail: "" };
+        lookups.push(store.query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value }], limit: 5 }));
       }
     }
-    return { value: null, error: "", detail: "" };
+    const results = await Promise.all(lookups);
+    // مستند القراءة المباشرة مفتاحه الرقم نفسه، حتى لو المخزن ما رجّعش `id`.
+    if (results[0]) add({ ...results[0], id: results[0].id || phone });
+    for (const rows of results.slice(1)) for (const row of rows || []) add(row);
+
+    const docs = [...candidates.values()];
+    const ids = docs.map((doc) => doc.id);
+    if (!docs.length) return { value: null, error: "", detail: "", state: "missing", ids };
+
+    const parsed = docs.map((doc) => {
+      const raw = pick(doc.data);
+      const ms = raw === null ? null : parseOrderTime(raw);
+      // كل صيغ الهاتف على المستند: أي صيغة تشير لرقم مختلف = ملكية غير محسومة.
+      const phones = [phoneKey(doc?.data?.accountPhone || ""), phoneKey(doc?.data?.Phone || "")].filter(Boolean);
+      return { id: doc.id, raw, has: raw !== null, ms, phones };
+    });
+
+    // رقم هاتف مختلف على مستند مطابق = ملكية غير محسومة.
+    if (wanted && parsed.some((entry) => entry.phones.some((value) => value !== wanted))) {
+      return { value: null, error: "", detail: "phone_mismatch", state: "ambiguous", ids };
+    }
+    if (parsed.length === 1) {
+      const only = parsed[0];
+      if (!only.has) return { value: null, error: "", detail: "", state: "missing", ids };
+      if (only.ms === null) return { value: null, error: "", detail: "invalid_date", state: "ambiguous", ids };
+      return { value: only.raw, error: "", detail: "", state: "ok", ids };
+    }
+    // أكتر من مستند: لازم كلهم بنفس التاريخ الصالح، وإلا تعارض.
+    if (parsed.some((entry) => !entry.has)) return { value: null, error: "", detail: "missing_on_some", state: "ambiguous", ids };
+    if (parsed.some((entry) => entry.ms === null)) return { value: null, error: "", detail: "invalid_date", state: "ambiguous", ids };
+    if (new Set(parsed.map((entry) => entry.ms)).size > 1) {
+      return { value: null, error: "", detail: "different_dates", state: "ambiguous", ids };
+    }
+    return { value: parsed[0].raw, error: "", detail: "", state: "ok", ids };
   } catch (error) {
-    return { value: null, error: error?.code || "UNEXPECTED", detail: describeError(error) };
+    // فشل قراءة المستندات: مش «مفيش تاريخ» — الحالة مجهولة، والحكم واحد:
+    // مفيش كشف تفاصيل، ومفيش ربط.
+    return { value: null, error: error?.code || "UNEXPECTED", detail: describeError(error), state: "error", ids: [] };
   }
 }
 

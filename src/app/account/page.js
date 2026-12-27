@@ -65,13 +65,20 @@ export default async function AccountPage({ searchParams }) {
     let orders = [];
     let phoneOrders = [];
     let link = { linked: false, phoneMasked: "" };
+    // حالة تاريخ حساب الهاتف: غيابه/فساده/تعارضه ⇒ تعتيم كامل ورسالة للمستخدم.
+    let accountDateState = "ok";
     try {
       profile = await readProfile(account);
       const identity = await readAccountLink({ googleSub: account.sub });
       if (identity.linked && identity.phone) {
         // الرقم الكامل لا يخرج للمتصفح: العرض مُقنَّع، والقراءة بالسيرفر.
         link = { linked: true, phoneMasked: maskPhone(identity.phone) };
-        const accountDate = await resolveAccountDateMs(identity.phone);
+        // تاريخ حساب الهاتف هو أساس التعتيم بعد الربط — يُقرأ من نفس مصدر
+        // صفحة الهاتف (المخزَّن)، مش بلا وسيط (كان بيرجع دائمًا null ⇒ تعتيم
+        // كامل لكل صف).
+        const dateRead = await readAccountCreatedAtDetailed(identity.phone);
+        const accountDate = await resolveAccountDateMs(identity.phone, { accountCreatedAt: dateRead.value });
+        accountDateState = dateRead.state || "missing";
         // طلبات جوجل بعد الربط بنفس قواعد العرض — لا قراءة خام: الأقدم من
         // إنشاء حساب الهاتف يظهر معتّمًا (تاريخ وإجمالي، بلا رقم/حالة/منتجات).
         orders = await subOrderDocs(account.sub, { accountDateMs: accountDate.ms });
@@ -102,7 +109,8 @@ export default async function AccountPage({ searchParams }) {
     return (
       <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
         <GoogleAccount initial={profile} email={account.email} fallbackName={session.data.name}
-          orders={orders} phoneOrders={phoneOrders} link={link} logout={<LogoutButton />} />
+          orders={orders} phoneOrders={phoneOrders} link={link} accountDateState={accountDateState}
+          logout={<LogoutButton />} />
       </main>
     );
   }
@@ -125,9 +133,11 @@ export default async function AccountPage({ searchParams }) {
   // «عضو منذ»: تاريخ الحساب إن وُجد، وإلا أقدم طلب — قراءة واحدة إضافية،
   // ولا تُطلب إطلاقًا إن كان التاريخ موجودًا.
   let memberSinceMs = null;
+  let accountDateState = "ok";
   try {
     const dateRead = await readAccountCreatedAtDetailed(phone);
     accountCreatedAt = dateRead.value;
+    accountDateState = dateRead.state || "missing";
     // المصدر واحد للعرض والتعتيم: المخزَّن، وإلا أقدم طلب — بلا كتابة.
     const accountDate = await resolveAccountDateMs(phone, { accountCreatedAt });
     memberSinceMs = accountDate.ms;
@@ -171,7 +181,7 @@ export default async function AccountPage({ searchParams }) {
     <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
       <h1 className="sr-only">حسابي</h1>
       {/* الرقم لا يُرسل للمتصفح كاملًا. */}
-      <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} link={link} />
+      <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} link={link} accountDateState={accountDateState} orders={orders} />
 
       <section className="mt-8">
         <h2 className="text-lg font-bold text-[#1A1A1A]">طلباتي</h2>
