@@ -34,9 +34,9 @@ beforeEach(() => {
 
 const run = (paymentMethod) => persistVerifiedCheckout({ orderId: ID, paymentMethod, quoteToken: "q", formData: form },
   { store, verify: async () => structuredClone(quote) });
-const webhook = async (status, n) => {
+const webhook = async (status, n, code = "51") => {
   await store.commit([{ collection: PAYMENT_RECEIPTS, id: `r${n}`, data: { state: "received",
-    event: { orderId: ID, transactionId: `T${n}`, status, amount: "1250", currency: "EGP", responseCode: "51" } } }]);
+    event: { orderId: ID, transactionId: `T${n}`, status, amount: "1250", currency: "EGP", responseCode: code } } }]);
   return processPaymentReceipt(`r${n}`, { store });
 };
 const attempt = () => docs.get(`${CHECKOUT_ATTEMPTS}/${ID}`);
@@ -54,12 +54,18 @@ describe("رفض البطاقة", () => {
     await webhook("FAILURE", 1);
     await run("card");
     expect(attempt().cardDeclinedAt).toBe("");
-    await expect(run("card")).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    expect(await run("card")).toMatchObject({ status: "pending_payment", paymentMethod: "card" });
   });
 
-  it("بلا إشعار: الكارت الثاني ينتظر، وCOD يمر", async () => {
+  it("تكرار الدفع: نجاح ثانٍ لنفس المحاولة يذهب للمراجعة لا للضياع", async () => {
     await run("card");
-    await expect(run("card")).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
-    expect(await run("cod")).toMatchObject({ status: "confirmed" });
+    expect((await webhook("SUCCESS", 1, "00")).state).toBe("applied");
+    expect((await webhook("SUCCESS", 2, "00")).state).toBe("review");
+  });
+
+  it("بلا إشعار: الكارت الثاني يمر فورًا، والـCOD كذلك", async () => {
+    await run("card");
+    expect(await run("card")).toMatchObject({ status: "pending_payment", paymentMethod: "card" });
+    expect(await run("cod")).toMatchObject({ status: "confirmed", paymentMethod: "cod" });
   });
 });
