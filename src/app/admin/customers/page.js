@@ -7,6 +7,7 @@ import { Users, Target, Search, Trash2, AlertTriangle, X, ChevronLeft, ChevronRi
 // 🔥 1. استدعاء SWR
 import useSWR from 'swr';
 import CustomerOrderLinks from '@/components/admin/CustomerOrderLinks';
+import { accountCreatedAtDisplay } from "@/lib/accountCreatedAtDisplay";
 
 export const dynamic = 'force-dynamic';
 
@@ -611,15 +612,16 @@ export default function CustomersPage() {
                         <th className="px-6 py-5">العميل</th>
                         <th className="px-6 py-5">الإيميل / الهاتف</th>
                         <th className="px-6 py-5 text-center">الطلبات</th>
+                        <th className="px-6 py-5">تاريخ إنشاء الحساب</th>
                         <th className="px-6 py-5">الإنفاق</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
                       {isSwrLoading && currentCustomers.length === 0 ? (
-                        <tr><td colSpan="5" className="text-center py-20 text-[#008060] font-bold animate-pulse">جاري سحب الداتا...</td></tr>
+                        <tr><td colSpan="6" className="text-center py-20 text-[#008060] font-bold animate-pulse">جاري سحب الداتا...</td></tr>
                       ) : currentCustomers.length === 0 ? (
                         <tr>
-                          <td colSpan="5" className="text-center py-20 text-gray-400">
+                          <td colSpan="6" className="text-center py-20 text-gray-400">
                             <Archive size={40} className="mx-auto mb-3 opacity-20"/>
                             <p className="font-bold">لا يوجد عملاء هنا</p>
                           </td>
@@ -653,6 +655,10 @@ export default function CustomersPage() {
                               <p className="text-[12px] text-gray-500" dir="ltr">{c.Phone || '---'}</p>
                             </td>
                             <td className="px-6 py-4 text-sm font-bold text-center">{c['Total Orders'] || 0}</td>
+                            {/* التاريخ كما هو على مستند العميل: بلا اشتقاق من الطلبات. */}
+                            <td className={`px-6 py-4 text-[12px] ${accountCreatedAtDisplay(c.accountCreatedAt).ok ? "text-gray-600" : "text-gray-400"}`}>
+                              {accountCreatedAtDisplay(c.accountCreatedAt).text}
+                            </td>
                             <td className="px-6 py-4 text-sm font-bold text-[#008060]">{c['Total Spent'] || 0} EGP</td>
                           </tr>
                         ))
