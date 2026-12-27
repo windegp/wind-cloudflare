@@ -2,14 +2,17 @@
 // والربط، والملكية في الكتابة. كل الاختبارات على دوال السيرفر نفسها.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ store: null, session: vi.fn(), sameOrigin: vi.fn(() => true) }));
+const h = vi.hoisted(() => ({
+  store: null, session: vi.fn(), sameOrigin: vi.fn(() => true),
+  link: () => ({ linked: false, phone: null, status: "unlinked" }),
+}));
 
 vi.mock("@/lib/apiGuards", () => ({ isSameOrigin: h.sameOrigin, enforceRateLimit: () => null }));
 vi.mock("@/lib/googleProfile", async () => {
   const actual = await vi.importActual("@/lib/googleProfile");
   return { readAccountSession: h.session, listGoogleOrders: actual.listGoogleOrders };
 });
-vi.mock("@/lib/accountLink", () => ({ readAccountLink: async () => ({ linked: false, phone: null, status: "unlinked" }) }));
+vi.mock("@/lib/accountLink", () => ({ readAccountLink: async () => h.link() }));
 vi.mock("@/lib/serverOrderStore", () => ({
   serverOrderStore: {
     get: (...a) => h.store.get(...a), getData: (...a) => h.store.getData(...a),
@@ -84,6 +87,7 @@ beforeEach(() => {
   h.store = store();
   h.sameOrigin.mockReturnValue(true);
   h.session.mockReset().mockResolvedValue({ method: "phone", phone: PHONE });
+  h.link = () => ({ linked: false, phone: null, status: "unlinked" });
   docs.set(key("Customers", PHONE), { Phone: PHONE, accountPhone: PHONE, accountCreatedAt: ACCOUNT_DATE });
 });
 
@@ -285,5 +289,84 @@ describe("/api/track-order بعد الإخفاء: نفس النتيجة بالح
     const wrong = await track({ orderNumber: "1901", phone: OTHER_PHONE });
     expect(wrong.status).toBe(404);
     expect((await wrong.json()).found).toBe(false);
+  });
+});
+
+// ── (٦) جلسة جوجل غير مربوطة: مفيش إخفاء، ومفيش أي أثر ────────────────────
+describe("جلسة Google غير مربوطة: 409 بلا كتابة ولا كشف", () => {
+  const googleSession = () => h.session.mockResolvedValue({ method: "google", googleSub: SUB });
+
+  it("١) غير مربوطة ⇒ 409 order_not_verifiable", async () => {
+    googleSession();
+    order("G", { accountGoogleSub: SUB });
+    const res = await POST(request({ orderId: "G", hidden: true }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("order_not_verifiable");
+  });
+
+  it("٢) بعد الربط بملكية متحققة ⇒ الإخفاء يشتغل", async () => {
+    googleSession();
+    h.link = () => ({ linked: true, phone: PHONE, status: "linked" });
+    order("G", { accountGoogleSub: SUB });
+    const res = await POST(request({ orderId: "G", hidden: true }));
+    expect(res.status).toBe(200);
+    expect((await res.json())).toEqual({ success: true, hidden: true });
+    expect(isCustomerHiddenOrder(docs.get(key("Orders", "G")))).toBe(true);
+    expect(commits).toHaveLength(1);
+  });
+
+  it("٣) الرفض ما بيسيبش أي علم ولا سجل مؤقت على مستند الطلب", async () => {
+    googleSession();
+    order("G", { accountGoogleSub: SUB });
+    const before = structuredClone(docs.get(key("Orders", "G")));
+    await POST(request({ orderId: "G", hidden: true }));
+    expect(docs.get(key("Orders", "G"))).toEqual(before);
+    expect(docs.get(key("Orders", "G"))).not.toHaveProperty("customerHidden");
+    expect(docs.get(key("Orders", "G"))).not.toHaveProperty("customerHiddenAt");
+    expect(docs.get(key("Orders", "G"))).not.toHaveProperty("customerHiddenSource");
+    expect(commits).toHaveLength(0);
+  });
+
+  it("٤) رد الرفض ما بيكشفش معرّف المستند ولا أي تفصيل زيادة", async () => {
+    googleSession();
+    order("WIND-1902", { accountGoogleSub: SUB, "Order Number": 1902 });
+    const res = await POST(request({ orderId: "WIND-1902", hidden: true }));
+    const body = await res.json();
+    expect(body).toEqual({ success: false, error: "order_not_verifiable" });
+    expect(Object.keys(body).sort()).toEqual(["error", "success"]);
+    const text = JSON.stringify(body);
+    expect(text).not.toContain("WIND-1902");
+    expect(text).not.toContain("1902");
+    expect(text).not.toContain(PHONE);
+    expect(text).not.toContain("Phone");
+  });
+
+  it("٥) الرفض ما بيأثرش على التتبع ولا على الإخفاء بعد الربط", async () => {
+    googleSession();
+    docs.set(key("Orders", "WIND-1901"), {
+      "Order Number": 1901, Phone: PHONE, "Financial Status": "paid",
+      "Created at": daysAgo(2), Total: 500, Currency: "EGP", accountGoogleSub: SUB,
+    });
+    versions.set(key("Orders", "WIND-1901"), "v1");
+    docs.set(key("WindCheckoutEffects", "order_number_1901"), { orderNumber: 1901, orderId: "WIND-1901" });
+    const track = () => trackOrder(new Request("https://windeg.com/api/track-order", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://windeg.com" },
+      body: JSON.stringify({ orderNumber: "1901", phone: PHONE }),
+    }));
+    const beforeTrack = await (await track()).json();
+
+    const rejected = await POST(request({ orderId: "WIND-1901", hidden: true }));
+    expect(rejected.status).toBe(409);
+    // التتبع بعد الرفض زي ما هو بالحرف.
+    expect(await (await track()).json()).toEqual(beforeTrack);
+
+    // وبعد الربط: الإخفاء يشتغل.
+    h.link = () => ({ linked: true, phone: PHONE, status: "linked" });
+    const linked = await POST(request({ orderId: "WIND-1901", hidden: true }));
+    expect(linked.status).toBe(200);
+    expect(isCustomerHiddenOrder(docs.get(key("Orders", "WIND-1901")))).toBe(true);
+    // والتتبع لسه زي ما هو حتى بعد الإخفاء.
+    expect(await (await track()).json()).toEqual(beforeTrack);
   });
 });

@@ -94,7 +94,7 @@ export async function POST(request) {
   const dateRead = await readAccountCreatedAtDetailed(identity.phone);
   // غياب/تعارض/فشل تاريخ الحساب = مفيش إثبات ملكية زمني ⇒ مفيش إخفاء.
   if (dateRead.state !== "ok") {
-    return reply({ success: false, error: "order_not_verifiable", state: dateRead.state }, 409);
+    return reply({ success: false, error: "order_not_verifiable" }, 409);
   }
   const accountMs = (await resolveAccountDateMs(identity.phone, { accountCreatedAt: dateRead.value })).ms;
   const row = await mapOrderRowForHide(doc, accountMs);
