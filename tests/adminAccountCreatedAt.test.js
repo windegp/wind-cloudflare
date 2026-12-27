@@ -1,5 +1,6 @@
 // عمود «تاريخ إنشاء الحساب» في صفحة الأدمن: قراءة مباشرة من مستند العميل،
-// وبلا أي اشتقاق من الطلبات. القيمة الغايبة أو غير القابلة للتحقق = «غير متاح».
+// وبلا أي اشتقاق من الطلبات. الصيغة المقبولة هي اللي بيكتبها التطبيق بالحرف
+// (`Date#toISOString()` في `src/lib/customerAccount.js`)، وأي صيغة تانية = «غير متاح».
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ verifyAdminPermission: vi.fn(), query: vi.fn() }));
@@ -8,39 +9,80 @@ vi.mock("@/lib/verifyAdminIdToken", () => ({ verifyAdminPermission: mocks.verify
 vi.mock("@/lib/serverOrderStore", () => ({ serverOrderStore: { query: mocks.query } }));
 
 import { GET } from "@/app/api/admin/customers/route";
-import { accountCreatedAtDisplay, ACCOUNT_DATE_MISSING_LABEL } from "@/lib/accountCreatedAtDisplay";
+import {
+  accountCreatedAtDisplay,
+  parseAccountCreatedAt,
+  ACCOUNT_DATE_MISSING_LABEL,
+  ACCOUNT_CREATED_AT_FORMAT,
+} from "@/lib/accountCreatedAtDisplay";
 import { formatDate } from "@/app/account/accountFormat";
 
 const ISO = "2026-11-02T09:15:00.000Z";
+const missingResult = { text: ACCOUNT_DATE_MISSING_LABEL, ok: false, ms: null };
 
-describe("accountCreatedAtDisplay: قيمة موجودة", () => {
-  it("تاريخ ISO صالح ⇒ يُعرض منسّقًا", () => {
-    const shown = accountCreatedAtDisplay(ISO);
-    expect(shown).toEqual({ text: formatDate(Date.parse(ISO)), ok: true, ms: Date.parse(ISO) });
+describe("الصيغة المقبولة: اللي بيكتبها التطبيق بالحرف", () => {
+  it("الصيغة معلنة وواحدة", () => {
+    expect(ACCOUNT_CREATED_AT_FORMAT).toBe("YYYY-MM-DDTHH:mm:ss.sssZ");
+  });
+
+  // كل قيمة بيكتبها الكاتب الفعلي (new Date(ms).toISOString()) لازم تتعرض،
+  // وإلا تاريخ حقيقي على مستند عميل كان هيطلع «غير متاح» بالغلط.
+  it.each([
+    [Date.parse("2026-11-02T09:15:00.000Z")],
+    [Date.parse("2026-01-05T00:00:00.000Z")],
+    [Date.parse("2026-12-31T23:59:59.999Z")],
+    [Date.parse("2025-06-01T12:34:56.789Z")],
+    [1755000000123],
+  ])("new Date(%p).toISOString() ⇒ يُعرض منسّقًا", (ms) => {
+    const written = new Date(ms).toISOString();
+    const shown = accountCreatedAtDisplay(written);
+    expect(shown).toEqual({ text: formatDate(ms), ok: true, ms });
     expect(shown.text).not.toBe(ACCOUNT_DATE_MISSING_LABEL);
+    expect(parseAccountCreatedAt(written)).toBe(ms);
   });
 
-  it("تاريخ بلا وقت (YYYY-MM-DD) ⇒ صالح كذلك", () => {
-    expect(accountCreatedAtDisplay("2026-01-05")).toMatchObject({ ok: true, ms: Date.parse("2026-01-05") });
+  it("ISO كامل ثابت: القيمة والمللي ثانية زي ما هي", () => {
+    expect(accountCreatedAtDisplay(ISO)).toEqual({ text: formatDate(Date.parse(ISO)), ok: true, ms: Date.parse(ISO) });
   });
 });
 
-describe("accountCreatedAtDisplay: قيمة غايبة", () => {
+describe("صيغ قابلة للتحليل بـDate.parse ومرفوضة (مش اللي بيكتبه التطبيق)", () => {
+  it.each([
+    ["تاريخ نصي إنجليزي", "December 21, 2026"],
+    ["تاريخ أمريكي", "12/21/2026"],
+    ["تاريخ فقط", "2026-12-21"],
+    ["ISO بلا مللي ثانية", "2026-12-21T09:15:00Z"],
+    ["ISO بإزاحة بدل Z", "2026-12-21T09:15:00.000+00:00"],
+    ["ISO بمسافة بدل T", "2026-12-21 09:15:00"],
+    ["بلا Z", "2026-12-21T09:15:00.000"],
+  ])("%s ⇒ «غير متاح»", (_label, value) => {
+    // القيمة فعلًا بتتحلّل بـDate.parse — والرفض مقصود لأنها مش الصيغة المكتوبة.
+    expect(Number.isFinite(Date.parse(value))).toBe(true);
+    expect(parseAccountCreatedAt(value)).toBeNull();
+    expect(accountCreatedAtDisplay(value)).toEqual(missingResult);
+  });
+});
+
+describe("قيمة غايبة", () => {
   it.each([undefined, null, "", "   "])("%p ⇒ «غير متاح»", (value) => {
-    expect(accountCreatedAtDisplay(value)).toEqual({ text: ACCOUNT_DATE_MISSING_LABEL, ok: false, ms: null });
+    expect(accountCreatedAtDisplay(value)).toEqual(missingResult);
   });
 });
 
-describe("accountCreatedAtDisplay: قيمة غير قابلة للتحقق", () => {
+describe("قيمة غير قابلة للتحقق", () => {
   it.each([
     ["نص مش تاريخ", "not-a-date"],
     ["تاريخ مستحيل في التقويم", "2026-02-30T00:00:00.000Z"],
     ["شهر مستحيل", "2026-13-01T00:00:00.000Z"],
-    ["رقم (مش الصيغة اللي بيكتبها مسار الحساب)", 1766000000000],
+    ["يوم مستحيل", "2026-04-31T00:00:00.000Z"],
+    ["ساعة مستحيلة", "2026-12-21T25:00:00.000Z"],
+    ["رقم (مش الصيغة اللي بيكتبها التطبيق)", 1766000000000],
     ["كائن", { seconds: 1766000000 }],
     ["مصفوفة", [ISO]],
+    ["تاريخ فايرستور بصيغة كائن", { _seconds: 1766000000, _nanoseconds: 0 }],
   ])("%s ⇒ «غير متاح» (بلا تخمين)", (_label, value) => {
-    expect(accountCreatedAtDisplay(value)).toEqual({ text: ACCOUNT_DATE_MISSING_LABEL, ok: false, ms: null });
+    expect(parseAccountCreatedAt(value)).toBeNull();
+    expect(accountCreatedAtDisplay(value)).toEqual(missingResult);
   });
 });
 
