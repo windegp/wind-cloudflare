@@ -7,6 +7,7 @@ import { getCairoTimestamp, parseDateToMs } from "@/lib/analytics-helpers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { resolveAccountTarget } from "@/lib/customerAccount";
 import { readAccountLink, linkUnavailableError } from "@/lib/accountLink";
+import { isCustomerVisibleOrder, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs } from "@/lib/accountOrders";
 
 export const GOOGLE_PROFILES = "WindAccountGoogle";
 export const PHONE_PROFILES = "WindAccountPhone";
@@ -126,9 +127,11 @@ export async function ensureGoogleCustomer({ sub, email, name }, { store = serve
 /** طلبات الحساب، الأحدث أولًا. */
 export async function listGoogleOrders(sub, { store = serverOrderStore } = {}) {
   const rows = await store.query("Orders", { filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }], limit: 100 });
+  // سلة متروكة أو مسودة مش طلب: تُستبعد من قائمة العميل ومن أي مصدر تعبئة عنوان.
+  const orders = rows.filter(isCustomerVisibleOrder);
   // الترتيب بالوقت المفهوم لا بمقارنة نصية: الطلبات القديمة بصيغة en-US
   // والجديدة ISO، فالمقارنة النصية تضع طلبًا قديمًا في مكان «آخر طلب».
-  return rows.sort((a, b) => {
+  return orders.sort((a, b) => {
     const ta = parseDateToMs(a.data?.["Created at"]);
     const tb = parseDateToMs(b.data?.["Created at"]);
     if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return tb - ta;
@@ -155,9 +158,27 @@ export async function readProfile(session, { store = serverOrderStore } = {}) {
   }
   const saved = (await store.get(GOOGLE_PROFILES, link.googleSub))?.data || {};
   const profile = cleanProfile(saved) || cleanProfile({});
-  // لو لم يكتب عنوانه بعد، نأخذه من آخر طلب له.
+  // لو لم يكتب عنوانه بعد، نأخذه من آخر طلب **صالح للعرض وغير معتّم**.
+  // الأساس هو تاريخ حساب الهاتف المرتبط: غيابه أو تعارضه = مفيش تعبئة إطلاقًا
+  // (fail closed)، والطلب المعتّم أو السلة المتروكة أو المسودة مش مصدر.
   if (!profile.address) {
-    const last = (await listGoogleOrders(link.googleSub, { store }))[0]?.data;
+    // مربوط: الأساس تاريخ حساب الهاتف، والطلب لازم يكون غير معتّم. غياب
+    // التاريخ أو تعارضه = مفيش تعبئة (fail closed).
+    // غير مربوط: مفيش تاريخ حساب جوجل أصلًا (قرار: سلوكه الحالي ما يتغيرش)،
+    // فالمصدر آخر طلب صالح للعرض لنفس الـsub — بلا أي طلب معتّم.
+    let last = null;
+    if (link.phone) {
+      const dateRead = await readAccountCreatedAtDetailed(link.phone, { store });
+      const accountMs = dateRead?.state === "ok"
+        ? (await resolveAccountDateMs(link.phone, { accountCreatedAt: dateRead.value, store })).ms
+        : null;
+      if (Number.isFinite(accountMs)) {
+        last = (await subOrderDocs(link.googleSub, { accountDateMs: accountMs, store }))
+          .find((doc) => !doc.masked && doc.data)?.data || null;
+      }
+    } else {
+      last = (await listGoogleOrders(link.googleSub, { store }))[0]?.data || null;
+    }
     if (last) {
       profile.phone ||= last.Phone || "";
       profile.governorate = last["Shipping Province"] || "";

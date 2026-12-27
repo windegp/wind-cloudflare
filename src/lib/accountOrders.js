@@ -150,27 +150,117 @@ export function describeError(error) {
   return `${name}: ${message}`.replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
-/** تقرأ التاريخ وترجع سبب الفشل أيضًا — للتشخيص على الشاشة. */
+// ٢٥ مستندًا للصفحة، و٤٠ صفحة كحد أقصى = ١٠٠٠ مستند لكل فلتر. تجاوز السقف
+// (أي رقم عنده أكتر من ١٠٠٠ مستند مطابق) = قراءة غير مكتملة ⇒ ambiguous، ومفيش
+// تاريخ يُعتمد. مفيش أي تفسير للقراءة الجزئية كتاريخ صالح.
+const CUSTOMER_SCAN_PAGE = 25;
+const CUSTOMER_SCAN_MAX_PAGES = 40;
+
+/**
+ * كل المستندات المطابقة لفلتر واحد — بصفحات صريحة، مش صفحة واحدة بحدّ ثابت.
+ *
+ * ليه: `limit` واحد معناه إن أي مستند مطابق بعد الحدّ بيتقرأش، فيمر تعارض
+ * حقيقي كأن المستندات كلها متطابقة. القاعدة هنا: إما نقرأ الكل، أو نعلن أن
+ * القراءة غير مكتملة (`complete: false`) ولا نعتمد أي تاريخ. الصفحات بـ
+ * `offset` (والمخزن يقبل حتى ١٠٠٠٠) وبلا `orderBy`: ترتيب Firestore الافتراضي
+ * بـ`__name__` ثابت، فمافيش صف يتكرر أو يتخطّى.
+ */
+async function readAllCustomerMatches(store, filter) {
+  const rows = [];
+  for (let page = 0; page < CUSTOMER_SCAN_MAX_PAGES; page += 1) {
+    const batch = await store.query(CUSTOMERS_COLLECTION, {
+      filters: [filter], limit: CUSTOMER_SCAN_PAGE, offset: page * CUSTOMER_SCAN_PAGE,
+    });
+    // مخزن بيرجّع غير مصفوفة = قراءة فاشلة، مش «مفيش مستندات»: نرمي فيتحوّل
+    // لـ`state: "error"`، وممنوع ينزل `missing`.
+    if (!Array.isArray(batch)) throw Object.assign(new Error("invalid_query_result"), { code: "INVALID_QUERY_RESULT" });
+    rows.push(...batch);
+    if (batch.length < CUSTOMER_SCAN_PAGE) return { rows, complete: true };
+  }
+  return { rows, complete: false };
+}
+
+/** آخر ١٠ أرقام من الرقم — مفتاح مقارنة بين صيغ الهاتف المختلفة. */
+const phoneKey = (value) => {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+};
+
+/**
+ * تاريخ إنشاء الحساب لهذا الرقم، **بحالته**.
+ *
+ * `state`:
+ *   ok        — تاريخ مخزَّن واحد صالح (أو كل المستندات المطابقة بنفس التاريخ)
+ *   missing   — مفيش مستند، أو المستند بلا `accountCreatedAt`
+ *   ambiguous — تعارض: أكتر من مستند مطابق باختلاف (تاريخان مختلفان، أو واحد
+ *               بتاريخ وواحد بلا تاريخ، أو تاريخ تالف، أو رقم هاتف مختلف)، أو
+ *               قراءة غير مكتملة (`incomplete_scan`) فلا نعرف إن كان فيه غيرهم
+ *
+ * ليه: قبل كده كان بياخد **أول** مستند يلقاه. مع مستندين لنفس الرقم، اختيار
+ * الأقدم بيوسّع الكشف (طلبات أكتر تظهر)، واختيار الأحدث بيخفي حق العميل —
+ * فالاتنين تخمين. التعارض هنا يعني: مفيش كشف تفاصيل، والحالة تُعلَن للمستخدم.
+ * ولا دمج ولا تعديل لأي مستند — قراءة فقط.
+ */
 export async function readAccountCreatedAtDetailed(phone, { store = serverOrderStore } = {}) {
-  if (!phone) return { value: null, error: "", detail: "" };
+  if (!phone) return { value: null, error: "", detail: "", state: "missing", ids: [] };
+  const wanted = phoneKey(phone);
   const pick = (data) => (typeof data?.accountCreatedAt === "string" && data.accountCreatedAt ? data.accountCreatedAt : null);
+  const candidates = new Map();
   try {
-    const byId = await store.get(CUSTOMERS_COLLECTION, phone);
-    const direct = pick(byId?.data);
-    if (direct) return { value: direct, error: "", detail: "" };
-    // `accountPhone` هو الحقل الذي يكتبه مسار الحساب نفسه بالقيمة المطبَّعة
-    // (customerAccount.js:19-24)، فهو أول ما يُجرَّب. ثم `Phone` بكل صيغه،
-    // لأن مستند العميل قد يحمل الرقم كما كتبه في الطلب (‎+20…‎، 0020…).
+    const add = (row) => { if (row?.id && !candidates.has(row.id)) candidates.set(row.id, row); };
+    // كل المصادر بالتوازي: مستند بمفتاح الهاتف، ثم `accountPhone` (القيمة
+    // المطبَّعة التي يكتبها مسار الحساب)، ثم `Phone` بكل صيغه. التوازي يحافظ
+    // على زمن تحميل قريب من قراءة واحدة.
+    const filters = [];
     for (const field of ["accountPhone", "Phone"]) {
-      for (const value of phoneVariants(phone)) {
-        const rows = await store.query(CUSTOMERS_COLLECTION, { filters: [{ field, op: "EQUAL", value }], limit: 1 });
-        const found = pick(rows?.[0]?.data);
-        if (found) return { value: found, error: "", detail: "" };
-      }
+      for (const value of phoneVariants(phone)) filters.push({ field, op: "EQUAL", value });
     }
-    return { value: null, error: "", detail: "" };
+    const [direct, ...scans] = await Promise.all([
+      store.get(CUSTOMERS_COLLECTION, phone),
+      ...filters.map((filter) => readAllCustomerMatches(store, filter)),
+    ]);
+    // مستند القراءة المباشرة مفتاحه الرقم نفسه، حتى لو المخزن ما رجّعش `id`.
+    if (direct) add({ ...direct, id: direct.id || phone });
+    for (const scan of scans) for (const row of scan.rows) add(row);
+    // قراءة غير مكتملة: ممكن يكون فيه مستند مطابق لم يُقرأ، فما ينفعش نعتبر
+    // المقروء هو الكل. لا تاريخ، والحالة ambiguous.
+    if (scans.some((scan) => !scan.complete)) {
+      return { value: null, error: "", detail: "incomplete_scan", state: "ambiguous", ids: [...candidates.keys()] };
+    }
+
+    const docs = [...candidates.values()];
+    const ids = docs.map((doc) => doc.id);
+    if (!docs.length) return { value: null, error: "", detail: "", state: "missing", ids };
+
+    const parsed = docs.map((doc) => {
+      const raw = pick(doc.data);
+      const ms = raw === null ? null : parseOrderTime(raw);
+      // كل صيغ الهاتف على المستند: أي صيغة تشير لرقم مختلف = ملكية غير محسومة.
+      const phones = [phoneKey(doc?.data?.accountPhone || ""), phoneKey(doc?.data?.Phone || "")].filter(Boolean);
+      return { id: doc.id, raw, has: raw !== null, ms, phones };
+    });
+
+    // رقم هاتف مختلف على مستند مطابق = ملكية غير محسومة.
+    if (wanted && parsed.some((entry) => entry.phones.some((value) => value !== wanted))) {
+      return { value: null, error: "", detail: "phone_mismatch", state: "ambiguous", ids };
+    }
+    if (parsed.length === 1) {
+      const only = parsed[0];
+      if (!only.has) return { value: null, error: "", detail: "", state: "missing", ids };
+      if (only.ms === null) return { value: null, error: "", detail: "invalid_date", state: "ambiguous", ids };
+      return { value: only.raw, error: "", detail: "", state: "ok", ids };
+    }
+    // أكتر من مستند: لازم كلهم بنفس التاريخ الصالح، وإلا تعارض.
+    if (parsed.some((entry) => !entry.has)) return { value: null, error: "", detail: "missing_on_some", state: "ambiguous", ids };
+    if (parsed.some((entry) => entry.ms === null)) return { value: null, error: "", detail: "invalid_date", state: "ambiguous", ids };
+    if (new Set(parsed.map((entry) => entry.ms)).size > 1) {
+      return { value: null, error: "", detail: "different_dates", state: "ambiguous", ids };
+    }
+    return { value: parsed[0].raw, error: "", detail: "", state: "ok", ids };
   } catch (error) {
-    return { value: null, error: error?.code || "UNEXPECTED", detail: describeError(error) };
+    // فشل قراءة المستندات: مش «مفيش تاريخ» — الحالة مجهولة، والحكم واحد:
+    // مفيش كشف تفاصيل، ومفيش ربط.
+    return { value: null, error: error?.code || "UNEXPECTED", detail: describeError(error), state: "error", ids: [] };
   }
 }
 
@@ -180,8 +270,10 @@ export async function readAccountCreatedAt(phone, { store = serverOrderStore } =
 }
 
 /**
- * تاريخ أقدم طلب لهذا الهاتف — بديل «عضو منذ» حين يغيب `accountCreatedAt`
- * (حساب قديم سُجّل قبل الميزة). قراءة واحدة فقط، وتُطلب عند الحاجة وحدها.
+ * تاريخ أقدم طلب لهذا الهاتف — **مش** بديل لتاريخ الحساب ومش مستخدم في التعتيم
+ * ولا في الربط ولا في «عضو منذ». مفيش أي caller في `src/` بيعتمد عليه؛ باقي
+ * كأداة قراءة مستقلة (وبيستخدمه اختبارات فقط). لو استُخدم يومًا كتاريخ حساب
+ * فهو بالظبط الفتح اللي بيسقط التعتيم: أي طلب قديم يبقى «بعد إنشاء الحساب».
  */
 export async function readOldestOrderTime(phone, { store = serverOrderStore } = {}) {
   if (!phone) return null;
@@ -204,13 +296,17 @@ export async function readOldestOrderTime(phone, { store = serverOrderStore } = 
 }
 
 /**
- * تاريخ الحساب الفعلي المستخدم في التعتيم والعرض: المخزَّن إن وُجد، وإلا أقدم
- * طلب، وإلا لا شيء.
+ * تاريخ الحساب المستخدم في التعتيم والعرض: المخزَّن إن وُجد وصحّ، وإلا **لا
+ * شيء** — مفيش أي بديل من تواريخ الطلبات.
  *
- * لماذا القراءة وليست الكتابة: الختم عند الدخول لا ينشئ مستند عميل (قرار
- * متعمَّد)، فحساب بلا مستند يبقى بلا `accountCreatedAt` مهما دخل. وقراءة أقدم
- * طلب هنا تُصلح كل حساب في هذه الحالة بلا هجرة وبلا كتابة، وتكلف استعلامًا
- * واحدًا **فقط** حين يكون الحقل غائبًا.
+ * ليه مفيش بديل: تاريخ أقدم طلب مش إثبات ملكية. لو اعتمدناه كتاريخ حساب، أي
+ * طلب قديم على الرقم يبقى «بعد إنشاء الحساب» فيُكشف، والتعتيم كله يسقط. عشان
+ * كده غياب التاريخ = `ms: null` (فشل مغلق)، والحالة تُعلَن للمستخدم من
+ * `readAccountCreatedAtDetailed` (missing/ambiguous/error)، والربط يترفض في
+ * الحالتين (accountLink:١٤١).
+ *
+ * ومفيش هنا أي قراءة: الدالة بتحوّل القيمة المخزَّنة إلى مللي ثانية فقط، فما
+ * بتلمسش `Orders` ولا بتكتب حاجة.
  */
 export async function resolveAccountDateMs(phone, { accountCreatedAt = null, store = serverOrderStore } = {}) {
   const storedMs = parseOrderTime(accountCreatedAt);

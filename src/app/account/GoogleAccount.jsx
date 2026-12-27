@@ -66,7 +66,7 @@ function Field({ label, ...props }) {
 }
 
 // byPhone: الرقم مؤكَّد ومعروض مخفيًا، والإيميل يكتبه العميل، وقائمة طلباته تعرضها الصفحة.
-export default function GoogleAccount({ initial, email, fallbackName = "", orders = [], phoneOrders = [], link = { linked: false, phoneMasked: "" }, logout, byPhone = false }) {
+export default function GoogleAccount({ initial, email, fallbackName = "", orders = [], phoneOrders = [], link = { linked: false, phoneMasked: "" }, accountDateState = "ok", logout, byPhone = false }) {
   const [values, setValues] = useState(initial);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -201,7 +201,9 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
     );
   }
 
-  const last = orders[0];
+  // بطاقة «آخر طلب»: أول طلب صالح للعرض، وإلا أول صف معتّم (تاريخ وإجمالي).
+  // كانت `orders[0]` بلا حماية، فصف معتّم أول كان يقرأ `last.data` ويعطّل الواجهة.
+  const last = orders.find((order) => !order.masked) || orders[0];
   // disabled: سطر للعرض فقط — بلا زر ولا مسار يبدأ أي إجراء (حالة الربط المجهولة).
   const row = (label, hint, onClick, { disabled = false } = {}) => (disabled ? (
     <div className="flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-[#EEE] text-[15px]">
@@ -232,8 +234,17 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
       )}
       {byPhone ? null : last ? (
         <div className={card}>
-          <div className="flex justify-between text-[14px]"><b>طلب #{last.data["Order Number"] || last.id}</b><span className="font-bold text-[#166534]">{statusLabel(last.data)}</span></div>
-          <p className="mt-1 text-[13px] text-[#545454]">{(last.data.lineItems || []).map((item) => item.title || item.name).filter(Boolean).join("، ")} · {last.data.Total} ج.م</p>
+          {last.masked ? (
+            <>
+              <div className="flex justify-between text-[14px]"><b>طلب سابق على حسابك</b><span className="font-bold text-[#166534]">{last.createdAtLabel || ""}</span></div>
+              <p className="mt-1 text-[13px] text-[#545454]">{last.total} ج.م</p>
+            </>
+          ) : (
+            <>
+              <div className="flex justify-between text-[14px]"><b>طلب #{last.data["Order Number"] || last.id}</b><span className="font-bold text-[#166534]">{statusLabel(last.data)}</span></div>
+              <p className="mt-1 text-[13px] text-[#545454]">{(last.data.lineItems || []).map((item) => item.title || item.name).filter(Boolean).join("، ")} · {last.data.Total} ج.م</p>
+            </>
+          )}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <a href="/track-order" className={primary}>تتبع الشحنة</a>
             <a href="/collections/shop-all" className={secondary}>تسوق مرة أخرى</a>
@@ -272,6 +283,11 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
               <p className="text-[14px] leading-7 text-[#545454]">
                 راجع قبل التأكيد. دي الأرقام اللي هتظهر في قائمة طلباتك بعد الربط.
               </p>
+              {linkReview.googleMasked > 0 && (
+                <p className="text-[12px] leading-6 text-[#8A8078]">
+                  قد تظهر بعض طلبات حساب Google التي كانت متاحة للعرض قبل الربط مخفيةً جزئيًا بعده؛ لأنها سُجّلت قبل إنشاء حسابك باستخدام رقم الهاتف.
+                </p>
+              )}
               <dl className="divide-y divide-[#EEE] rounded-xl border border-[#E5E7EB] text-[13px]">
                 <div className="flex justify-between px-3 py-2">
                   <dt>طلبات حساب الرقم</dt>
@@ -317,6 +333,11 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
         </div>
       )}
       <div>
+        {accountDateState !== "ok" && orders.length + phoneOrders.length > 0 && (
+          <p role="alert" className="mb-3 rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">
+            تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.
+          </p>
+        )}
         {!byPhone && row("طلباتي", orders.length + phoneOrders.length ? `${orders.length + phoneOrders.length}` : "لا توجد", () => setShowOrders(!showOrders))}
         {showOrders && <GoogleOrders orders={orders} />}
         {showOrders && phoneOrders.map((order) => (
