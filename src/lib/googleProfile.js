@@ -67,11 +67,20 @@ async function upsertPhoneCard(phone, fields, store) {
   }
 }
 
-/** حقول بطاقة الأدمن: لا نمسح قيمة بفارغ، عدا موافقة العروض فهي قرار صريح. */
+/**
+ * موافقة صريحة فقط: `yes` وحدها تسمح بأي إرسال تسويقي. الفاضي والمجهول وأي قيمة
+ * أخرى لا تُرسل لها رسالة ولا تُكتب على البطاقة.
+ */
+export function whatsappOffersAllowed(value) {
+  return value === "yes";
+}
+
+/** حقول بطاقة الأدمن: لا نمسح قيمة بفارغ. حقول العروض تُكتب فقط عند قرار صريح. */
 function cardData(fields) {
   const data = Object.fromEntries(Object.entries(CARD_FIELDS)
     .filter(([field]) => fields[field]).map(([field, column]) => [column, fields[field]]));
-  if (fields.offers !== undefined) data["WhatsApp Offers"] = fields.offers === "yes" ? "yes" : "no";
+  // فاضي/غائب = لا نكتب شيئًا، والبطاقة تفضل «—». «no» تُكتب فقط عند رفض صريح.
+  if (fields.offers === "yes" || fields.offers === "no") data["WhatsApp Offers"] = fields.offers;
   return data;
 }
 
