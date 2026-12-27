@@ -63,6 +63,16 @@ describe("صيغ قابلة للتحليل بـDate.parse ومرفوضة (مش �
   });
 });
 
+describe("المطابقة حرفية: أي مسافة على الجانبين مرفوضة", () => {
+  it("القيمة نفسها بلا مسافات تتعرض، وبنفس القيمة مع مسافة ترفض", () => {
+    expect(accountCreatedAtDisplay(ISO)).toMatchObject({ ok: true });
+    for (const padded of [` ${ISO}`, `${ISO} `, ` ${ISO} `, `\t${ISO}`, `${ISO}\n`]) {
+      expect(parseAccountCreatedAt(padded)).toBeNull();
+      expect(accountCreatedAtDisplay(padded)).toEqual(missingResult);
+    }
+  });
+});
+
 describe("قيمة غايبة", () => {
   it.each([undefined, null, "", "   "])("%p ⇒ «غير متاح»", (value) => {
     expect(accountCreatedAtDisplay(value)).toEqual(missingResult);

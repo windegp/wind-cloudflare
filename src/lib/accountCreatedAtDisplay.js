@@ -31,7 +31,9 @@ const WRITTEN_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
  */
 export function parseAccountCreatedAt(value) {
   if (typeof value !== "string") return null;
-  const raw = value.trim();
+  // بلا `trim`: القيمة بمسافة في الأول أو الآخر مش القيمة اللي بيكتبها التطبيق،
+  // فبترفض. المطابقة حرفية من غير أي تسامح.
+  const raw = value;
   if (!raw || !WRITTEN_FORMAT.test(raw)) return null;
   const ms = Date.parse(raw);
   if (!Number.isFinite(ms)) return null;
