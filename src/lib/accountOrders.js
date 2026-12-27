@@ -13,7 +13,11 @@
 // يظهر **بلا رقم طلب وبلا حالة**: تاريخ وإجمالي فقط، لأنهما لا يعرّفان أحدًا
 // ولا يُتيحان فعلًا. رقم الطلب هو مفتاح التتبع، فإخفاؤه يمنع صاحب رقم مُعاد
 // استخدامه من الوصول إلى تفاصيل طلب ليس له. يُظهَر الرقم بعد إدخاله من
-// بريد العميل (القرار «ب»).
+// بريد العميل (القرار «ب»). أُكِّد مرة أخرى في ٢٠٢٦-١٢-٢٧ (تليجرام 276605846)
+// بعد تجربة الإخفاء الكامل: الصف المعتّم يبقى صفًّا معتّمًا، لا يختفي.
+//
+// بعد الربط: طلبات الرقم وطلبات حساب جوجل الأقدم من إنشاء الحساب تظهر معتّمة
+// بنفس القاعدة، والربط ما بيفكّش تعتيم أي صف (قرار ٢٠٢٦-١٢-٢٧، تليجرام 276674380).
 //
 // لا نستعلم بترتيب على `Created at` كي لا نعتمد على فهرس مركّب جديد؛ نقرأ
 // بمطابقة الهاتف وحدها (فهرس حقل واحد، مستخدم أصلًا في الكود) ثم نرتّب في
@@ -21,6 +25,7 @@
 
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
+import { formatDate } from "@/app/account/accountFormat";
 
 // صفحة صغيرة عن قصد: كل صفحة تقرأ ١٠ مستندات فقط من `Orders`، لا كل طلبات
 // العميل. الحساب الذي له ٦٠ طلبًا يكلّف ١٠ قراءات ليرى الأولى، و١٠ لكل صفحة
@@ -29,6 +34,10 @@ export const ACCOUNT_ORDERS_PAGE_SIZE = 10;
 // الحدّ الأعلى للصفحة الواحدة إن طلبت الواجهة أكبر (لا يزيد عن ٢٥).
 export const ACCOUNT_ORDERS_MAX_PAGE_SIZE = 25;
 export const ACCOUNT_ORDERS_LIMIT = 20;
+// سقف واحد للقائمة والمراجعة معًا: نفس الرقم في كل مكان، فلا تعرض المراجعة
+// رقمًا أكبر من اللي القائمة هتعرضه. (٢٠ صفحة × ١٠ صفوف = أقصى ما يقرأه
+// `listAllAccountOrders` أصلًا.)
+export const ACCOUNT_ORDERS_LIST_MAX = 200;
 // ١٨٢ يومًا = ستة أشهر بالسنة الميلادية المتوسطة (٣٦٥.٢٥ / ٢).
 export const ACCOUNT_ORDERS_WINDOW_DAYS = 182;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,6 +58,20 @@ export const CUSTOMERS_COLLECTION = "Customers";
  * `STATUS_LABELS` (accountFormat.js:6-10) فتُعرض «غير محدد» (OrderDetails.js:17).
  */
 export const isCustomerVisibleOrder = (row) => orderKind(row?.data || {}) === ORDER_KINDS.ORDER;
+
+/**
+ * هل الصف يظهر أصلًا في القائمة (قبل سؤال «مكشوف ولا معتّم»):
+ *   ١) طلب حقيقي: لا سلة متروكة ولا مسودة ولا محوَّلة ولا محذوفة؛
+ *   ٢) تاريخ الطلب مقروء وداخل نافذة آخر ١٨٢ يومًا (نفس نافذة صفحة الطلبات).
+ * تاريخ غير مقروء = لا إثبات ⇒ لا عرض (فشل مغلق). وبعد كده `mapOrderRow` هي
+ * اللي تقرر التعتيم: الأقدم من إنشاء الحساب يظهر بلا رقم ولا حالة ولا منتجات.
+ */
+export function isWindowVisibleOrder(row, { now = Date.now() } = {}) {
+  if (!isCustomerVisibleOrder(row)) return false;
+  const at = parseOrderTime(row?.data?.["Created at"]);
+  if (at === null) return false;
+  return at >= accountOrdersWindowStart(now);
+}
 
 /** يحوّل "YYYY-MM-DD HH:MM:SS" أو ISO إلى ميلي ثانية، أو null. */
 const CAIRO_TIME_ZONE = "Africa/Cairo";
@@ -201,8 +224,43 @@ export async function resolveAccountDateMs(phone, { accountCreatedAt = null, sto
  * طلبات الحساب: مطابقة الهاتف + بعد تاريخ إنشاء الحساب.
  * بترجع حقول العرض فقط، وبلا أي بيانات اتصال أو عنوان.
  */
+/**
+ * معرّف عرض للصف المعتّم لا يكشف الطلب: معرّف مستند `Orders` هنا بيحمل رقم
+ * الطلب جواه (‏`WIND-1862…`)، فتمريره للمتصفح بيفكّ التعتيم من غير ما يبان.
+ * بصمة ثابتة: نفس المستند يعطي نفس المعرّف في كل قراءة، فالتكرار بين القوائم
+ * يتشال صح، والصف المعتّم ما بيتعرفش.
+ */
+/**
+ * بصمة معرّف لصف معتّم: **HMAC-SHA256** بمفتاح سري على السيرفر (سرّ الجلسة
+ * الموجود). مش دالة hash عادية: معرّفات الطلبات قابلة للتخمين، وبصمة بدون مفتاح
+ * تسمح بمطابقة صف معتّم بطلبه المعروف وتكشفه. المفتاح ما بيخرجش من السيرفر،
+ * والبصمة ثابتة لنفس المستند (فتُستخدم لإزالة التكرار) ومختلفة لأي مستند آخر.
+ *
+ * لو السرّ مش مضبوط في البيئة، بنولّد سرًّا عشوائيًا لهذه العملية: التعتيم
+ * يفضل قائمًا (المعرّف ما بيتسرّبش)، وإزالة التكرار داخل الطلب الواحد تفضل
+ * شغالة. الإنتاج دايمًا عنده `ACCOUNT_SESSION_SECRET`.
+ */
+let maskedKeyPromise = null;
+function maskedKey() {
+  if (!maskedKeyPromise) {
+    const secret = String((typeof process !== "undefined" && process.env?.ACCOUNT_SESSION_SECRET) || "");
+    const material = secret
+      ? new TextEncoder().encode(secret)
+      : crypto.getRandomValues(new Uint8Array(32));
+    maskedKeyPromise = crypto.subtle.importKey("raw", material, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  }
+  return maskedKeyPromise;
+}
+
+export async function maskedDisplayId(id) {
+  const key = await maskedKey();
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`order:${String(id ?? "")}`));
+  const bytes = new Uint8Array(signature).slice(0, 16);
+  return `masked-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** صفّ عرض واحد — نفس القاعدة في المسارين: المرتّب والاحتياطي. */
-function mapOrderRow(row, accountMs) {
+async function mapOrderRow(row, accountMs) {
   const data = row.data || {};
   const createdAtMs = parseOrderTime(data["Created at"]);
   const orderNumber = Number.isSafeInteger(Number(data["Order Number"])) ? Number(data["Order Number"]) : null;
@@ -210,8 +268,6 @@ function mapOrderRow(row, accountMs) {
   // فشل مغلق: التعتيم يحتاج إثباتين — تاريخ إنشاء الحساب وتاريخ الطلب.
   // إن غاب أحدهما أو تعذّر قراءته، لا نستطيع أن نقول إن الطلب لهذا الحساب،
   // فنُخفِي رقم الطلب وحالته ومنتجاته (يبقى التاريخ والإجمالي فقط).
-  // النسخة السابقة كانت تفشل مفتوحة: `accountMs !== null && …` تعني أن غياب
-  // تاريخ الحساب يجعل كل الطلبات غير معتَّمة برقمها وحالتها وتفاصيلها.
   const ownershipKnown = accountMs !== null && createdAtMs !== null;
   const masked = !ownershipKnown || createdAtMs < accountMs;
   // الفاتورة تأتي من المستند نفسه الذي قرأه الاستعلام: لا قراءة إضافية للفتح.
@@ -226,7 +282,8 @@ function mapOrderRow(row, accountMs) {
     .filter((item) => item.title);
   const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
   return {
-    id: row.id,
+    // الصف المعتّم ما بياخدش معرّف المستند: المعرّف نفسه بيكشف رقم الطلب.
+    id: masked ? await maskedDisplayId(row.id) : row.id,
     orderNumber: masked ? null : orderNumber,
     createdAtMs,
     status: masked ? "" : String(data["Financial Status"] || ""),
@@ -239,6 +296,71 @@ function mapOrderRow(row, accountMs) {
     discount: masked ? 0 : number(data["Discount Amount"]),
     discountLabel: masked ? "" : String(data["Discount Label"] || ""),
   };
+}
+
+/** وصل صفوف الطلبين بلا تكرار: نفس المستند قد يظهر في القائمتين. */
+export function mergeOrderRows(primary = [], secondary = []) {
+  const seen = new Set(primary.map((row) => row.id));
+  return [...primary, ...secondary.filter((row) => !seen.has(row.id))];
+}
+
+/**
+ * طلبات حساب Google كصفوف عرض.
+ * `accountDateMs` بقى إلزاميًا في الاستخدام: أي طلب أقدم من إنشاء الحساب
+ * **لا يظهر** بعد الربط (نفس قاعدة restrict)، مش معتّمًا — مستبعدًا.
+ * طلب بلا تاريخ مقروء لا يمكن إثبات أنه بعد إنشاء الحساب، فيُستبعد كذلك.
+ */
+/** قراءة صفوف طلبات جوجل: مستند + صف عرضه، مرتّبة من الأحدث. */
+async function readSubOrders(sub, { accountDateMs = null, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
+  if (!sub) return [];
+  const rows = await store.query("Orders", {
+    filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }],
+    limit,
+  });
+  // نفس قواعد العرض (نوع الطلب + نافذة الستة أشهر + تاريخ مقروء). والطلب الأقدم
+  // من إنشاء الحساب **يظهر معتّمًا** عبر `mapOrderRow` — تاريخ وإجمالي فقط، بلا
+  // رقم ولا حالة ولا منتجات — بنفس شكل صفوف الهاتف المعتّمة (قرار ٢٠٢٦-١٢-٢٧).
+  const entries = await Promise.all(rows
+    .filter((row) => isWindowVisibleOrder(row, { now }))
+    .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs) })));
+  return entries.sort((a, b) => (b.mapped.createdAtMs || 0) - (a.mapped.createdAtMs || 0));
+}
+
+/**
+ * نفس الصفوف بصيغة آمنة لمكوّن العميل: الصف المعتّم بيوصله **التاريخ والإجمالي
+ * بس** — بلا مستند ولا رقم طلب ولا حالة ولا منتجات، ومعرّفه بصمة مش معرّف
+ * المستند (معرّف المستند مفتاح تتبع). التنضيف هنا على السيرفر لأن إخفاء الحقول
+ * في JSX مش إخفاء: البيانات بتكون وصلت المتصفح أصلًا.
+ */
+export async function subOrderDocs(sub, options = {}) {
+  const entries = await readSubOrders(sub, options);
+  return entries.map(({ row, mapped }) => (mapped.masked ? {
+    // `mapped.id` بصمة HMAC محسوبة أصلًا في `mapOrderRow`.
+    id: mapped.id,
+    masked: true,
+    total: mapped.total,
+    currency: mapped.currency,
+    createdAtMs: mapped.createdAtMs,
+    createdAtLabel: formatDate(mapped.createdAtMs),
+  } : {
+    id: row.id,
+    masked: false,
+    total: mapped.total,
+    currency: mapped.currency,
+    createdAtMs: mapped.createdAtMs,
+    createdAtLabel: formatDate(mapped.createdAtMs),
+    data: row.data,
+  }));
+}
+
+/**
+ * نفس الصفوف بصيغة العرض (رقم الطلب، الحالة، المنتجات، الإجمالي…) — للمراجعة
+ * وللأي مكان بيرسم من الصف الجاهز. صفحة الحساب بترسم من `subOrderDocs` لأنها
+ * محتاجة المستند نفسه (أسماء المنتجات ورابط «اطلبه مرة أخرى»).
+ */
+export async function subOrderRows(sub, options = {}) {
+  const entries = await readSubOrders(sub, options);
+  return entries.map(({ mapped }) => mapped);
 }
 
 /**
@@ -281,6 +403,47 @@ export async function listAccountOrders(options = {}) {
     console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_UNCAUGHT", code, detail }));
     return { orders: [], nextCursor: null, error: code, detail };
   }
+}
+
+/**
+ * كل طلبات الحساب المعروضة، لا الصفحة الأولى وحدها.
+ *
+ * `listAccountOrders` صفحتها ١٠ صفوف — صح لصفحة الطلبات اللي فيها «التالي»، لكن
+ * صفحة حساب جوجل تعرض قائمة واحدة، فقراءة صفحة واحدة تعني أن أي حساب له أكثر
+ * من عشرة طلبات يظهر ناقصًا. هنا نكمل الصفحات بالمؤشّر حتى ينتهي، بسقف صريح
+ * (`max`) حتى لا يتحول حساب ضخم لعشرات القراءات في زيارة واحدة.
+ *
+ * `capped` معناها «فيه طلبات بعد السقف»، مش «وصلنا للسقف»: عشان نفرّق بين
+ * حساب عنده ٢٠٠ بالظبط وحساب عنده ٢٠١، بنقرأ صفحة زيادة (حتى `max + pageSize`
+ * صف) وبعدها نقصّ عند `max`. صفحة زيادة واحدة على الأكثر، ومؤشّر
+ * `listAccountOrders` هو اللي بيقول إن فيه صفوف بعدها.
+ */
+export async function listAllAccountOrders({
+  phone, rawPhone = "", accountCreatedAt, accountDateMs, now = Date.now(),
+  max = ACCOUNT_ORDERS_LIST_MAX, pageSize = ACCOUNT_ORDERS_PAGE_SIZE, store = serverOrderStore,
+} = {}) {
+  const orders = [];
+  const seen = new Set();
+  let cursor = null;
+  let error = "";
+  // نقرأ لـ`max + pageSize` كحد أقصى: صفحة زيادة واحدة تكفي لمعرفة إن فيه
+  // طلبات بعد السقف، من غير ما نقرأ حسابًا ضخمًا كله.
+  const ceiling = max + Math.max(1, Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE);
+  const maxPages = Math.ceil(ceiling / Math.max(1, Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE)) + 2;
+  for (let page = 0; page < maxPages; page++) {
+    const result = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs, now, cursor, pageSize, store });
+    // خطأ بلا صفوف = لا قائمة أصلًا؛ خطأ مع صفوف = القائمة أولى (نفس سياسة الصفحة).
+    if (result.error && result.orders.length === 0) { error = result.error; break; }
+    for (const order of result.orders) {
+      if (seen.has(order.id)) continue;
+      seen.add(order.id);
+      orders.push(order);
+    }
+    if (!result.nextCursor) break;
+    cursor = result.nextCursor;
+    if (orders.length >= ceiling) break;
+  }
+  return { orders: orders.slice(0, max), error, capped: orders.length > max };
 }
 
 async function listAccountOrdersInner({
@@ -347,7 +510,7 @@ async function listAccountOrdersInner({
         .sort((a, b) => b.at - a.at);
       const shown = ordered.slice(0, size).map((entry) => entry.row);
       return {
-        orders: shown.map((row) => mapOrderRow(row, accountMs)),
+        orders: await Promise.all(shown.map((row) => mapOrderRow(row, accountMs))),
         nextCursor: null, fallback: true, error: failure, detail: failureDetail,
       };
     } catch (error) {
@@ -358,9 +521,10 @@ async function listAccountOrdersInner({
     }
   }
   // مسودات السلة تُستبعد قبل العرض: لا سلة متروكة ولا مسودة محوَّلة في حساب العميل.
-  const mapped = rows
+  // والطلب الأسبق من إنشاء الحساب يظهر معتّمًا (قرار ٢٠٢٦-١٢-٢٧)، مش مخفيًا.
+  const mapped = (await Promise.all(rows
     .filter(isCustomerVisibleOrder)
-    .map((row) => mapOrderRow(row, accountMs))
+    .map((row) => mapOrderRow(row, accountMs))))
     .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
   // المؤشّر من آخر سطر **قرأناه** لا آخر سطر عرضناه: الإخفاء يُسقط سطورًا من

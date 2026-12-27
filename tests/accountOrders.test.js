@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/googleServiceAccount", () => ({ getGoogleAccessToken: vi.fn() }));
 
+import { createHash } from "node:crypto";
 import {
   ACCOUNT_ORDERS_MAX_PAGE_SIZE,
+  maskedDisplayId,
   resolveAccountDateMs,
   ACCOUNT_ORDERS_PAGE_SIZE,
   ACCOUNT_ORDERS_WINDOW_DAYS,
@@ -33,6 +35,28 @@ function makeStore(rows, customer = null) {
 const row = (id, createdAt, extra = {}) => ({
   id,
   data: { "Created at": createdAt, "Financial Status": "paid", Total: 100, Currency: "EGP", "Order Number": 1852, ...extra },
+});
+
+describe("بصمة معرّف الصف المعتّم (HMAC-SHA256)", () => {
+  it("ثابتة لنفس المستند، ومختلفة لأي مستند تاني", async () => {
+    const first = await maskedDisplayId("WIND-1862ABCDEF12");
+    const again = await maskedDisplayId("WIND-1862ABCDEF12");
+    const other = await maskedDisplayId("WIND-1863ABCDEF12");
+    expect(first).toBe(again);
+    expect(other).not.toBe(first);
+    expect(first).toMatch(/^masked-[0-9a-f]{32}$/);
+  });
+
+  it("مش مشتقة من المعرّف من غير المفتاح", async () => {
+    const id = "WIND-1862ABCDEF12";
+    const masked = await maskedDisplayId(id);
+    // مش hash عادي على المعرّف الخام.
+    const plain = createHash("sha256").update(id).digest("hex").slice(0, 32);
+    expect(masked).not.toBe(`masked-${plain}`);
+    expect(masked).not.toContain(id);
+    expect(masked).not.toContain("1862");
+    expect(masked).not.toContain("WIND");
+  });
 });
 
 describe("parseOrderTime", () => {
@@ -102,8 +126,11 @@ describe("listAccountOrders", () => {
       row("AFTER", "2026-12-21 09:00:00", { "Order Number": 1852 }),
     ]);
     const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
-    const before = orders.find((o) => o.id === "BEFORE");
-    const after = orders.find((o) => o.id === "AFTER");
+    const before = orders.find((o) => o.masked);
+    const after = orders.find((o) => !o.masked);
+    // المعرّف نفسه ما بيتسرّبش: معرّف مستند الطلب مفتاح تتبع.
+    expect(before.id).toMatch(/^masked-/);
+    expect(before.id).not.toBe("BEFORE");
     expect(before.masked).toBe(true);
     expect(before.orderNumber).toBeNull();
     expect(before.status).toBe("");
@@ -187,7 +214,9 @@ describe("الترقيم (pagination) والمؤشّر", () => {
       phone: PHONE, accountCreatedAt: SINCE, now: NOW,
       store: makeStore([row("EDGE", new Date(start).toISOString()), row("OLD", new Date(start - 1).toISOString())]),
     });
-    expect(orders.map((o) => o.id)).toEqual(["EDGE"]);
+    // EDGE أقدم من تاريخ الحساب فيظهر معتّمًا، وOLD خارج النافذة فلا يظهر.
+    expect(orders).toHaveLength(1);
+    expect(orders[0].masked).toBe(true);
   });
 });
 
@@ -203,8 +232,10 @@ describe("الاحتياطي: الصفحة لا تسقط إن فشل الاست�
     const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store });
     expect(result.fallback).toBe(true);
     expect(result.nextCursor).toBeNull();
-    expect(result.orders.map((o) => o.id)).toEqual(["B", "A", "OLD"]);
-    expect(result.orders.find((o) => o.id === "OLD").masked).toBe(true);
+    // OLD أسبق من إنشاء الحساب: معتّم، ومعرّفه بصمة مش معرّف المستند.
+    expect(result.orders.map((o) => o.masked)).toEqual([false, false, true]);
+    expect(result.orders.slice(0, 2).map((o) => o.id)).toEqual(["B", "A"]);
+    expect(result.orders[2].id).toMatch(/^masked-/);
     // استعلام مرتّب واحد فشل، ثم قراءة بالهاتف وحدها لكل صيغة من صيغ الرقم.
     expect(store.query.mock.calls[1][1].orderBy).toBeUndefined();
     expect(store.query.mock.calls.filter(([, options]) => options?.orderBy).length).toBe(1);
@@ -294,7 +325,9 @@ describe("خطأ عادي بلا رمز: يُوصف ولا يضيع", () => {
       }),
     };
     const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
-    expect(result.orders[0]).toMatchObject({ id: "X", total: 0, currency: "EGP", status: "", orderNumber: null });
+    // بلا تاريخ حساب: الصف معتّم، فمعرّفه بصمة مش معرّف المستند.
+    expect(result.orders[0]).toMatchObject({ masked: true, total: 0, currency: "EGP", status: "", orderNumber: null });
+    expect(result.orders[0].id).toMatch(/^masked-/);
   });
 
   it("describeError يقصّ الرسالة ويضغطها في سطر واحد", () => {

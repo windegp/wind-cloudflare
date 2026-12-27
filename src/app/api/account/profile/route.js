@@ -11,7 +11,8 @@ export async function GET(request) {
   if (!session) return reply({ success: true, signedIn: false });
   try {
     return reply({ success: true, signedIn: true, profile: await readProfile(session) });
-  } catch {
+  } catch (error) {
+    if (error?.code === "link_unavailable") return reply({ success: false, error: "link_unavailable" }, 503);
     return reply({ success: false, error: "profile_unavailable" }, 503);
   }
 }
@@ -29,7 +30,9 @@ export async function PUT(request) {
   try {
     await saveProfile(session, fields);
     return reply({ success: true });
-  } catch {
+  } catch (error) {
+    // فشل قراءة الربط ≠ فشل حفظ عادي: نقول للعميل إن الحالة مجهولة، ومحفوظش شيء.
+    if (error?.code === "link_unavailable") return reply({ success: false, error: "link_unavailable" }, 503);
     return reply({ success: false, error: "not_saved" }, 503);
   }
 }

@@ -154,8 +154,8 @@ describe("الختم بلا تاريخ: لحظة الدخول فقط", () => {
     const before = await listAccountOrders({
       phone: PHONE, accountCreatedAt: new Date(Date.parse("2026-09-01T00:00:00")).toISOString(), now: NOW, store,
     });
-    expect(before.orders.find((order) => order.id === "B").masked).toBe(true);
-    expect(before.orders.find((order) => order.id === "A").masked).toBe(false);
+    expect(before.orders.filter((order) => order.masked)).toHaveLength(1);
+    expect(before.orders.find((order) => !order.masked).id).toBe("A");
 
     // الختم لا يستنتج تاريخًا من الطلبات: الطلبات كلها أقدم من لحظة الدخول،
     // فتبقى معتَّمة بعد الختم كما كانت قبله.
@@ -163,9 +163,11 @@ describe("الختم بلا تاريخ: لحظة الدخول فقط", () => {
     const stamped = store.docs.get(`Customers/${PHONE}`).data.accountCreatedAt;
     expect(stamped).toBe(new Date(NOW).toISOString());
     const after = await listAccountOrders({ phone: PHONE, accountCreatedAt: stamped, now: NOW, store });
-    expect(after.orders.map((order) => order.id)).toEqual(["A", "B"]);
+    expect(after.orders).toHaveLength(2);
     expect(after.orders.every((order) => order.masked === true)).toBe(true);
     expect(after.orders.every((order) => order.orderNumber === null)).toBe(true);
+    // معرّفات العرض بصمات: معرّف المستند مفتاح تتبع.
+    expect(after.orders.every((order) => /^masked-/.test(order.id))).toBe(true);
   });
 });
 

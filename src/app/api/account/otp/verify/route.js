@@ -105,6 +105,8 @@ export async function POST(request) {
 
   await deleteOtpRecord(phone).catch(() => {});
 
+  // مفيش ربط تلقائي عند التحقق: الكود بيفتح جلسة رقم عادية بس.
+  // الربط بيحصل بطلب صريح من /api/account/link بعد مراجعة.
   const sessionId = newSessionId();
   const sessionExpiresAt = now + SESSION_TTL_MS;
   const stored = await writeSession(sessionId, {
