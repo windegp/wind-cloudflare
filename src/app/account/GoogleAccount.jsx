@@ -3,6 +3,7 @@
 // حساب عميل جوجل: فورم «بياناتك» حتى تكتمل، ثم صفحة «حسابي» بملخص.
 import React, { useState } from "react";
 import { EGYPT_GOVERNORATES } from "@/lib/governorates";
+import GoogleSignInButton from "./login/GoogleSignInButton";
 
 const card = "rounded-2xl border border-[#E5E7EB] bg-white p-4";
 const input = "mt-1 h-[46px] w-full rounded-[10px] border border-[#D9D9D9] bg-white px-3 text-[14px] outline-none focus:border-[#1D4ED8] read-only:bg-[#F6F7F9]";
@@ -11,14 +12,67 @@ const secondary = "flex min-h-[48px] w-full items-center justify-center rounded-
 const COMPLETION = ["firstName", "phone", "governorate", "city", "address", "birthdate"];
 const STATUS = { fulfilled: "تم الشحن", shipped: "تم الشحن", prepared: "جاهز للشحن", delivered: "تم التسليم", returned: "مرتجع", cancelled: "ملغي" };
 const statusLabel = (data) => STATUS[String(data["Fulfillment Status"] || "").toLowerCase()] || "قيد التجهيز";
+const LINK_MESSAGES = {
+  invalid_phone: "رقم الهاتف غير صحيح.",
+  code_expired: "انتهت صلاحية الكود، اطلب كودًا جديدًا.",
+  invalid_code: "الكود غير صحيح.",
+  too_many_attempts: "تجاوزت عدد المحاولات، حاول بعد قليل.",
+  resend_wait: "انتظر قليلًا قبل طلب كود جديد.",
+  phone_linked_elsewhere: "هذا الرقم مرتبط بحساب Google آخر. سجّل الدخول بالرقم نفسه للوصول إليه.",
+  phone_taken: "هذا الرقم مرتبط بحساب Google آخر بالفعل.",
+  google_taken: "حساب Google هذا مرتبط برقم آخر بالفعل.",
+  invalid_link: "تعذّر التحقق من الحسابين. أعد المحاولة.",
+  link_from_phone_required: "الربط يبدأ من حساب رقم الهاتف.",
+  signed_out: "انتهت الجلسة. سجّل الدخول من جديد.",
+  link_failed: "تعذّر ربط الحسابين الآن، حاول مرة أخرى.",
+  link_conflict: "تعذّر ربط الحسابين الآن، حاول مرة أخرى.",
+  review_changed: "الأرقام اتغيرت بعد المراجعة. راجع الأرقام الجديدة ثم أكّد من جديد.",
+  orders_unavailable: "تعذّر قراءة طلباتك الآن، فمش هنعرض المراجعة ولا نربط الحسابين. حاول بعد قليل.",
+  link_state_unavailable: "تعذّر التحقق من حالة ربط الحسابين الآن، حدّث الصفحة وحاول بعد قليل.",
+  link_unavailable: "تعذّر التحقق من حالة ربط الحسابين، فلم يُحفظ شيء. حاول مرة أخرى بعد قليل.",
+  google_failed: "تعذّر تسجيل الدخول بـ Google، حاول مرة أخرى.",
+  default: "تعذّر إتمام العملية، حاول مرة أخرى.",
+};
+
+// قائمة طلبات حساب جوجل بعد الربط: صف أقدم من إنشاء الحساب يظهر معتّمًا
+// (تاريخ وإجمالي فقط، بلا رقم ولا حالة ولا منتجات)، والأحدث يظهر كاملًا.
+export function GoogleOrders({ orders = [] }) {
+  return orders.map((order) => (order.masked ? (
+    <div key={order.id} className="flex justify-between border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
+      <span>طلب سابق على حسابك{order.createdAtLabel ? ` · ${order.createdAtLabel}` : ""}</span>
+      <span className="font-bold">{order.total} ج.م</span>
+    </div>
+  ) : (
+    <details key={order.id} className="border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
+      <summary className="flex min-h-[32px] cursor-pointer items-center justify-between gap-3">
+        <span>طلب #{order.data["Order Number"] || order.id} · {statusLabel(order.data)}</span>
+        <span className="font-bold">{order.data.Total} ج.م</span>
+      </summary>
+      <ul className="mt-2 space-y-2">
+        {(order.data.lineItems || []).map((item, index) => (
+          <li key={index} className="flex items-center justify-between gap-3">
+            <span>{item.title || item.name} × {item.quantity || 1}</span>
+            {item.productId && <a className="shrink-0 py-2 text-[#1D4ED8] underline" href={`/products/${encodeURIComponent(item.productId)}`}>اطلبه مرة أخرى</a>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-[12px] text-[#6B7280]">الشحن: {order.data.Shipping || 0} ج.م</p>
+    </details>
+  )));
+}
 
 function Field({ label, ...props }) {
   return <label className="block text-[13px] font-semibold">{label}<input {...props} className={input} /></label>;
 }
 
 // byPhone: الرقم مؤكَّد ومعروض مخفيًا، والإيميل يكتبه العميل، وقائمة طلباته تعرضها الصفحة.
-export default function GoogleAccount({ initial, email, fallbackName = "", orders = [], logout, byPhone = false }) {
+export default function GoogleAccount({ initial, email, fallbackName = "", orders = [], phoneOrders = [], link = { linked: false, phoneMasked: "" }, logout, byPhone = false }) {
   const [values, setValues] = useState(initial);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState("");
+  const [linkReview, setLinkReview] = useState(null);
+  const [linkCredential, setLinkCredential] = useState("");
   const [view, setView] = useState(initial.phone && initial.address ? "home" : "edit");
   const [showOrders, setShowOrders] = useState(false);
   const [error, setError] = useState("");
@@ -40,11 +94,65 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
       const result = await response.json().catch(() => ({}));
       if (response.ok) setView("home");
+      else if (result.error === "link_unavailable") setError(LINK_MESSAGES.link_unavailable);
       else setError(result.error === "invalid_fields" ? "يرجى التأكد من رقم الهاتف والبريد الإلكتروني." : "تعذّر الحفظ، يرجى المحاولة مرة أخرى.");
     } catch {
       setError("تعذّر الحفظ، يرجى المحاولة مرة أخرى.");
     }
     setBusy(false);
+  }
+
+  // خطوة المراجعة: توكن جوجل يثبت ملكية الحساب، والرد يعرض أرقام ما سيظهر فعلًا.
+  async function reviewLink(credential) {
+    setLinkError("");
+    setLinkBusy(true);
+    try {
+      const response = await fetch("/api/account/link", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential }) });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result?.success && result.review) {
+        setLinkReview({ ...result.review, email: result.email || "" });
+        setLinkCredential(credential);
+      } else {
+        setLinkError(LINK_MESSAGES[result?.error] || LINK_MESSAGES.default);
+      }
+    } catch {
+      setLinkError(LINK_MESSAGES.default);
+    }
+    setLinkBusy(false);
+  }
+
+  // التأكيد وحده هو اللي بينفّذ الربط.
+  async function confirmLink() {
+    if (!linkCredential) return;
+    setLinkError("");
+    setLinkBusy(true);
+    try {
+      const response = await fetch("/api/account/link", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: linkCredential, confirm: true, expected: linkReview?.fingerprint || "" }) });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result?.success && result.linked) { window.location.reload(); return; }
+      // الأرقام اتغيرت بين المراجعة والتأكيد: نعرض المراجعة الجديدة ونطلب تأكيدًا
+      // جديدًا — ولا ربط على أرقام قديمة.
+      if (result?.error === "review_changed" && result.review) {
+        setLinkReview({ ...result.review, email: linkReview?.email || "" });
+        setLinkError(LINK_MESSAGES.review_changed);
+        setLinkBusy(false);
+        return;
+      }
+      setLinkError(LINK_MESSAGES[result?.error] || LINK_MESSAGES.default);
+    } catch {
+      setLinkError(LINK_MESSAGES.default);
+    }
+    setLinkBusy(false);
+  }
+
+  // بدء الربط ممنوع لو حالة الربط مجهولة: الحالة الغلط هنا معناها كتابة في
+  // الملف الغلط. اللوحة بتفتح على رسالة الخطأ بس.
+  function openLinkPanel() {
+    setLinkError(link.unavailable ? LINK_MESSAGES.link_state_unavailable : "");
+    setLinkOpen(true);
   }
 
   if (view === "edit") {
@@ -54,6 +162,12 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
           <h1 className="text-[24px] font-bold">بياناتك</h1>
           <p className="mt-1 text-[14px] leading-7 text-[#545454]">تكتبها مرة واحدة، وتُملأ تلقائيًا في كل طلب.</p>
         </div>
+        {/* الحالة المجهولة بتظهر هنا كمان: الفورم هو أول شاشة لما الملف ما يتقراش. */}
+        {link.unavailable && (
+          <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">
+            {LINK_MESSAGES.link_state_unavailable}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="الاسم الأول" autoComplete="given-name" required {...bind("firstName")} />
           <Field label="اسم العائلة" autoComplete="family-name" {...bind("lastName")} />
@@ -88,11 +202,16 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
   }
 
   const last = orders[0];
-  const row = (label, hint, onClick) => (
+  // disabled: سطر للعرض فقط — بلا زر ولا مسار يبدأ أي إجراء (حالة الربط المجهولة).
+  const row = (label, hint, onClick, { disabled = false } = {}) => (disabled ? (
+    <div className="flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-[#EEE] text-[15px]">
+      <span>{label}</span><span className="text-[13px] text-[#6B7280]">{hint}</span>
+    </div>
+  ) : (
     <button type="button" onClick={onClick} className="flex min-h-[48px] w-full items-center justify-between gap-3 border-b border-[#EEE] text-[15px]">
       <span>{label}</span><span className="text-[13px] text-[#6B7280]">{hint}</span>
     </button>
-  );
+  ));
 
   return (
     <div className="space-y-4">
@@ -126,27 +245,91 @@ export default function GoogleAccount({ initial, email, fallbackName = "", order
           <a href="/collections/shop-all" className={primary}>ابدأ التسوق</a>
         </div>
       )}
+      {(linkOpen || link.unavailable) && (
+        <div className={`${card} space-y-3`}>
+          {link.unavailable ? (
+            <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">
+              {LINK_MESSAGES.link_state_unavailable}
+            </p>
+          ) : link.linked ? (
+            <>
+              <p className="text-[14px] leading-7 text-[#545454]">
+                {byPhone
+                  ? "حسابك مرتبط بحساب Google، وتظهر طلبات الحسابين معًا في هذه الصفحة."
+                  : `رقم الهاتف المؤكد ${link.phoneMasked} مرتبط بحسابك، وتظهر طلباته هنا.`}
+              </p>
+              <button type="button" onClick={() => setLinkOpen(false)} className={secondary}>إغلاق</button>
+            </>
+          ) : !byPhone ? (
+            <>
+              <p className="text-[14px] leading-7 text-[#545454]">
+                الربط يبدأ من حساب رقم الهاتف: ادخل برقمك أولًا، وبعدها اربط حساب Google من هناك.
+              </p>
+              <button type="button" onClick={() => setLinkOpen(false)} className={secondary}>إغلاق</button>
+            </>
+          ) : linkReview ? (
+            <>
+              <p className="text-[14px] leading-7 text-[#545454]">
+                راجع قبل التأكيد. دي الأرقام اللي هتظهر في قائمة طلباتك بعد الربط.
+              </p>
+              <dl className="divide-y divide-[#EEE] rounded-xl border border-[#E5E7EB] text-[13px]">
+                <div className="flex justify-between px-3 py-2">
+                  <dt>طلبات حساب الرقم</dt>
+                  <dd className="font-bold">
+                    {linkReview.phoneOrders}{linkReview.phoneMasked ? ` — منها ${linkReview.phoneMasked} معتمة` : ""}
+                  </dd>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <dt>طلبات حساب Google{linkReview.email ? ` (${linkReview.email})` : ""}</dt>
+                  <dd className="font-bold">
+                    {linkReview.googleOrders}{linkReview.googleMasked ? ` — منها ${linkReview.googleMasked} معتمة` : ""}
+                  </dd>
+                </div>
+                <div className="flex justify-between px-3 py-2"><dt>طلبات مكرّرة في الحسابين</dt><dd className="font-bold">{linkReview.duplicates}</dd></div>
+                <div className="flex justify-between bg-[#F9FAFB] px-3 py-2"><dt className="font-bold">الإجمالي بعد الربط</dt><dd className="font-bold">{linkReview.total}</dd></div>
+              </dl>
+              {(linkReview.phoneMasked > 0 || linkReview.googleMasked > 0) && (
+                <p className="text-[12px] leading-6 text-[#8A8078]">
+                  الطلبات المعتمة هي اللي سبقت إنشاء حسابك: تظهر بتاريخها وإجماليها، بلا رقم طلب ولا حالة، وتبقى كذلك بعد الربط.
+                </p>
+              )}
+              {linkReview.capped && (
+                <p className="text-[12px] leading-6 text-[#8A8078]">
+                  الحساب فيه طلبات أكثر من ٢٠٠ في آخر ستة أشهر: الأرقام فوق محسوبة على أول ٢٠٠ طلب، والزيادة مش داخلة في العدّ.
+                </p>
+              )}
+              {linkError && <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">{linkError}</p>}
+              <button type="button" onClick={confirmLink} disabled={linkBusy} className={primary}>
+                {linkBusy ? "جارٍ الربط…" : "تأكيد الربط"}
+              </button>
+              <button type="button" disabled={linkBusy} onClick={() => { setLinkReview(null); setLinkCredential(""); }} className={secondary}>إلغاء</button>
+            </>
+          ) : (
+            <>
+              <p className="text-[14px] leading-7 text-[#545454]">
+                اربط حسابك بحساب Google لتظهر طلبات الحسابين في مكان واحد. مش هيتغيّر أي شيء قبل ما تأكّد.
+              </p>
+              {linkError && <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">{linkError}</p>}
+              <GoogleSignInButton onCredential={reviewLink} />
+              <button type="button" onClick={() => setLinkOpen(false)} className={secondary}>إلغاء</button>
+            </>
+          )}
+        </div>
+      )}
       <div>
-        {!byPhone && row("طلباتي", orders.length ? `${orders.length}` : "لا توجد", () => setShowOrders(!showOrders))}
-        {showOrders && orders.map(({ id, data }) => (
-          <details key={id} className="border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
-            <summary className="flex min-h-[32px] cursor-pointer items-center justify-between gap-3">
-              <span>طلب #{data["Order Number"] || id} · {statusLabel(data)}</span><span className="font-bold">{data.Total} ج.م</span>
-            </summary>
-            <ul className="mt-2 space-y-2">
-              {(data.lineItems || []).map((item, index) => (
-                <li key={index} className="flex items-center justify-between gap-3">
-                  <span>{item.title || item.name} × {item.quantity || 1}</span>
-                  {item.productId && <a className="shrink-0 py-2 text-[#1D4ED8] underline" href={`/products/${encodeURIComponent(item.productId)}`}>اطلبه مرة أخرى</a>}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-1 text-[12px] text-[#6B7280]">الشحن: {data.Shipping || 0} ج.م</p>
-          </details>
+        {!byPhone && row("طلباتي", orders.length + phoneOrders.length ? `${orders.length + phoneOrders.length}` : "لا توجد", () => setShowOrders(!showOrders))}
+        {showOrders && <GoogleOrders orders={orders} />}
+        {showOrders && phoneOrders.map((order) => (
+          <div key={order.id} className="flex justify-between border-b border-[#EEE] bg-[#F9FAFB] px-3 py-2 text-[13px]">
+            <span>{order.masked ? "طلب مرتبط برقمك المؤكد" : `طلب #${order.orderNumber}`}</span>
+            <span className="font-bold">{order.total} ج.م</span>
+          </div>
         ))}
         {row("عنواني", values.address ? values.governorate : "أضف عنوانك", () => setView("edit"))}
         {row("بياناتي", fullName, () => setView("edit"))}
-        {!byPhone && <div className="flex min-h-[48px] items-center justify-between border-b border-[#EEE] text-[15px]"><span>الدخول بـ Google</span><span className="text-[13px] text-[#6B7280]">مربوط</span></div>}
+        {byPhone
+          ? row("ربط حساب Google", link.unavailable ? "تعذّر التحقق" : link.linked ? "مربوط" : "غير مربوط", openLinkPanel, { disabled: Boolean(link.unavailable) })
+          : row("رقم الهاتف المؤكد", link.unavailable ? "تعذّر التحقق" : link.linked ? link.phoneMasked : "غير مربوط", openLinkPanel, { disabled: Boolean(link.unavailable) })}
         {row("رسائل العروض", values.offers === "yes" ? "واتساب" : "غير مفعّلة", () => setView("edit"))}
         <div className="pt-4">{logout}</div>
       </div>

@@ -17,7 +17,8 @@ import { redirect } from "next/navigation";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { listAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs } from "@/lib/accountOrders";
+import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
+import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
 import RevokeAllSessionsButton from "./RevokeAllSessionsButton";
 import OrderDetails from "@/app/account/OrderDetails";
@@ -57,26 +58,62 @@ export default async function AccountPage({ searchParams }) {
   const session = await readAccountSession();
   if (!session) redirect("/account/login");
 
-  // حساب جوجل: بلا رقم، فلا تُقرأ أي طلبات برقم (استعلام برقم فارغ خطر).
+  // حساب جوجل: لا تُقرأ أي طلبات برقم إلا بعد ربط رقم مؤكد بكود واتساب.
   if (session.data?.googleSub) {
     const account = { method: "google", sub: session.data.googleSub, email: session.data.email };
     let profile = {};
     let orders = [];
+    let phoneOrders = [];
+    let link = { linked: false, phoneMasked: "" };
     try {
       profile = await readProfile(account);
-      orders = await listGoogleOrders(account.sub);
-    } catch (_) { /* تعذّر القراءة: نعرض الحساب بدونها */ }
+      const identity = await readAccountLink({ googleSub: account.sub });
+      if (identity.linked && identity.phone) {
+        // الرقم الكامل لا يخرج للمتصفح: العرض مُقنَّع، والقراءة بالسيرفر.
+        link = { linked: true, phoneMasked: maskPhone(identity.phone) };
+        const accountDate = await resolveAccountDateMs(identity.phone);
+        // طلبات جوجل بعد الربط بنفس قواعد العرض — لا قراءة خام: الأقدم من
+        // إنشاء حساب الهاتف يظهر معتّمًا (تاريخ وإجمالي، بلا رقم/حالة/منتجات).
+        orders = await subOrderDocs(account.sub, { accountDateMs: accountDate.ms });
+        // طلبات الرقم المؤكد تبقى تحت قواعد الإخفاء نفسها (accountOrders)،
+        // وكل الصفحات لا الأولى وحدها: صفحة جوجل بتعرض قائمة واحدة.
+        const page = await listAllAccountOrders({
+          phone: identity.phone, accountDateMs: accountDate.ms, max: ACCOUNT_ORDERS_LIST_MAX,
+        });
+        phoneOrders = mergeOrderRows(orders, page.orders).slice(orders.length);
+      } else if (identity.status === "unavailable") {
+        // قراءة الربط فشلت: ممنوع نرجّع لقراءة خام (ممكن يكون الحساب مربوط
+        // فعلًا فنكشف طلباته)، وممنوع نقول «غير مربوط» — الحالة مجهولة.
+        orders = [];
+        link = { linked: false, phoneMasked: "", unavailable: true };
+      } else {
+        // قبل الربط فعلًا: سلوك main كما هو (قراءة خام، بلا قواعد الإخفاء).
+        orders = await listGoogleOrders(account.sub);
+      }
+    } catch (error) {
+      // `readProfile` نفسها بتقرأ الربط وترمي `link_unavailable` لما تفشل —
+      // والحالة دي مجهولة، مش «غير مربوط»: لا قراءة خام ولا بدء ربط.
+      if (error?.code === "link_unavailable") {
+        orders = [];
+        link = { linked: false, phoneMasked: "", unavailable: true };
+      }
+      /* تعذّر القراءة: نعرض الحساب بدونها */
+    }
     return (
       <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
         <GoogleAccount initial={profile} email={account.email} fallbackName={session.data.name}
-          orders={orders} logout={<LogoutButton />} />
+          orders={orders} phoneOrders={phoneOrders} link={link} logout={<LogoutButton />} />
       </main>
     );
   }
 
   const phone = String(session.data?.phone || "");
   let profile = {};
-  try { profile = await readProfile({ method: "phone", phone }); } catch (_) { /* نعرض الفورم فارغًا */ }
+  // `readProfile` بترمي `link_unavailable` لما تفشل قراءة الربط: الحالة تبقى
+  // مجهولة على الصفحة، مش «غير مربوط».
+  let profileLinkUnavailable = false;
+  try { profile = await readProfile({ method: "phone", phone }); }
+  catch (error) { if (error?.code === "link_unavailable") profileLinkUnavailable = true; }
   const params = (await searchParams) || {};
   const cursor = decodeCursor(params.cursor);
   // صفحة الحساب لا تسقط بسبب قراءة: أي فشل في القائمة يُعرض كتنبيه، لا كخطأ ٥٠٠.
@@ -112,11 +149,29 @@ export default async function AccountPage({ searchParams }) {
   const showReadError = Boolean(ordersError) && orders.length === 0;
   if (ordersError) console.error(JSON.stringify({ event: "ACCOUNT_ORDERS_READ_ERROR", code: ordersError }));
 
+  // الربط: طلبات حساب جوجل المرتبط تُضاف بلا تكرار — نفس المستند قد يحمل
+  // الـsub والرقم معًا. تعتيم طلبات الرقم لا يتغير.
+  let link = { linked: false, phoneMasked: "" };
+  let linkedOrders = [];
+  try {
+    const identity = await readAccountLink({ phone });
+    if (profileLinkUnavailable || identity.status === "unavailable") {
+      // الحالة مجهولة: تظهر «تعذّر التحقق»، ومش «غير مربوط».
+      link = { linked: false, phoneMasked: "", unavailable: true };
+    } else if (identity.googleSub) {
+      link = { linked: true, phoneMasked: maskPhone(phone) };
+      const seen = new Set(orders.map((order) => order.id));
+      // نفس قاعدة restrict: أي طلب أقدم من إنشاء الحساب لا يظهر بعد الربط.
+      linkedOrders = (await subOrderRows(identity.googleSub, { accountDateMs: accountDate.ms }))
+        .filter((order) => !seen.has(order.id));
+    }
+  } catch (_) { /* تعذّر قراءة الربط: تبقى الصفحة كما هي */ }
+
   return (
     <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
       <h1 className="sr-only">حسابي</h1>
       {/* الرقم لا يُرسل للمتصفح كاملًا. */}
-      <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} />
+      <GoogleAccount byPhone initial={{ ...profile, phone: maskPhone(phone) }} link={link} />
 
       <section className="mt-8">
         <h2 className="text-lg font-bold text-[#1A1A1A]">طلباتي</h2>
@@ -135,6 +190,16 @@ export default async function AccountPage({ searchParams }) {
             ))}
           </ul>
         )}
+        {linkedOrders.length ? (
+          <>
+            <h3 className="mt-6 text-[15px] font-bold text-[#1A1A1A]">طلبات حساب Google المرتبط</h3>
+            <ul className="mt-3 divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
+              {linkedOrders.map((order) => (
+                <OrderDetails key={order.id} order={order} />
+              ))}
+            </ul>
+          </>
+        ) : null}
         {nextCursor ? (
           <div className="mt-4 text-center">
             <a

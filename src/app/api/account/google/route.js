@@ -26,6 +26,8 @@ export async function POST(request) {
 
   try {
     const now = Date.now();
+    // مفيش ربط تلقائي: تسجيل الدخول بجوجل ما بيربطش أي رقم. الربط بطلب صريح
+    // من /api/account/link بعد شاشة مراجعة (والمسار ده ما بيعملش أي كتابة ربط).
     const sessionId = newSessionId();
     const stored = await writeSession(sessionId, {
       method: "google", googleSub: profile.sub, email: profile.email, name: profile.name,

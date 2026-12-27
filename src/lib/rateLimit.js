@@ -116,6 +116,13 @@ const RATE_LIMITS = {
     blockDuration: 3600
   },
 
+  // ربط حساب Google بحساب الرقم: مراجعة قراءة فقط ثم كتابة واحدة عند التأكيد.
+  ACCOUNT_LINK: {
+    requests: 10,
+    window: 600,
+    blockDuration: 600
+  },
+
   TRACK_ORDER: {
     requests: 8,
     window: 300,
