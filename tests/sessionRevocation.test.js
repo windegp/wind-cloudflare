@@ -1,9 +1,17 @@
 // إبطال كل جلسات الحساب — من غير هجرة ومن غير مسّ ببيانات العملاء.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ store: null, sameOrigin: vi.fn(() => true), googleProfile: vi.fn() }));
-vi.mock("@/lib/apiGuards", () => ({ isSameOrigin: h.sameOrigin, enforceRateLimit: async () => null }));
-vi.mock("@/lib/rateLimit", () => ({ getClientIP: () => "1.2.3.4" }));
+const h = vi.hoisted(() => ({
+  store: null, sameOrigin: vi.fn(() => true), googleProfile: vi.fn(),
+  ipLimit: vi.fn(() => null), checkLimit: vi.fn(async () => ({ allowed: true, resetTime: 0 })),
+}));
+vi.mock("@/lib/apiGuards", () => ({ isSameOrigin: h.sameOrigin, enforceRateLimit: (...a) => h.ipLimit(...a) }));
+vi.mock("@/lib/rateLimit", () => ({
+  getClientIP: () => "1.2.3.4",
+  checkRateLimit: (...a) => h.checkLimit(...a),
+  createRateLimitResponse: (resetTime) => new Response(JSON.stringify({ error: "too_many_requests" }),
+    { status: 429, headers: { "x-reset": String(resetTime || 0) } }),
+}));
 vi.mock("@/lib/firestoreAdmin", () => ({ firestoreAdminDelete: async (c, id) => { h.store.docs.delete(`${c}/${id}`); } }));
 vi.mock("@/lib/googleIdToken", () => ({ verifyGoogleIdToken: h.googleProfile, GOOGLE_CLIENT_ID: "x" }));
 vi.mock("@/lib/serverOrderStore", () => ({
@@ -47,6 +55,8 @@ beforeEach(() => {
   process.env.OTP_HASH_SECRET = OTP_SECRET;
   h.sameOrigin.mockReturnValue(true);
   h.googleProfile.mockReset();
+  h.ipLimit.mockReset().mockReturnValue(null);
+  h.checkLimit.mockReset().mockResolvedValue({ allowed: true, resetTime: 0 });
   docs = new Map(); versions = new Map(); serial = 0;
   store = {
     docs,
@@ -238,6 +248,33 @@ describe("٤) مسار الإبطال يتحقق من صلاحية الجلسة"
     expect(await response.json()).toMatchObject({ revoked: 0 });
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(get(PHONE_IDENTITY_COLLECTION, PHONE)[SESSION_EPOCH_FIELD]).toBe(0);
+  });
+
+  it("تجاوز حد الـIP: 429 ومفيش bump", async () => {
+    put(PHONE_IDENTITY_COLLECTION, PHONE, { [SESSION_EPOCH_FIELD]: 0 });
+    await writeSession(SID, { phone: PHONE, ...ALIVE() });
+    h.ipLimit.mockReturnValue(new Response(JSON.stringify({ error: "too_many_requests" }), { status: 429 }));
+    const response = await revokeAll(await cookieRequest(SID));
+    expect(response.status).toBe(429);
+    expect(get(PHONE_IDENTITY_COLLECTION, PHONE)[SESSION_EPOCH_FIELD]).toBe(0);
+    expect(h.ipLimit).toHaveBeenCalledWith(expect.anything(), "ACCOUNT_SESSIONS_REVOKE");
+  });
+
+  it("تجاوز حد الهوية: 429 ومفيش bump", async () => {
+    put(PHONE_IDENTITY_COLLECTION, PHONE, { [SESSION_EPOCH_FIELD]: 0 });
+    await writeSession(SID, { phone: PHONE, ...ALIVE() });
+    h.checkLimit.mockResolvedValue({ allowed: false, resetTime: 1900000000 });
+    const response = await revokeAll(await cookieRequest(SID));
+    expect(response.status).toBe(429);
+    expect(get(PHONE_IDENTITY_COLLECTION, PHONE)[SESSION_EPOCH_FIELD]).toBe(0);
+    expect(h.checkLimit).toHaveBeenCalledWith(`account:${PHONE_IDENTITY_COLLECTION}:${PHONE}`, "ACCOUNT_SESSIONS_REVOKE");
+  });
+
+  it("داخل الحد: يمر ويبطل", async () => {
+    put(PHONE_IDENTITY_COLLECTION, PHONE, { [SESSION_EPOCH_FIELD]: 0 });
+    await writeSession(SID, { phone: PHONE, ...ALIVE() });
+    expect((await revokeAll(await cookieRequest(SID))).status).toBe(200);
+    expect(get(PHONE_IDENTITY_COLLECTION, PHONE)[SESSION_EPOCH_FIELD]).toBe(1);
   });
 
   it("same-origin مرفوض: 403", async () => {

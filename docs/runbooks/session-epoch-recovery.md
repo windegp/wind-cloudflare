@@ -54,9 +54,17 @@ WindAccountGoogle/<sub>       → sessionsEpoch: MAX + 1
 **ممنوع:** حذف الحقل، أو `0`، أو أي رقم أقل من أو يساوي `MAX`، أو تعديل
 `sessionsEpoch` على مستندات الجلسات نفسها (ده بيخلي جلسة قديمة تتطابق بالغلط).
 
-الكتابة دي بتتم بـService Account (Console أو سكربت إداري)، **مش** من المتصفح:
-قواعد Firestore بتمنع العميل من الكتابة على `WindAccountPhone` و`WindAccountGoogle`
+**مين بيكتب:** أي كتابة هنا بتحصل بصلاحيات خادمية، **مش** من المتصفح — قواعد
+Firestore بتمنع العميل من الكتابة على `WindAccountPhone` و`WindAccountGoogle`
 (المنع الافتراضي في `firestore.rules`)، وكذلك `WindAccountSessions`.
+
+| الطريقة | الهوية اللي بتكتب |
+|---|---|
+| تعديل يدوي من Firestore Console | **صلاحيات حسابك في IAM** — يعني اليوزر اللي داخل بيه Console لازم يكون عنده صلاحية كتابة على Firestore (مثل `roles/datastore.user` أو Owner). مفيش Service Account هنا؛ الكتابة بتتسجل باسمك في Audit Log |
+| سكربت إداري | **Service Account** بصلاحية `roles/datastore.user` (نفس `serverOrderStore`)، ومفتاحه ما يتحطش في الريبو ولا في أي لوج |
+
+اختار الطريقة اللي عندك، لكن سجّل في التذكرة: **مين كتب**، والقيمة القديمة،
+والقيمة الجديدة، ووقت الكتابة.
 
 ## ٤) التحقق بعد الإصلاح
 
