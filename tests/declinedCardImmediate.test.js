@@ -54,12 +54,12 @@ describe("رفض البطاقة", () => {
     await webhook("FAILURE", 1);
     await run("card");
     expect(attempt().cardDeclinedAt).toBe("");
-    await expect(run("cod")).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    await expect(run("card")).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
   });
 
-  it("بلا إشعار يبقى السؤال كما هو", async () => {
+  it("بلا إشعار: الكارت الثاني ينتظر، وCOD يمر", async () => {
     await run("card");
-    await expect(run("cod")).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
-    expect(lookup).toHaveBeenCalledTimes(1);
+    await expect(run("card")).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_PENDING" });
+    expect(await run("cod")).toMatchObject({ status: "confirmed" });
   });
 });
