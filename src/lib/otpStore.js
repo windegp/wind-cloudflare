@@ -15,6 +15,7 @@
 
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
 import { firestoreAdminDelete } from "@/lib/firestoreAdmin";
+import { sessionEpochMatches, stampEpochForSession, SESSION_EPOCH_FIELD } from "@/lib/sessionEpoch";
 
 export const OTP_COLLECTION = "WindAccountOtp";
 export const SESSION_COLLECTION = "WindAccountSessions";
@@ -91,27 +92,58 @@ export async function deleteOtpRecord(phone) {
 
 // ── الجلسات ──────────────────────────────────────────────────
 
-/** إنشاء جلسة. true لو اتحفظت. */
-export async function writeSession(sessionId, data, { store = serverOrderStore } = {}) {
+/**
+ * إنشاء جلسة. true لو اتحفظت.
+ * الجلسة الجديدة بتتختم بإصدار هويتها الحالي — ودي النقطة اللي بتخلي الدخول
+ * شغّال بعد أي إبطال. وإعادة القراءة بعد الإنشاء بتقفل سباق الإبطال.
+ *
+ * الضمان الفعلي (مقصود وموثَّق هنا): الإبطال سلطة **وقت الاستخدام**، مش وقت
+ * الدخول. لو إبطال وقع بعد إعادة القراءة الأخيرة وقبل ما المتصفح يستخدم
+ * الكوكي، الجلسة ممكن تُصدَر — لكن أول طلب بها يمر على `readSession` فيلقاها
+ * بإصدار قديم ويرفضها فورًا. يعني أسوأ حالة هي كوكي ميتة عند العميل، لا وصول
+ * غير مصرّح به. إغلاق النافذة تمامًا يحتاج معاملة (transaction) بتقرأ مستند
+ * الهوية وتكتب الجلسة في نفس اللحظة — مذكورة في `docs/runbooks/session-epoch-recovery.md`
+ * كخيار أقوى، ومش منفَّذة هنا لأنها تضيف معاملة Firestore لكل دخول.
+ */
+export async function writeSession(sessionId, data, { store = serverOrderStore, attempts = 3 } = {}) {
   if (!sessionId) return false;
-  try {
-    await store.commit([{
-      collection: SESSION_COLLECTION,
-      id: sessionId,
-      create: true,
-      data,
-    }]);
-    return true;
-  } catch (error) {
-    if (isConflict(error)) return false;
-    throw error;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const epoch = await stampEpochForSession(data, { store });
+    // هوية بإصدار تالف: ما ينفعش تُنشأ جلسة أصلًا.
+    if (epoch === null) return false;
+    try {
+      await store.commit([{
+        collection: SESSION_COLLECTION,
+        id: sessionId,
+        create: true,
+        data: { ...data, [SESSION_EPOCH_FIELD]: epoch },
+      }]);
+    } catch (error) {
+      if (isConflict(error)) return false;
+      throw error;
+    }
+    // سباق: إبطال ممكن يرفع الإصدار بين القراءة والإنشاء، فالجلسة تتولد ميتة.
+    // نعيد قراءة الإصدار بعد الإنشاء؛ لو اتغير نمسح الجلسة ونعيد المحاولة.
+    const after = await stampEpochForSession(data, { store });
+    if (after === epoch) return true;
+    await firestoreAdminDelete(SESSION_COLLECTION, sessionId).catch(() => {});
+    if (after === null) return false;
   }
+  // الإصدار لسه بيتغير: فشل واضح بدل جلسة ميتة.
+  return false;
 }
 
-/** قراءة جلسة: { data, version } أو null. */
+/**
+ * قراءة جلسة: { data, version } أو null.
+ * كل مسارات التحقق بتمرّ من هنا، فالفحص هنا وحده يكفي: جلسة أُبطل إصدارها
+ * بترجع null من أي مسار (صفحة، API، شيك أوت، أحداث تتبع).
+ */
 export async function readSession(sessionId, { store = serverOrderStore } = {}) {
   if (!sessionId) return null;
-  return store.get(SESSION_COLLECTION, sessionId);
+  const record = await store.get(SESSION_COLLECTION, sessionId);
+  if (!record) return null;
+  if (!await sessionEpochMatches(record, { store })) return null;
+  return record;
 }
 
 /** تمديد تاريخ الانتهاء (استخدام نشِط). */

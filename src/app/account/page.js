@@ -19,6 +19,7 @@ import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/custom
 import { readSession } from "@/lib/otpStore";
 import { listAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs } from "@/lib/accountOrders";
 import LogoutButton from "@/components/account/LogoutButton";
+import RevokeAllSessionsButton from "./RevokeAllSessionsButton";
 import OrderDetails from "@/app/account/OrderDetails";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
 
@@ -159,6 +160,7 @@ export default async function AccountPage({ searchParams }) {
         </dl>
         <div className="mt-5">
           <LogoutButton />
+          <RevokeAllSessionsButton />
         </div>
       </section>
     </main>

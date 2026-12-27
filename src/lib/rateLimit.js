@@ -107,6 +107,15 @@ const RATE_LIMITS = {
     blockDuration: 600
   },
 
+  // إبطال كل الجلسات: كتابة على مستند الهوية، فالسقف منخفض عمدًا.
+  // يُطبَّق مرتين: لكل IP (عبر enforceRateLimit) ولكل هوية (عبر checkRateLimit
+  // بمفتاح الهوية)، فما ينفعش حساب واحد يكتب بلا حد من عناوين متعددة.
+  ACCOUNT_SESSIONS_REVOKE: {
+    requests: 5,
+    window: 3600,
+    blockDuration: 3600
+  },
+
   TRACK_ORDER: {
     requests: 8,
     window: 300,
