@@ -138,7 +138,7 @@ export default async function AccountPage({ searchParams }) {
     const dateRead = await readAccountCreatedAtDetailed(phone);
     accountCreatedAt = dateRead.value;
     accountDateState = dateRead.state || "missing";
-    // المصدر واحد للعرض والتعتيم: المخزَّن، وإلا أقدم طلب — بلا كتابة.
+    // المصدر واحد للعرض والتعتيم: التاريخ المخزَّن فقط — بلا بديل من الطلبات وبلا كتابة.
     const accountDate = await resolveAccountDateMs(phone, { accountCreatedAt });
     memberSinceMs = accountDate.ms;
     // أثر تشخيصي واحد بديل عن مسار /api/account/diagnose المحذوف: من أين جاء
