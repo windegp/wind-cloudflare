@@ -2,7 +2,7 @@ import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { verifyCheckoutQuote } from "@/lib/checkoutQuoteToken";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
-import { lookupKashierOrder, lookupBlocksReplacement, KASHIER_UNKNOWN_GRACE_MS } from "@/lib/kashierOrderLookup";
+import { lookupKashierOrder } from "@/lib/kashierOrderLookup";
 import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
 import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
@@ -149,27 +149,12 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
           }
         }
       }
-      // كاشير أكّد دفعًا ولم نستطع تطبيقه: لا استبدال أبدًا، ولا تسقط بمرور المهلة.
+      // لا حجب إطلاقًا: أي محاولة جديدة (كارت أو غيره) تمضي فورًا. الخصم
+      // المتأخر على محاولة استُبدلت تمسكه شبكة الأمان فيُعلَّم الطلب مدفوعًا
+      // (applyLateCardPayment) أو يُحوَّل للمراجعة، فلا يضيع دفع ولا يُحصَّل مرتين.
+      // دفع أكّده كاشير ولم نستطع تطبيقه هنا لا يوقف العميل — يُسجَّل للمراجعة.
       if (check.outcome === "paid") {
         console.error(JSON.stringify({ event: "kashier_paid_not_applied", orderId }));
-        fail("PAYMENT_VERIFICATION_PENDING", 409,
-          "تم رصد عملية دفع على هذا الطلب. لا تكرر الدفع، وتواصل معنا لتأكيد طلبك.");
-      }
-      // نتيجة غير معروفة تقفل الاستبدال **خلال** مهلة السماح فقط؛ بعدها
-      // تُعدّ المحاولة ميتة فيكمل العميل (وإلا بقي محبوسًا للأبد). العمر من
-      // createdAt السيرفري للمحاولة. وEXPIRED ميتة فورًا مهما كان العمر.
-      // عمر غير معروف (createdAt غائب أو غير مقروء): نعدّي (fail open) ونسجّل
-      // تحذيرًا — الحبس الدائم أسوأ من استبدال محاولة قد تكون ميتة.
-      const createdAtMs = Date.parse(String(existing.data.createdAt || ""));
-      const ageKnown = Number.isFinite(createdAtMs);
-      if (!ageKnown) console.error(JSON.stringify({ event: "checkout_attempt_age_unknown", orderId }));
-      const stale = !ageKnown || (now().getTime() - createdAtMs >= KASHIER_UNKNOWN_GRACE_MS);
-      // COD وInstaPay لا يُحجبان: لا يمنعهما إلا دفع أكده كاشير (أعلاه). الخصم
-      // المتأخر تمسكه شبكة الأمان فيُعلَّم الطلب مدفوعًا ولا يُحصَّل مرتين.
-      // الحجب القصير يبقى لمحاولة كارت ثانية، لأنها خصم جديد محتمل.
-      if (paymentMethod === "card" && lookupBlocksReplacement(check) && !stale) {
-        fail("PAYMENT_VERIFICATION_PENDING", 409,
-          "جارٍ التحقق من عملية الدفع، يرجى المحاولة بعد دقائق. إذا خُصم المبلغ فلا تكرر الدفع وتواصل معنا.");
       }
     }
     if (existing && (expired || !replaceable(existing.data))) return await receipt(existing);
