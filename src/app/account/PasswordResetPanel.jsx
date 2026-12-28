@@ -7,6 +7,7 @@
 // طلب رابط بالبريد، ثم تعيين كلمة مرور جديدة من الرابط (`?token=…`).
 
 import React, { useState } from "react";
+import PasswordField from "./PasswordField";
 
 const input = "mt-1 h-[46px] w-full rounded-[10px] border border-[#D9D9D9] bg-white px-3 text-[14px] outline-none focus:border-[#1D4ED8]";
 const primary = "flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#1D4ED8] px-4 text-[15px] font-bold text-white disabled:opacity-60";
@@ -72,11 +73,14 @@ export default function PasswordResetPanel({ token = "" }) {
     return (
       <form onSubmit={confirm} className="space-y-3">
         <h1 className="text-[24px] font-bold">كلمة مرور جديدة</h1>
-        <label className="block text-[13px] font-semibold">
-          كلمة المرور الجديدة
-          <input className={input} type="password" dir="ltr" autoComplete="new-password" value={password}
-            onChange={(event) => { setPassword(event.target.value); setMessage(""); }} />
-        </label>
+        <PasswordField
+          id="reset-password"
+          label="كلمة المرور الجديدة"
+          value={password}
+          autoComplete="new-password"
+          hint="٨ حروف على الأقل."
+          onChange={(event) => { setPassword(event.target.value); setMessage(""); }}
+        />
         {message && <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">{message}</p>}
         <button type="submit" disabled={busy} className={primary}>{busy ? "جارٍ الحفظ…" : "حفظ كلمة المرور"}</button>
       </form>

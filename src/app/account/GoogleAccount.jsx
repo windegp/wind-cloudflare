@@ -19,6 +19,7 @@ import { EGYPT_GOVERNORATES } from "@/lib/governorates";
 import GoogleSignInButton from "./login/GoogleSignInButton";
 import HideOrderButton from "./HideOrderButton";
 import PhoneVerifyPanel from "./PhoneVerifyPanel";
+import PasswordField from "./PasswordField";
 import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import OrderDetails from "./OrderDetails";
 
@@ -345,18 +346,14 @@ export default function GoogleAccount({
           أرغب في استلام العروض على واتساب (اختياري)
         </label>
         {signup && (
-          <label className="block text-[13px] font-semibold">
-            كلمة المرور
-            <input
-              className={input}
-              type="password"
-              dir="ltr"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => { setPassword(event.target.value); setError(""); }}
-            />
-            <span className="mt-1 block text-[12px] font-normal text-[#6B7280]">٨ حروف على الأقل.</span>
-          </label>
+          <PasswordField
+            id="signup-password"
+            label="كلمة المرور"
+            value={password}
+            autoComplete="new-password"
+            hint="٨ حروف على الأقل."
+            onChange={(event) => { setPassword(event.target.value); setError(""); }}
+          />
         )}
         {registered && (
           <div className="space-y-2 rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] leading-6 text-[#1D4ED8]">
@@ -525,17 +522,21 @@ export default function GoogleAccount({
     <div className="space-y-3">
       <form onSubmit={changePassword} className={`${card} space-y-3`}>
         <h3 className="text-[15px] font-bold">تغيير كلمة المرور</h3>
-        <label className="block text-[13px] font-semibold">
-          كلمة المرور الحالية
-          <input className={input} type="password" dir="ltr" autoComplete="current-password" value={currentPassword}
-            onChange={(event) => { setCurrentPassword(event.target.value); setSettingsMessage({ kind: "", text: "" }); }} />
-        </label>
-        <label className="block text-[13px] font-semibold">
-          كلمة المرور الجديدة
-          <input className={input} type="password" dir="ltr" autoComplete="new-password" value={newPassword}
-            onChange={(event) => { setNewPassword(event.target.value); setSettingsMessage({ kind: "", text: "" }); }} />
-          <span className="mt-1 block text-[12px] font-normal text-[#6B7280]">٨ حروف على الأقل.</span>
-        </label>
+        <PasswordField
+          id="settings-current-password"
+          label="كلمة المرور الحالية"
+          value={currentPassword}
+          autoComplete="current-password"
+          onChange={(event) => { setCurrentPassword(event.target.value); setSettingsMessage({ kind: "", text: "" }); }}
+        />
+        <PasswordField
+          id="settings-new-password"
+          label="كلمة المرور الجديدة"
+          value={newPassword}
+          autoComplete="new-password"
+          hint="٨ حروف على الأقل."
+          onChange={(event) => { setNewPassword(event.target.value); setSettingsMessage({ kind: "", text: "" }); }}
+        />
         <button type="submit" disabled={settingsBusy} className={primary}>{settingsBusy ? "جارٍ الحفظ…" : "حفظ كلمة المرور"}</button>
       </form>
       <div className={`${card} space-y-3`}>
