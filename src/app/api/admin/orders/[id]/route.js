@@ -54,8 +54,12 @@ export async function GET(request, { params }) {
       );
     }
     const data = decodeOrderFields(restDoc.fields || {});
+    // المسودة المتروكة مش طلب: بنعلّمها صريح عشان الواجهة ما تعرضهاش
+    // كطلب مكتمل (المعرّف `WIND-A-` أو الحالة `abandoned`).
+    const isDraft = docId.startsWith("WIND-A-") || String(data["Financial Status"] || "") === "abandoned";
     return NextResponse.json({
       success: true,
+      isDraft,
       order: { id: docId, ...data, _version: restDoc.updateTime || null },
     });
   } catch (error) {

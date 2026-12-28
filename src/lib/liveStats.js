@@ -6,6 +6,7 @@
 // so the screen can show an honest empty state.
 
 import { isTestOrder } from "./analytics-helpers";
+import { orderKind, ORDER_KINDS } from "./ordersListState";
 
 export const ACTIVE_WINDOW_MS = 90000;
 
@@ -221,11 +222,9 @@ export function projectOrtho(lat, lon, centerLat, centerLon) {
 /** Orders that count as real orders (same rules as dashboard-stats). */
 export function isCountedOrder(o) {
   if (!o) return false;
-  // 🧪 طلب تجريبي: بيتشال من أرقام اللايف ومن تصنيف عميل جديد/عائد.
   if (isTestOrder(o)) return false;
-  const status = o["Financial Status"];
-  if (status === "deleted" || status === "abandoned" || status === "pending_payment") return false;
-  if (o.Name && String(o.Name).startsWith("DRAFT-")) return false;
+  if (orderKind(o) !== ORDER_KINDS.ORDER) return false;
+  if (String(o["Financial Status"] || "").toLowerCase() === "pending_payment") return false;
   return true;
 }
 

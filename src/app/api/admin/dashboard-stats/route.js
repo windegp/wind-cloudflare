@@ -2,6 +2,8 @@ import { serverOrderStore } from "@/lib/serverOrderStore";
 import { parseDateToMs, isRealCustomer, getCairoDateStr, isTestOrder } from '@/lib/analytics-helpers';
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { PERMISSIONS } from "@/lib/rbac";
+import { deriveOrderTotals } from "@/lib/orderTotals";
+import { isCountedOrder } from "@/lib/liveStats";
 
 export const dynamic = 'force-dynamic';
 
@@ -126,16 +128,11 @@ const rows = await serverOrderStore.query("Orders", { filters: [
         
         const orderDateMs = parseDateToMs(o['Created at']);
         if (isNaN(orderDateMs) || orderDateMs > filterEndMs) continue;
-        if (o['Financial Status'] === 'deleted') continue;
-        // 🧪 طلب تجريبي: بيظهر في قائمة الطلبات، لكن مش داخل في عدد
-        // الأوردرات ولا المبيعات ولا نسبة التحويل.
-        if (isTestOrder(o)) continue;
-        
-        const isAbandoned = o['Financial Status'] === 'abandoned' ||
-                            o['Financial Status'] === 'pending_payment' ||
-                            (o.Name && o.Name.startsWith('DRAFT-'));
-        if (isAbandoned) continue;
-        
+        // تعريف واحد للطلب المعدود: نفس الدالة اللي اللايف والإجمالي
+        // المحسوب بيستخدموها — بتستثني المسودة (abandoned/converted/WIND-A-)
+        // والطلب التجريبي و pending_payment.
+        if (!isCountedOrder(o)) continue;
+
         result.orders++;
         let total = 0;
         if (o.Total != null) {
@@ -274,14 +271,24 @@ export async function GET(request) {
     let visitorsForPeriod = 0;
     let customersForPeriod = 0;
     let orderStats = { orders: 0, sales: 0, completed: 0 };
+    // العدّاد المخزَّن للمقارنة فقط — الإجمالي المعروض مش تابع له.
+    let storedOrdersCounter = null;
+    let counterDrift = null;
 
     if (period === 'all') {
-      // ALL: Use counters directly — fast, no heavy scans
+      // ALL: الزوّار والعملاء من العدّادات، والطلبات من المستندات.
+      // العدّاد المخزَّن كان بيبقى غلط بعد أي حذف ما عدّاش على
+      // `bulkDeleteOrders`، فالإجمالي المعروض بقى محسوب من `Orders`
+      // بنفس قواعد `isCountedOrder`. العدّاد المخزَّن يفضل في الرد
+      // للمقارنة (`storedOrdersCounter`) وما بيتغيرش.
       visitorsForPeriod = totalVisitors;
       customersForPeriod = totalCustomersCount;
-      orderStats.orders = totalOrders;
-      orderStats.sales = totalSales;
-      orderStats.completed = totalOrders;
+      const derived = await deriveOrderTotals({ store: serverOrderStore });
+      orderStats.orders = derived.orders;
+      orderStats.sales = derived.sales;
+      storedOrdersCounter = totalOrders;
+      counterDrift = totalOrders - derived.orders;
+      orderStats.completed = derived.orders;
       periodDays = Math.max(
         1,
         Math.floor(
@@ -397,6 +404,9 @@ export async function GET(request) {
         visitorsSinceFix: Number(counters.visitorsSinceFix) || 0,
         totalCustomers: customersForPeriod,
         orders: orderStats.orders,
+        // العدّاد المخزَّن وفرقه عن المحسوب — للتشخيص، مش للعرض.
+        storedOrdersCounter,
+        counterDrift,
         completedOrders: orderStats.completed,
         sales: parseFloat(orderStats.sales.toFixed(2)),
         conversionRate,
