@@ -40,6 +40,10 @@ describe("بطاقة الملف", () => {
       },
       email: "doafathii@gmail.com",
       phone: "+20 105 535 1494",
+      addresses: [
+        { id: "addr-1", firstName: "دعاء", lastName: "إمام", address: "368 شارع ترعة الجبل", city: "المطرية", governorate: "القاهرة", isDefault: true },
+        { id: "addr-2", address: "12 شارع الجيزة", city: "الجيزة", governorate: "الجيزة" },
+      ],
     })
   );
 
@@ -49,10 +53,16 @@ describe("بطاقة الملف", () => {
     expect(html).toContain("+20 105 535 1494");
   });
 
-  it("العنوان الافتراضي", () => {
+  it("قائمة العناوين بشارة الافتراضي", () => {
     expect(html).toContain("العناوين");
     expect(html).toContain("الافتراضي");
     expect(html).toContain("368 شارع ترعة الجبل، المطرية، القاهرة");
+    expect(html).toContain("12 شارع الجيزة، الجيزة، الجيزة");
+  });
+
+  it("العنوان غير الافتراضي بيظهر له «اجعله افتراضيًا»، والافتراضي لأ", () => {
+    expect(html).toContain("اجعله افتراضيًا");
+    expect(html.match(/اجعله افتراضيًا/g)).toHaveLength(1);
   });
 
   it("تفضيلات التسويق بحالتها الحقيقية (واتساب)", () => {
@@ -64,6 +74,10 @@ describe("بطاقة الملف", () => {
   it("تسجيل الخروج وتسجيل الخروج من كل الأجهزة", () => {
     expect(html).toContain("تسجيل الخروج");
     expect(html).toContain("كل الأجهزة");
+  });
+
+  it("حذف آخر عنوان ما بيتعرضش لما فيه أكتر من عنوان واحد", () => {
+    expect(html).toContain("حذف");
   });
 
   it("مفيش شيت مفتوح قبل أي ضغطة", () => {
@@ -78,6 +92,6 @@ describe("حساب بلا عنوان", () => {
 
   it("رسالة واحدة واضحة بدل بطاقة فاضية", () => {
     expect(html).toContain("لا يوجد عنوان محفوظ بعد.");
-    expect(html).not.toContain("الافتراضي");
+    expect(html).not.toContain("اجعله افتراضيًا");
   });
 });

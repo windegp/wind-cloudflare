@@ -24,12 +24,21 @@ export default function SignedInAccount({
   email = "",
   phone = "",
   profile = null,
+  addresses = [],
+  marketing = null,
   initialTab = "",
   logout = null,
   ...ordersProps
 }) {
   const profileTab = (
-    <ProfileTab initial={profile || {}} email={email} phone={phone} logout={logout} />
+    <ProfileTab
+      initial={profile || {}}
+      email={email}
+      phone={phone}
+      addresses={addresses}
+      marketing={marketing}
+      logout={logout}
+    />
   );
   const ordersTab = <OrdersTab firstName={String(name || "").trim().split(/\s+/)[0] || ""} {...ordersProps} />;
 

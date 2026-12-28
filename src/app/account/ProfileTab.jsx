@@ -52,10 +52,6 @@ function fullName(first, last) {
   return [String(first || "").trim(), String(last || "").trim()].filter(Boolean).join(" ");
 }
 
-function addressLine(profile) {
-  return [profile.address, profile.city, profile.governorate].map((part) => String(part || "").trim()).filter(Boolean).join("، ");
-}
-
 function Sheet({ open, title, onClose, children }) {
   if (!open) return null;
   return (
@@ -85,7 +81,6 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   const [sheet, setSheet] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ kind: "", text: "" });
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const birth = splitBirthdate(profile.birthdate);
 
@@ -121,20 +116,53 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
     });
   }
 
-  function submitAddress(event) {
+  async function persistExtras(nextAddresses, nextMarketing) {
+    setBusy(true);
+    setMessage({ kind: "", text: "" });
+    try {
+      const response = await fetch("/api/account/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...profile, addresses: nextAddresses, marketing: nextMarketing }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body?.success) throw new Error("failed");
+      setAddresses(cleanAddressList(body.addresses || nextAddresses));
+      if (body.marketing) setMarketing({ email: "no", whatsapp: "no", ...body.marketing });
+      setMessage({ kind: "ok", text: "تم الحفظ." });
+      return true;
+    } catch {
+      setMessage({ kind: "error", text: "تعذّر الحفظ الآن. يُرجى المحاولة بعد قليل." });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitAddress(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    save({
+    const result = upsertAddress(addresses, {
+      id: editingAddress?.id || "",
+      firstName: String(form.get("firstName") || "").trim(),
+      lastName: String(form.get("lastName") || "").trim(),
+      country: String(form.get("country") || ""),
       address: String(form.get("address") || "").trim(),
-      landmark: String(form.get("landmark") || "").trim(),
+      apartment: String(form.get("apartment") || "").trim(),
       city: String(form.get("city") || "").trim(),
       governorate: String(form.get("governorate") || ""),
+      postalCode: String(form.get("postalCode") || "").trim(),
       phone: String(form.get("phone") || "").trim(),
+      isDefault: editingAddress?.isDefault === true || addresses.length === 0,
     });
+    if (!result.ok) {
+      setMessage({ kind: "error", text: result.error === "too_many_addresses" ? "الحد الأقصى خمسة عناوين." : "راجع بيانات العنوان." });
+      return;
+    }
+    if (await persistExtras(result.addresses, marketing)) setSheet("");
   }
 
   const name = fullName(profile.firstName, profile.lastName);
-  const line = addressLine(profile);
 
   return (
     <div>
@@ -167,27 +195,66 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
 
       <div className="mt-6 flex items-center justify-between gap-2">
         <h2 className="text-[17px] font-bold">العناوين</h2>
-        <button type="button" onClick={() => { setConfirmDelete(false); setSheet("address"); }} className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14px] underline">
+        <button
+          type="button"
+          onClick={() => { setDeleteId(""); setEditingAddress({}); setSheet("address"); }}
+          className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14px] underline"
+        >
           <Icon name="plus" />
-          {line ? "تعديل" : "إضافة"}
+          إضافة
         </button>
       </div>
-      <div className="mt-2 rounded-2xl border border-[#E8E8E8] p-4">
-        {line ? (
-          <>
+
+      {addresses.length === 0 ? (
+        <div className="mt-2 rounded-2xl border border-[#E8E8E8] p-4">
+          <p className="text-[14px] text-[#666]">لا يوجد عنوان محفوظ بعد.</p>
+        </div>
+      ) : (
+        addresses.map((row) => (
+          <div key={row.id} className="mt-2 rounded-2xl border border-[#E8E8E8] p-4">
             <div className="flex items-center justify-between gap-2">
-              <b>{name || "—"}</b>
-              <span className="rounded-2xl bg-[#F6F6F6] px-3 py-1 text-[12px] font-bold">الافتراضي</span>
+              <b>{fullName(row.firstName, row.lastName) || name || "—"}</b>
+              {row.isDefault ? (
+                <span className="rounded-2xl bg-[#F6F6F6] px-3 py-1 text-[12px] font-bold">الافتراضي</span>
+              ) : null}
             </div>
             <div className="mt-2 flex items-center gap-2 text-[13px] text-[#666]">
               <Icon name="pin" />
-              <span>{line}</span>
+              <span>{lineOf(row)}</span>
             </div>
-          </>
-        ) : (
-          <p className="text-[14px] text-[#666]">لا يوجد عنوان محفوظ بعد.</p>
-        )}
-      </div>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-[13px]">
+              <button type="button" onClick={() => { setDeleteId(""); setEditingAddress(row); setSheet("address"); }} className="inline-flex min-h-[44px] items-center gap-1 underline">
+                <Icon name="pen" />
+                تعديل
+              </button>
+              {!row.isDefault ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => persistExtras(setDefaultAddress(addresses, row.id).addresses, marketing)}
+                  className="min-h-[44px] underline"
+                >
+                  اجعله افتراضيًا
+                </button>
+              ) : null}
+              {addresses.length > 1 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (deleteId !== row.id) { setDeleteId(row.id); return; }
+                    setDeleteId("");
+                    persistExtras(removeAddress(addresses, row.id).addresses, marketing);
+                  }}
+                  className="min-h-[44px] text-[#B23B3B] underline"
+                >
+                  {deleteId === row.id ? "اضغط مرة أخرى لتأكيد الحذف" : "حذف"}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ))
+      )}
 
       <h2 className="mt-6 text-[17px] font-bold">تفضيلات التسويق</h2>
       <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-[#E8E8E8] p-4">
@@ -274,30 +341,40 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
         </form>
       </Sheet>
 
-      <Sheet open={sheet === "address"} title={line ? "تعديل العنوان" : "إضافة عنوان"} onClose={() => setSheet("")}>
+      <Sheet open={sheet === "address"} title={editingAddress?.id ? "تعديل العنوان" : "إضافة عنوان"} onClose={() => setSheet("")}>
         <form onSubmit={submitAddress}>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="mt-2 block text-[13px] font-medium">
+              الاسم الأول
+              <input name="firstName" defaultValue={editingAddress?.firstName || ""} className={FIELD} />
+            </label>
+            <label className="mt-2 block text-[13px] font-medium">
+              اسم العائلة
+              <input name="lastName" defaultValue={editingAddress?.lastName || ""} className={FIELD} />
+            </label>
+          </div>
           <label className="mt-2 block text-[13px] font-medium">
             الدولة/المنطقة
-            <select name="country" defaultValue="مصر" className={FIELD}>
+            <select name="country" defaultValue={editingAddress?.country || "مصر"} className={FIELD}>
               {COUNTRIES.map((country) => <option key={country} value={country}>{country}</option>)}
             </select>
           </label>
           <label className="mt-2 block text-[13px] font-medium">
             العنوان
-            <input name="address" defaultValue={profile.address || ""} className={FIELD} required />
+            <input name="address" defaultValue={editingAddress?.address || ""} className={FIELD} required />
           </label>
           <label className="mt-2 block text-[13px] font-medium">
             الشقة/الجناح (اختياري)
-            <input name="landmark" defaultValue={profile.landmark || ""} className={FIELD} />
+            <input name="apartment" defaultValue={editingAddress?.apartment || ""} className={FIELD} />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label className="mt-2 block text-[13px] font-medium">
               المدينة
-              <input name="city" defaultValue={profile.city || ""} className={FIELD} />
+              <input name="city" defaultValue={editingAddress?.city || ""} className={FIELD} />
             </label>
             <label className="mt-2 block text-[13px] font-medium">
               المحافظة
-              <select name="governorate" defaultValue={profile.governorate || ""} className={FIELD}>
+              <select name="governorate" defaultValue={editingAddress?.governorate || ""} className={FIELD}>
                 <option value="">اختر</option>
                 {GOVERNORATES.map((governorate) => (
                   <option key={governorate} value={governorate}>{governorate}</option>
@@ -305,26 +382,17 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
               </select>
             </label>
           </div>
-          <label className="mt-2 block text-[13px] font-medium">
-            الهاتف
-            <input name="phone" defaultValue={profile.phone || ""} dir="ltr" inputMode="tel" className={FIELD} />
-          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="mt-2 block text-[13px] font-medium">
+              الرمز البريدي
+              <input name="postalCode" defaultValue={editingAddress?.postalCode || ""} dir="ltr" inputMode="numeric" className={FIELD} />
+            </label>
+            <label className="mt-2 block text-[13px] font-medium">
+              الهاتف
+              <input name="phone" defaultValue={editingAddress?.phone || ""} dir="ltr" inputMode="tel" className={FIELD} />
+            </label>
+          </div>
           <button type="submit" disabled={busy} className={PRIMARY}>{busy ? "جارٍ الحفظ…" : "حفظ العنوان"}</button>
-          {line ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                if (!confirmDelete) { setConfirmDelete(true); return; }
-                setConfirmDelete(false);
-                save({ address: "", landmark: "", city: "", governorate: "" });
-              }}
-              className={`${SECONDARY} text-[#B23B3B]`}
-            >
-              <Icon name="trash" />
-              {confirmDelete ? "اضغط مرة أخرى لتأكيد الحذف" : "حذف العنوان"}
-            </button>
-          ) : null}
         </form>
       </Sheet>
     </div>
