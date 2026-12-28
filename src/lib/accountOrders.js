@@ -400,6 +400,9 @@ async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipPro
   // فمش محتاجين تاريخ حساب يتقارن بيه — الصف بتاع صاحبه بالتعريف.
   const ownershipKnown = ownershipProven === true || (accountMs !== null && createdAtMs !== null);
   const masked = !ownershipKnown || createdAtMs < accountMs;
+  // تاريخ الحساب غير متحقق ⇒ مفيش مبلغ ولا عملة على أي مسار، حتى لو
+  // المستدعي نسي يمرّر amountsHidden. الفشل مغلق: الغياب يعني الإخفاء.
+  const hideAmounts = amountsHidden === true || accountMs === null;
   // الفاتورة تأتي من المستند نفسه الذي قرأه الاستعلام: لا قراءة إضافية للفتح.
   const items = masked || !Array.isArray(data.lineItems) ? [] : data.lineItems
     .map((item) => ({
@@ -417,8 +420,9 @@ async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipPro
     orderNumber: masked ? null : orderNumber,
     createdAtMs,
     status: masked ? "" : String(data["Financial Status"] || ""),
-    total: number(data.Total),
-    currency: String(data.Currency || "EGP"),
+    total: hideAmounts ? null : number(data.Total),
+    currency: hideAmounts ? "" : String(data.Currency || "EGP"),
+    amountHidden: hideAmounts,
     masked,
     items,
     subtotal: masked ? 0 : number(data.Subtotal),
@@ -441,7 +445,7 @@ export function mergeOrderRows(primary = [], secondary = []) {
  * طلب بلا تاريخ مقروء لا يمكن إثبات أنه بعد إنشاء الحساب، فيُستبعد كذلك.
  */
 /** قراءة صفوف طلبات جوجل: مستند + صف عرضه، مرتّبة من الأحدث. */
-async function readSubOrders(sub, { accountDateMs = null, ownershipProven = false, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
+async function readSubOrders(sub, { accountDateMs = null, amountsHidden = false, ownershipProven = false, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
   if (!sub) return [];
   const rows = await store.query("Orders", {
     filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }],
@@ -454,7 +458,7 @@ async function readSubOrders(sub, { accountDateMs = null, ownershipProven = fals
     .filter((row) => isWindowVisibleOrder(row, { now }))
     // المخفي ما بيتبنيش أصلًا: ما بيوصلش للمتصفح ولا كمعتّم.
     .filter((row) => !isCustomerHiddenOrder(row.data))
-    .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs, { ownershipProven }) })));
+    .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs, { amountsHidden, ownershipProven }) })));
   return entries.sort((a, b) => (b.mapped.createdAtMs || 0) - (a.mapped.createdAtMs || 0));
 }
 
@@ -472,6 +476,7 @@ export async function subOrderDocs(sub, options = {}) {
     masked: true,
     total: mapped.total,
     currency: mapped.currency,
+    amountHidden: mapped.amountHidden === true,
     createdAtMs: mapped.createdAtMs,
     createdAtLabel: formatDate(mapped.createdAtMs),
   } : {
@@ -479,6 +484,7 @@ export async function subOrderDocs(sub, options = {}) {
     masked: false,
     total: mapped.total,
     currency: mapped.currency,
+    amountHidden: mapped.amountHidden === true,
     createdAtMs: mapped.createdAtMs,
     createdAtLabel: formatDate(mapped.createdAtMs),
     data: row.data,
@@ -574,7 +580,8 @@ export async function listAccountOrders(options = {}) {
  * الصف اللي العميل طلب يخفيه.
  */
 export async function listHiddenOrders({
-  phone = "", rawPhone = "", googleSub = "", store = serverOrderStore, max = ACCOUNT_ORDERS_LIST_MAX,
+  phone = "", rawPhone = "", googleSub = "", amountsHidden = false,
+  store = serverOrderStore, max = ACCOUNT_ORDERS_LIST_MAX,
 } = {}) {
   const rows = [];
   const seen = new Set();
@@ -605,8 +612,10 @@ export async function listHiddenOrders({
       ref: await maskedDisplayId(row.id),
       createdAtMs,
       createdAtLabel: formatDate(createdAtMs),
-      total: Number(row.data?.Total) || 0,
-      currency: String(row.data?.Currency || "EGP"),
+      // نفس قاعدة القائمة: تاريخ غير متحقق ⇒ مفيش مبلغ ولا عملة.
+      total: amountsHidden ? null : Number(row.data?.Total) || 0,
+      currency: amountsHidden ? "" : String(row.data?.Currency || "EGP"),
+      amountHidden: amountsHidden,
     };
   }));
   return entries.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
@@ -648,7 +657,7 @@ export async function resolveHiddenOrderRef({
 }
 
 export async function listAllAccountOrders({
-  phone, rawPhone = "", accountCreatedAt, accountDateMs, now = Date.now(),
+  phone, rawPhone = "", accountCreatedAt, accountDateMs, amountsHidden = false, now = Date.now(),
   max = ACCOUNT_ORDERS_LIST_MAX, pageSize = ACCOUNT_ORDERS_PAGE_SIZE, store = serverOrderStore,
 } = {}) {
   const orders = [];
@@ -660,7 +669,7 @@ export async function listAllAccountOrders({
   const ceiling = max + Math.max(1, Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE);
   const maxPages = Math.ceil(ceiling / Math.max(1, Number(pageSize) || ACCOUNT_ORDERS_PAGE_SIZE)) + 2;
   for (let page = 0; page < maxPages; page++) {
-    const result = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs, now, cursor, pageSize, store });
+    const result = await listAccountOrders({ phone, rawPhone, accountCreatedAt, accountDateMs, amountsHidden, now, cursor, pageSize, store });
     // خطأ بلا صفوف = لا قائمة أصلًا؛ خطأ مع صفوف = القائمة أولى (نفس سياسة الصفحة).
     if (result.error && result.orders.length === 0) { error = result.error; break; }
     for (const order of result.orders) {
@@ -676,7 +685,7 @@ export async function listAllAccountOrders({
 }
 
 async function listAccountOrdersInner({
-  phone, rawPhone = "", accountCreatedAt, accountDateMs, now = Date.now(), cursor = null,
+  phone, rawPhone = "", accountCreatedAt, accountDateMs, amountsHidden = false, now = Date.now(), cursor = null,
   pageSize = ACCOUNT_ORDERS_PAGE_SIZE, store = serverOrderStore,
 } = {}) {
   if (!phone) return { orders: [], nextCursor: null };
@@ -740,7 +749,7 @@ async function listAccountOrdersInner({
         .sort((a, b) => b.at - a.at);
       const shown = ordered.slice(0, size).map((entry) => entry.row);
       return {
-        orders: await Promise.all(shown.map((row) => mapOrderRow(row, accountMs))),
+        orders: await Promise.all(shown.map((row) => mapOrderRow(row, accountMs, { amountsHidden }))),
         nextCursor: null, fallback: true, error: failure, detail: failureDetail,
       };
     } catch (error) {
@@ -755,7 +764,7 @@ async function listAccountOrdersInner({
   const mapped = (await Promise.all(rows
     .filter(isCustomerVisibleOrder)
     .filter((row) => !isCustomerHiddenOrder(row.data))
-    .map((row) => mapOrderRow(row, accountMs))))
+    .map((row) => mapOrderRow(row, accountMs, { amountsHidden }))))
     .filter((row) => row.createdAtMs !== null && row.createdAtMs >= windowStart)
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
   // المؤشّر من آخر سطر **قرأناه** لا آخر سطر عرضناه: الإخفاء يُسقط سطورًا من

@@ -53,7 +53,7 @@ describe("مسار Google المرتبط: التعتيم بالتاريخ", () =
     orderDoc("WIND-1862", { "Created at": daysAgo(90), "Order Number": 1862 });
     const [row] = await subOrderDocs(SUB, { accountDateMs: ACCOUNT_MS, store: makeStore() });
     expect(row.masked).toBe(true);
-    expect(Object.keys(row).sort()).toEqual(["createdAtLabel", "createdAtMs", "currency", "id", "masked", "total"]);
+    expect(Object.keys(row).sort()).toEqual(["amountHidden", "createdAtLabel", "createdAtMs", "currency", "id", "masked", "total"]);
     expect(row.id).not.toBe("WIND-1862");
     expect(row.id.startsWith("masked-")).toBe(true);
     const serialized = JSON.stringify(row);

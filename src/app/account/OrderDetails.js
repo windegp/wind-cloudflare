@@ -23,6 +23,8 @@ export default function OrderDetails({ order }) {
   const shipping = Number(order.shipping) || 0;
   const discount = Number(order.discount) || 0;
   const total = Number(order.total) || 0;
+  // تاريخ الحساب غير متحقق ⇒ مفيش مبلغ: «—» بدل الرقم (نفس نص البانر).
+  const amountHidden = order.amountHidden === true;
   const hasBreakdown = subtotal > 0 || shipping > 0 || discount > 0;
   const linesReconcile = hasBreakdown && Math.abs(subtotal + shipping - discount - total) <= 0.01;
 
@@ -43,7 +45,7 @@ export default function OrderDetails({ order }) {
               <span className="whitespace-nowrap">{status}</span>
             </span>
           </span>
-          <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{formatMoney(order.total, order.currency)}</span>
+          <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{amountHidden ? "—" : formatMoney(order.total, order.currency)}</span>
         </summary>
 
         <div className="border-t border-[#F0ECE7] px-4 pb-4 pt-3">
@@ -82,7 +84,7 @@ export default function OrderDetails({ order }) {
             ) : null}
             <div className="flex flex-wrap justify-between gap-x-3 pt-1">
               <dt className="font-semibold text-[#1A1A1A]">الإجمالي</dt>
-              <dd className="whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{formatMoney(total, order.currency)}</dd>
+              <dd className="whitespace-nowrap font-semibold tabular-nums text-[#1A1A1A]">{amountHidden ? "—" : formatMoney(total, order.currency)}</dd>
             </div>
           </dl>
         </div>
