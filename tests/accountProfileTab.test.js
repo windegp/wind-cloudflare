@@ -94,6 +94,23 @@ describe("بطاقة الملف", () => {
   });
 });
 
+describe("تغيير البريد", () => {
+  const withChange = renderToStaticMarkup(React.createElement(ProfileTab, { initial: {}, email: "m@x.com", initialSheet: "edit" }));
+  const google = renderToStaticMarkup(React.createElement(ProfileTab, { initial: {}, email: "m@x.com", initialSheet: "edit", emailChangeable: false }));
+  const sheetOpen = renderToStaticMarkup(React.createElement(ProfileTab, { initial: {}, email: "m@x.com", initialSheet: "email" }));
+
+  it("زر التغيير ظاهر للحسابات اللي بريدها بتاعنا", () => {
+    // التنبيه + الزر = مرتين. جوجل عندها التنبيه بس.
+    expect(withChange.match(/تغيير البريد الإلكتروني/g)).toHaveLength(2);
+    expect(google.match(/تغيير البريد الإلكتروني/g)).toHaveLength(1);
+  });
+
+  it("شيت التغيير بيبدأ بخانة البريد الجديد وزرار الإرسال", () => {
+    expect(sheetOpen).toContain("البريد الإلكتروني الجديد");
+    expect(sheetOpen).toContain("إرسال الرمز");
+  });
+});
+
 describe("حساب بلا عنوان", () => {
   const html = renderToStaticMarkup(
     React.createElement(ProfileTab, { initial: { firstName: "منى" }, email: "m@x.com" })

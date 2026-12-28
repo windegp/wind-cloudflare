@@ -26,6 +26,7 @@ export default function SignedInAccount({
   profile = null,
   addresses = [],
   marketing = null,
+  emailChangeable = true,
   initialTab = "",
   logout = null,
   ...ordersProps
@@ -37,6 +38,7 @@ export default function SignedInAccount({
       phone={phone}
       addresses={addresses}
       marketing={marketing}
+      emailChangeable={emailChangeable}
       logout={logout}
     />
   );

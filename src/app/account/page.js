@@ -233,6 +233,7 @@ export default async function AccountPage({ searchParams }) {
           email={email}
           addresses={extras.addresses}
           marketing={extras.marketing}
+          emailChangeable={false}
           phone={String(profile?.phone || "")}
           notice=""
           identityNote=""

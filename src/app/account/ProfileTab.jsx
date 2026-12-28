@@ -75,16 +75,14 @@ function Sheet({ open, title, onClose, children }) {
   );
 }
 
-export default function ProfileTab({ initial = {}, email = "", phone = "", addresses: savedAddresses = [], marketing: savedMarketing = null, logout = null }) {
+export default function ProfileTab({ initial = {}, email = "", phone = "", addresses: savedAddresses = [], marketing: savedMarketing = null, emailChangeable = true, initialSheet = "", logout = null }) {
   const [profile, setProfile] = useState(initial);
   const [addresses, setAddresses] = useState(() => cleanAddressList(savedAddresses));
   const [marketing, setMarketing] = useState(() => ({ email: "no", whatsapp: "no", ...(savedMarketing || {}) }));
   const [editingAddress, setEditingAddress] = useState(null);
   const [deleteId, setDeleteId] = useState("");
-  const [emailStep, setEmailStep] = useState("idle");
-  const [newEmail, setNewEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [sheet, setSheet] = useState("");
+  const [emailChange, setEmailChange] = useState({ step: "enter", email: "", code: "", busy: false, error: "" });
+  const [sheet, setSheet] = useState(String(initialSheet || ""));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ kind: "", text: "" });
 
@@ -169,6 +167,58 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
       return;
     }
     if (await persistExtras(result.addresses, marketing)) setSheet("");
+  }
+
+  const EMAIL_ERRORS = {
+    invalid_email: "البريد الإلكتروني غير صحيح.",
+    email_in_use: "البريد ده مستخدم بالفعل في حساب تاني.",
+    same_email: "ده نفس بريدك الحالي.",
+    send_failed: "تعذّر إرسال الكود الآن. يُرجى المحاولة بعد قليل.",
+    resend_wait: "يمكنك طلب كود جديد بعد قليل.",
+    invalid_code: "الكود غير صحيح.",
+    code_expired: "انتهت صلاحية الكود. اطلب كودًا جديدًا.",
+    too_many_attempts: "محاولات كثيرة. اطلب كودًا جديدًا.",
+    google_email_fixed: "بريد حساب Google يتغيّر من Google نفسه.",
+    signed_out: "انتهت جلستك. سجّل الدخول من جديد.",
+    default: "تعذّر إتمام العملية، حاول مرة أخرى.",
+  };
+
+  async function requestEmailCode(event) {
+    event.preventDefault();
+    const wanted = String(emailChange.email || "").trim().toLowerCase();
+    if (!wanted) { setEmailChange((c) => ({ ...c, error: EMAIL_ERRORS.invalid_email })); return; }
+    setEmailChange((c) => ({ ...c, busy: true, error: "" }));
+    try {
+      const response = await fetch("/api/account/email/change/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: wanted }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body?.success) throw new Error(body?.error || "default");
+      setEmailChange((c) => ({ ...c, step: "code", busy: false, error: "" }));
+    } catch (error) {
+      const code = String(error?.message || "default");
+      setEmailChange((c) => ({ ...c, busy: false, error: EMAIL_ERRORS[code] || EMAIL_ERRORS.default }));
+    }
+  }
+
+  async function confirmEmailCode(event) {
+    event.preventDefault();
+    setEmailChange((c) => ({ ...c, busy: true, error: "" }));
+    try {
+      const response = await fetch("/api/account/email/change/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailChange.email, code: emailChange.code }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body?.success) throw new Error(body?.error || "default");
+      setEmailChange((c) => ({ ...c, step: "done", busy: false, error: "" }));
+    } catch (error) {
+      const code = String(error?.message || "default");
+      setEmailChange((c) => ({ ...c, busy: false, error: EMAIL_ERRORS[code] || EMAIL_ERRORS.default }));
+    }
   }
 
   const name = fullName(profile.firstName, profile.lastName);
@@ -353,6 +403,16 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
             <input value={email || profile.email || ""} readOnly dir="ltr" className={FIELD} />
           </label>
           <p className="mt-1 text-[12px] leading-6 text-[#666]">تغيير البريد الإلكتروني يتطلب التحقق منه.</p>
+          {emailChangeable ? (
+            <button
+              type="button"
+              onClick={() => { setEmailChange({ step: "enter", email: "", code: "", busy: false, error: "" }); setSheet("email"); }}
+              className={SECONDARY}
+            >
+              <Icon name="mail" />
+              تغيير البريد الإلكتروني
+            </button>
+          ) : null}
           <button type="submit" disabled={busy} className={PRIMARY}>{busy ? "جارٍ الحفظ…" : "حفظ"}</button>
         </form>
       </Sheet>
@@ -410,6 +470,70 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
           </div>
           <button type="submit" disabled={busy} className={PRIMARY}>{busy ? "جارٍ الحفظ…" : "حفظ العنوان"}</button>
         </form>
+      </Sheet>
+
+      <Sheet open={sheet === "email"} title="تغيير البريد الإلكتروني" onClose={() => setSheet("")}>
+        {emailChange.step === "done" ? (
+          <div>
+            <p role="status" className="mt-3 rounded-xl bg-[#ECFDF3] px-4 py-3 text-[13px] font-bold text-[#166534]">
+              تم تغيير بريد حسابك إلى {emailChange.email}.
+            </p>
+            <p className="mt-2 text-[13px] leading-7 text-[#666]">
+              انتهت جلساتك على كل الأجهزة بعد التغيير. سجّل الدخول من جديد بالبريد الجديد والكود اللي هيوصلك عليه.
+            </p>
+            <a href="/account" className={PRIMARY}>الدخول بالبريد الجديد</a>
+          </div>
+        ) : emailChange.step === "code" ? (
+          <form onSubmit={confirmEmailCode}>
+            <p className="mt-2 text-[13px] leading-7 text-[#666]">
+              أرسلنا كودًا من ستة أرقام إلى <span dir="ltr" className="inline-block font-semibold text-[#111]">{emailChange.email}</span>
+            </p>
+            <label className="mt-2 block text-[13px] font-medium">
+              كود التحقق
+              <input
+                value={emailChange.code}
+                onChange={(event) => setEmailChange((c) => ({ ...c, code: event.target.value.replace(/[^0-9٠-٩]/g, "").slice(0, 6) }))}
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                className={FIELD}
+                required
+              />
+            </label>
+            <button type="submit" disabled={emailChange.busy} className={PRIMARY}>
+              {emailChange.busy ? "جارٍ التحقق…" : "تأكيد التغيير"}
+            </button>
+            <button type="button" onClick={() => setEmailChange((c) => ({ ...c, step: "enter", code: "", error: "" }))} className={SECONDARY}>
+              تغيير البريد المكتوب
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={requestEmailCode}>
+            <p className="mt-2 text-[13px] leading-7 text-[#666]">
+              اكتب البريد الجديد، وهنبعت له كودًا من ستة أرقام. البريد ما بيتغيّرش غير بعد ما الكود يتأكد.
+            </p>
+            <label className="mt-2 block text-[13px] font-medium">
+              البريد الإلكتروني الجديد
+              <input
+                value={emailChange.email}
+                onChange={(event) => setEmailChange((c) => ({ ...c, email: event.target.value.trim() }))}
+                dir="ltr"
+                inputMode="email"
+                autoComplete="email"
+                className={FIELD}
+                required
+              />
+            </label>
+            <button type="submit" disabled={emailChange.busy} className={PRIMARY}>
+              {emailChange.busy ? "جارٍ الإرسال…" : "إرسال الرمز"}
+            </button>
+          </form>
+        )}
+        {emailChange.error ? (
+          <p role="alert" className="mt-3 rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">
+            {emailChange.error}
+          </p>
+        ) : null}
       </Sheet>
     </div>
   );
