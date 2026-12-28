@@ -22,13 +22,13 @@ const store = {
 vi.mock("@/lib/serverOrderStore", () => ({ serverOrderStore: store }));
 vi.mock("@/lib/adminWriteStore", () => ({ adminWriteStore: store }));
 
-const { GET, POST } = await import("@/app/api/admin/customers/backfill/route");
+const { GET, POST } = await import("@/app/api/admin/customers/accounts-backfill/route");
 
 const OWNER = { ok: true, uid: "owner-1", role: "owner", status: 200 };
 const STAFF = { ok: true, uid: "staff-1", role: "admin", status: 200 };
 
-const get = () => GET(new Request("https://windeg.com/api/admin/customers/backfill"));
-const post = (body) => POST(new Request("https://windeg.com/api/admin/customers/backfill", {
+const get = () => GET(new Request("https://windeg.com/api/admin/customers/accounts-backfill"));
+const post = (body) => POST(new Request("https://windeg.com/api/admin/customers/accounts-backfill", {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 }));
 

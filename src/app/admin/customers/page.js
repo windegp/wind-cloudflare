@@ -347,7 +347,7 @@ export default function CustomersPage() {
   const openBackfillPreview = async () => {
     setBackfill({ stage: 'loading', plan: null, busy: true, result: null });
     try {
-      const res = await adminFetch('/api/admin/customers/backfill');
+      const res = await adminFetch('/api/admin/customers/accounts-backfill');
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body?.success) throw new Error(body?.error || 'preview_failed');
       setBackfill({ stage: 'preview', plan: body, busy: false, result: null });
@@ -361,7 +361,7 @@ export default function CustomersPage() {
   const confirmBackfill = async () => {
     setBackfill((prev) => ({ ...prev, busy: true }));
     try {
-      const res = await adminFetch('/api/admin/customers/backfill', {
+      const res = await adminFetch('/api/admin/customers/accounts-backfill', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirm: 'BACKFILL_CUSTOMERS' }),
