@@ -16,16 +16,20 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, back: 
 vi.mock("@/lib/adminFetch", () => ({ adminFetch: mocks.adminFetch }));
 vi.mock("@/components/admin/CustomerOrderLinks", () => ({ default: () => null }));
 
+// نفس الشكل اللي بيرجّعه fetcher الصفحة (SWR مت mocked، فالشرائح هنا جزء
+// من البيانات زي ما السيرفر بيسلّمها).
 const ROWS = [
   {
     id: "windegp@gmail.com", Email: "windegp@gmail.com", Phone: "01055351494",
     "First Name": "Islam", "Last Name": "A", "Total Orders": 5, "Total Spent": 4200,
     data_source: "WIND_Web", last_active: "2026-12-27 10:00:00",
+    segments: ["all", "Email_Subscriber", "VIP_Customer", "Purchased_Once"],
   },
   {
     id: "01011112222", Email: "", Phone: "01011112222",
     "First Name": "Second", "Last Name": "Customer", "Total Orders": 0, "Total Spent": 0,
     data_source: "WIND_Web", last_active: "2026-12-26 10:00:00",
+    segments: ["all", "Potential_Customer"],
   },
 ];
 
@@ -149,6 +153,35 @@ describe("صفحة العملاء — حذف مستند عميل واحد", () =
     await click(buttonByText(container, "نعم، احذف المستند"));
 
     expect(mocks.adminFetch).not.toHaveBeenCalled();
+  });
+
+  it("تبويب المشتركين: اختيار مشترك واحد بيروح لـdelete-subscribers، مش لحذف مستند العميل", async () => {
+    const container = await renderPage();
+
+    // شريحة «المشتركين» ثم اختيار صف واحد
+    await click(buttonByText(container, "المشتركين"));
+    const rowCheckbox = container.querySelector('tbody input[type="checkbox"]');
+    expect(rowCheckbox).not.toBeNull();
+    await click(rowCheckbox);
+
+    const headerDelete = buttonByText(container, "حذف (1)");
+    expect(headerDelete).toBeDefined();
+    await click(headerDelete);
+
+    // مودال المشتركين (حذف كامل للاشتراك)، ومفيش خانة تأكيد معرّف
+    expect(container.textContent).toContain("مشترك");
+    expect(confirmInput(container)).toBeNull();
+    expect(container.textContent).not.toContain("نعم، احذف المستند");
+
+    mocks.adminFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, deleted: ["windegp@gmail.com"], skipped: [] }),
+    });
+    await click(buttonByText(container, "نعم، احذف"));
+
+    const urls = mocks.adminFetch.mock.calls.map(([url]) => url);
+    expect(urls).toEqual(["/api/admin/customers/delete-subscribers"]);
+    expect(urls.some((url) => /\/api\/admin\/customers\/[^/]+\/delete$/.test(url))).toBe(false);
   });
 
   it("مفيش أي نداء للحذف العام في مسار العميل الواحد", async () => {

@@ -437,6 +437,13 @@ export default function CustomersPage() {
   // «عنده طلبات سابقة» بدل ما يحذف مستند العميل. دلوقتي: واحد = مسار
   // المستند الواحد (بكتابة المعرّف)، واتنين+ = الحذف العام زي الأول.
   const openDeleteForSelection = () => {
+    // تبويب المشتركين أولًا: الحذف من هنا مسار مختلف — بيمسح العميل وتسجيل
+    // اشتراكه (فيرجع له البوب أب/اللعبة) عبر delete-subscribers، مش حذف
+    // مستند العميل. اختيار مشترك واحد أو أكتر يفضل على مودال المشتركين.
+    if (activeSegment === 'Email_Subscriber') {
+      setShowDeleteModal(true);
+      return;
+    }
     const mode = deleteModeForSelection(selectedCustomers);
     if (mode === 'none') {
       showToast('اختار عميل واحد على الأقل الأول.', 'error');
