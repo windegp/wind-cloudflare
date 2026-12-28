@@ -218,7 +218,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         ...googleAccount,
       };
       const jobs = paymentMethod === "card" ? [] : [
-        ...(testOrder ? [] : ["customer_counters"]), "admin_email", "customer_email", "admin_push",
+        ...(testOrder ? [] : ["customer_counters"]), "customer_whatsapp", "admin_email", "customer_email", "admin_push",
       ];
       const writes = [
         ...(testOrder ? [] : [{ collection: ORDER_NUMBER_COLLECTION, id: ORDER_SEQUENCE_ID,

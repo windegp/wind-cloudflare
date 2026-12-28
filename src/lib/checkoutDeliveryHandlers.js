@@ -3,6 +3,7 @@ import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
 import { buildCheckoutEmails, orderDateFromStored } from "@/lib/checkoutEmailTemplate";
 import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras";
 import { applyCheckoutCustomerEffects } from "@/lib/checkoutCustomerEffects";
+import { displayOrderNumber, sendOrderConfirmationWhatsApp } from "@/lib/whatsappSend";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
 
@@ -30,6 +31,21 @@ async function sendEmail({ order, idempotencyKey, admin }) {
 }
 export function checkoutDeliveryHandlers({ store = serverOrderStore } = {}) {
   return {
+    // تأكيد الواتساب للطلبات المؤجّلة: نفس دالة المسار القديم ونفس القالب
+    // ونفس حماية `claimWhatsappAutoConfirm`، فما تتبعتش مرتين لو المهمة
+    // اتعادت. الرقم والإجمالي من مستند الطلب نفسه، مش من الإدخال.
+    customer_whatsapp: async context => {
+      const { order } = context;
+      const doc = await store.get("Orders", order.orderId).catch(() => null);
+      const data = doc?.data || {};
+      return sendOrderConfirmationWhatsApp({
+        orderId: order.orderId,
+        orderNumber: displayOrderNumber(data),
+        total: data.Total ?? order.financials?.total,
+        phone: data.Phone || order.customer?.phone || "",
+        isTest: data.isTest === true,
+      });
+    },
     customer_counters: async context => {
       const r = await applyCheckoutCustomerEffects(context, { store });
       // الكود هدية في إيميل التأكيد — فشل كتابته مايفشّلش عدادات العميل.
