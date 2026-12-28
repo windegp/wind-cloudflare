@@ -87,19 +87,23 @@ describe("autocomplete لمديري كلمات المرور", () => {
   });
 });
 
-describe("رابط التسجيل في سطر السؤال", () => {
-  it("«ليس لديك حساب؟» و«إنشاء حساب جديد» في نفس الـ<p>، والرابط أزرق", () => {
+describe("مواضع روابط الدخول", () => {
+  it("«نسيت كلمة المرور؟» في سطر لوحده فوق زر الدخول، و«ليس لديك حساب؟» تحته", () => {
     const container = render(React.createElement(SignInPanel, {}));
-    const paragraph = [...container.querySelectorAll("p")].find((node) => node.textContent.includes("ليس لديك حساب؟"));
-    expect(paragraph).toBeTruthy();
-    // السطر فيه «نسيت كلمة المرور؟» وبعدها مسافتان وبعدها سؤال التسجيل ورابطه.
-    const links = [...paragraph.querySelectorAll("a")];
-    expect(links.map((a) => a.textContent)).toEqual(["نسيت كلمة المرور؟", "إنشاء حساب جديد"]);
-    const signup = links[1];
+    const paragraphs = [...container.querySelectorAll("p")];
+    const reset = [...container.querySelectorAll("a")].find((a) => a.textContent === "نسيت كلمة المرور؟");
+    expect(reset).toBeTruthy();
+    expect(reset.className).toContain("text-[#1D4ED8]");
+    // فوق زر الدخول: الرابط يسبق الزر في ترتيب المستند.
+    const submit = [...container.querySelectorAll("button")].find((b) => b.textContent.includes("تسجيل الدخول"));
+    expect(reset.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const signupLine = paragraphs.find((p) => p.textContent.includes("ليس لديك حساب؟"));
+    expect(signupLine).toBeTruthy();
+    expect(signupLine.className).toContain("text-[#9CA3AF]");
+    const signup = [...signupLine.querySelectorAll("a")].find((a) => a.textContent === "إنشاء حساب جديد");
     expect(signup.className).toContain("text-[#1D4ED8]");
-    expect(paragraph.textContent.replace(/\s+/g, " ").trim())
-      .toBe("نسيت كلمة المرور؟ ليس لديك حساب؟ إنشاء حساب جديد");
-    // السؤال نفسه رمادي فاتح.
-    expect(paragraph.className).toContain("text-[#9CA3AF]");
+    // تحت زر الدخول.
+    expect(submit.compareDocumentPosition(signupLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
