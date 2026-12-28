@@ -11,6 +11,7 @@
 
 import GoogleAccount from "./GoogleAccount";
 import EmailSignIn from "./EmailSignIn";
+import SignedInAccount from "./SignedInAccount";
 import PasswordResetPanel from "./PasswordResetPanel";
 import { readProfile } from "@/lib/googleProfile";
 import { cookies } from "next/headers";
@@ -24,6 +25,7 @@ import { listOrdersByEmail } from "@/lib/accountOrders";
 import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
+import { accountSuggestions } from "@/lib/accountSuggestions";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,13 @@ async function readAccountSession() {
 // تفاصيل عن الحساب التاني، ولا حتى إن فيه حساب.
 const NEW_CUSTOMER_NOTE = "أهلًا بك. مفيش طلبات سابقة على الحساب ده — أي طلب جديد هيظهر هنا.";
 const UNVERIFIED_NOTE = "أكّد رقم هاتفك بكود واتساب، وبعدها تظهر طلباتك هنا.";
+
+// اسم العميل كما حفظه في ملفه: الاسم الأول واسم العائلة، وبلا شرطة لو ناقص.
+function profileNameOf(profile) {
+  const first = String(profile?.firstName || "").trim();
+  const last = String(profile?.lastName || "").trim();
+  return [first, last].filter(Boolean).join(" ");
+}
 
 export default async function AccountPage({ searchParams }) {
   const session = await readAccountSession();
@@ -119,25 +128,25 @@ export default async function AccountPage({ searchParams }) {
       ? ""
       : "سجل الطلبات يظهر بعد تأكيد بريدك الإلكتروني من الرابط المرسل إليك، أو بعد تأكيد رقم هاتفك بكود واتساب.";
 
+    const suggestions = await accountSuggestions([...orders, ...linkedOrders]);
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
+      <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
-        <GoogleAccount
-          initial={{ ...profile, phone: accountPhone || profile.phone || "" }}
+        <SignedInAccount
+          name={profileNameOf(profile)}
           email={accountEmail}
-          emailLocked
-          phoneVerified={phoneVerified}
-          identityStatus={phoneVerified || emailVerified ? IDENTITY_STATUS.MATCHED : IDENTITY_STATUS.PHONE_UNVERIFIED}
-          identityNote=""
+          phone={accountPhone || profile.phone || ""}
           notice={notice}
-          accountDateState={accountDateState}
+          identityNote=""
           orders={orders}
           linkedOrders={linkedOrders}
           hiddenOrders={hiddenOrders}
           memberSince={formatDate(memberSinceMs)}
           showReadError={showReadError}
+          accountDateState={accountDateState}
           canHide={phoneVerified}
           initialTab={String(params.tab || "")}
+          suggestions={suggestions}
           logout={<LogoutButton />}
         />
       </main>
@@ -164,22 +173,22 @@ export default async function AccountPage({ searchParams }) {
         hiddenOrders = await listHiddenOrders({ googleSub: "" }).catch(() => []);
       } catch (_) { orders = []; readError = true; }
     }
+    const suggestions = await accountSuggestions(orders);
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
+      <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
-        <GoogleAccount
-          initial={{ ...profile, email: accountEmail }}
+        <SignedInAccount
+          name={profileNameOf(profile)}
           email={accountEmail}
-          emailLocked
-          emailVerified
-          startOnHome
-          identityStatus={identity.status}
+          phone={String(profile?.phone || "")}
+          notice=""
           identityNote=""
           orders={orders}
           hiddenOrders={hiddenOrders}
           showReadError={readError}
           canHide={false}
           initialTab={String(params.tab || "")}
+          suggestions={suggestions}
           logout={<LogoutButton />}
         />
       </main>
@@ -204,18 +213,20 @@ export default async function AccountPage({ searchParams }) {
         hiddenOrders = await listHiddenOrders({ googleSub: identity.googleSub }).catch(() => []);
       } catch (_) { orders = []; hiddenOrders = []; }
     }
+    const suggestions = await accountSuggestions(orders);
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
+      <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
-        <GoogleAccount
-          initial={profile}
+        <SignedInAccount
+          name={profileNameOf(profile)}
           email={email}
-          emailLocked
-          identityStatus={identity.status}
+          phone={String(profile?.phone || "")}
+          notice=""
           identityNote=""
           orders={orders}
           hiddenOrders={hiddenOrders}
           canHide={false}
+          suggestions={suggestions}
           logout={<LogoutButton />}
         />
       </main>
@@ -264,23 +275,24 @@ export default async function AccountPage({ searchParams }) {
   }
   const showReadError = Boolean(ordersError) && orders.length === 0;
 
+  const suggestions = await accountSuggestions([...orders, ...linkedOrders]);
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
+    <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
       <h1 className="sr-only">حسابي</h1>
-      <GoogleAccount
-        initial={{ ...profile, phone: maskPhone(phone) }}
+      <SignedInAccount
+        name={profileNameOf(profile)}
         email={identity.ownerEmail || email}
-        emailLocked={Boolean(identity.ownerEmail || email)}
-        phoneVerified
-        identityStatus={identity.status}
+        phone={maskPhone(phone)}
+        notice=""
         identityNote={showOrders ? "" : (identity.status === IDENTITY_STATUS.MATCHED ? "" : NEW_CUSTOMER_NOTE)}
-        accountDateState={accountDateState}
         orders={orders}
         linkedOrders={linkedOrders}
         hiddenOrders={hiddenOrders}
         memberSince={formatDate(memberSinceMs)}
         showReadError={showReadError}
+        accountDateState={accountDateState}
         nextCursor={nextCursor ? encodeCursor(nextCursor) : ""}
+        suggestions={suggestions}
         logout={<LogoutButton />}
       />
     </main>

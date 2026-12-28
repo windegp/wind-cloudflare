@@ -406,11 +406,15 @@ async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipPro
   // الفاتورة تأتي من المستند نفسه الذي قرأه الاستعلام: لا قراءة إضافية للفتح.
   const items = masked || !Array.isArray(data.lineItems) ? [] : data.lineItems
     .map((item) => ({
+      // معرّف المنتج محفوظ في سطر الطلب وقت الشراء — لازم لإعادة الطلب
+      // (السلة بتتحقق من المنتج بالسيرفر بالمعرّف ده).
+      productId: String(item?.productId || item?.id || "").trim(),
       title: String(item?.productTitle || item?.name || "").trim(),
       quantity: Number(item?.quantity || 0),
       price: Number(item?.price || 0),
       size: String(item?.selectedSize || ""),
       color: String(item?.selectedColor || ""),
+      image: String(item?.image || ""),
     }))
     .filter((item) => item.title);
   const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
@@ -420,6 +424,8 @@ async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipPro
     orderNumber: masked ? null : orderNumber,
     createdAtMs,
     status: masked ? "" : String(data["Financial Status"] || ""),
+    // طريقة الدفع بتُعرض بنص رسمي في تبويب الطلبات؛ الطلب المعتّم بلا طريقة دفع.
+    paymentMethod: masked ? "" : String(data["Payment Method"] || ""),
     total: hideAmounts ? null : number(data.Total),
     currency: hideAmounts ? "" : String(data.Currency || "EGP"),
     amountHidden: hideAmounts,

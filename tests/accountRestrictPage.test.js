@@ -10,6 +10,9 @@ const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
 
 const h = vi.hoisted(() => ({ captured: { props: null }, docs: new Map() }));
 
+// السلة سياق عميل: صفحة الحساب بتستورده عبر زر «إعادة الطلب» فقط،
+// والاختبار بيرسم سيرفر — فبيتكفي بديل بلا حالة.
+vi.mock("@/context/CartContext", () => ({ useCart: () => ({ addToCart: () => {} }) }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/navigation", () => ({
   redirect: () => { throw new Error("redirect"); },
@@ -24,6 +27,9 @@ vi.mock("@/lib/customerSession", () => ({
 vi.mock("@/lib/otpStore", () => ({ readSession: async () => ({ data: { phone: "01026628476" } }) }));
 vi.mock("@/components/account/LogoutButton", () => ({ default: () => null }));
 vi.mock("@/app/account/RevokeAllSessionsButton", () => ({ default: () => null }));
+vi.mock("@/app/account/SignedInAccount", () => ({
+  default: (props) => { h.captured.props = props; return React.createElement("div", null, "account"); },
+}));
 vi.mock("@/app/account/GoogleAccount", () => ({
   default: (props) => { h.captured.props = props; return React.createElement("div", null, "account"); },
 }));

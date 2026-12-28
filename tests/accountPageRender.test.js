@@ -7,6 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const PHONE = "01026628476";
 
+// السلة سياق عميل: صفحة الحساب بتستورده عبر زر «إعادة الطلب» فقط،
+// والاختبار بيرسم سيرفر — فبيتكفي بديل بلا حالة.
+vi.mock("@/context/CartContext", () => ({ useCart: () => ({ addToCart: () => {} }) }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/navigation", () => ({
   redirect: () => { throw new Error("redirect"); },
@@ -78,23 +81,18 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     expect(html).not.toContain(">—<");
   });
 
-  it("صفّ مختصر قابل للفتح، والفاتورة داخله، والإخفاء داخل الفتح", async () => {
+  it("بطاقة الطلب: الرقم والحالة والمنتجات والفاتورة", async () => {
     listAccountOrders.mockResolvedValueOnce({ orders: [order()], nextCursor: null });
     const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("<details");
-    expect(html).toContain("<summary");
-    expect(html).toContain("تفاصيل الطلب رقم 1862");
     expect(html).toContain("طلب رقم 1862");
     expect(html).toContain("مدفوع");
-    expect(html).toContain("المنتجات");
     expect(html).toContain("قميص كتان");
-    expect(html).toContain("الكمية: 2");
+    expect(html).toContain("الكمية 2");
     expect(html).toContain("المجموع الفرعي");
     expect(html).toContain("الخصم — كود الخصم WIND10");
-    expect(html).toContain("الشحن</dt>");
+    expect(html).toContain('text-[#666]">الشحن</span>');
     expect(html).toContain("الإجمالي");
     expect(html).not.toContain("إخفاء من قائمتي");
-    expect(html).toContain("whitespace-nowrap font-semibold tabular-nums");
     expect(html).toContain("\u00a0ج.م");
   });
 
@@ -103,7 +101,7 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     const ok = renderToStaticMarkup(await AccountPage(params));
     expect(ok).toContain("المجموع الفرعي");
     expect(ok).toContain("الخصم — كود الخصم WIND10");
-    expect(ok).toContain("الشحن");
+    expect(ok).toContain('text-[#666]">الشحن</span>');
 
     // مستند ناقص «Discount Amount»: 1300 + 60 = 1360 ≠ 1249.50 ← الإجمالي وحده.
     listAccountOrders.mockResolvedValueOnce({
@@ -112,7 +110,7 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     });
     const mismatch = renderToStaticMarkup(await AccountPage(params));
     expect(mismatch).not.toContain("المجموع الفرعي");
-    expect(mismatch).not.toContain("الشحن</dt>");
+    expect(mismatch).not.toContain('text-[#666]">الشحن</span>');
     expect(mismatch).toContain("الإجمالي");
     expect(mismatch).toContain("١٬٢٤٩٫٥٠");
   });
