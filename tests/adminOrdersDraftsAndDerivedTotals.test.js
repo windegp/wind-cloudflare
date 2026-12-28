@@ -171,6 +171,6 @@ describe("قواعد العدّ المشتركة", () => {
     expect(isCountedOrder({ "Financial Status": "abandoned" })).toBe(false);
     expect(isCountedOrder({ "Financial Status": "deleted" })).toBe(false);
     expect(isCountedOrder({ "Financial Status": "Completed", isTest: true })).toBe(false);
-    expect(isCountedOrder({ "Financial Status": "Completed", id: "WIND-A-123" })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "Completed", Name: "WIND-A-123" })).toBe(false);
   });
 });

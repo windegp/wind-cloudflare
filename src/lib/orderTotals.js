@@ -1,5 +1,4 @@
 import { isCountedOrder } from "@/lib/liveStats";
-import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
 
 /**
  * «إجمالي الطلبات» من المستندات نفسها، مش من عدّاد مخزَّن يقدر ينحرف.
@@ -29,11 +28,8 @@ export async function deriveOrderTotals({ store, pageSize = DERIVE_PAGE_SIZE, ma
     });
     for (const row of rows) {
       const data = row?.data || {};
+      // نفس تعريف الطلب الواحد المستخدم في اللوحة واللايف.
       if (!isCountedOrder(data)) continue;
-      // مسودة صار لها طلب حقيقي = مستند تاني لنفس الطلب، مش طلب جديد.
-      const kind = orderKind(data);
-      if (kind !== ORDER_KINDS.ORDER) continue;
-      if (String(row.id || "").startsWith("WIND-A-")) continue;
       orders += 1;
       sales += Number(data.Total || 0) || 0;
     }

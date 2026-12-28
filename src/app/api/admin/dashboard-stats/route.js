@@ -3,6 +3,7 @@ import { parseDateToMs, isRealCustomer, getCairoDateStr, isTestOrder } from '@/l
 import { verifyAdminPermission } from "@/lib/verifyAdminIdToken";
 import { PERMISSIONS } from "@/lib/rbac";
 import { deriveOrderTotals } from "@/lib/orderTotals";
+import { isCountedOrder } from "@/lib/liveStats";
 
 export const dynamic = 'force-dynamic';
 
@@ -127,20 +128,11 @@ const rows = await serverOrderStore.query("Orders", { filters: [
         
         const orderDateMs = parseDateToMs(o['Created at']);
         if (isNaN(orderDateMs) || orderDateMs > filterEndMs) continue;
-        if (o['Financial Status'] === 'deleted') continue;
-        // 🧪 طلب تجريبي: بيظهر في قائمة الطلبات، لكن مش داخل في عدد
-        // الأوردرات ولا المبيعات ولا نسبة التحويل.
-        if (isTestOrder(o)) continue;
-        
-        // مسودة السلة: `abandoned` قبل الطلب، و`converted` بعده. الاتنين
-        // مستندات مسودة لنفس الطلب، فما يتعدّوش. `WIND-A-` هو معرّف المسودة.
-        const isAbandoned = o['Financial Status'] === 'abandoned' ||
-                            o['Financial Status'] === 'converted' ||
-                            o['Financial Status'] === 'pending_payment' ||
-                            (o.Name && o.Name.startsWith('DRAFT-')) ||
-                            String(d.id || '').startsWith('WIND-A-');
-        if (isAbandoned) continue;
-        
+        // تعريف واحد للطلب المعدود: نفس الدالة اللي اللايف والإجمالي
+        // المحسوب بيستخدموها — بتستثني المسودة (abandoned/converted/WIND-A-)
+        // والطلب التجريبي و pending_payment.
+        if (!isCountedOrder(o)) continue;
+
         result.orders++;
         let total = 0;
         if (o.Total != null) {
