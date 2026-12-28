@@ -31,6 +31,12 @@ const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "ماي�
 const GOVERNORATES = ["القاهرة", "الجيزة", "الإسكندرية", "6 أكتوبر", "القليوبية", "الدقهلية", "الشرقية", "الغربية", "المنوفية", "البحيرة", "كفر الشيخ", "دمياط", "بورسعيد", "الإسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء", "الفيوم", "بني سويف", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر", "أسوان", "البحر الأحمر", "الوادي الجديد", "مطروح"];
 const COUNTRIES = ["مصر", "السعودية", "الإمارات"];
 
+// قنوات التسويق المعروضة: الاتنين بيتخزّنوا فعليًا في إضافات الملف.
+const MARKETING_ROWS = [
+  { key: "email", label: "عروض البريد الإلكتروني", icon: "mail" },
+  { key: "whatsapp", label: "عروض واتساب", icon: "phone" },
+];
+
 /** «YYYY-MM-DD» من ثلاث قوائم، أو فراغ لو أي جزء ناقص. */
 export function joinBirthdate(year, month, day) {
   const y = Number(year);
@@ -123,12 +129,15 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
       const response = await fetch("/api/account/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...profile, addresses: nextAddresses, marketing: nextMarketing }),
+        // حقل العروض القديم (offers) بيفضل مرآة لقناة واتساب، عشان كل اللي
+        // بيقرأه اليوم (إرسال الحملات) يفضل شايف نفس القرار.
+        body: JSON.stringify({ ...profile, offers: nextMarketing.whatsapp, addresses: nextAddresses, marketing: nextMarketing }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body?.success) throw new Error("failed");
       setAddresses(cleanAddressList(body.addresses || nextAddresses));
       if (body.marketing) setMarketing({ email: "no", whatsapp: "no", ...body.marketing });
+      setProfile((current) => ({ ...current, offers: nextMarketing.whatsapp }));
       setMessage({ kind: "ok", text: "تم الحفظ." });
       return true;
     } catch {
@@ -257,22 +266,29 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
       )}
 
       <h2 className="mt-6 text-[17px] font-bold">تفضيلات التسويق</h2>
-      <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-[#E8E8E8] p-4">
-        <span className="flex items-center gap-2 text-[14px]">
-          <Icon name="phone" />
-          عروض واتساب
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={profile.offers === "yes"}
-          aria-label="عروض واتساب"
-          disabled={busy}
-          onClick={() => save({ offers: profile.offers === "yes" ? "no" : "yes" })}
-          className={`flex h-7 w-12 rounded-2xl p-1 ${profile.offers === "yes" ? "justify-end bg-[#111]" : "bg-[#E8E8E8]"}`}
-        >
-          <span className={`h-5 w-5 rounded-full ${profile.offers === "yes" ? "bg-white" : "bg-white shadow"}`} />
-        </button>
+      <div className="mt-2 rounded-2xl border border-[#E8E8E8] p-4">
+        {MARKETING_ROWS.map((channel, index) => {
+          const on = marketing[channel.key] === "yes";
+          return (
+            <div key={channel.key} className={`flex items-center justify-between gap-2 ${index > 0 ? "mt-3 border-t border-[#F0F0F0] pt-3" : ""}`}>
+              <span className="flex items-center gap-2 text-[14px]">
+                <Icon name={channel.icon} />
+                {channel.label}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={on}
+                aria-label={channel.label}
+                disabled={busy}
+                onClick={() => persistExtras(addresses, { ...marketing, [channel.key]: on ? "no" : "yes" })}
+                className={`flex h-7 w-12 rounded-2xl p-1 ${on ? "justify-end bg-[#111]" : "bg-[#E8E8E8]"}`}
+              >
+                <span className="h-5 w-5 rounded-full bg-white shadow" />
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       <div className="mt-8">{logout || <LogoutButton />}</div>

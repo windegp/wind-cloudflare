@@ -65,10 +65,19 @@ describe("بطاقة الملف", () => {
     expect(html.match(/اجعله افتراضيًا/g)).toHaveLength(1);
   });
 
-  it("تفضيلات التسويق بحالتها الحقيقية (واتساب)", () => {
+  it("قناتان للتسويق، والاتنين بيتخزّنوا", () => {
     expect(html).toContain("تفضيلات التسويق");
+    expect(html).toContain("عروض البريد الإلكتروني");
     expect(html).toContain("عروض واتساب");
-    expect(html).toContain('aria-checked="true"');
+    expect(html.match(/role="switch"/g)).toHaveLength(2);
+  });
+
+  it("حالة كل قناة على حدة من البيانات المحفوظة", () => {
+    const on = renderToStaticMarkup(
+      React.createElement(ProfileTab, { initial: {}, email: "m@x.com", marketing: { email: "yes", whatsapp: "no" } })
+    );
+    expect(on.match(/aria-checked="true"/g)).toHaveLength(1);
+    expect(on.match(/aria-checked="false"/g)).toHaveLength(1);
   });
 
   it("تسجيل الخروج وتسجيل الخروج من كل الأجهزة", () => {
