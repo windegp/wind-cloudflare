@@ -19,6 +19,7 @@ import { readOtpRecord, incrementOtpAttempts, deleteOtpRecord } from "@/lib/otpS
 import { writeSession } from "@/lib/otpStore";
 import { attemptsRemaining, isLockedOut, OTP_LIMITS } from "@/lib/otpLimits";
 import { normalizeAccountPhone, stampAccountLogin } from "@/lib/customerAccount";
+import { bindVerifiedIdentity, identityEmail } from "@/lib/accountIdentity";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,8 @@ export async function POST(request) {
   }
 
   const phone = normalizeAccountPhone(body?.phone);
+  // البريد من نفس الفورم: بيتحفظ كبيان من العميل، ومش بيفتح طلبات لوحده.
+  const email = identityEmail(body?.email);
   const code = normalizeOtpCode(body?.code);
   if (!phone) return fail("invalid_phone", 400);
   if (!code) return fail("invalid_code", 400);
@@ -111,6 +114,7 @@ export async function POST(request) {
   const sessionExpiresAt = now + SESSION_TTL_MS;
   const stored = await writeSession(sessionId, {
     phone,
+    email,
     createdAt: now,
     expiresAt: sessionExpiresAt,
     ip: getClientIP(request) || "",
@@ -120,9 +124,17 @@ export async function POST(request) {
   const cookie = await sessionCookieHeader({ sessionId, secret: process.env.ACCOUNT_SESSION_SECRET });
   if (!cookie) return fail("session_not_configured", 503);
 
+  // البريد المربوط بالرقم: بيتسجل على ملف الرقم، ومقارنته بالبريد المحفوظ هي
+  // اللي بتقرر تظهر طلبات قديمة ولا لأ. فشلها ما بيفشّلش الدخول.
+  try {
+    await bindVerifiedIdentity({ phone, email, now });
+  } catch (_) {
+    console.error(JSON.stringify({ event: "account_otp", code: "IDENTITY_BIND_FAILED" }));
+  }
+
   // ختم تاريخ إنشاء الحساب عند أول دخول ناجح — لا يفشل الدخول إن فشل الختم.
   try {
-    const stamp = await stampAccountLogin({ phone, now });
+    const stamp = await stampAccountLogin({ phone, email, now });
     console.error(JSON.stringify(stamp.stamped
       ? { event: "account_otp", code: "ACCOUNT_DATE_STAMPED" }
       : { event: "account_otp", code: "ACCOUNT_DATE_NOT_STAMPED", reason: stamp.reason }));

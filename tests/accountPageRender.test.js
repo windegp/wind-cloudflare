@@ -20,13 +20,28 @@ vi.mock("@/lib/customerSession", () => ({
 }));
 vi.mock("@/lib/otpStore", () => ({ readSession: async () => ({ data: { phone: PHONE } }) }));
 vi.mock("@/components/account/LogoutButton", () => ({ default: () => null }));
+vi.mock("@/lib/googleProfile", () => ({
+  readProfile: async () => ({ firstName: "منى", phone: "0102••••476", address: "شارع ٩", governorate: "القاهرة", city: "مدينة نصر" }),
+  listGoogleOrders: async () => [],
+}));
 vi.mock("@/lib/accountOrders", () => ({
   describeError: (error) => `${error?.name || "Error"}: ${error?.message || ""}`,
   readAccountCreatedAtDetailed: vi.fn(async () => ({ value: null, error: "", detail: "" })),
   readOldestOrderTime: vi.fn(async () => Date.parse("2026-06-01T12:00:00Z")),
   resolveAccountDateMs: vi.fn(async () => ({ ms: Date.parse("2026-06-01T12:00:00Z"), source: "oldest_order" })),
   listAccountOrders: vi.fn(async () => ({ orders: [], nextCursor: null })),
+  listAllAccountOrders: vi.fn(async () => ({ orders: [], error: "", capped: false })),
+  listHiddenOrders: vi.fn(async () => []),
+  subOrderRows: vi.fn(async () => []),
 }));
+
+vi.mock("@/lib/accountIdentity", async () => {
+  const actual = await vi.importActual("@/lib/accountIdentity");
+  return {
+    ...actual,
+    resolveIdentity: vi.fn(async () => ({ status: "matched", showOrders: true, ownerEmail: "", storedEmails: [], docs: [] })),
+  };
+});
 
 const { default: AccountPage } = await import("@/app/account/page");
 const { listAccountOrders } = await import("@/lib/accountOrders");
@@ -76,7 +91,7 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     expect(html).toContain("الكمية: 2");
     expect(html).toContain("المجموع الفرعي");
     expect(html).toContain("الخصم — كود الخصم WIND10");
-    expect(html).toContain("الشحن");
+    expect(html).toContain("الشحن</dt>");
     expect(html).toContain("الإجمالي");
     expect(html).not.toContain("إخفاء من قائمتي");
     expect(html).toContain("whitespace-nowrap font-semibold tabular-nums");
@@ -97,7 +112,7 @@ describe("صفحة /account ترسم بلا معرّف مفقود", () => {
     });
     const mismatch = renderToStaticMarkup(await AccountPage(params));
     expect(mismatch).not.toContain("المجموع الفرعي");
-    expect(mismatch).not.toContain("الشحن");
+    expect(mismatch).not.toContain("الشحن</dt>");
     expect(mismatch).toContain("الإجمالي");
     expect(mismatch).toContain("١٬٢٤٩٫٥٠");
   });

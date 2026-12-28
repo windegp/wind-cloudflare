@@ -22,6 +22,7 @@ export const CUSTOMERS_COLLECTION = "Customers";
 export const ACCOUNT_FIELDS = Object.freeze([
   "accountCreatedAt",
   "accountPhone",
+  "accountEmail",
   "marketingOptIn",
   "lastLoginAt",
 ]);
@@ -112,7 +113,7 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
  *
  * ولا ننشئ مستند عميل عند الدخول، ولا ندمج مستندين، وفشل الختم لا يفشل الدخول.
  */
-export async function stampAccountLogin({ phone, now = Date.now(), store = serverOrderStore } = {}) {
+export async function stampAccountLogin({ phone, email = "", now = Date.now(), store = serverOrderStore } = {}) {
   const normalizedPhone = normalizeAccountPhone(phone);
   if (!normalizedPhone) return { stamped: false, reason: "invalid_phone" };
 
@@ -141,6 +142,7 @@ export async function stampAccountLogin({ phone, now = Date.now(), store = serve
   await attachAccountFields({
     id: target.id,
     phone: normalizedPhone,
+    email,
     now,
     accountCreatedAtMs: now,
     store,
@@ -155,6 +157,7 @@ export async function stampAccountLogin({ phone, now = Date.now(), store = serve
 export async function attachAccountFields({
   id,
   phone,
+  email = "",
   marketingOptIn,
   now = Date.now(),
   accountCreatedAtMs = null,
@@ -168,6 +171,9 @@ export async function attachAccountFields({
     accountCreatedAt: existing?.data?.accountCreatedAt
       || new Date(accountCreatedAtMs ?? now).toISOString(),
     accountPhone: normalizeAccountPhone(phone) || existing?.data?.accountPhone || "",
+    // البريد اللي اتكتب في نفس الفورم مع الرقم: بيان من العميل، مش إثبات.
+    // إيميل جوجل بيوصل هنا كمان لما يكون هو اللي أثبته.
+    accountEmail: emailKey(email) || existing?.data?.accountEmail || "",
     lastLoginAt: iso,
   };
   if (marketingOptIn && typeof marketingOptIn === "object") {

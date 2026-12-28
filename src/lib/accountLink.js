@@ -4,7 +4,7 @@
 // والاثنان في commit واحد بشرط نسخة على كل مستند. طلبان متزامنان لرقم واحد:
 // واحد يفوز، والثاني يقرأ الربط القائم ويرفض — لا ربط مزدوج.
 import { serverOrderStore } from "@/lib/serverOrderStore";
-import { ACCOUNT_ORDERS_LIST_MAX, describeError, listAllAccountOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderRows } from "@/lib/accountOrders";
+import { describeError } from "@/lib/accountOrders";
 
 export const GOOGLE_PROFILES = "WindAccountGoogle";
 export const PHONE_PROFILES = "WindAccountPhone";
@@ -84,22 +84,6 @@ export async function readAccountLink(identity = {}, { store = serverOrderStore 
   }
 }
 
-/**
- * بصمة أرقام المراجعة: نفس مجموعة المعرّفات ⇒ نفس البصمة، وأي طلب يدخل أو
- * يخرج منها يغيّرها. تُرسل مع التأكيد، فلو تغيّرت الأرقام بين الشاشة والتأكيد
- * السيرفر يرجّع مراجعة جديدة بدل ما ينفّذ على أرقام قديمة. (FNV-1a — للكشف
- * عن التغيّر، مش للتوقيع.)
- */
-export function reviewFingerprint(groups = []) {
-  const ids = [...new Set(groups.flatMap((group) => [...group]))].sort();
-  let hash = 0x811c9dc5;
-  for (const char of ids.join("|")) {
-    hash ^= char.charCodeAt(0);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `${ids.length}-${hash.toString(36)}`;
-}
-
 /** حقول ملف الهاتف التي تُنقل إلى ملف جوجل عند الربط: غير الفارغة فقط. */
 // الإيميل ليس منها: إيميل جوجل مؤكد وهو معرّف بطاقة الأدمن، وإيميل حساب الرقم
 // مكتوب بلا تأكيد — لا يجوز أن يحلّ محلّه عند الربط.
@@ -116,72 +100,6 @@ function mergeProfile(googleData = {}, phoneData = {}) {
     if (!googleValue || (!googleNewer && phoneValue)) merged[field] = phoneValue;
   }
   return merged;
-}
-
-/**
- * شاشة المراجعة قبل الربط: الأرقام التي ستظهر فعلًا بعد الربط، لا أرقامًا خام.
- *
- * جانب الرقم يُقرأ بـ`listAllAccountOrders` — نفس دالة قائمة الهاتف بالحرف —
- * فالصفوف المعتّمة (الأقدم من إنشاء الحساب) محسوبة داخل الرقم، ومطابقة القائمة
- * مضمونة بالبناء لا بالحساب. وجانب جوجل يُقرأ بـ`subOrderRows`، وصفوفه الأقدم
- * من إنشاء الحساب تظهر معتّمة كذلك. والتكرار يُحسب بالمعرّف لأن نفس المستند قد
- * يحمل الـsub والرقم معًا.
- */
-export async function linkReview({ phone, rawPhone = "", googleSub, store = serverOrderStore, now = Date.now() } = {}) {
-  const sub = validSub(googleSub);
-  const mobile = validPhone(phone);
-  if (!sub || !mobile) return { ok: false, error: LINK_ERROR.INVALID };
-  // نفس مصدر تاريخ الحساب اللي تستخدمه صفحة الحساب: المخزَّن وحده، وبلا كتابة.
-  const stored = await readAccountCreatedAtDetailed(mobile, { store });
-  // فشل قراءة تاريخ الحساب = مشكلة قراءة (503)، مش طلب غلط — وبلا أي كتابة.
-  if (stored.state === "error") {
-    return { ok: false, error: LINK_ERROR.ORDERS_UNAVAILABLE, detail: stored.detail };
-  }
-  const accountMs = (await resolveAccountDateMs(mobile, { accountCreatedAt: stored.value })).ms;
-  if (!Number.isFinite(accountMs)) return { ok: false, error: LINK_ERROR.INVALID };
-  // نفس سقف القائمة بالحرف (ACCOUNT_ORDERS_LIST_MAX)، فالرقم هنا ما يسبقش الرقم
-  // اللي هيظهر في القائمة.
-  const phoneSide = await listAllAccountOrders({
-    phone: mobile, rawPhone, accountDateMs: accountMs, now, store, max: ACCOUNT_ORDERS_LIST_MAX,
-  });
-  // قراءة قائمة الهاتف فشلت (أو رجعت ناقصة عبر المسار الاحتياطي): ممنوع نرجّع
-  // مراجعة صفرية أو جزئية، وممنوع الربط على بيانات ناقصة. خطأ واضح وبلا كتابة.
-  if (phoneSide.error) {
-    console.error(JSON.stringify({ event: "account_link", code: "REVIEW_READ_FAILED", side: "phone", detail: phoneSide.error }));
-    return { ok: false, error: LINK_ERROR.ORDERS_UNAVAILABLE, detail: phoneSide.error };
-  }
-  // صف زيادة على السقف: يفرّق «٢٠٠ بالظبط» من «أكتر من ٢٠٠» من غير قراءة الكل.
-  let googleAll;
-  try {
-    googleAll = await subOrderRows(sub, {
-      accountDateMs: accountMs, now, store, limit: ACCOUNT_ORDERS_LIST_MAX + 1,
-    });
-  } catch (error) {
-    // نفس القاعدة على جانب جوجل: فشل قراءة = مفيش مراجعة ولا ربط.
-    console.error(JSON.stringify({ event: "account_link", code: "REVIEW_READ_FAILED", side: "google", detail: describeError(error) }));
-    return { ok: false, error: LINK_ERROR.ORDERS_UNAVAILABLE, detail: describeError(error) };
-  }
-  const googleRows = googleAll.slice(0, ACCOUNT_ORDERS_LIST_MAX);
-  const phoneIds = new Set(phoneSide.orders.map((order) => order.id));
-  const googleIds = new Set(googleRows.map((row) => row.id));
-  let duplicates = 0;
-  for (const id of googleIds) if (phoneIds.has(id)) duplicates += 1;
-  return {
-    ok: true,
-    review: {
-      accountDateMs: accountMs,
-      // عدد صفوف قائمة الهاتف كما هي، بما فيها المعتّمة.
-      phoneOrders: phoneIds.size,
-      // كام صف منها معتّم — تتقال في الشاشة صريحة: «١٢ طلبًا، منها ٤ معتمة».
-      phoneMasked: phoneSide.orders.filter((order) => order.masked).length,
-      googleOrders: googleIds.size,
-      googleMasked: googleRows.filter((row) => row.masked).length,
-      duplicates,
-      total: phoneIds.size + googleIds.size - duplicates,
-      capped: phoneSide.capped || googleAll.length > ACCOUNT_ORDERS_LIST_MAX,
-      fingerprint: reviewFingerprint([phoneIds, googleIds]),
-    },
-  };
 }
 
 /**

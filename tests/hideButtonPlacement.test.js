@@ -53,7 +53,7 @@ vi.mock("@/lib/accountOrders", async () => {
 });
 
 const { default: AccountPage } = await import("@/app/account/page");
-const { GoogleOrders, PhoneOrderRows } = await vi.importActual("@/app/account/GoogleAccount");
+const { default: GoogleAccount } = await vi.importActual("@/app/account/GoogleAccount");
 
 const HIDE_LABEL = "إخفاء الطلب";
 const count = (html, needle) => html.split(needle).length - 1;
@@ -66,50 +66,45 @@ const visibleRow = {
 
 beforeEach(() => { h.props = null; h.docs.clear(); });
 
-describe("طلبات جوجل داخل بطاقة الحساب (GoogleOrders)", () => {
-  it("زر الإخفاء للصف الظاهر فقط، ومش للصف المعتّم", () => {
-    const html = renderToStaticMarkup(React.createElement(GoogleOrders, { orders: [maskedRow, visibleRow] }));
-    expect(count(html, HIDE_LABEL)).toBe(1);
-    // الصف الظاهر هو اللي فيه الزرار
-    const visibleBlock = html.slice(html.indexOf("طلب #1902"));
-    expect(visibleBlock).toContain(HIDE_LABEL);
-    // والمعتّم ما فيهوش
-    const maskedBlock = html.slice(0, html.indexOf("طلب #1902"));
-    expect(maskedBlock).toContain("طلب سابق على حسابك");
-    expect(maskedBlock).not.toContain(HIDE_LABEL);
-  });
-});
+describe("قائمة الطلبات في اللوحة الموحّدة", () => {
+  const panel = (props) => renderToStaticMarkup(React.createElement(GoogleAccount, {
+    initial: { firstName: "منى", phone: "0102••••476", address: "شارع", governorate: "القاهرة" },
+    email: "m@x.com", emailLocked: true, phoneVerified: true, logout: null, ...props,
+  }));
 
-describe("طلبات الرقم داخل بطاقة الحساب (PhoneOrderRows)", () => {
   it("زر الإخفاء للصف الظاهر فقط، ومش للصف المعتّم", () => {
-    const phoneVisible = { id: "WIND-1903", masked: false, orderNumber: 1903, total: 700 };
-    const phoneMasked = { id: "masked-2", masked: true, orderNumber: null, total: 400 };
-    const html = renderToStaticMarkup(React.createElement(PhoneOrderRows, { orders: [phoneMasked, phoneVisible] }));
-    expect(count(html, HIDE_LABEL)).toBe(1);
-    expect(html.slice(html.indexOf("طلب #1903"))).toContain(HIDE_LABEL);
-    expect(html.slice(0, html.indexOf("طلب #1903"))).toContain("طلب مرتبط برقمك المؤكد");
-    expect(html.slice(0, html.indexOf("طلب #1903"))).not.toContain(HIDE_LABEL);
+    // صف معتّم وحده: مفيش زرار إخفاء، وعنوانه «طلب سابق على حسابك».
+    const maskedOnly = panel({ orders: [maskedRow] });
+    expect(maskedOnly).toContain("طلب سابق على حسابك");
+    expect(maskedOnly).not.toContain(HIDE_LABEL);
+    // صف ظاهر وحده: زرار واحد.
+    const visibleOnly = panel({ orders: [visibleRow] });
+    expect(visibleOnly).toContain("1902");
+    expect(count(visibleOnly, HIDE_LABEL)).toBe(1);
+    // الاثنين مع بعض: زرار واحد بس.
+    expect(count(panel({ orders: [maskedRow, visibleRow] }), HIDE_LABEL)).toBe(1);
   });
 
   it("مفيش صفوف ⇒ مفيش زر", () => {
-    expect(renderToStaticMarkup(React.createElement(PhoneOrderRows, { orders: [] }))).not.toContain(HIDE_LABEL);
+    expect(panel({ orders: [] })).not.toContain(HIDE_LABEL);
+  });
+
+  it("طلبات جوجل المرتبط بتمشي على نفس القاعدة", () => {
+    const html = panel({ orders: [], linkedOrders: [{ ...visibleRow, orderNumber: 1902 }] });
+    expect(count(html, HIDE_LABEL)).toBe(1);
+    expect(html).toContain("1902");
   });
 });
 
-describe("طلبات جوجل المرتبط في صفحة الحساب (linkedOrders)", () => {
-  // إصلاح `accountDateMs`: كان `accountDate` جوّا `try`، واستخدامه هنا كان
-  // بيرمي ReferenceError بيتلقط في صمت، فالقسم ما كانش يظهر أصلًا. الاختبار ده
-  // بيثبت إن القسم بيرندر بصفوفه — مش بس إن الزر موجود.
-  it("القسم بيظهر بصفوفه في فرع الهاتف", async () => {
-    const html = renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain("طلبات حساب Google المرتبط");
-    expect(html).toContain("طلب رقم 1902");
-    expect(html).toContain("طلب سابق على حسابك");
+describe("ربط الطلبات المرتبطة في الصفحة", () => {
+  it("الصفحة بتبعت الطلبات المرتبطة للوحة (مش قسم منفصل)", async () => {
+    renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({}) }));
+    expect(h.props).toBeTruthy();
+    expect(Array.isArray(h.props.linkedOrders)).toBe(true);
   });
 
-  it("زر الإخفاء للطلب الظاهر فقط، ومش للطلب المعتّم", async () => {
+  it("الصفحة ما بتبعتش زر تسجيل خروج من كل الأجهزة", async () => {
     const html = renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain("طلبات حساب Google المرتبط");
-    expect(count(html, HIDE_LABEL)).toBe(1);
+    expect(html).not.toContain("تسجيل الخروج من كل الأجهزة");
   });
 });

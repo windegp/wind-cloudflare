@@ -265,6 +265,32 @@ export async function readAccountCreatedAtDetailed(phone, { store = serverOrderS
   }
 }
 
+/**
+ * مستندات العميل اللي ممكن تكون لنفس الرقم — للمطابقة بالهوية.
+ *
+ * نفس مصادر `readAccountCreatedAtDetailed` بالحرف (قراءة مباشرة بالمفتاح،
+ * ثم مسح `accountPhone` و`Phone` بكل صيغ الرقم)، لكن بترجّع المستندات نفسها
+ * (عشان الإيميل المحفوظ) ومعها `complete`: قراءة ناقصة = حكم مجهول، مش «مفيش».
+ */
+export async function readCustomerDocumentsByPhone(phone, { store = serverOrderStore } = {}) {
+  const candidates = new Map();
+  const add = (row) => { if (row?.id && !candidates.has(row.id)) candidates.set(row.id, row); };
+  const filters = [];
+  for (const field of ["accountPhone", "Phone"]) {
+    for (const value of phoneVariants(phone)) filters.push({ field, op: "EQUAL", value });
+  }
+  const [direct, ...scans] = await Promise.all([
+    store.get(CUSTOMERS_COLLECTION, phone),
+    ...filters.map((filter) => readAllCustomerMatches(store, filter)),
+  ]);
+  if (direct) add({ ...direct, id: direct.id || phone });
+  for (const scan of scans) for (const row of scan.rows) add(row);
+  return {
+    docs: [...candidates.values()].map((row) => ({ id: row.id, data: row.data || {} })),
+    complete: scans.every((scan) => scan.complete),
+  };
+}
+
 export async function readAccountCreatedAt(phone, { store = serverOrderStore } = {}) {
   const { value } = await readAccountCreatedAtDetailed(phone, { store });
   return value;
@@ -362,7 +388,7 @@ export async function mapOrderRowForHide(row, accountMs) {
   return mapOrderRow(row, accountMs);
 }
 
-async function mapOrderRow(row, accountMs) {
+async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipProven = false } = {}) {
   const data = row.data || {};
   const createdAtMs = parseOrderTime(data["Created at"]);
   const orderNumber = Number.isSafeInteger(Number(data["Order Number"])) ? Number(data["Order Number"]) : null;
@@ -370,7 +396,9 @@ async function mapOrderRow(row, accountMs) {
   // فشل مغلق: التعتيم يحتاج إثباتين — تاريخ إنشاء الحساب وتاريخ الطلب.
   // إن غاب أحدهما أو تعذّر قراءته، لا نستطيع أن نقول إن الطلب لهذا الحساب،
   // فنُخفِي رقم الطلب وحالته ومنتجاته (يبقى التاريخ والإجمالي فقط).
-  const ownershipKnown = accountMs !== null && createdAtMs !== null;
+  // `ownershipProven`: ملكية الهوية نفسها مثبتة من الجلسة (توكن جوجل موقّع)،
+  // فمش محتاجين تاريخ حساب يتقارن بيه — الصف بتاع صاحبه بالتعريف.
+  const ownershipKnown = ownershipProven === true || (accountMs !== null && createdAtMs !== null);
   const masked = !ownershipKnown || createdAtMs < accountMs;
   // الفاتورة تأتي من المستند نفسه الذي قرأه الاستعلام: لا قراءة إضافية للفتح.
   const items = masked || !Array.isArray(data.lineItems) ? [] : data.lineItems
@@ -413,7 +441,7 @@ export function mergeOrderRows(primary = [], secondary = []) {
  * طلب بلا تاريخ مقروء لا يمكن إثبات أنه بعد إنشاء الحساب، فيُستبعد كذلك.
  */
 /** قراءة صفوف طلبات جوجل: مستند + صف عرضه، مرتّبة من الأحدث. */
-async function readSubOrders(sub, { accountDateMs = null, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
+async function readSubOrders(sub, { accountDateMs = null, ownershipProven = false, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
   if (!sub) return [];
   const rows = await store.query("Orders", {
     filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }],
@@ -426,7 +454,7 @@ async function readSubOrders(sub, { accountDateMs = null, store = serverOrderSto
     .filter((row) => isWindowVisibleOrder(row, { now }))
     // المخفي ما بيتبنيش أصلًا: ما بيوصلش للمتصفح ولا كمعتّم.
     .filter((row) => !isCustomerHiddenOrder(row.data))
-    .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs) })));
+    .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs, { ownershipProven }) })));
   return entries.sort((a, b) => (b.mapped.createdAtMs || 0) - (a.mapped.createdAtMs || 0));
 }
 
