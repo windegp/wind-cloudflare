@@ -16,6 +16,7 @@ import { getClientIP } from "@/lib/rateLimit";
 import { canSendOtp } from "@/lib/accountFlags";
 import { generateOtpCode, hashOtpCode, OTP_TTL_MS } from "@/lib/otp";
 import { readOtpRecord, writeOtpRecord, deleteExpiredOtps, deleteExpiredSessions } from "@/lib/otpStore";
+import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import { checkRequestAllowed, recordSend } from "@/lib/otpLimits";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
 import { sendWhatsAppAuthTemplate } from "@/lib/whatsappSend";
@@ -42,7 +43,7 @@ export async function POST(request) {
     return fail("invalid_request", 400);
   }
 
-  const phone = normalizeAccountPhone(body?.phone);
+  const phone = normalizeEgyptMobile(body?.phone);
   if (!phone) return fail("invalid_phone", 400);
 
   const ip = getClientIP(request) || "";

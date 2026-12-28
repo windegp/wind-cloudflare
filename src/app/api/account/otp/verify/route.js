@@ -18,7 +18,8 @@ import { hashOtpCode, normalizeOtpCode, timingSafeEqual } from "@/lib/otp";
 import { readOtpRecord, incrementOtpAttempts, deleteOtpRecord } from "@/lib/otpStore";
 import { writeSession } from "@/lib/otpStore";
 import { attemptsRemaining, isLockedOut, OTP_LIMITS } from "@/lib/otpLimits";
-import { normalizeAccountPhone, stampAccountLogin } from "@/lib/customerAccount";
+import { stampAccountLogin } from "@/lib/customerAccount";
+import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import { bindVerifiedIdentity, identityEmail } from "@/lib/accountIdentity";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 
@@ -44,7 +45,7 @@ export async function POST(request) {
     return fail("invalid_request", 400);
   }
 
-  const phone = normalizeAccountPhone(body?.phone);
+  const phone = normalizeEgyptMobile(body?.phone);
   // البريد من نفس الفورم: بيتحفظ كبيان من العميل، ومش بيفتح طلبات لوحده.
   const email = identityEmail(body?.email);
   const code = normalizeOtpCode(body?.code);

@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { cleanProfile, readAccountSession, readProfile, saveProfile } from "@/lib/googleProfile";
+import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 
 export const dynamic = "force-dynamic";
 const reply = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store, private" } });
@@ -25,7 +26,12 @@ export async function PUT(request) {
   if (!session) return reply({ success: false, error: "signed_out" }, 401);
   const body = await request.json().catch(() => ({}));
   // حساب الرقم يرى رقمه مخفيًا؛ الرقم الحقيقي من الجلسة.
-  const fields = cleanProfile(session.method === "phone" ? { ...body, phone: session.phone } : body);
+  // رقم الفورم بييجي بأي شكل (‎+20 / 0020 / مسافات): نطبّعه قبل التحقق،
+  // وحساب الرقم بياخد رقمه من الجلسة مش من الفورم.
+  const typedPhone = normalizeEgyptMobile(body?.phone);
+  const fields = cleanProfile(session.method === "phone"
+    ? { ...body, phone: session.phone }
+    : { ...body, phone: typedPhone || body?.phone });
   if (!fields) return reply({ success: false, error: "invalid_fields" }, 400);
   try {
     await saveProfile(session, fields);

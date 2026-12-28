@@ -111,6 +111,28 @@ describe("POST /api/account/otp/request", () => {
     expect(mocks.sendWhatsAppAuthTemplate).not.toHaveBeenCalled();
   });
 
+  // العميل بيكتب الرقم أو بيوصله مُسبقًا بصيغة دولية: السيرفر بيطبّعه بنفس
+  // القاعدة قبل أي توليد أو إرسال، فما يترفضش رقم صحيح.
+  it("accepts the international form and sends to the local number", async () => {
+    for (const typed of ["+201055351494", "00201055351494", "201055351494", "010 5535 1494", "010-5535-1494"]) {
+      mocks.sendWhatsAppAuthTemplate.mockClear();
+      mocks.writeOtpRecord.mockClear();
+      const response = await post({ phone: typed });
+      expect(response.status, typed).toBe(200);
+      expect(mocks.sendWhatsAppAuthTemplate.mock.calls[0][0]).toMatchObject({ to: "01055351494" });
+      expect(mocks.writeOtpRecord.mock.calls[0][0]).toBe("01055351494");
+    }
+  });
+
+  it("still rejects a non-mobile prefix in any form", async () => {
+    for (const typed of ["01355351494", "+201355351494", "00201355351494", "0105535149"]) {
+      mocks.sendWhatsAppAuthTemplate.mockClear();
+      const response = await post({ phone: typed });
+      expect(response.status, typed).toBe(400);
+      expect(mocks.sendWhatsAppAuthTemplate).not.toHaveBeenCalled();
+    }
+  });
+
   it("sends exactly once for a valid phone inside the limits", async () => {
     const response = await post({ phone: PHONE });
     expect(response.status).toBe(200);
