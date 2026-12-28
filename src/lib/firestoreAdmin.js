@@ -246,8 +246,13 @@ export function parseFirestoreDoc(restDoc) {
 // أو زيادة ذرّية على حقل رقمي. تُستخدم من مسارات الأدمن التي كانت تكتب
 // من المتصفح (حالة الطلب/الدفع، حذف طلبات مع العدّادات، حذف عملاء).
 //   { collection, id, data, merge? }                  → تحديث (merge افتراضيًا)
-//   { collection, id, delete: true }                  → حذف
+//   { collection, id, delete: true, version? }        → حذف (بشرط updateTime لو version موجود)
 //   { collection, id, transform: [{fieldPath, increment}] } → زيادة/نقصان ذرّي
+//
+// شرط النسخة مدعوم على الحذف فقط: حذف مستند لازم يكون مبنيًا على قراءة
+// حديثة له، ولو المستند اتغيّر بعد القراءة Firestore يرفض العملية كلها
+// (FAILED_PRECONDITION/409). التحديثات باقية كما هي بلا شرط (تغييرها
+// كان هيغيّر سلوك مسارات قائمة).
 export async function firestoreAdminCommit(writes) {
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
@@ -260,10 +265,20 @@ export async function firestoreAdminCommit(writes) {
   const documentName = (collectionPath, docId) => literalDocumentName(projectId, collectionPath, docId);
   const fieldPath = quoteFieldPath;
 
+  // شرط النسخة موجود في الدفعة؟ لو أيوه، فـFAILED_PRECONDITION جاي منه
+  // (التحديثات والـtransforms هنا بلا شروط، فمفيش مصدر تاني للخطأ ده).
+  const hasVersionedDelete = writes.some((write) => write.delete && write.version);
+
   const body = {
     writes: writes.map((write) => {
       const name = documentName(write.collection, write.id);
-      if (write.delete) return { delete: name };
+      if (write.delete) {
+        // شرط مسبق على نسخة المستند المقروءة: الحذف ما ينفّذش على مستند
+        // اتغيّر بعد القراءة (updateTime من REST get).
+        return write.version
+          ? { delete: name, currentDocument: { updateTime: write.version } }
+          : { delete: name };
+      }
       if (write.transform) {
         return {
           transform: {
@@ -297,6 +312,35 @@ export async function firestoreAdminCommit(writes) {
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
+    // فشل شرط النسخة على الحذف: Firestore بيكتب في جسم الرد
+    // `error.status: "FAILED_PRECONDITION"` (HTTP غالبًا 400). بنحوّله لخطأ
+    // بكود ORDER_WRITE_CONFLICT زي باقي المخازن، عشان المسار يرد 409 بدل 503.
+    //
+    // الشرط ضيّق بقصد: لازم (١) الدفعة فيها حذف بشرط نسخة، و(٢) جسم الرد
+    // نفسه يقول FAILED_PRECONDITION. كود HTTP لوحده (409/412) أو ABORTED
+    // مش دليل — ممكن يكونوا حاجة تانية خالص، وساعتها الخطأ يفضل عام زي
+    // قبل كده. وبكده مفيش أي مسار كتابة تاني بيتأثر.
+    let errorStatus = "";
+    let parsedBody = false;
+    try {
+      errorStatus = String(JSON.parse(errBody)?.error?.status || "");
+      parsedBody = true;
+    } catch {
+      // جسم مش JSON: البحث في النص هو الوسيلة الوحيدة
+    }
+    // البحث في النص مسموح فقط لما الجسم مش JSON. جسم JSON صحيح بحالة فاضية
+    // ما بيتصنّفش من جديد لمجرد إن كلمة FAILED_PRECONDITION ظهرت في رسالته.
+    const preconditionFailed = hasVersionedDelete && (
+      parsedBody
+        ? errorStatus === "FAILED_PRECONDITION"
+        : /FAILED_PRECONDITION/.test(errBody)
+    );
+    if (preconditionFailed) {
+      const conflict = new Error("ORDER_WRITE_CONFLICT");
+      conflict.code = "ORDER_WRITE_CONFLICT";
+      conflict.status = 409;
+      throw conflict;
+    }
     throw new Error(`Firestore admin commit failed (${res.status}): ${errBody}`);
   }
 
