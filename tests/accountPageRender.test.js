@@ -70,7 +70,7 @@ const order = (overrides = {}) => ({
 describe("صفحة /account ترسم بلا معرّف مفقود", () => {
   it("ترسم وتظهر «طلباتي» حين لا توجد طلبات", async () => {
     const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("طلباتي");
+    expect(html).toContain("الطلبات");
     expect(html).toContain("لا توجد طلبات مرتبطة بحسابك بعد.");
     expect(html).toContain("عضو منذ");
     // التاريخ بصيغة ar-EG بأرقام عربية-هندية: ٠١‏/٠٦‏/٢٠٢٦ — أي أن السطر لم يبقَ «—».

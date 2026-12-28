@@ -148,7 +148,7 @@ describe("جلسة رقم متحققة", () => {
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(h.listAccountOrders).toHaveBeenCalled();
     expect(html).toContain("طلب رقم 1902");
-    expect(html).toContain("طلباتي");
+    expect(html).toContain("الطلبات");
   });
 
   it("رقم معاد تدويره (بريد مختلف): مفيش طلبات ولا قراءة أصلاً", async () => {
@@ -164,8 +164,10 @@ describe("جلسة رقم متحققة", () => {
     h.session = { data: { phone: PHONE, email: "m@x.com" } };
     h.docs.set(`Customers/${PHONE}`, { Phone: PHONE, accountPhone: PHONE, Email: "m@x.com", accountCreatedAt: daysAgo(30) });
     const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("رقم الهاتف المؤكد");
+    expect(html).toContain("الإعدادات");
     expect(html).not.toContain("أرسل الكود");
+    // الرقم مؤكَّد ⇒ مفيش مدخل تأكيد في تاب بياناتي.
+    expect(html).not.toContain("تأكيد رقم الهاتف بكود واتساب");
   });
 });
 

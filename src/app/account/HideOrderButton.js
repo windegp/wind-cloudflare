@@ -56,12 +56,12 @@ export default function HideOrderButton({ orderId, hiddenRef, hidden = true }) {
         type="button"
         disabled={busy}
         onClick={() => (confirming ? submit() : setConfirming(true))}
-        className="text-[12px] font-bold text-[#6B625B] underline underline-offset-2 disabled:opacity-60"
+        className="inline-flex min-h-[34px] items-center rounded-lg border border-[#D9D9D9] bg-white px-3 text-[12px] font-bold text-[#3A332E] transition hover:border-[#1D4ED8] hover:bg-[#F8FAFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] disabled:opacity-60"
       >
         {busy ? "جارٍ الحفظ…" : confirming ? (hidden ? "تأكيد الإخفاء" : "تأكيد الإظهار") : (hidden ? "إخفاء الطلب" : "إظهار")}
       </button>
       {confirming && !busy && (
-        <button type="button" onClick={() => setConfirming(false)} className="text-[11px] text-[#8A8078] underline">
+        <button type="button" onClick={() => setConfirming(false)} className="rounded-lg border border-[#E8E4DF] bg-white px-2 py-1 text-[11px] font-bold text-[#6B625B] transition hover:border-[#B23B3B] hover:text-[#B23B3B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B23B3B]">
           إلغاء
         </button>
       )}
