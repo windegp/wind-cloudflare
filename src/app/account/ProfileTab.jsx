@@ -507,7 +507,14 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
               {/* العلم و+20 جوّه الخانة، والرقم المحلي لوحده بعدهم. */}
               <span className="mt-1 flex h-12 items-center gap-2 rounded-xl border border-[#E8E8E8] bg-white px-3">
                 <span className="flex items-center gap-1 border-l border-[#EEE] pl-2 text-[15px]">
-                  <span aria-hidden="true">🇪🇬</span>
+                  {/* علم مصر مرسوم، مش إيموجي: الإيموجي بيطلع مربعات على أجهزة
+                      مفيهاش خط رموز، والعلم لازم يبان في كل الأحوال. */}
+                  <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true" focusable="false" className="shrink-0 rounded-[2px]">
+                    <rect width="20" height="14" fill="#fff" />
+                    <rect width="20" height="4.67" y="0" fill="#CE1126" />
+                    <rect width="20" height="4.67" y="9.33" fill="#111" />
+                    <circle cx="10" cy="7" r="1.5" fill="#C09300" />
+                  </svg>
                   <span dir="ltr">+20</span>
                 </span>
                 <input
