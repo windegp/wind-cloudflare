@@ -265,6 +265,32 @@ export async function readAccountCreatedAtDetailed(phone, { store = serverOrderS
   }
 }
 
+/**
+ * مستندات العميل اللي ممكن تكون لنفس الرقم — للمطابقة بالهوية.
+ *
+ * نفس مصادر `readAccountCreatedAtDetailed` بالحرف (قراءة مباشرة بالمفتاح،
+ * ثم مسح `accountPhone` و`Phone` بكل صيغ الرقم)، لكن بترجّع المستندات نفسها
+ * (عشان الإيميل المحفوظ) ومعها `complete`: قراءة ناقصة = حكم مجهول، مش «مفيش».
+ */
+export async function readCustomerDocumentsByPhone(phone, { store = serverOrderStore } = {}) {
+  const candidates = new Map();
+  const add = (row) => { if (row?.id && !candidates.has(row.id)) candidates.set(row.id, row); };
+  const filters = [];
+  for (const field of ["accountPhone", "Phone"]) {
+    for (const value of phoneVariants(phone)) filters.push({ field, op: "EQUAL", value });
+  }
+  const [direct, ...scans] = await Promise.all([
+    store.get(CUSTOMERS_COLLECTION, phone),
+    ...filters.map((filter) => readAllCustomerMatches(store, filter)),
+  ]);
+  if (direct) add({ ...direct, id: direct.id || phone });
+  for (const scan of scans) for (const row of scan.rows) add(row);
+  return {
+    docs: [...candidates.values()].map((row) => ({ id: row.id, data: row.data || {} })),
+    complete: scans.every((scan) => scan.complete),
+  };
+}
+
 export async function readAccountCreatedAt(phone, { store = serverOrderStore } = {}) {
   const { value } = await readAccountCreatedAtDetailed(phone, { store });
   return value;

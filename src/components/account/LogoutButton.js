@@ -18,7 +18,7 @@ export default function LogoutButton() {
     } catch {
       // حتى لو فشل النداء، نعيد التوجيه: الصفحة ستكتشف غياب الجلسة بنفسها.
     }
-    router.replace("/account/login");
+    router.replace("/account");
   }
 
   return (
