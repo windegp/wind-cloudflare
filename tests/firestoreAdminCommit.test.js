@@ -40,6 +40,32 @@ describe("firestoreAdminCommit", () => {
     expect(sent.writes[1]).toEqual({ delete: `${root}/Customers/b@x.com` });
   });
 
+  it("maps a failed version precondition on a delete to ORDER_WRITE_CONFLICT", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ error: { code: 400, status: "FAILED_PRECONDITION", message: "the stored version does not match" } }),
+      { status: 400 },
+    ));
+    const error = await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true, version: "2026-12-28T05:00:00.000000Z" },
+      { collection: "WindAdminAudit", id: "row-1", data: { action: "customer_delete" } },
+    ]).catch((e) => e);
+    expect(error.code).toBe("ORDER_WRITE_CONFLICT");
+    expect(error.status).toBe(409);
+  });
+
+  it("leaves every other write path unchanged: same failure without a versioned delete stays a plain error", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ error: { code: 400, status: "FAILED_PRECONDITION" } }),
+      { status: 400 },
+    ));
+    const error = await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true },
+      { collection: "Orders", id: "WIND-1", data: { "Fulfillment Status": "shipped" } },
+    ]).catch((e) => e);
+    expect(error.code).toBeUndefined();
+    expect(error.message).toContain("Firestore admin commit failed (400)");
+  });
+
   it("rejects an id that would change the path", async () => {
     await expect(firestoreAdminCommit([{ collection: "Orders", id: "a/b", delete: true }])).rejects.toThrow();
     expect(globalThis.fetch).not.toHaveBeenCalled();

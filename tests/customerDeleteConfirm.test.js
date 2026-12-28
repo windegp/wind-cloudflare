@@ -47,6 +47,12 @@ describe("confirmMatchesIdentifier — معرّف مستند", () => {
     expect(confirmMatchesIdentifier("wind-x1", "WIND-X1")).toBe(true);
     expect(confirmMatchesIdentifier("WIND-X2", "WIND-X1")).toBe(false);
   });
+
+  it("accepts a document id that contains letters and 8+ digits", () => {
+    expect(confirmMatchesIdentifier("WIND-12345678", "WIND-12345678")).toBe(true);
+    expect(confirmMatchesIdentifier("wind-12345678", "WIND-12345678")).toBe(true);
+    expect(confirmMatchesIdentifier("WIND-12345679", "WIND-12345678")).toBe(false);
+  });
 });
 
 describe("phoneKeyOf", () => {

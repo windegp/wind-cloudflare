@@ -231,6 +231,46 @@ describe("deleteCustomerDocument", () => {
     expect(store.writes).toEqual([]);
   });
 
+  it("deletes a document whose id is a literal code with letters and digits", async () => {
+    const store = memoryStore({
+      "Customers/WIND-12345678": { "First Name": "No mail", "Total Orders": 0 },
+    });
+    const result = await deleteCustomerDocument({
+      store, customerId: "WIND-12345678", identifier: "WIND-12345678", actor,
+    });
+    expect(result.identifierType).toBe("id");
+    expect(store.map.has("Customers/WIND-12345678")).toBe(false);
+  });
+
+  it("deletes nothing and writes no audit row when the version precondition fails", async () => {
+    const store = seeded();
+    // مخزن بيحترم شرط النسخة زي Firestore: نسخة مختلفة = رفض الدفعة كلها.
+    store.commit = async (batch) => {
+      const versioned = batch.find((w) => w.delete && w.version);
+      if (versioned && versioned.version !== "v1") {
+        throw Object.assign(new Error("conflict"), { code: "ORDER_WRITE_CONFLICT" });
+      }
+      store.writes.push(...batch);
+    };
+    // المستند اتغيّر بعد القراءة: النسخة اللي في الـcommit بقت قديمة
+    const original = store.get;
+    store.get = async (collection, id) => {
+      const record = await original(collection, id);
+      return record ? { ...record, version: "v2" } : null;
+    };
+    const error = await deleteCustomerDocument({
+      store, customerId: EMAIL, identifier: EMAIL, actor,
+    }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(CustomerDeleteError);
+    expect(error.code).toBe("customer_changed");
+    expect(error.status).toBe(409);
+    // ولا حذف ولا صف تدقيق
+    expect(store.writes).toEqual([]);
+    expect(store.map.has(`Customers/${EMAIL}`)).toBe(true);
+    expect([...store.map.keys()].some((key) => key.startsWith(`${AUDIT_COLLECTION}/`))).toBe(false);
+  });
+
   it("keeps the error type checkable", async () => {
     const store = seeded();
     const error = await deleteCustomerDocument({ store, customerId: "", identifier: "", actor }).catch((e) => e);

@@ -37,6 +37,10 @@
 
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
 import { AUDIT_COLLECTION } from "@/lib/adminWrites";
+import { digitsOnly, identifierKind, isPhoneShaped, phoneKey } from "@/lib/customerIdentifier";
+
+// نفس التصنيف اللي الواجهة بتستخدمه في تأكيد الكتابة — قاعدة واحدة للطرفين.
+export { digitsOnly, identifierKind, phoneKey };
 
 export const CUSTOMERS_COLLECTION = "Customers";
 
@@ -60,20 +64,6 @@ export class CustomerDeleteError extends Error {
     this.status = status;
     this.details = details;
   }
-}
-
-/** أرقام فقط (نفس تطبيع الهاتف المتبع في الحذف العام). */
-export function digitsOnly(value) {
-  return String(value ?? "").replace(/[^0-9]/g, "");
-}
-
-/**
- * مفتاح مقارنة الهاتف: آخر ١٠ أرقام لو الرقم ١٠ أو أكتر، وإلا الأرقام كما هي.
- * 01055351494 و+201055351494 و00201055351494 و201055351494 كلهم مفتاح واحد.
- */
-export function phoneKey(value) {
-  const digits = digitsOnly(value);
-  return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
 /** إيميل المستند (lowercase) أو "" — الحقلين Email وemail مستخدمين في الكود. */
@@ -109,7 +99,9 @@ export function identitySets(customerId, customer) {
   addPhone(customer?.Phone);
   addPhone(customer?.phone);
   const id = String(customerId ?? "");
-  if (!id.includes("@")) addPhone(id);
+  // معرّف رقمي فقط لو مكتوب كتليفون: "WIND-12345678" مش تليفون، ومعرّفه
+  // الحرفي هو اللي بيتقارن (وإلا كان هيطابق أرقام عميل تاني بالغلط).
+  if (isPhoneShaped(id)) addPhone(id);
   return { emails, phones };
 }
 
@@ -118,20 +110,6 @@ export function sharesIdentity(a, b) {
   for (const email of a.emails) if (b.emails.has(email)) return true;
   for (const phone of a.phones) if (b.phones.has(phone)) return true;
   return false;
-}
-
-/**
- * نوع المعرّف اللي الطلب سمّى بيه العميل:
- *   email — فيه "@"
- *   phone — أرقامه ٨ أو أكتر (أرقام أرضي/موبايل، بلا "@")
- *   id    — أي حاجة تانية (معرّف مستند حرفي)
- */
-export function identifierKind(identifier) {
-  const value = String(identifier ?? "").trim();
-  if (!value) return "";
-  if (value.includes("@")) return "email";
-  if (digitsOnly(value).length >= 8) return "phone";
-  return "id";
 }
 
 /**
@@ -145,7 +123,9 @@ export function identifierMatchesCustomer(customerId, customer, identifier) {
   const kind = identifierKind(value);
   if (kind === "email") return identitySets(customerId, customer).emails.has(value.toLowerCase());
   if (kind === "phone") return identitySets(customerId, customer).phones.has(phoneKey(value));
-  return value === String(customerId || "");
+  // معرّف حرفي: مقارنة بلا حساسية لحالة الحروف — نفس قاعدة الواجهة بالحرف
+  // (تأكيد كتابة، مش تحقّق ملكية؛ المستند نفسه هو اللي بيتحذف بمعرّفه).
+  return value.toLowerCase() === String(customerId || "").trim().toLowerCase();
 }
 
 /** معرّف التدقيق — نفس شكل `adminWrites` (وقت + عشوائي). */

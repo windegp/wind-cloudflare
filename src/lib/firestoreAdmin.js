@@ -265,6 +265,10 @@ export async function firestoreAdminCommit(writes) {
   const documentName = (collectionPath, docId) => literalDocumentName(projectId, collectionPath, docId);
   const fieldPath = quoteFieldPath;
 
+  // شرط النسخة موجود في الدفعة؟ لو أيوه، فـFAILED_PRECONDITION جاي منه
+  // (التحديثات والـtransforms هنا بلا شروط، فمفيش مصدر تاني للخطأ ده).
+  const hasVersionedDelete = writes.some((write) => write.delete && write.version);
+
   const body = {
     writes: writes.map((write) => {
       const name = documentName(write.collection, write.id);
@@ -308,6 +312,21 @@ export async function firestoreAdminCommit(writes) {
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
+    // فشل شرط النسخة على الحذف: Firestore بيرجّع FAILED_PRECONDITION
+    // (غالبًا 400، وأحيانًا 409/412). بنحوّله لخطأ بكود ORDER_WRITE_CONFLICT
+    // زي باقي المخازن، عشان المسار يرد 409 بدل 503. التحويل مقصور على
+    // دفعة فيها حذف بشرط نسخة، فمفيش أي مسار كتابة تاني بيتأثر.
+    const preconditionFailed = hasVersionedDelete && (
+      res.status === 409
+      || res.status === 412
+      || /FAILED_PRECONDITION|ABORTED/.test(errBody)
+    );
+    if (preconditionFailed) {
+      const conflict = new Error("ORDER_WRITE_CONFLICT");
+      conflict.code = "ORDER_WRITE_CONFLICT";
+      conflict.status = 409;
+      throw conflict;
+    }
     throw new Error(`Firestore admin commit failed (${res.status}): ${errBody}`);
   }
 
