@@ -83,7 +83,8 @@ describe("زائر جديد", () => {
     expect(html).toContain("كلمة المرور");
     expect(html).toContain("ليس لديك حساب؟");
     expect(html).toContain("إنشاء حساب جديد");
-    expect(html).toContain("أو سجّل باستخدام Google");
+    // «أو» في سطر لوحدها فوق زر Google (تخطيط ٢٠٢٦-١٢-٢٨).
+    expect(html).toContain(">أو<");
     expect(html).not.toContain("طلباتي");
     expect(h.listAccountOrders).not.toHaveBeenCalled();
   });
