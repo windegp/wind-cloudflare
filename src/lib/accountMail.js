@@ -86,3 +86,33 @@ export async function sendResetEmail({ to, token, env = process.env, fetchImpl =
   const { subject, text, html } = buildResetEmail({ link });
   return send({ to, subject, text, html, env, fetchImpl });
 }
+
+// ── كود الدخول بالبريد ───────────────────────────────────────────────────
+// نفس المسار (Resend) ونفس المُرسل. الكود في النص والـHTML، وبلا أي رابط
+// دخول مباشر: الرمز وحده هو اللي بيفتح الجلسة، وما ينفعش يتسرّب من رابط
+// بيتحفظ في المتصفح أو بيتشارك بالغلط.
+
+export function buildLoginCodeEmail({ code, ttlMinutes = 10 }) {
+  const subject = `رمز الدخول إلى حسابك — ${SITE_NAME}`;
+  const lines = [
+    "أهلًا بك.",
+    "رمز الدخول الخاص بك هو:",
+    String(code || ""),
+    `الرمز صالح لمدة ${ttlMinutes} دقائق، ويُستخدم مرة واحدة فقط.`,
+    "إن لم تطلب هذا الرمز، تجاهل هذه الرسالة، ولا تشاركه مع أي شخص.",
+  ];
+  const text = lines.join("\n");
+  const html = `<div dir="rtl" style="font-family:system-ui,sans-serif;line-height:1.9;color:#111">
+    <h2 style="margin:0 0 12px">رمز الدخول</h2>
+    <p>رمز الدخول الخاص بك هو:</p>
+    <p style="font-size:28px;font-weight:700;letter-spacing:8px;direction:ltr;margin:12px 0">${String(code || "")}</p>
+    <p style="color:#6B7280;font-size:13px">الرمز صالح لمدة ${ttlMinutes} دقائق، ويُستخدم مرة واحدة فقط.</p>
+    <p style="color:#6B7280;font-size:13px">إن لم تطلب هذا الرمز، تجاهل هذه الرسالة، ولا تشاركه مع أي شخص.</p>
+  </div>`;
+  return { subject, text, html };
+}
+
+export async function sendLoginCodeEmail({ to, code, ttlMinutes = 10, env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const { subject, text, html } = buildLoginCodeEmail({ code, ttlMinutes });
+  return send({ to, subject, text, html, env, fetchImpl });
+}

@@ -106,6 +106,20 @@ export async function resolveGoogleIdentity({ googleSub } = {}) {
 }
 
 /**
+ * هوية جلسة بريد متحقَّق: الكود اللي اتبعت على البريد هو الإثبات.
+ * الطلبات اللي بتظهر هنا هي المسجَّلة على نفس البريد (`Orders.Email`)، وبس.
+ * رقم غير متحقق في الجلسة ما بيفتحش أي طلب رقمه — ولا حتى لو الرقم مكتوب
+ * في الملف، لأن الربط بالبريد مش بالرقم.
+ */
+export async function resolveEmailIdentity({ email, emailVerified = false } = {}) {
+  const address = identityEmail(email);
+  if (!emailVerified || !address) {
+    return { status: IDENTITY_STATUS.PHONE_UNVERIFIED, showOrders: false, scope: "email", ownerEmail: address };
+  }
+  return { status: IDENTITY_STATUS.MATCHED, showOrders: true, scope: "email", ownerEmail: address };
+}
+
+/**
  * تسجيل البريد المربوط بالرقم بعد تحقق ناجح — على ملف الرقم وحده.
  * مش بيمس أي مستند عميل ولا تاريخ حساب، وفشله ما بيفشّلش الدخول.
  */

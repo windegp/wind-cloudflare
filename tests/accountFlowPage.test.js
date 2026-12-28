@@ -76,15 +76,20 @@ beforeEach(() => {
 describe("زائر جديد", () => {
   const render = (query = {}) => AccountPage({ searchParams: Promise.resolve(query) }).then((page) => renderToStaticMarkup(page));
 
-  it("شاشة دخول واحدة: بريد أو هاتف + كلمة مرور + دخول، وتحتها «ليس لديك حساب؟» ثم جوجل", async () => {
+  it("شاشة دخول واحدة بالبريد: خانة بريد بسهم، وتحتها «أو» ثم جوجل — بلا كلمة مرور", async () => {
     const html = await render();
     expect(html).toContain("تسجيل الدخول");
-    expect(html).toContain("البريد الإلكتروني أو رقم الهاتف");
-    expect(html).toContain("كلمة المرور");
-    expect(html).toContain("ليس لديك حساب؟");
-    expect(html).toContain("إنشاء حساب جديد");
+    expect(html).toContain("أدخل بريدك الإلكتروني وسنرسل إليك رمز تحقق");
+    expect(html).toContain("البريد الإلكتروني");
+    // السهم جوّا الخانة هو اللي بيرسل، مفيش زرار تحتها.
+    expect(html).toContain('aria-label="متابعة"');
+    expect(html).not.toContain("إرسال الرمز");
+    // قرار المالك: كلمة المرور اتشالت من الشاشة، ومسارها فضل في الـAPI.
+    expect(html).not.toContain("كلمة المرور");
     // «أو» في سطر لوحدها فوق زر Google (تخطيط ٢٠٢٦-١٢-٢٨).
     expect(html).toContain(">أو<");
+    expect(html).toContain('data-google-action="signin"');
+    expect(html).toContain("/logo.png");
     expect(html).not.toContain("طلباتي");
     expect(h.listAccountOrders).not.toHaveBeenCalled();
   });
@@ -139,6 +144,26 @@ describe("جلسة جوجل", () => {
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(h.subOrderRows.mock.calls.every(([sub]) => sub === SUB)).toBe(true);
     expect(html).not.toContain("1999");
+  });
+});
+
+describe("جلسة بريد متحقَّق بكود", () => {
+  it("بتشوف طلبات البريد المسجَّلة على نفس البريد، وما بتقراش طلبات الأرقام", async () => {
+    h.session = { data: { method: "email", email: "m@x.com", emailVerifiedAt: Date.now() } };
+    h.listOrdersByEmail.mockResolvedValue([order({ id: "E-1", orderNumber: 1902 })]);
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(h.listOrdersByEmail).toHaveBeenCalledWith("m@x.com");
+    expect(h.listAccountOrders).not.toHaveBeenCalled();
+    expect(html).toContain("1902");
+    // مفيش رقم في الجلسة ⇒ مفيش مطالبة بتأكيده.
+    expect(html).not.toContain("تأكيد رقم الهاتف بكود واتساب");
+  });
+
+  it("جلسة بريد بلا وقت تحقق = مفيش طلبات ولا قراءة", async () => {
+    h.session = { data: { method: "email", email: "m@x.com" } };
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(h.listOrdersByEmail).not.toHaveBeenCalled();
+    expect(html).not.toContain("1902");
   });
 });
 
