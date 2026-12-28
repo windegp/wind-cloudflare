@@ -100,7 +100,9 @@ export default function GoogleSignInButton({ onCredential, label = "المتاب
             if (response?.credential) callbackRef.current?.(response.credential);
           },
         });
-        const width = Math.min(400, Math.max(240, holderRef.current.offsetWidth || 320));
+        // نفس عرض زر الدخول الأساسي بالظبط: بناخد عرض الحاوية كما هي
+        // (جوجل نفسها بتحدّد الحد الأقصى ٤٠٠ بكسل).
+        const width = Math.max(200, holderRef.current.offsetWidth || 320);
         api.renderButton(holderRef.current, {
           type: "standard", theme: "outline", size: "large", text: "continue_with",
           shape: "rectangular", logo_alignment: "center", locale: "ar", width,
@@ -138,7 +140,9 @@ export default function GoogleSignInButton({ onCredential, label = "المتاب
 
   return (
     <div className="space-y-2" data-google-action="signin">
-      <div ref={holderRef} className={ready ? "flex w-full justify-center [&>div]:w-full" : "hidden"} />
+      {/* الحاوية ظاهرة دائمًا (بلا display:none) عشان عرضها الحقيقي يوصل
+          لجوجل وقت الرسم، فتطلع بنفس عرض زر الدخول بالظبط. */}
+      <div ref={holderRef} className="flex w-full justify-center [&>div]:w-full" />
       {ready ? null : (
         <button
           type="button"
