@@ -19,6 +19,8 @@ const PATHS = {
   img: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 10a1 1 0 100-2 1 1 0 000 2z",
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
+  x: "M6 6l12 12M18 6L6 18",
+  trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
 };
 
 export const ICON_NAMES = Object.keys(PATHS);

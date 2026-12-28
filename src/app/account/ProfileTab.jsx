@@ -1,0 +1,324 @@
+"use client";
+
+// ============================================
+// 👤 تبويب الملف الشخصي — مطابق لموكاب المالك
+// ============================================
+//
+// بطاقة الملف (الاسم، البريد، الهاتف) وزر تعديل يفتح شيت: الاسم الأول
+// واسم العائلة، والجنس (اختياري)، وتاريخ الميلاد (اختياري) بقوائم يوم/شهر/سنة.
+// ثم العناوين، ثم تفضيلات التسويق، ثم تسجيل الخروج، ثم تسجيل الخروج من كل
+// الأجهزة (بتأكيد ثانٍ في مكانه).
+//
+// حدود معروفة ومعلنة في الواجهة نفسها، لا مخفية:
+//   • الحفظ رايح لـ PUT /api/account/profile، وهو المصدر الرسمي للبيانات.
+//   • العنوان في النموذج الحالي عنوان واحد لكل حساب، فالشيت بيحرّر العنوان
+//     ده؛ تعدد العناوين محتاج مخزن جديد (مش في المرحلة دي).
+//   • تغيير البريد الإلكتروني بيتحقق منه في مسار منفصل؛ الخانة هنا للعرض
+//     ومعاها التنبيه، والزرار مش بيدّعي إنه بيغيّر حاجة.
+//   • تفضيلات التسويق المتاحة فعلاً في البيانات هي رسائل واتساب (حقل offers).
+
+import React, { useState } from "react";
+import Icon from "./icons";
+import LogoutButton from "@/components/account/LogoutButton";
+import RevokeAllSessionsButton from "./RevokeAllSessionsButton";
+
+const FIELD = "mt-1 block h-12 w-full rounded-xl border border-[#E8E8E8] bg-white px-4 text-[15px] text-[#111] outline-none focus:border-[#111]";
+const PRIMARY = "mt-2 flex min-h-[48px] w-full items-center justify-center rounded-xl border border-[#111] bg-[#111] px-4 text-[15px] font-semibold text-white disabled:opacity-60";
+const SECONDARY = "mt-2 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#E8E8E8] bg-white px-4 text-[15px] font-semibold text-[#111]";
+
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const GOVERNORATES = ["القاهرة", "الجيزة", "الإسكندرية", "6 أكتوبر", "القليوبية", "الدقهلية", "الشرقية", "الغربية", "المنوفية", "البحيرة", "كفر الشيخ", "دمياط", "بورسعيد", "الإسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء", "الفيوم", "بني سويف", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر", "أسوان", "البحر الأحمر", "الوادي الجديد", "مطروح"];
+const COUNTRIES = ["مصر", "السعودية", "الإمارات"];
+
+/** «YYYY-MM-DD» من ثلاث قوائم، أو فراغ لو أي جزء ناقص. */
+export function joinBirthdate(year, month, day) {
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  if (!y || !m || !d) return "";
+  if (m < 1 || m > 12 || d < 1 || d > 31) return "";
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** تفكيك تاريخ محفوظ لثلاث قوائم؛ أي قيمة غير صالحة ترجع فراغًا. */
+export function splitBirthdate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").trim());
+  if (!match) return { year: "", month: "", day: "" };
+  return { year: match[1], month: String(Number(match[2])), day: String(Number(match[3])) };
+}
+
+function fullName(first, last) {
+  return [String(first || "").trim(), String(last || "").trim()].filter(Boolean).join(" ");
+}
+
+function addressLine(profile) {
+  return [profile.address, profile.city, profile.governorate].map((part) => String(part || "").trim()).filter(Boolean).join("، ");
+}
+
+function Sheet({ open, title, onClose, children }) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="max-h-[92vh] w-full max-w-[430px] overflow-auto rounded-t-3xl bg-white p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[17px] font-bold">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="إغلاق" className="grid h-11 w-11 place-items-center rounded-full bg-[#F6F6F6]">
+            <Icon name="x" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export default function ProfileTab({ initial = {}, email = "", phone = "", logout = null }) {
+  const [profile, setProfile] = useState(initial);
+  const [sheet, setSheet] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState({ kind: "", text: "" });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const birth = splitBirthdate(profile.birthdate);
+
+  async function save(fields) {
+    setBusy(true);
+    setMessage({ kind: "", text: "" });
+    try {
+      const response = await fetch("/api/account/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...profile, ...fields }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body?.success) throw new Error("failed");
+      setProfile((current) => ({ ...current, ...fields }));
+      setSheet("");
+      setMessage({ kind: "ok", text: "تم الحفظ." });
+    } catch {
+      setMessage({ kind: "error", text: "تعذّر الحفظ الآن. يُرجى المحاولة بعد قليل." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submitProfile(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    save({
+      firstName: String(form.get("firstName") || "").trim(),
+      lastName: String(form.get("lastName") || "").trim(),
+      gender: String(form.get("gender") || ""),
+      birthdate: joinBirthdate(form.get("year"), form.get("month"), form.get("day")),
+    });
+  }
+
+  function submitAddress(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    save({
+      address: String(form.get("address") || "").trim(),
+      landmark: String(form.get("landmark") || "").trim(),
+      city: String(form.get("city") || "").trim(),
+      governorate: String(form.get("governorate") || ""),
+      phone: String(form.get("phone") || "").trim(),
+    });
+  }
+
+  const name = fullName(profile.firstName, profile.lastName);
+  const line = addressLine(profile);
+
+  return (
+    <div>
+      <div className="mt-4 rounded-2xl border border-[#E8E8E8] p-4">
+        <div className="flex items-center justify-between gap-2">
+          <b className="text-[18px]">{name || "—"}</b>
+          <button type="button" onClick={() => setSheet("edit")} className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14px] underline">
+            <Icon name="pen" />
+            تعديل
+          </button>
+        </div>
+        <div className="mt-2 flex items-center gap-2 text-[14px]">
+          <Icon name="mail" />
+          <span dir="ltr" className="inline-block">{email || profile.email || "—"}</span>
+        </div>
+        {phone ? (
+          <div className="mt-2 flex items-center gap-2 text-[14px]">
+            <Icon name="phone" />
+            <span dir="ltr" className="inline-block">{phone}</span>
+          </div>
+        ) : null}
+      </div>
+
+      {message.text ? (
+        <p role={message.kind === "error" ? "alert" : "status"}
+          className={`mt-4 rounded-xl px-4 py-3 text-[13px] font-bold ${message.kind === "error" ? "bg-[#FBEDED] text-[#B23B3B]" : "bg-[#ECFDF3] text-[#166534]"}`}>
+          {message.text}
+        </p>
+      ) : null}
+
+      <div className="mt-6 flex items-center justify-between gap-2">
+        <h2 className="text-[17px] font-bold">العناوين</h2>
+        <button type="button" onClick={() => { setConfirmDelete(false); setSheet("address"); }} className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14px] underline">
+          <Icon name="plus" />
+          {line ? "تعديل" : "إضافة"}
+        </button>
+      </div>
+      <div className="mt-2 rounded-2xl border border-[#E8E8E8] p-4">
+        {line ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <b>{name || "—"}</b>
+              <span className="rounded-2xl bg-[#F6F6F6] px-3 py-1 text-[12px] font-bold">الافتراضي</span>
+            </div>
+            <div className="mt-2 flex items-center gap-2 text-[13px] text-[#666]">
+              <Icon name="pin" />
+              <span>{line}</span>
+            </div>
+          </>
+        ) : (
+          <p className="text-[14px] text-[#666]">لا يوجد عنوان محفوظ بعد.</p>
+        )}
+      </div>
+
+      <h2 className="mt-6 text-[17px] font-bold">تفضيلات التسويق</h2>
+      <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl border border-[#E8E8E8] p-4">
+        <span className="flex items-center gap-2 text-[14px]">
+          <Icon name="phone" />
+          عروض واتساب
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={profile.offers === "yes"}
+          aria-label="عروض واتساب"
+          disabled={busy}
+          onClick={() => save({ offers: profile.offers === "yes" ? "no" : "yes" })}
+          className={`flex h-7 w-12 rounded-2xl p-1 ${profile.offers === "yes" ? "justify-end bg-[#111]" : "bg-[#E8E8E8]"}`}
+        >
+          <span className={`h-5 w-5 rounded-full ${profile.offers === "yes" ? "bg-white" : "bg-white shadow"}`} />
+        </button>
+      </div>
+
+      <div className="mt-8">{logout || <LogoutButton />}</div>
+      <div className="mt-3 text-center">
+        <RevokeAllSessionsButton />
+      </div>
+
+      <Sheet open={sheet === "edit"} title="تعديل الملف الشخصي" onClose={() => setSheet("")}>
+        <form onSubmit={submitProfile}>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="mt-2 block text-[13px] font-medium">
+              الاسم الأول
+              <input name="firstName" defaultValue={profile.firstName || ""} className={FIELD} required />
+            </label>
+            <label className="mt-2 block text-[13px] font-medium">
+              اسم العائلة
+              <input name="lastName" defaultValue={profile.lastName || ""} className={FIELD} />
+            </label>
+          </div>
+          <label className="mt-2 block text-[13px] font-medium">
+            الجنس (اختياري)
+            <select name="gender" defaultValue={profile.gender || ""} className={FIELD}>
+              <option value="">اختر</option>
+              <option value="male">ذكر</option>
+              <option value="female">أنثى</option>
+            </select>
+          </label>
+          <div className="mt-2 block text-[13px] font-medium">
+            تاريخ الميلاد (اختياري)
+            <div className="grid grid-cols-3 gap-2">
+              <label className="block text-[12px] font-normal">
+                اليوم
+                <select name="day" defaultValue={birth.day} className={FIELD}>
+                  <option value="">—</option>
+                  {Array.from({ length: 31 }, (_, index) => String(index + 1)).map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-[12px] font-normal">
+                الشهر
+                <select name="month" defaultValue={birth.month} className={FIELD}>
+                  <option value="">—</option>
+                  {MONTHS.map((label, index) => (
+                    <option key={label} value={String(index + 1)}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-[12px] font-normal">
+                السنة
+                <select name="year" defaultValue={birth.year} className={FIELD}>
+                  <option value="">—</option>
+                  {Array.from({ length: 71 }, (_, index) => String(2010 - index)).map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+          <label className="mt-2 block text-[13px] font-medium">
+            البريد الإلكتروني
+            <input value={email || profile.email || ""} readOnly dir="ltr" className={FIELD} />
+          </label>
+          <p className="mt-1 text-[12px] leading-6 text-[#666]">تغيير البريد الإلكتروني يتطلب التحقق منه.</p>
+          <button type="submit" disabled={busy} className={PRIMARY}>{busy ? "جارٍ الحفظ…" : "حفظ"}</button>
+        </form>
+      </Sheet>
+
+      <Sheet open={sheet === "address"} title={line ? "تعديل العنوان" : "إضافة عنوان"} onClose={() => setSheet("")}>
+        <form onSubmit={submitAddress}>
+          <label className="mt-2 block text-[13px] font-medium">
+            الدولة/المنطقة
+            <select name="country" defaultValue="مصر" className={FIELD}>
+              {COUNTRIES.map((country) => <option key={country} value={country}>{country}</option>)}
+            </select>
+          </label>
+          <label className="mt-2 block text-[13px] font-medium">
+            العنوان
+            <input name="address" defaultValue={profile.address || ""} className={FIELD} required />
+          </label>
+          <label className="mt-2 block text-[13px] font-medium">
+            الشقة/الجناح (اختياري)
+            <input name="landmark" defaultValue={profile.landmark || ""} className={FIELD} />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="mt-2 block text-[13px] font-medium">
+              المدينة
+              <input name="city" defaultValue={profile.city || ""} className={FIELD} />
+            </label>
+            <label className="mt-2 block text-[13px] font-medium">
+              المحافظة
+              <select name="governorate" defaultValue={profile.governorate || ""} className={FIELD}>
+                <option value="">اختر</option>
+                {GOVERNORATES.map((governorate) => (
+                  <option key={governorate} value={governorate}>{governorate}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="mt-2 block text-[13px] font-medium">
+            الهاتف
+            <input name="phone" defaultValue={profile.phone || ""} dir="ltr" inputMode="tel" className={FIELD} />
+          </label>
+          <button type="submit" disabled={busy} className={PRIMARY}>{busy ? "جارٍ الحفظ…" : "حفظ العنوان"}</button>
+          {line ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (!confirmDelete) { setConfirmDelete(true); return; }
+                setConfirmDelete(false);
+                save({ address: "", landmark: "", city: "", governorate: "" });
+              }}
+              className={`${SECONDARY} text-[#B23B3B]`}
+            >
+              <Icon name="trash" />
+              {confirmDelete ? "اضغط مرة أخرى لتأكيد الحذف" : "حذف العنوان"}
+            </button>
+          ) : null}
+        </form>
+      </Sheet>
+    </div>
+  );
+}

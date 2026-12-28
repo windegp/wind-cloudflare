@@ -133,6 +133,7 @@ export default async function AccountPage({ searchParams }) {
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
         <SignedInAccount
+          profile={profile}
           name={profileNameOf(profile)}
           email={accountEmail}
           phone={accountPhone || profile.phone || ""}
@@ -178,6 +179,7 @@ export default async function AccountPage({ searchParams }) {
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
         <SignedInAccount
+          profile={profile}
           name={profileNameOf(profile)}
           email={accountEmail}
           phone={String(profile?.phone || "")}
@@ -218,6 +220,7 @@ export default async function AccountPage({ searchParams }) {
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
         <SignedInAccount
+          profile={profile}
           name={profileNameOf(profile)}
           email={email}
           phone={String(profile?.phone || "")}
@@ -280,6 +283,7 @@ export default async function AccountPage({ searchParams }) {
     <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
       <h1 className="sr-only">حسابي</h1>
       <SignedInAccount
+        profile={profile}
         name={profileNameOf(profile)}
         email={identity.ownerEmail || email}
         phone={maskPhone(phone)}
