@@ -26,6 +26,7 @@ import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
 import { accountSuggestions } from "@/lib/accountSuggestions";
+import { readProfileExtras } from "@/lib/accountProfileExtras";
 
 export const dynamic = "force-dynamic";
 
@@ -129,12 +130,16 @@ export default async function AccountPage({ searchParams }) {
       : "سجل الطلبات يظهر بعد تأكيد بريدك الإلكتروني من الرابط المرسل إليك، أو بعد تأكيد رقم هاتفك بكود واتساب.";
 
     const suggestions = await accountSuggestions([...orders, ...linkedOrders]);
+    const extras = await readProfileExtras({ email: accountEmail, phone: accountPhone });
     return (
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
         <SignedInAccount
+          profile={profile}
           name={profileNameOf(profile)}
           email={accountEmail}
+          addresses={extras.addresses}
+          marketing={extras.marketing}
           phone={accountPhone || profile.phone || ""}
           notice={notice}
           identityNote=""
@@ -174,12 +179,16 @@ export default async function AccountPage({ searchParams }) {
       } catch (_) { orders = []; readError = true; }
     }
     const suggestions = await accountSuggestions(orders);
+    const extras = await readProfileExtras({ email: accountEmail });
     return (
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
         <SignedInAccount
+          profile={profile}
           name={profileNameOf(profile)}
           email={accountEmail}
+          addresses={extras.addresses}
+          marketing={extras.marketing}
           phone={String(profile?.phone || "")}
           notice=""
           identityNote=""
@@ -214,12 +223,17 @@ export default async function AccountPage({ searchParams }) {
       } catch (_) { orders = []; hiddenOrders = []; }
     }
     const suggestions = await accountSuggestions(orders);
+    const extras = await readProfileExtras({ email });
     return (
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
         <SignedInAccount
+          profile={profile}
           name={profileNameOf(profile)}
           email={email}
+          addresses={extras.addresses}
+          marketing={extras.marketing}
+          emailChangeable={false}
           phone={String(profile?.phone || "")}
           notice=""
           identityNote=""
@@ -276,12 +290,16 @@ export default async function AccountPage({ searchParams }) {
   const showReadError = Boolean(ordersError) && orders.length === 0;
 
   const suggestions = await accountSuggestions([...orders, ...linkedOrders]);
+  const extras = await readProfileExtras({ email: identity.ownerEmail || email, phone });
   return (
     <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
       <h1 className="sr-only">حسابي</h1>
       <SignedInAccount
+        profile={profile}
         name={profileNameOf(profile)}
         email={identity.ownerEmail || email}
+        addresses={extras.addresses}
+        marketing={extras.marketing}
         phone={maskPhone(phone)}
         notice=""
         identityNote={showOrders ? "" : (identity.status === IDENTITY_STATUS.MATCHED ? "" : NEW_CUSTOMER_NOTE)}

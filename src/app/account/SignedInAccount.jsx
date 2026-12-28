@@ -2,15 +2,14 @@
 // 👤 الحساب بعد الدخول — هيكل + تبويب الطلبات
 // ============================================
 //
-// مكوّن سيرفر بيجمّع الهيكل (AccountShell) مع تبويب الطلبات.
-// تبويب «الملف الشخصي» في المرحلة دي بطاقة قراءة فقط (الاسم، البريد،
-// الهاتف) وزر الخروج؛ التعديل والعناوين والتفضيلات وتغيير البريد في
-// المرحلة التالية على نفس الهيكل.
+// مكوّن سيرفر بيجمّع الهيكل (AccountShell) مع تبويبَي الطلبات والملف
+// الشخصي. بيانات الملف بتوصل جاهزة من الصفحة، والتبويب نفسه مكوّن عميل
+// بيمسك الشيتات والحفظ.
 
 import React from "react";
 import AccountShell from "./AccountShell";
 import OrdersTab from "./OrdersTab";
-import Icon from "./icons";
+import ProfileTab from "./ProfileTab";
 
 function avatarFor(name, email) {
   const clean = String(name || "").trim();
@@ -20,36 +19,29 @@ function avatarFor(name, email) {
   return "ح";
 }
 
-function ProfileCard({ name, email, phone, logout }) {
-  return (
-    <div>
-      <div className="mt-4 rounded-2xl border border-[#E8E8E8] p-4">
-        <div className="text-[18px] font-bold">{name || "—"}</div>
-        <div className="mt-2 flex items-center gap-2 text-[14px]">
-          <Icon name="mail" />
-          <span dir="ltr" className="inline-block">{email || "—"}</span>
-        </div>
-        {phone ? (
-          <div className="mt-2 flex items-center gap-2 text-[14px]">
-            <Icon name="phone" />
-            <span dir="ltr" className="inline-block">{phone}</span>
-          </div>
-        ) : null}
-      </div>
-      {logout ? <div className="mt-4 rounded-2xl border border-[#E8E8E8] p-4">{logout}</div> : null}
-    </div>
-  );
-}
-
 export default function SignedInAccount({
   name = "",
   email = "",
   phone = "",
+  profile = null,
+  addresses = [],
+  marketing = null,
+  emailChangeable = true,
   initialTab = "",
   logout = null,
   ...ordersProps
 }) {
-  const profileTab = <ProfileCard name={name} email={email} phone={phone} logout={logout} />;
+  const profileTab = (
+    <ProfileTab
+      initial={profile || {}}
+      email={email}
+      phone={phone}
+      addresses={addresses}
+      marketing={marketing}
+      emailChangeable={emailChangeable}
+      logout={logout}
+    />
+  );
   const ordersTab = <OrdersTab firstName={String(name || "").trim().split(/\s+/)[0] || ""} {...ordersProps} />;
 
   return (

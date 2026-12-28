@@ -13,7 +13,7 @@ import { isCustomerHiddenOrder } from "@/lib/orderHiding";
 
 export const GOOGLE_PROFILES = "WindAccountGoogle";
 export const PHONE_PROFILES = "WindAccountPhone";
-const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120, birthdate: 10, offers: 3, email: 254 };
+const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120, birthdate: 10, offers: 3, gender: 10, email: 254 };
 const CARD_FIELDS = { firstName: "First Name", lastName: "Last Name", phone: "Phone",
   governorate: "Default Address Province", city: "Default Address City", address: "Default Address Address1",
   birthdate: "Birthdate" };
