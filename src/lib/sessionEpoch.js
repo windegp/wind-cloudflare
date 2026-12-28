@@ -22,6 +22,9 @@ import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
 
 export const PHONE_IDENTITY_COLLECTION = "WindAccountPhone";
 export const GOOGLE_IDENTITY_COLLECTION = "WindAccountGoogle";
+// حساب البريد: هوية مستقلة، مستند واحد لكل بريد مطبَّع. الرقم مش جزء منها،
+// لأن الدخول بالبريد ما بيثبتش أي رقم.
+export const EMAIL_IDENTITY_COLLECTION = "WindAccountEmail";
 export const SESSION_EPOCH_FIELD = "sessionsEpoch";
 const PHONE_LINK_FIELD = "googleSub";
 const GOOGLE_LINK_FIELD = "verifiedPhone";
@@ -42,12 +45,19 @@ export function readEpoch(record) {
   return { state: "valid", value: raw };
 }
 
-/** هوية صاحب الجلسة من بياناتها: الرقم أولًا، ثم الـsub. */
+/** هوية صاحب الجلسة من بياناتها: الرقم أولًا، ثم الـsub، ثم بريد متحقَّق. */
 export function identityOf(record) {
   const phone = String(record?.data?.phone || "");
   if (phone) return { collection: PHONE_IDENTITY_COLLECTION, id: phone };
   const sub = String(record?.data?.googleSub || "");
   if (sub) return { collection: GOOGLE_IDENTITY_COLLECTION, id: sub };
+  // جلسة بريد: الهوية بريدها المطبَّع، وبس لو الجلسة نفسها بتقول إنها جلسة بريد
+  // (مش أي جلسة فيها بريد كبيان). كده «تسجيل الخروج من كل الأجهزة» بيشتغل
+  // على حساب البريد بنفس آلية الإصدار، بلا كتابة على أي مستند تاني.
+  if (record?.data?.method === "email") {
+    const email = String(record.data.email || "").trim().toLowerCase();
+    if (email) return { collection: EMAIL_IDENTITY_COLLECTION, id: email };
+  }
   return null;
 }
 

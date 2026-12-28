@@ -10,7 +10,7 @@
 // الحالية + بريد مطابق للمحفوظ، وإلا فعميل جديد بلا طلبات قديمة.
 
 import GoogleAccount from "./GoogleAccount";
-import SignInPanel from "./SignInPanel";
+import EmailSignIn from "./EmailSignIn";
 import PasswordResetPanel from "./PasswordResetPanel";
 import { readProfile } from "@/lib/googleProfile";
 import { cookies } from "next/headers";
@@ -18,7 +18,7 @@ import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
 import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
-import { IDENTITY_STATUS, resolveGoogleIdentity, resolveIdentity } from "@/lib/accountIdentity";
+import { IDENTITY_STATUS, resolveEmailIdentity, resolveGoogleIdentity, resolveIdentity } from "@/lib/accountIdentity";
 import { readAccountProfile, readCredential } from "@/lib/accountCredentials";
 import { listOrdersByEmail } from "@/lib/accountOrders";
 import { readAccountLink } from "@/lib/accountLink";
@@ -34,8 +34,9 @@ async function readAccountSession() {
   if (!parsed) return null;
   const record = await readSession(parsed.sessionId);
   if (!record || !sessionIsValid(record, Date.now())) return null;
-  // مفتاح أكواد واتساب يخص جلسات الرقم فقط؛ دخول جوجل مستقل عنه.
-  if (!record.data?.googleSub && !isAccountOtpEnabled()) return null;
+  // مفتاح أكواد واتساب يخص جلسات الرقم فقط؛ دخول جوجل ودخول البريد مستقلان عنه.
+  const emailSession = record.data?.method === "email" && Boolean(record.data?.email);
+  if (!record.data?.googleSub && !emailSession && !isAccountOtpEnabled()) return null;
   return record;
 }
 
@@ -49,9 +50,10 @@ export default async function AccountPage({ searchParams }) {
   const params = (await searchParams) || {};
   const cursor = decodeCursor(params.cursor);
 
-  // زائر جديد: شاشة دخول واحدة (بريد أو رقم + كلمة المرور)، وتحتها «ليس لديك
-  // حساب؟» ثم «أو سجّل باستخدام Google». والتسجيل يفتح فورم الملف + كلمة مرور،
-  // وإعادة التعيين ليها شاشتها. مفيش قراءة طلبات في أي حالة من التلاتة.
+  // زائر جديد: شاشة دخول واحدة بالبريد (بريد ← رمز ٦ أرقام)، وتحتها «أو» ثم
+  // زر Google. مسار كلمة المرور فضل موجودًا في الـAPI وفي مكوّنه، لكنه مش
+  // معروض على الشاشة (قرار المالك: التكلفة صفر لكل دخول).
+  // مفيش قراءة طلبات في أي حالة من حالات الزائر.
   if (!session) {
     const mode = String(params.mode || "");
     return (
@@ -62,7 +64,7 @@ export default async function AccountPage({ searchParams }) {
         ) : mode === "signup" ? (
           <GoogleAccount entry signup initial={{}} email="" />
         ) : (
-          <SignInPanel />
+          <EmailSignIn />
         )}
       </main>
     );
@@ -145,6 +147,44 @@ export default async function AccountPage({ searchParams }) {
   const isGoogle = Boolean(session.data?.googleSub);
   const phone = isGoogle ? "" : String(session.data?.phone || "");
   const email = String(session.data?.email || "");
+
+  // ── حساب بريد متحقَّق بكود: الطلبات المسجَّلة على نفس البريد، وبس.
+  // رقم غير متحقق في الجلسة (أو مكتوب في الملف) ما بيفتحش أي طلب رقمه.
+  if (session.data?.method === "email") {
+    const accountEmail = String(session.data.email || "");
+    const identity = await resolveEmailIdentity({ email: accountEmail, emailVerified: Boolean(session.data.emailVerifiedAt) });
+    let profile = {};
+    try { profile = await readAccountProfile({ accountId: accountEmail }); } catch (_) { /* فاضي */ }
+    let orders = [];
+    let hiddenOrders = [];
+    let readError = false;
+    if (identity.showOrders) {
+      try {
+        orders = await listOrdersByEmail(accountEmail);
+        hiddenOrders = await listHiddenOrders({ googleSub: "" }).catch(() => []);
+      } catch (_) { orders = []; readError = true; }
+    }
+    return (
+      <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
+        <h1 className="sr-only">حسابي</h1>
+        <GoogleAccount
+          initial={{ ...profile, email: accountEmail }}
+          email={accountEmail}
+          emailLocked
+          emailVerified
+          startOnHome
+          identityStatus={identity.status}
+          identityNote=""
+          orders={orders}
+          hiddenOrders={hiddenOrders}
+          showReadError={readError}
+          canHide={false}
+          initialTab={String(params.tab || "")}
+          logout={<LogoutButton />}
+        />
+      </main>
+    );
+  }
 
   // ── حساب جوجل: نفس الفورم، والبريد مقفول على إيميل جوجل المؤكد.
   // الطلبات المسجَّلة على نفس هوية جوجل دي تظهر بلا حاجة لكود واتساب (التوكن

@@ -77,6 +77,12 @@ export default function GoogleAccount({
   nextCursor = "",
   // الإخفاء مربوط بالرقم المؤكد: جلسة جوجل بلا رقم متحقق ما بتعرضش الزر.
   canHide = phoneVerified,
+  // جلسة بريد متحقَّق بكود: مفيش رقم ومفيش كلمة مرور، فما فيش تأكيد رقم
+  // ولا تغيير كلمة مرور — والبريد نفسه هو الإثبات.
+  emailVerified = false,
+  // حساب البريد بيدخل على تاب الطلبات زي الموكاب، مش على فورم الملف:
+  // الملف بيتعدّل من تاب «الملف الشخصي».
+  startOnHome = false,
   // تاب البداية: من رابط (?tab=settings) أو الاختبار. الافتراضي الطلبات.
   initialTab = "orders",
   logout = null,
@@ -91,7 +97,7 @@ export default function GoogleAccount({
   // الملف الكامل = الاسم والعنوان. جلسة جوجل بملف كامل بتشوف صفحتها وطلباتها؛
   // والملف الناقص بيفتح على الفورم (نفس الصفحة، مش خطوة).
   const profileComplete = Boolean(initial.firstName && initial.address);
-  const [view, setView] = useState(entry || !profileComplete ? "edit" : "home");
+  const [view, setView] = useState(entry || (!profileComplete && !startOnHome) ? "edit" : "home");
   // تلات تابات بس: الطلبات، بياناتي، الإعدادات.
   const [tab, setTab] = useState(["orders", "profile", "settings"].includes(initialTab) ? initialTab : "orders");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -136,7 +142,7 @@ export default function GoogleAccount({
   });
   const fullName = [values.firstName, values.lastName].filter(Boolean).join(" ");
   const percent = Math.round((COMPLETION.filter((key) => values[key]).length / COMPLETION.length) * 100);
-  const canVerifyPhone = !phoneVerified;
+  const canVerifyPhone = !phoneVerified && !emailVerified;
 
   async function requestCode() {
     // نفس التطبيع في كل شكل يكتبه العميل أو نجيبه من ملفه (‎+20 / 0020 / مسافات).
@@ -466,7 +472,7 @@ export default function GoogleAccount({
         <p role="status" className="rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] font-bold leading-6 text-[#1D4ED8]">{notice}</p>
       ) : null}
       {/* مدخل التأكيد من تاب الطلبات نفسه: ضغطة واحدة تفتح لوحة التأكيد الصغيرة. */}
-      {!phoneVerified && (
+      {canVerifyPhone && (
         <div className="space-y-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
           <p className="text-[14px] font-bold text-[#92400E]">رقم الهاتف غير مؤكد</p>
           <p className="text-[13px] leading-6 text-[#92400E]">أكّده بكود واتساب لتظهر طلباتك المرتبطة بالرقم.</p>
@@ -527,7 +533,7 @@ export default function GoogleAccount({
         <div className="flex justify-between gap-3"><dt className="text-[#8A8078]">العنوان</dt><dd className="font-semibold text-[#1A1A1A]">{values.address ? `${values.address}${values.governorate ? ` — ${values.governorate}` : ""}` : "لم يُضف بعد"}</dd></div>
       </dl>
       <button type="button" onClick={() => setView("edit")} className={primary}>تعديل بياناتي</button>
-      {!phoneVerified && (
+      {canVerifyPhone && (
         <button type="button" onClick={() => setView("verify")} className={secondary}>تأكيد رقم الهاتف بكود واتساب</button>
       )}
     </div>
@@ -535,6 +541,7 @@ export default function GoogleAccount({
 
   const settingsTab = (
     <div className="space-y-3">
+      {!emailVerified && (
       <form onSubmit={changePassword} className={`${card} space-y-3`}>
         <h3 className="text-[15px] font-bold">تغيير كلمة المرور</h3>
         <PasswordField
@@ -554,6 +561,7 @@ export default function GoogleAccount({
         />
         <button type="submit" disabled={settingsBusy} className={primary}>{settingsBusy ? "جارٍ الحفظ…" : "حفظ كلمة المرور"}</button>
       </form>
+      )}
       <div className={`${card} space-y-3`}>
         <h3 className="text-[15px] font-bold">رسائل العروض</h3>
         <label className="flex items-start gap-3 text-[13px] leading-7">
