@@ -1,12 +1,14 @@
 // حذف مستند عميل واحد: المنطقية نفسها (بلا شبكة، بمخزن وهمي).
 // القاعدة اللي بيحرسها الملف: مستند `Customers` وحده بيتحذف، والطلب لازم
-// يسمّي العميل بمعرّف مطابق، والمستند لازم يكون وحيدًا.
+// يسمّي العميل بمعرّف مطابق، ومفيش مستند تاني لنفس العميل — بأي شكل من
+// الأشكال اللي المطابق بيعتبرها نفس الهوية.
 import { describe, expect, it } from "vitest";
 import {
   CustomerDeleteError,
   deleteCustomerDocument,
   identifierKind,
   identifierMatchesCustomer,
+  identitySets,
   phoneKey,
 } from "@/lib/customerDocumentDelete";
 import { AUDIT_COLLECTION } from "@/lib/adminWrites";
@@ -14,12 +16,18 @@ import { AUDIT_COLLECTION } from "@/lib/adminWrites";
 const EMAIL = "windegp@gmail.com";
 const PHONE = "01055351494";
 
-function memoryStore(docs = {}) {
+/**
+ * مخزن وهمي بنفس واجهة `adminWriteStore`: get / query / listAll / commit.
+ * `listAll` بيرجّع كل المستندات، و`truncated` بيتحدد يدويًا لاختبار السقف.
+ */
+function memoryStore(docs = {}, { truncated = false } = {}) {
   const map = new Map(Object.entries(docs));
   const writes = [];
+  const state = { truncated };
   return {
     map,
     writes,
+    state,
     get: async (collection, id) => {
       const key = `${collection}/${id}`;
       return map.has(key) ? { data: map.get(key), version: "v1" } : null;
@@ -32,6 +40,12 @@ function memoryStore(docs = {}) {
         .slice(0, limit)
         .map(([key, data]) => ({ id: key.slice(collection.length + 1), data }));
     },
+    listAll: async (collection) => ({
+      documents: [...map.entries()]
+        .filter(([key]) => key.startsWith(`${collection}/`))
+        .map(([key, data]) => ({ id: key.slice(collection.length + 1), data })),
+      truncated: state.truncated,
+    }),
     commit: async (batch) => {
       writes.push(...batch);
       for (const write of batch) {
@@ -49,7 +63,7 @@ function seeded() {
       Email: EMAIL, Phone: PHONE, "First Name": "Islam", "Last Name": "A",
       "Total Orders": 3, "Total Spent": 2400, data_source: "WIND_Web",
     },
-    [`Customers/other@x.com`]: { Email: "other@x.com", Phone: "01111111111", "Total Orders": 1 },
+    "Customers/other@x.com": { Email: "other@x.com", Phone: "01111111111", "Total Orders": 1 },
     "Orders/WIND-D-1": { Email: EMAIL, Phone: PHONE, Total: 700, "Financial Status": "pending" },
     "Orders/WIND-D-2": { Email: EMAIL, Phone: PHONE, Total: 800, "Financial Status": "paid" },
     "settings/siteSettings": { counters: { orders: 40, sales: 20000, customers: 12 } },
@@ -71,6 +85,19 @@ describe("phoneKey / identifierKind", () => {
     expect(identifierKind("+20 105 535 1494")).toBe("phone");
     expect(identifierKind("01055351494")).toBe("phone");
     expect(identifierKind("")).toBe("");
+  });
+});
+
+describe("identitySets", () => {
+  it("collects every form the code stores for one customer", () => {
+    const sets = identitySets("01055351494", { email: "WindEGP@Gmail.com", phone: "+201055351494" });
+    expect([...sets.emails]).toEqual(["windegp@gmail.com"]);
+    expect([...sets.phones]).toContain("1055351494");
+  });
+
+  it("takes the document id as an email or a phone when it is one", () => {
+    expect([...identitySets("a@b.com", {}).emails]).toEqual(["a@b.com"]);
+    expect([...identitySets("01055351494", {}).phones]).toEqual(["1055351494"]);
   });
 });
 
@@ -118,6 +145,13 @@ describe("deleteCustomerDocument", () => {
     const touched = new Set(store.writes.map((w) => w.collection));
     expect([...touched].sort()).toEqual([AUDIT_COLLECTION, "Customers"].sort());
     expect(store.writes.filter((w) => w.delete).map((w) => w.id)).toEqual([EMAIL]);
+  });
+
+  it("deletes with the version it read, so a changed document cannot be deleted blind", async () => {
+    const store = seeded();
+    await deleteCustomerDocument({ store, customerId: EMAIL, identifier: EMAIL, actor });
+    const deletion = store.writes.find((w) => w.delete);
+    expect(deletion.version).toBe("v1");
   });
 
   it("writes one audit row with who deleted what, when, and the identifier used", async () => {
@@ -178,34 +212,22 @@ describe("deleteCustomerDocument", () => {
     expect(store.writes).toEqual([]);
   });
 
-  it("refuses when the same email resolves to a second customer document", async () => {
+  it("fails closed when the customer collection cannot be read", async () => {
     const store = seeded();
-    store.map.set("Customers/second-doc", { Email: EMAIL, "Total Orders": 0 });
-    await expect(
-      deleteCustomerDocument({ store, customerId: EMAIL, identifier: EMAIL, actor }),
-    ).rejects.toMatchObject({ code: "ambiguous_customer_documents", status: 409 });
-    expect(store.map.has(`Customers/${EMAIL}`)).toBe(true);
-    expect(store.writes).toEqual([]);
-  });
-
-  it("catches a duplicate even when the target document has no Email field", async () => {
-    const store = memoryStore({
-      [`Customers/${EMAIL}`]: { Phone: PHONE, "Total Orders": 1 },
-      "Customers/second-doc": { Email: EMAIL, "Total Orders": 0 },
-    });
-    await expect(
-      deleteCustomerDocument({ store, customerId: EMAIL, identifier: EMAIL, actor }),
-    ).rejects.toMatchObject({ code: "ambiguous_customer_documents", status: 409 });
-    expect(store.map.has(`Customers/${EMAIL}`)).toBe(true);
-    expect(store.writes).toEqual([]);
-  });
-
-  it("fails closed when the duplicate check cannot be read", async () => {
-    const store = seeded();
-    store.query = async () => { throw new Error("store down"); };
+    store.listAll = async () => { throw new Error("store down"); };
     await expect(
       deleteCustomerDocument({ store, customerId: EMAIL, identifier: EMAIL, actor }),
     ).rejects.toMatchObject({ code: "duplicate_check_failed", status: 503 });
+    expect(store.writes).toEqual([]);
+  });
+
+  it("fails closed when the scan hits its page cap", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: EMAIL, "Total Orders": 1 },
+    }, { truncated: true });
+    await expect(
+      deleteCustomerDocument({ store, customerId: EMAIL, identifier: EMAIL, actor }),
+    ).rejects.toMatchObject({ code: "duplicate_check_incomplete", status: 409 });
     expect(store.writes).toEqual([]);
   });
 
@@ -213,5 +235,77 @@ describe("deleteCustomerDocument", () => {
     const store = seeded();
     const error = await deleteCustomerDocument({ store, customerId: "", identifier: "", actor }).catch((e) => e);
     expect(error).toBeInstanceOf(CustomerDeleteError);
+  });
+});
+
+// الحالات اللي المطابق بيعتبرها «نفس العميل» ولازم الفحص يمسكها كلها.
+// كل حالة: مفيش commit خالص، والمستند الهدف لسه موجود.
+describe("deleteCustomerDocument — مستند تاني لنفس العميل", () => {
+  const expectRefusal = async (store, code = "ambiguous_customer_documents") => {
+    await expect(
+      deleteCustomerDocument({ store, customerId: EMAIL, identifier: EMAIL, actor }),
+    ).rejects.toMatchObject({ code, status: 409 });
+    expect(store.writes).toEqual([]);
+    expect(store.map.has(`Customers/${EMAIL}`)).toBe(true);
+  };
+
+  it("catches the same email in a different case", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: "WindEGP@Gmail.com", "Total Orders": 2 },
+      "Customers/dup-1": { Email: "windegp@gmail.com", "Total Orders": 0 },
+    });
+    await expectRefusal(store);
+  });
+
+  it("catches a document that uses `email` instead of `Email`", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: EMAIL, "Total Orders": 2 },
+      "Customers/dup-2": { email: "WINDEGP@gmail.com", "Total Orders": 0 },
+    });
+    await expectRefusal(store);
+  });
+
+  it("catches the same phone in local vs international form", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: EMAIL, Phone: PHONE, "Total Orders": 2 },
+      "Customers/dup-3": { Phone: "+201055351494", "Total Orders": 0 },
+    });
+    await expectRefusal(store);
+  });
+
+  it("catches a document that uses `phone` instead of `Phone`", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: EMAIL, Phone: PHONE, "Total Orders": 2 },
+      "Customers/dup-4": { phone: "00201055351494", "Total Orders": 0 },
+    });
+    await expectRefusal(store);
+  });
+
+  it("catches a document whose id is the same phone", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: EMAIL, Phone: PHONE, "Total Orders": 2 },
+      "Customers/+201055351494": { "Total Orders": 0 },
+    });
+    await expectRefusal(store);
+  });
+
+  it("catches a document whose id is the same email in another case", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: EMAIL, "Total Orders": 2 },
+      "Customers/WindEGP@Gmail.com": { "Total Orders": 0 },
+    });
+    await expectRefusal(store);
+  });
+
+  it("still deletes when the only other documents are different customers", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Email: EMAIL, Phone: PHONE, "Total Orders": 2 },
+      "Customers/other@x.com": { Email: "other@x.com", Phone: "01111111111" },
+      "Customers/another@x.com": { email: "another@x.com", phone: "+201000000000" },
+    });
+    const result = await deleteCustomerDocument({ store, customerId: EMAIL, identifier: PHONE, actor });
+    expect(result.customerId).toBe(EMAIL);
+    expect(store.map.has(`Customers/${EMAIL}`)).toBe(false);
+    expect(store.map.has("Customers/other@x.com")).toBe(true);
   });
 });

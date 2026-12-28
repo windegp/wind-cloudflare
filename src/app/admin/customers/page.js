@@ -8,6 +8,8 @@ import { Users, Target, Search, Trash2, AlertTriangle, X, ChevronLeft, ChevronRi
 import useSWR from 'swr';
 import CustomerOrderLinks from '@/components/admin/CustomerOrderLinks';
 import { accountCreatedAtDisplay } from "@/lib/accountCreatedAtDisplay";
+// تأكيد كتابة معرّف العميل: نفس قواعد المطابقة على السيرفر، بلا حروف في التليفون.
+import { confirmMatchesIdentifier } from "@/lib/customerDeleteConfirm";
 
 export const dynamic = 'force-dynamic';
 
@@ -429,20 +431,9 @@ export default function CustomersPage() {
     });
   };
 
-  const confirmTextMatches = (typed, identifier) => {
-    const a = String(typed || '').trim().toLowerCase();
-    const b = String(identifier || '').trim().toLowerCase();
-    if (!a) return false;
-    if (a === b) return true;
-    // التليفون: آخر ١٠ أرقام، فيقبل 01055351494 و+201055351494.
-    const digits = (v) => String(v || '').replace(/[^0-9]/g, '');
-    const da = digits(a), db = digits(b);
-    return da.length >= 10 && db.length >= 10 && da.slice(-10) === db.slice(-10);
-  };
-
   const handleDeleteOne = async () => {
     if (!singleDelete || isDeletingOne) return;
-    if (!confirmTextMatches(singleConfirmText, singleDelete.identifier)) {
+    if (!confirmMatchesIdentifier(singleConfirmText, singleDelete.identifier)) {
       showToast('اكتب إيميل العميل أو تليفونه بالظبط زي ما هو مكتوب.', 'error');
       return;
     }
@@ -467,7 +458,13 @@ export default function CustomersPage() {
               ? 'الحذف للمالك فقط.'
               : code === 'customer_not_found'
                 ? 'العميل مش موجود أصلًا.'
-                : `تعذر الحذف (${code}).`;
+                : code === 'duplicate_check_incomplete'
+                  ? 'عدد مستندات العملاء أكبر من إن الفحص يتأكد إن المستند وحيد — لم يُحذف شيء.'
+                  : code === 'customer_changed'
+                    ? 'مستند العميل اتغيّر بعد ما فتحت التأكيد — أعد المحاولة.'
+                    : code === 'duplicate_check_failed'
+                      ? 'تعذّر فحص مستندات العملاء للتأكد إن المستند وحيد — لم يُحذف شيء.'
+                      : `تعذر الحذف (${code}).`;
         showToast(reason, 'error');
         return;
       }
@@ -838,7 +835,7 @@ export default function CustomersPage() {
                 <button onClick={() => { setSingleDelete(null); setSingleConfirmText(''); }} disabled={isDeletingOne} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl disabled:opacity-50">إلغاء</button>
                 <button
                   onClick={handleDeleteOne}
-                  disabled={isDeletingOne || !confirmTextMatches(singleConfirmText, singleDelete.identifier)}
+                  disabled={isDeletingOne || !confirmMatchesIdentifier(singleConfirmText, singleDelete.identifier)}
                   className="flex-1 py-3 bg-red-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-40"
                 >
                   {isDeletingOne ? <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"></span> : 'نعم، احذف المستند'}

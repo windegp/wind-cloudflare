@@ -12,7 +12,27 @@
 // عميل) وبيرفض أي عميل عنده طلبات، وبيعمل حذف مسودات. ده حذف واحد،
 // بمستند واحد، وبيرفض لو الطلب مش مسمّي العميل صح.
 //
-// كل الدوال هنا بتستقبل `store` (get/query/commit) فتُختبر بمخزن وهمي
+// ── هوية العميل: مصدر واحد للحقيقة ────────────────────────────────
+// `identitySets` هي التعريف الوحيد لـ«نفس العميل»: مجموعة إيميلات
+// (lowercase، من `Email` أو `email` أو معرّف المستند لو كان إيميل) ومجموعة
+// هواتف (مفتاح آخر ١٠ أرقام، من `Phone` أو `phone` أو معرّف رقمي). نفس
+// التعريف بيستخدمه المطابق (`identifierMatchesCustomer`) وفحص التكرار،
+// فمستند تاني ما ينفعش «يهرب» من الفحص بشكل يقبله المطابق.
+//
+// ── حدود الضمان (اقرأ ده قبل أي تعديل) ────────────────────────────
+// فحص التكرار **قراءة كاملة لمجموعة `Customers` ثم مقارنة في الذاكرة**،
+// لأن Firestore ما بيعرفش مساواة غير حرفية (case-sensitive) على النصوص،
+// فما ينفعش يُعبَّر عن «نفس الإيميل بأي حالة حروف» أو «نفس الرقم بأي
+// صيغة» كاستعلام مساواة واحد. لو القراءة ناقصة (تجاوزت سقف الصفحات) أو
+// فشلت، الحذف بيُرفض (fail closed) بدل ما يمشي على فحص ناقص.
+// الضمان: «مفيش مستند عميل تاني بنفس الهوية وقت الفحص». فجوة ممكنة:
+// مستند جديد يتكتب بين الفحص والـcommit. مستند الهدف نفسه محمي بشرط
+// `updateTime` (نسخة القراءة) على عملية الحذف، فأي تعديل عليه في النافذة
+// دي يُفشل الـcommit كله (409) ولا يُحذف شيء. Firestore هنا (REST بلا
+// معاملات) ما بيقدمش شرطًا مسبقًا على نتيجة استعلام، فالفجوة دي مُوثَّقة
+// وما بتتقدّمش كضمان مطلق.
+//
+// كل الدوال بتستقبل `store` (get/query/listAll/commit) فتُختبر بمخزن وهمي
 // بلا شبكة — نفس نمط `adminWrites`.
 
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
@@ -25,6 +45,13 @@ export const CUSTOMERS_COLLECTION = "Customers";
 const DOC_ID = /^#?[A-Za-z0-9_.@+-]{1,254}$/;
 const WILDCARD = /[*%]/;
 const MAX_IDENTIFIER = 254;
+
+// سقف قراءة فحص التكرار: ٣٠٠ مستند في الصفحة (pageSize في firestoreAdminListAll)
+// × ٣٠ صفحة = ٩٠٠٠ مستند. السقف مش اختياري: كل صفحة subrequest، وCloudflare
+// Workers بيحدّ عددها لكل طلب (~٥٠ في الخطة المدفوعة)، فـ٣٠ صفحة + التوكن +
+// الـcommit تفضل جوّه الحد. فوق السقف القراءة تبقى ناقصة والحذف يُرفض
+// (`duplicate_check_incomplete`) بدل ما يمشي على فحص جزئي.
+export const DUPLICATE_SCAN_MAX_PAGES = 30;
 
 export class CustomerDeleteError extends Error {
   constructor(code, status = 400, details = null) {
@@ -42,7 +69,7 @@ export function digitsOnly(value) {
 
 /**
  * مفتاح مقارنة الهاتف: آخر ١٠ أرقام لو الرقم ١٠ أو أكتر، وإلا الأرقام كما هي.
- * 01055351494 و+201055351494 و00201055351494 كلهم مفتاح واحد.
+ * 01055351494 و+201055351494 و00201055351494 و201055351494 كلهم مفتاح واحد.
  */
 export function phoneKey(value) {
   const digits = digitsOnly(value);
@@ -58,6 +85,39 @@ export function emailOf(customer) {
 /** هاتف المستند كما هو مخزَّن، أو "" لو مفيش. */
 export function phoneOf(customer) {
   return String(customer?.Phone || customer?.phone || "").trim();
+}
+
+/**
+ * هوية العميل: كل الإيميلات وكل الهواتف اللي بتشاور على نفس الشخص.
+ * معرّف المستند داخل فيها كذلك، لأن الكود بيعمل مستندات مفتاحها الإيميل
+ * أو الرقم (checkout/page.js وcustomerAccount.js).
+ */
+export function identitySets(customerId, customer) {
+  const emails = new Set();
+  const phones = new Set();
+  const addEmail = (value) => {
+    const email = String(value ?? "").trim().toLowerCase();
+    if (email.includes("@")) emails.add(email);
+  };
+  const addPhone = (value) => {
+    const key = phoneKey(value);
+    if (key.length >= 8) phones.add(key);
+  };
+  addEmail(customer?.Email);
+  addEmail(customer?.email);
+  addEmail(customerId);
+  addPhone(customer?.Phone);
+  addPhone(customer?.phone);
+  const id = String(customerId ?? "");
+  if (!id.includes("@")) addPhone(id);
+  return { emails, phones };
+}
+
+/** هل المستندان لنفس العميل؟ تقاطع هويتين غير فارغ. */
+export function sharesIdentity(a, b) {
+  for (const email of a.emails) if (b.emails.has(email)) return true;
+  for (const phone of a.phones) if (b.phones.has(phone)) return true;
+  return false;
 }
 
 /**
@@ -83,18 +143,8 @@ export function identifierMatchesCustomer(customerId, customer, identifier) {
   const value = String(identifier ?? "").trim();
   if (!value) return false;
   const kind = identifierKind(value);
-  if (kind === "email") {
-    const email = value.toLowerCase();
-    return email === emailOf(customer) || email === String(customerId || "").toLowerCase();
-  }
-  if (kind === "phone") {
-    const key = phoneKey(value);
-    if (!key) return false;
-    const stored = phoneOf(customer);
-    if (stored && phoneKey(stored) === key) return true;
-    // عميل مفتاح مستنده هو الرقم نفسه (checkout/page.js)
-    return phoneKey(customerId) === key && digitsOnly(customerId).length >= 8;
-  }
+  if (kind === "email") return identitySets(customerId, customer).emails.has(value.toLowerCase());
+  if (kind === "phone") return identitySets(customerId, customer).phones.has(phoneKey(value));
   return value === String(customerId || "");
 }
 
@@ -110,11 +160,12 @@ export function newAuditId(now = Date.now()) {
  * أو يرمي CustomerDeleteError بـ:
  *   400 invalid_customer_id | identifier_required | invalid_identifier
  *   404 customer_not_found
- *   409 identifier_mismatch | ambiguous_customer_documents
- *   503 duplicate_check_failed (تعذّرت قراءة تكرارات الإيميل/الهاتف)
+ *   409 identifier_mismatch | ambiguous_customer_documents | duplicate_check_incomplete | customer_changed
+ *   503 duplicate_check_failed (تعذّرت قراءة مجموعة العملاء)
  *
- * ما يُكتب: حذف `Customers/{id}` + صف تدقيق في `WindAdminAudit`، في
- * **commit واحد** — إما الاتنين أو لا شيء. مفيش أي كتابة تانية.
+ * ما يُكتب: حذف `Customers/{id}` بشرط نسخة القراءة + صف تدقيق في
+ * `WindAdminAudit`، في **commit واحد** — إما الاتنين أو لا شيء. مفيش أي
+ * كتابة تانية.
  */
 export async function deleteCustomerDocument({
   store,
@@ -145,7 +196,7 @@ export async function deleteCustomerDocument({
   }
 
   // معرّف بيوصل لأكتر من مستند = مش «مستند واحد»: نرفض بدل ما نحذف واحد
-  // منهم ونسيب التاني. قراءة فاشلة كذلك = رفض (fail closed).
+  // منهم ونسيب التاني. قراءة فاشلة أو ناقصة كذلك = رفض (fail closed).
   await assertSingleDocument(store, id, customer);
 
   const kind = identifierKind(named);
@@ -165,10 +216,19 @@ export async function deleteCustomerDocument({
   };
 
   const rowId = auditId || newAuditId(now);
-  await store.commit([
-    { collection: CUSTOMERS_COLLECTION, id, delete: true },
-    { collection: AUDIT_COLLECTION, id: rowId, data: audit, merge: false },
-  ]);
+  // الحذف بشرط النسخة: لو المستند اتغيّر بعد القراءة، Firestore يرفض
+  // الـcommit كله (409) — ولا الحذف ولا صف التدقيق بيتكتبوا.
+  try {
+    await store.commit([
+      { collection: CUSTOMERS_COLLECTION, id, delete: true, ...(record.version ? { version: record.version } : {}) },
+      { collection: AUDIT_COLLECTION, id: rowId, data: audit, merge: false },
+    ]);
+  } catch (error) {
+    if (error?.code === "ORDER_WRITE_CONFLICT") {
+      throw new CustomerDeleteError("customer_changed", 409);
+    }
+    throw error;
+  }
 
   return {
     customerId: id,
@@ -180,45 +240,38 @@ export async function deleteCustomerDocument({
 }
 
 /**
- * يرفض لو فيه مستند عميل تاني بنفس الإيميل أو نفس الهاتف: الحذف لازم
- * يخص مستندًا واحدًا بالضبط. استعلامات مسوّرة (limit 3) وبلا أي كتابة.
+ * يرفض لو فيه مستند عميل تاني لنفس الشخص (نفس الإيميل بأي حالة حروف، أو
+ * نفس الهاتف بأي صيغة، أو معرّف مستند بيطابق التاني) — ويستخدم **نفس**
+ * تعريف الهوية اللي المطابق بيستخدمه.
+ *
+ * ليه قراءة كاملة مش استعلامات مساواة: Firestore بيعمل مساواة حرفية على
+ * النص، فـ"WindEGP@gmail.com" و"windegp@gmail.com" مستندين مختلفين
+ * للاستعلام ونفس العميل للمطابق، وكذلك "+201055351494" و"01055351494".
+ * استعلامات مساواة بصيغ محددة كانت هتسيب حالات تهرب. القراءة مسوّرة
+ * (DUPLICATE_SCAN_MAX_PAGES)، ولو ناقصة أو فاشلة → رفض.
  */
 async function assertSingleDocument(store, id, customer) {
-  const found = [];
-  const email = emailOf(customer);
-  const phone = phoneOf(customer);
-  const probes = [];
-  if (email) probes.push({ field: "Email", value: email });
-  if (phone) {
-    probes.push({ field: "Phone", value: phone });
-    const digits = digitsOnly(phone);
-    if (digits && digits !== phone) probes.push({ field: "Phone", value: digits });
+  const target = identitySets(id, customer);
+  let listing;
+  try {
+    listing = await store.listAll(CUSTOMERS_COLLECTION, { maxPages: DUPLICATE_SCAN_MAX_PAGES });
+  } catch (error) {
+    throw new CustomerDeleteError("duplicate_check_failed", 503, error?.code || null);
   }
-  // مستند مفتاحه الإيميل أو الرقم بلا الحقل المقابل: نجرّب المعرّف نفسه،
-  // وإلا ممكن يفوتنا مستند تاني بنفس الإيميل/الهاتف.
-  const idText = String(id || "");
-  if (idText.includes("@") && !probes.some((p) => p.field === "Email")) {
-    probes.push({ field: "Email", value: idText.toLowerCase() });
+  const documents = Array.isArray(listing?.documents) ? listing.documents : [];
+  const duplicates = [];
+  for (const row of documents) {
+    if (!row?.id || row.id === id) continue;
+    if (sharesIdentity(target, identitySets(row.id, row.data || {}))) duplicates.push(row.id);
   }
-  const idDigits = digitsOnly(idText);
-  if (idDigits.length >= 8 && !probes.some((p) => p.field === "Phone")) {
-    probes.push({ field: "Phone", value: idDigits });
+  if (duplicates.length) {
+    throw new CustomerDeleteError("ambiguous_customer_documents", 409, duplicates);
   }
-  for (const probe of probes) {
-    let rows;
-    try {
-      rows = await store.query(CUSTOMERS_COLLECTION, {
-        filters: [{ field: probe.field, op: "EQUAL", value: probe.value }],
-        limit: 3,
-      });
-    } catch (error) {
-      throw new CustomerDeleteError("duplicate_check_failed", 503, error?.code || null);
-    }
-    for (const row of rows || []) {
-      if (row?.id && row.id !== id) found.push(row.id);
-    }
-  }
-  if (found.length) {
-    throw new CustomerDeleteError("ambiguous_customer_documents", 409, found);
+  if (listing?.truncated === true) {
+    // فيه مستندات ما اتقرأتش: مفيش ضمان، فمفيش حذف.
+    throw new CustomerDeleteError("duplicate_check_incomplete", 409, {
+      scanned: documents.length,
+      maxPages: DUPLICATE_SCAN_MAX_PAGES,
+    });
   }
 }

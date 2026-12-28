@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   verifyAdminPermission: vi.fn(),
   get: vi.fn(),
   query: vi.fn(),
+  listAll: vi.fn(),
   commit: vi.fn(),
 }));
 
@@ -18,6 +19,7 @@ vi.mock("@/lib/adminWriteStore", () => ({
   adminWriteStore: {
     get: mocks.get,
     query: mocks.query,
+    listAll: mocks.listAll,
     commit: mocks.commit,
   },
 }));
@@ -54,6 +56,7 @@ beforeEach(() => {
   mocks.verifyAdminPermission.mockResolvedValue(OWNER);
   mocks.commit.mockResolvedValue({});
   mocks.query.mockResolvedValue([]);
+  mocks.listAll.mockResolvedValue({ documents: [], truncated: false });
   mocks.get.mockImplementation(async (_collection, id) =>
     (id === EMAIL ? { data: CUSTOMER, version: "v1" } : null));
 });
@@ -119,11 +122,32 @@ describe("POST /api/admin/customers/[id]/delete — الرفض على البيا
   });
 
   it("refuses when the same email resolves to a second document (409)", async () => {
-    mocks.query.mockResolvedValue([{ id: EMAIL, data: CUSTOMER }, { id: "dup@x.com", data: { Email: EMAIL } }]);
+    mocks.listAll.mockResolvedValue({
+      documents: [
+        { id: EMAIL, data: CUSTOMER },
+        { id: "dup@x.com", data: { email: "WINDEGP@gmail.com" } },
+      ],
+      truncated: false,
+    });
     const res = await call(EMAIL, { identifier: EMAIL });
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("ambiguous_customer_documents");
     expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the duplicate scan is incomplete (409 duplicate_check_incomplete)", async () => {
+    mocks.listAll.mockResolvedValue({ documents: [{ id: EMAIL, data: CUSTOMER }], truncated: true });
+    const res = await call(EMAIL, { identifier: EMAIL });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("duplicate_check_incomplete");
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 customer_changed when the document changed under the read", async () => {
+    mocks.commit.mockRejectedValue(Object.assign(new Error("conflict"), { code: "ORDER_WRITE_CONFLICT" }));
+    const res = await call(EMAIL, { identifier: EMAIL });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("customer_changed");
   });
 });
 
@@ -141,7 +165,7 @@ describe("POST /api/admin/customers/[id]/delete — الحذف", () => {
     const writes = mocks.commit.mock.calls[0][0];
     // كتابتين بالضبط: حذف المستند + صف التدقيق
     expect(writes).toHaveLength(2);
-    expect(writes).toContainEqual({ collection: "Customers", id: EMAIL, delete: true });
+    expect(writes).toContainEqual({ collection: "Customers", id: EMAIL, delete: true, version: "v1" });
     const audit = writes.find((w) => w.collection === AUDIT_COLLECTION);
     expect(audit.data).toMatchObject({
       action: "customer_delete",

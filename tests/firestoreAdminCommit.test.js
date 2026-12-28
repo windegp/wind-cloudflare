@@ -28,6 +28,18 @@ describe("firestoreAdminCommit", () => {
     expect(sent.writes[0].updateMask.fieldPaths).toEqual(["`Fulfillment Status`", "fulfillmentUpdatedAtMs"]);
   });
 
+  it("puts an updateTime precondition on a delete when a version is given", async () => {
+    await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true, version: "2026-12-28T05:00:00.000000Z" },
+      { collection: "Customers", id: "b@x.com", delete: true },
+    ]);
+    expect(sent.writes[0]).toEqual({
+      delete: `${root}/Customers/a@x.com`,
+      currentDocument: { updateTime: "2026-12-28T05:00:00.000000Z" },
+    });
+    expect(sent.writes[1]).toEqual({ delete: `${root}/Customers/b@x.com` });
+  });
+
   it("rejects an id that would change the path", async () => {
     await expect(firestoreAdminCommit([{ collection: "Orders", id: "a/b", delete: true }])).rejects.toThrow();
     expect(globalThis.fetch).not.toHaveBeenCalled();

@@ -246,8 +246,13 @@ export function parseFirestoreDoc(restDoc) {
 // أو زيادة ذرّية على حقل رقمي. تُستخدم من مسارات الأدمن التي كانت تكتب
 // من المتصفح (حالة الطلب/الدفع، حذف طلبات مع العدّادات، حذف عملاء).
 //   { collection, id, data, merge? }                  → تحديث (merge افتراضيًا)
-//   { collection, id, delete: true }                  → حذف
+//   { collection, id, delete: true, version? }        → حذف (بشرط updateTime لو version موجود)
 //   { collection, id, transform: [{fieldPath, increment}] } → زيادة/نقصان ذرّي
+//
+// شرط النسخة مدعوم على الحذف فقط: حذف مستند لازم يكون مبنيًا على قراءة
+// حديثة له، ولو المستند اتغيّر بعد القراءة Firestore يرفض العملية كلها
+// (FAILED_PRECONDITION/409). التحديثات باقية كما هي بلا شرط (تغييرها
+// كان هيغيّر سلوك مسارات قائمة).
 export async function firestoreAdminCommit(writes) {
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if (!projectId) throw new Error("FIREBASE_PROJECT_ID env var missing");
@@ -263,7 +268,13 @@ export async function firestoreAdminCommit(writes) {
   const body = {
     writes: writes.map((write) => {
       const name = documentName(write.collection, write.id);
-      if (write.delete) return { delete: name };
+      if (write.delete) {
+        // شرط مسبق على نسخة المستند المقروءة: الحذف ما ينفّذش على مستند
+        // اتغيّر بعد القراءة (updateTime من REST get).
+        return write.version
+          ? { delete: name, currentDocument: { updateTime: write.version } }
+          : { delete: name };
+      }
       if (write.transform) {
         return {
           transform: {
