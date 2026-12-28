@@ -209,11 +209,16 @@ describe("رسم تبويب الطلبات", () => {
     expect(html).toContain("إعادة الطلب");
   });
 
-  it("أسفل التبويب: قد يعجبك أيضًا وتسوق الآن", () => {
-    expect(html).toContain("قد يعجبك أيضًا");
-    expect(html).toContain("طقم قطني");
+  it("أسفل التبويب: تسوق الآن بس، ومفيش «قد يعجبك أيضًا»", () => {
+    expect(html).not.toContain("قد يعجبك أيضًا");
+    expect(html).not.toContain("طقم قطني");
     expect(html).toContain("تسوق الآن");
     expect(html).toContain('href="/collections/shop-all"');
+  });
+
+  it("الأيقونة بعد النص في أزرار الحساب", () => {
+    const shop = html.slice(html.indexOf("تسوق الآن"));
+    expect(shop.indexOf("تسوق الآن")).toBeLessThan(shop.indexOf("<svg"));
   });
 
   it("الطلب المعتّم: بلا رقم وبلا منتجات وبلا أزرار، والإجمالي «—»", () => {
@@ -243,8 +248,8 @@ describe("هيكل الحساب", () => {
     React.createElement(AccountShell, { avatarLetter: "د", ordersTab: React.createElement("p", null, "الطلبات هنا"), profileTab: React.createElement("p", null, "الملف هنا") })
   );
 
-  it("شعار الموقع نفسه وحرف الاسم", () => {
-    expect(html).toContain('src="/logo.png"');
+  it("بلا شعار، وحرف الاسم في الدايرة", () => {
+    expect(html).not.toContain("/logo.png");
     expect(html).toContain(">د<");
   });
 

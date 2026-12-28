@@ -178,10 +178,7 @@ export default function EmailSignIn({ initialEmail = "" }) {
   }
 
   return (
-    <div dir="rtl" className="mx-auto w-full max-w-[430px] bg-white px-4 pb-8 pt-16 text-[#111]">
-      {/* الشعار: ملف الموقع نفسه، مش كلمة مكتوبة. */}
-      <img src="/logo.png" alt="WIND" className="mx-auto block h-12 w-auto" />
-
+    <div dir="rtl" className="mx-auto w-full max-w-[430px] bg-white px-4 pb-8 pt-10 text-[#111]">
       {step === "email" ? (
         <>
           <h1 className="mt-6 text-[26px] font-bold leading-9">تسجيل الدخول</h1>

@@ -21,8 +21,8 @@ export default function ReorderButton({ lines = [], className = "", label = "إ�
 
   return (
     <button type="button" onClick={handleClick} className={className} aria-live="polite">
-      <Icon name="redo" />
       {added ? "أُضيفت المنتجات إلى السلة" : label}
+      <Icon name="redo" />
     </button>
   );
 }
