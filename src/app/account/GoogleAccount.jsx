@@ -69,10 +69,15 @@ export default function GoogleAccount({
   memberSince = "",
   showReadError = false,
   nextCursor = "",
+  // الإخفاء مربوط بالرقم المؤكد: جلسة جوجل بلا رقم متحقق ما بتعرضش الزر.
+  canHide = phoneVerified,
   logout = null,
 }) {
   const [values, setValues] = useState({ ...initial, email: initial.email || email });
-  const [view, setView] = useState(entry || !phoneVerified || !(initial.phone && initial.address) ? "edit" : "home");
+  // الملف الكامل = الاسم والعنوان. جلسة جوجل بملف كامل بتشوف صفحتها وطلباتها؛
+  // والملف الناقص بيفتح على الفورم (نفس الصفحة، مش خطوة).
+  const profileComplete = Boolean(initial.firstName && initial.address);
+  const [view, setView] = useState(entry || !profileComplete ? "edit" : "home");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -329,7 +334,7 @@ export default function GoogleAccount({
             {[...orders, ...linkedOrders].map((order) => (
               <li key={order.id}>
                 <OrderDetails order={order} />
-                {!order.masked && (
+                {!order.masked && canHide && (
                   <div className="px-3 pb-2 text-left"><HideOrderButton orderId={order.id} /></div>
                 )}
               </li>
@@ -341,7 +346,7 @@ export default function GoogleAccount({
             <a href={`/account?cursor=${nextCursor}`} className="inline-block rounded-xl border border-[#E8E4DF] bg-white px-5 py-2 text-[13px] font-semibold text-[#1A1A1A]">عرض المزيد من الطلبات</a>
           </div>
         ) : null}
-        {hiddenOrders.length > 0 && (
+        {canHide && hiddenOrders.length > 0 && (
           <details className="mt-3 rounded-xl border border-[#E8E4DF] bg-white">
             <summary className="cursor-pointer px-3 py-2 text-[13px] font-bold text-[#1F2937]">الطلبات المخفية ({hiddenOrders.length})</summary>
             <ul className="divide-y divide-[#F0ECE7]">
@@ -356,7 +361,9 @@ export default function GoogleAccount({
         )}
         {row("عنواني", values.address ? values.governorate : "أضف عنوانك", () => setView("edit"))}
         {row("بياناتي", fullName, () => setView("edit"))}
-        {row("رقم الهاتف المؤكد", values.phone || "—", () => setView("edit"))}
+        {phoneVerified
+          ? row("رقم الهاتف المؤكد", values.phone || "—", () => setView("edit"))
+          : row("رقم الهاتف", "غير مؤكد — أكّده بكود واتساب", () => setView("edit"))}
         {row("رسائل العروض", values.offers === "yes" ? "واتساب" : "غير مفعّلة", () => setView("edit"))}
         <div className="pt-4">{logout}</div>
       </div>

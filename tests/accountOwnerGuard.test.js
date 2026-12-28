@@ -32,3 +32,19 @@ describe("حماية الرقم المعاد تدويره", () => {
     expect((await readProfile({ method: "phone", phone: PHONE, email: "old@x.com" }, { store: store(OLD) })).address).toBe("عنوانه");
   });
 });
+
+describe("البوابة بتقارن البريد المحفوظ مع الملف، مش ownerEmail", () => {
+  it("saved.email قديم و ownerEmail جديد ⇒ ملف فاضي (المالك اتغيّر)", async () => {
+    // نفس المستند: بيانات مكتوبة ببريد صاحب قديم، و`ownerEmail` اتحرك للجديد
+    // عند التحقق الأخير. البوابة لازم تقرأ `saved.email` وتقفل.
+    const profile = { ownerEmail: "new@x.com", email: "old@x.com", firstName: "صاحب قديم", address: "عنوانه" };
+    const result = await readProfile({ method: "phone", phone: PHONE, email: "new@x.com" }, { store: store(profile) });
+    expect(result).toMatchObject({ firstName: "", address: "", phone: PHONE });
+  });
+
+  it("saved.email مطابق للجلسة ⇒ الملف بيظهر عادي", async () => {
+    const profile = { ownerEmail: "new@x.com", email: "old@x.com", firstName: "صاحب قديم", address: "عنوانه" };
+    const result = await readProfile({ method: "phone", phone: PHONE, email: "old@x.com" }, { store: store(profile) });
+    expect(result).toMatchObject({ firstName: "صاحب قديم", address: "عنوانه" });
+  });
+});

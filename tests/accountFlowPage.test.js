@@ -9,7 +9,7 @@ const SUB = "109876543210987654321";
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
 
-const h = vi.hoisted(() => ({ session: null, docs: new Map(), listAccountOrders: vi.fn() }));
+const h = vi.hoisted(() => ({ session: null, docs: new Map(), listAccountOrders: vi.fn(), subOrderRows: vi.fn() }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/navigation", () => ({
@@ -37,7 +37,7 @@ vi.mock("@/lib/accountOrders", async () => {
     listAccountOrders: (...args) => h.listAccountOrders(...args),
     listAllAccountOrders: async () => ({ orders: [], error: "", capped: false }),
     listHiddenOrders: async () => [],
-    subOrderRows: async () => [],
+    subOrderRows: (...args) => h.subOrderRows(...args),
   };
 });
 vi.mock("@/lib/serverOrderStore", () => ({
@@ -68,6 +68,7 @@ beforeEach(() => {
   h.docs.clear();
   h.session = null;
   h.listAccountOrders.mockReset().mockResolvedValue({ orders: [order()], nextCursor: null });
+  h.subOrderRows.mockReset().mockResolvedValue([]);
 });
 
 describe("زائر جديد", () => {
@@ -91,15 +92,39 @@ describe("زائر جديد", () => {
 });
 
 describe("جلسة جوجل", () => {
-  it("نفس الفورم، والبريد مقفول على إيميل جوجل، ومفيش طلبات حتى لو الرقم له طلبات", async () => {
+  const googleOrder = (overrides = {}) => ({
+    id: "GWIND-1", masked: false, orderNumber: 1902, status: "paid", total: 800, currency: "EGP",
+    createdAtMs: Date.parse(daysAgo(2)), subtotal: 0, shipping: 0, discount: 0, discountLabel: "",
+    items: [{ title: "قميص كتان", quantity: 1, price: 800 }], ...overrides,
+  });
+
+  it("بتشوف طلباتها المسجَّلة على نفس هوية جوجل، بلا كود واتساب", async () => {
     h.session = { data: { googleSub: SUB, email: "m@x.com" } };
-    h.docs.set(`Customers/${PHONE}`, { Phone: PHONE, accountPhone: PHONE, Email: "m@x.com", accountCreatedAt: daysAgo(30) });
+    h.subOrderRows.mockResolvedValue([googleOrder()]);
     const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("بياناتك");
-    expect(html).toContain('readOnly=""');
-    expect(html).toContain("أرسل الكود");
-    expect(html).not.toContain("طلب #");
+    // القراءة بالـsub وحده، ومفيش أي قراءة طلبات رقم.
+    expect(h.subOrderRows).toHaveBeenCalledWith(SUB, expect.objectContaining({ ownershipProven: true }));
     expect(h.listAccountOrders).not.toHaveBeenCalled();
+    expect(html).toContain("1902");
+    expect(html).not.toContain("أرسل الكود");
+  });
+
+  it("ما بتشوفش طلبات مربوطة برقم غير متحقق في الجلسة", async () => {
+    h.session = { data: { googleSub: SUB, email: "m@x.com" } };
+    // طلبات رقم موجودة في المخزن، لكن الجلسة دي جلسة جوجل: ما تتقراش أصلًا.
+    h.listAccountOrders.mockResolvedValue({ orders: [order({ id: "PHONE-1", orderNumber: 1873 })], nextCursor: null });
+    h.subOrderRows.mockResolvedValue([]);
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(h.listAccountOrders).not.toHaveBeenCalled();
+    expect(html).not.toContain("1873");
+  });
+
+  it("ما بتفتحش طلبات عميل تاني: القراءة بالـsub بتاع الجلسة وحده", async () => {
+    h.session = { data: { googleSub: SUB, email: "m@x.com" } };
+    h.subOrderRows.mockImplementation(async (sub) => (sub === SUB ? [] : [googleOrder({ id: "OTHER-1", orderNumber: 1999 })]));
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(h.subOrderRows.mock.calls.every(([sub]) => sub === SUB)).toBe(true);
+    expect(html).not.toContain("1999");
   });
 });
 

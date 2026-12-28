@@ -388,7 +388,7 @@ export async function mapOrderRowForHide(row, accountMs) {
   return mapOrderRow(row, accountMs);
 }
 
-async function mapOrderRow(row, accountMs) {
+async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipProven = false } = {}) {
   const data = row.data || {};
   const createdAtMs = parseOrderTime(data["Created at"]);
   const orderNumber = Number.isSafeInteger(Number(data["Order Number"])) ? Number(data["Order Number"]) : null;
@@ -396,7 +396,9 @@ async function mapOrderRow(row, accountMs) {
   // فشل مغلق: التعتيم يحتاج إثباتين — تاريخ إنشاء الحساب وتاريخ الطلب.
   // إن غاب أحدهما أو تعذّر قراءته، لا نستطيع أن نقول إن الطلب لهذا الحساب،
   // فنُخفِي رقم الطلب وحالته ومنتجاته (يبقى التاريخ والإجمالي فقط).
-  const ownershipKnown = accountMs !== null && createdAtMs !== null;
+  // `ownershipProven`: ملكية الهوية نفسها مثبتة من الجلسة (توكن جوجل موقّع)،
+  // فمش محتاجين تاريخ حساب يتقارن بيه — الصف بتاع صاحبه بالتعريف.
+  const ownershipKnown = ownershipProven === true || (accountMs !== null && createdAtMs !== null);
   const masked = !ownershipKnown || createdAtMs < accountMs;
   // الفاتورة تأتي من المستند نفسه الذي قرأه الاستعلام: لا قراءة إضافية للفتح.
   const items = masked || !Array.isArray(data.lineItems) ? [] : data.lineItems
@@ -439,7 +441,7 @@ export function mergeOrderRows(primary = [], secondary = []) {
  * طلب بلا تاريخ مقروء لا يمكن إثبات أنه بعد إنشاء الحساب، فيُستبعد كذلك.
  */
 /** قراءة صفوف طلبات جوجل: مستند + صف عرضه، مرتّبة من الأحدث. */
-async function readSubOrders(sub, { accountDateMs = null, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
+async function readSubOrders(sub, { accountDateMs = null, ownershipProven = false, store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
   if (!sub) return [];
   const rows = await store.query("Orders", {
     filters: [{ field: "accountGoogleSub", op: "EQUAL", value: sub }],
@@ -452,7 +454,7 @@ async function readSubOrders(sub, { accountDateMs = null, store = serverOrderSto
     .filter((row) => isWindowVisibleOrder(row, { now }))
     // المخفي ما بيتبنيش أصلًا: ما بيوصلش للمتصفح ولا كمعتّم.
     .filter((row) => !isCustomerHiddenOrder(row.data))
-    .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs) })));
+    .map(async (row) => ({ row, mapped: await mapOrderRow(row, accountDateMs, { ownershipProven }) })));
   return entries.sort((a, b) => (b.mapped.createdAtMs || 0) - (a.mapped.createdAtMs || 0));
 }
 

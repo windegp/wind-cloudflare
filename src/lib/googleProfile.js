@@ -160,6 +160,12 @@ export async function readProfile(session, { store = serverOrderStore } = {}) {
     const saved = (await store.get(PHONE_PROFILES, session.phone))?.data || {};
     const profile = cleanProfile(saved) || cleanProfile({});
     // بيانات محفوظة ببريد آخر قد تخص صاحب الرقم السابق: لا تُعرض ولا تُملأ.
+    //
+    // المقارنة بـ`saved.email` (البريد المكتوب مع الملف) مش `ownerEmail`:
+    // `ownerEmail` بيتكتب فوقه **عند كل تحقق ناجح**، فهو بيوصف مين أكّد الرقم
+    // آخر مرة — يعني المالك الجديد بعد إعادة التدوير. لو اتقارن بيه، بوابة
+    // حماية بيانات المالك القديم ما كانتش هتشتغل أبدًا. `saved.email` هو
+    // البريد اللي اتكتب مع البيانات نفسها، فبيفضل شاهدًا على صاحبها.
     const owner = String(saved.email || "").toLowerCase();
     if (session.email !== undefined && owner && owner !== session.email) {
       return { ...cleanProfile({}), phone: session.phone };

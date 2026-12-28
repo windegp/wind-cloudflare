@@ -16,7 +16,7 @@ import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
 import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
-import { IDENTITY_STATUS, resolveIdentity } from "@/lib/accountIdentity";
+import { IDENTITY_STATUS, resolveGoogleIdentity, resolveIdentity } from "@/lib/accountIdentity";
 import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
@@ -60,13 +60,23 @@ export default async function AccountPage({ searchParams }) {
   const email = String(session.data?.email || "");
 
   // ── حساب جوجل: نفس الفورم، والبريد مقفول على إيميل جوجل المؤكد.
-  // الطلبات ما تظهرش هنا: محتاجة رقم متحقق في الجلسة الحالية (كود واتساب)،
-  // والجلسة دي جلسة جوجل. التحقق بيحصل من الفورم نفسه.
+  // الطلبات المسجَّلة على نفس هوية جوجل دي تظهر بلا حاجة لكود واتساب (التوكن
+  // الموقّع هو الإثبات). وأي طلب مربوط برقم — حتى لو رقمه — ما بيظهرش هنا:
+  // قراءة الطلبات بالـsub وحده، وطلبات الرقم محتاجة رقم متحقق في الجلسة.
   if (isGoogle) {
     let profile = {};
     try {
       profile = await readProfile({ method: "google", sub: session.data.googleSub, email });
     } catch (_) { /* تعذّر قراءة الملف: الفورم فاضي */ }
+    const identity = await resolveGoogleIdentity({ googleSub: session.data.googleSub });
+    let orders = [];
+    let hiddenOrders = [];
+    if (identity.showOrders) {
+      try {
+        orders = await subOrderRows(identity.googleSub, { ownershipProven: true });
+        hiddenOrders = await listHiddenOrders({ googleSub: identity.googleSub }).catch(() => []);
+      } catch (_) { orders = []; hiddenOrders = []; }
+    }
     return (
       <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
@@ -74,8 +84,11 @@ export default async function AccountPage({ searchParams }) {
           initial={profile}
           email={email}
           emailLocked
-          identityStatus={IDENTITY_STATUS.PHONE_UNVERIFIED}
-          identityNote={UNVERIFIED_NOTE}
+          identityStatus={identity.status}
+          identityNote=""
+          orders={orders}
+          hiddenOrders={hiddenOrders}
+          canHide={false}
           logout={<LogoutButton />}
         />
       </main>

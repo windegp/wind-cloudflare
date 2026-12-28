@@ -89,6 +89,23 @@ export async function resolveIdentity({
 }
 
 /**
+ * هوية جلسة جوجل: التوكن الموقّع من جوجل أثبت الحساب نفسه، فالطلبات المسجَّلة
+ * على نفس الـ`sub` بتاعته هي طلباته — بلا حاجة لتأكيد رقم واتساب.
+ *
+ * وده **مش** استثناء من قاعدة الرقم: أي طلب مربوط برقم (بلا `accountGoogleSub`
+ * مطابق) مش داخل هنا أصلًا، لأن القراءة بتفلتر بالـsub وحده. ورقم غير متحقق
+ * في الجلسة ما بيفتحش أي طلب رقمه.
+ */
+export async function resolveGoogleIdentity({ googleSub } = {}) {
+  const sub = String(googleSub || "");
+  // الجلسة نفسها هي الإثبات: مفيش `sub` = مفيش هوية، ومفيش طلبات.
+  if (!/^\d{5,64}$/.test(sub)) {
+    return { status: IDENTITY_STATUS.PHONE_UNVERIFIED, showOrders: false, scope: "google", googleSub: "" };
+  }
+  return { status: IDENTITY_STATUS.MATCHED, showOrders: true, scope: "google", googleSub: sub };
+}
+
+/**
  * تسجيل البريد المربوط بالرقم بعد تحقق ناجح — على ملف الرقم وحده.
  * مش بيمس أي مستند عميل ولا تاريخ حساب، وفشله ما بيفشّلش الدخول.
  */
