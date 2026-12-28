@@ -61,6 +61,11 @@ export default function CustomersPage() {
   const [selectedCustomers, setSelectedCustomers] = useState([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  // 🗑️ حذف مستند عميل واحد: { id, identifier, name, orders } أو null.
+  // غير الحذف العام: ده بيمسح مستند العميل فقط والطلبات تفضل زي ما هي.
+  const [singleDelete, setSingleDelete] = useState(null);
+  const [singleConfirmText, setSingleConfirmText] = useState('');
+  const [isDeletingOne, setIsDeletingOne] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isArchiveVisible, setIsArchiveVisible] = useState(true);
   const [orphanEmail, setOrphanEmail] = useState('');
@@ -401,6 +406,88 @@ export default function CustomersPage() {
     }
   };
 
+  // ==========================================
+  // 🗑️ حذف مستند عميل واحد (مستند العميل فقط)
+  // ==========================================
+  // الطلب لازم يسمّي العميل: بنبعت الإيميل (أو التليفون لو مفيش إيميل)،
+  // والسيرفر بيرفض لو المعرّف مش مطابق للمستند أو لو المستند مش وحيد.
+  // الطلبات والإحصائيات والشحن وربط جوجل/الرقم مش بتتلمس هنا.
+  const openSingleDelete = (customer) => {
+    const identifier = (customer.Email || customer.email
+      || String(customer.Phone || '').replace(/[^0-9]/g, '')
+      || customer.id || '').toString().trim();
+    if (!identifier) {
+      showToast('العميل ده بلا إيميل أو تليفون، مينفعش يتأكد حذفه من هنا.', 'error');
+      return;
+    }
+    setSingleConfirmText('');
+    setSingleDelete({
+      id: customer.id,
+      identifier,
+      name: `${customer['First Name'] || ''} ${customer['Last Name'] || ''}`.trim() || customer.id,
+      orders: Number(customer['Total Orders'] || 0) || 0,
+    });
+  };
+
+  const confirmTextMatches = (typed, identifier) => {
+    const a = String(typed || '').trim().toLowerCase();
+    const b = String(identifier || '').trim().toLowerCase();
+    if (!a) return false;
+    if (a === b) return true;
+    // التليفون: آخر ١٠ أرقام، فيقبل 01055351494 و+201055351494.
+    const digits = (v) => String(v || '').replace(/[^0-9]/g, '');
+    const da = digits(a), db = digits(b);
+    return da.length >= 10 && db.length >= 10 && da.slice(-10) === db.slice(-10);
+  };
+
+  const handleDeleteOne = async () => {
+    if (!singleDelete || isDeletingOne) return;
+    if (!confirmTextMatches(singleConfirmText, singleDelete.identifier)) {
+      showToast('اكتب إيميل العميل أو تليفونه بالظبط زي ما هو مكتوب.', 'error');
+      return;
+    }
+    setIsDeletingOne(true);
+    try {
+      const res = await adminFetch(
+        `/api/admin/customers/${encodeURIComponent(singleDelete.id)}/delete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier: singleDelete.identifier }),
+        },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) {
+        const code = body?.error || 'delete_failed';
+        const reason = code === 'identifier_mismatch'
+          ? 'الإيميل/التليفون مش مطابق لمستند العميل — لم يُحذف شيء.'
+          : code === 'ambiguous_customer_documents'
+            ? 'فيه أكتر من مستند عميل بنفس الإيميل/التليفون — يحتاج دمج يدوي قبل الحذف.'
+            : code === 'owner_only'
+              ? 'الحذف للمالك فقط.'
+              : code === 'customer_not_found'
+                ? 'العميل مش موجود أصلًا.'
+                : `تعذر الحذف (${code}).`;
+        showToast(reason, 'error');
+        return;
+      }
+      const removedId = body.customerId || singleDelete.id;
+      setAdditionalCustomers(prev => prev.filter(c => c.id !== removedId));
+      setSelectedCustomers(prev => prev.filter(id => id !== removedId));
+      setSingleDelete(null);
+      setSingleConfirmText('');
+      showToast(
+        `تم حذف مستند العميل (${removedId}). الطلبات (${Number(body.ordersOnDocument || 0)}) باقية زي ما هي وهترجع تتربط لما يسجل من جديد.`,
+        'success',
+      );
+    } catch (error) {
+      console.error('WIND Error: single customer delete failed', error);
+      showToast('تعذر الاتصال بالسيرفر. لم يُحذف شيء.', 'error');
+    } finally {
+      setIsDeletingOne(false);
+    }
+  };
+
   const exportToExcelForAds = async () => {
     if (isExporting) return;
     setIsExporting(true);
@@ -614,14 +701,15 @@ export default function CustomersPage() {
                         <th className="px-6 py-5 text-center">الطلبات</th>
                         <th className="px-6 py-5">تاريخ إنشاء الحساب</th>
                         <th className="px-6 py-5">الإنفاق</th>
+                        <th className="px-6 py-5 w-16 text-center">حذف</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
                       {isSwrLoading && currentCustomers.length === 0 ? (
-                        <tr><td colSpan="6" className="text-center py-20 text-[#008060] font-bold animate-pulse">جاري سحب الداتا...</td></tr>
+                        <tr><td colSpan="7" className="text-center py-20 text-[#008060] font-bold animate-pulse">جاري سحب الداتا...</td></tr>
                       ) : currentCustomers.length === 0 ? (
                         <tr>
-                          <td colSpan="6" className="text-center py-20 text-gray-400">
+                          <td colSpan="7" className="text-center py-20 text-gray-400">
                             <Archive size={40} className="mx-auto mb-3 opacity-20"/>
                             <p className="font-bold">لا يوجد عملاء هنا</p>
                           </td>
@@ -660,6 +748,18 @@ export default function CustomersPage() {
                               {accountCreatedAtDisplay(c.accountCreatedAt).text}
                             </td>
                             <td className="px-6 py-4 text-sm font-bold text-[#008060]">{c['Total Spent'] || 0} EGP</td>
+                            {/* حذف مستند العميل وحده: الطلبات والإحصائيات والشحن مش بتتلمس. */}
+                            <td className="px-6 py-4 text-center">
+                              <button
+                                type="button"
+                                onClick={() => openSingleDelete(c)}
+                                title="حذف مستند العميل (الطلبات تفضل)"
+                                aria-label="حذف مستند العميل"
+                                className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </td>
                           </tr>
                         ))
                       )}
@@ -694,6 +794,54 @@ export default function CustomersPage() {
                 <button onClick={() => setShowDeleteModal(false)} disabled={isDeleting} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl">إلغاء</button>
                 <button onClick={handleDeleteSelected} disabled={isDeleting} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-xl flex items-center justify-center gap-2">
                   {isDeleting ? <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"></span> : 'نعم، احذف'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {singleDelete && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm slide-down">
+            <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl relative" role="dialog" aria-modal="true" aria-label="تأكيد حذف مستند العميل">
+              <button onClick={() => { setSingleDelete(null); setSingleConfirmText(''); }} disabled={isDeletingOne} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500 disabled:opacity-50"><X size={16} /></button>
+              <div className="w-14 h-14 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-5 mx-auto"><AlertTriangle size={28} /></div>
+              <h3 className="text-xl font-bold text-center text-gray-900 mb-2">حذف مستند العميل</h3>
+              <p className="text-sm font-bold text-center text-gray-800 mb-3">
+                {singleDelete.name} — <span dir="ltr">{singleDelete.identifier}</span>
+              </p>
+              <div className="bg-red-50/60 border border-red-100 rounded-2xl p-4 text-[13px] leading-relaxed text-gray-700 mb-4 text-right">
+                <p className="font-bold text-red-700 mb-2">هيتحذف نهائيًا</p>
+                <ul className="list-disc pr-5 space-y-1 mb-3">
+                  <li>مستند العميل <span className="font-mono text-[12px]" dir="ltr">{singleDelete.id}</span>: الاسم والتليفون والعنوان وعدّادات الطلبات/الإنفاق على المستند.</li>
+                </ul>
+                <p className="font-bold text-[#008060] mb-2">ومش هيتغيّر حاجة تانية</p>
+                <ul className="list-disc pr-5 space-y-1">
+                  <li>الطلبات ({singleDelete.orders}) هتفضل زي ما هي وترجع تتربط لما يسجل من جديد.</li>
+                  <li>الإحصائيات (counters) وقائمة الشحن/بوسطة مش بتتلمس.</li>
+                  <li>ربط جوجل/الرقم وجلسات الحساب مش بتتلمس.</li>
+                </ul>
+              </div>
+              <label className="block text-[12px] font-bold text-gray-600 mb-2">
+                اكتب <span dir="ltr" className="font-mono">{singleDelete.identifier}</span> للتأكيد
+              </label>
+              <input
+                type="text"
+                value={singleConfirmText}
+                onChange={(e) => setSingleConfirmText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleDeleteOne(); }}
+                dir="ltr"
+                autoFocus
+                placeholder={singleDelete.identifier}
+                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-red-400 mb-4"
+              />
+              <div className="flex gap-3">
+                <button onClick={() => { setSingleDelete(null); setSingleConfirmText(''); }} disabled={isDeletingOne} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl disabled:opacity-50">إلغاء</button>
+                <button
+                  onClick={handleDeleteOne}
+                  disabled={isDeletingOne || !confirmTextMatches(singleConfirmText, singleDelete.identifier)}
+                  className="flex-1 py-3 bg-red-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-40"
+                >
+                  {isDeletingOne ? <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"></span> : 'نعم، احذف المستند'}
                 </button>
               </div>
             </div>
