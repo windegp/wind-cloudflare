@@ -102,7 +102,9 @@ describe("durable checkout foundation", () => {
     const receipt = await persistVerifiedCheckout(input, { store, verify, isManualTestOrder: false });
     expect(receipt).toMatchObject({ replay: true, orderNumber: 1851 });
     expect(receipt).not.toHaveProperty("legacyTestReplay");
-    expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId]]);
+    // قراءة نافذة وضع الاختبار بقت جزء من المسار (قبل أي تخصيص رقم)،
+    // والقراءة الوحيدة التانية هي المحاولة نفسها.
+    expect(store.get.mock.calls.filter(([c]) => c !== "WindTestMode")).toEqual([[CHECKOUT_ATTEMPTS, input.orderId]]);
     expect(store.commit).not.toHaveBeenCalled();
   });
 
@@ -115,7 +117,9 @@ describe("durable checkout foundation", () => {
     const receipt = await run(payloadFlags);
     expect(receipt).toMatchObject({ replay: true, orderNumber: 1851 });
     expect(receipt).not.toHaveProperty("legacyTestReplay");
-    expect(store.get.mock.calls).toEqual([[CHECKOUT_ATTEMPTS, input.orderId]]);
+    // قراءة نافذة وضع الاختبار بقت جزء من المسار (قبل أي تخصيص رقم)،
+    // والقراءة الوحيدة التانية هي المحاولة نفسها.
+    expect(store.get.mock.calls.filter(([c]) => c !== "WindTestMode")).toEqual([[CHECKOUT_ATTEMPTS, input.orderId]]);
     expect(store.commit).not.toHaveBeenCalled();
   });
 

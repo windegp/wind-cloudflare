@@ -99,3 +99,24 @@ export async function evaluateTestOrder(state, identity, now = Date.now()) {
   if (!testModeIsActive(state, now)) return false;
   return isTestIdentity(state, identity);
 }
+
+/**
+ * هل الطلب ده تجربة؟ بيقرا `WindTestMode/current` بنفس الستور اللي الطلب
+ * بيتحفظ بيه، وبيقارن بصمة الهوية اللي الشيك أوت بيبعتها (نفس تطبيع
+ * `testPhoneKey` / `normalizeTestEmail`).
+ *
+ * أي فشل (مستند ناقص، نافذة مقفولة، هوية مختلفة، خطأ قراءة) = **طلب حقيقي**،
+ * زي ما كان بالظبط قبل التغيير. الاختيار الوحيد اللي بيقلب النتيجة هو
+ * `isManualTestOrder` اللي الأدمن بيبعته.
+ */
+export async function testOrderForIdentity({ phone, email, store, now = Date.now() } = {}) {
+  if (!store?.get) return false;
+  try {
+    const doc = await store.get(TEST_MODE_COLLECTION, TEST_MODE_DOC_ID);
+    const state = doc?.data || null;
+    return await evaluateTestOrder(state, { phone, email }, now);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "test_mode", code: "READ_FAILED", detail: error?.code || "UNEXPECTED" }));
+    return false;
+  }
+}
