@@ -112,9 +112,16 @@ export async function GET(request) {
         filters: [{ field, op: "EQUAL", value }],
         limit: searchLimit,
       });
+      // المسودة المتروكة مش طلب: نفس تصفية `keepsRow`، عشان البحث ما
+      // يعرضش صفين لنفس الشحنة. `includeDrafts=1` لصفحة العملاء فقط
+      // (محتاجة تشوف المسودة عشان تمسحها مع العميل).
+      const includeDrafts = searchParams.get("includeDrafts") === "1";
+      const matched = includeDrafts
+        ? rows
+        : rows.filter((row) => orderKind(row?.data || {}) !== ORDER_KINDS.ABANDONED);
       return NextResponse.json({
         success: true,
-        orders: rows.map((r) => ({ id: r.id, ...r.data })),
+        orders: matched.map((r) => ({ ...r.data, id: r.id })),
         hasMore: rows.length === searchLimit,
         nextOffset: offset,
       });
