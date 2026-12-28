@@ -160,7 +160,7 @@ describe("listAccountOrders", () => {
     expect(orders).toHaveLength(ACCOUNT_ORDERS_PAGE_SIZE);
     for (const order of orders) {
       expect(Object.keys(order).sort()).toEqual([
-        "createdAtMs", "currency", "discount", "discountLabel", "id", "items",
+        "amountHidden", "createdAtMs", "currency", "discount", "discountLabel", "id", "items",
         "masked", "orderNumber", "shipping", "status", "subtotal", "total",
       ]);
       expect(JSON.stringify(order)).not.toContain("someone@example.com");
@@ -326,7 +326,8 @@ describe("خطأ عادي بلا رمز: يُوصف ولا يضيع", () => {
     };
     const result = await listAccountOrders({ phone: PHONE, accountCreatedAt: null, now: NOW, store });
     // بلا تاريخ حساب: الصف معتّم، فمعرّفه بصمة مش معرّف المستند.
-    expect(result.orders[0]).toMatchObject({ masked: true, total: 0, currency: "EGP", status: "", orderNumber: null });
+    // تاريخ غير متحقق ⇒ مفيش مبلغ ولا عملة خالص (كان بيسرّب «EGP»).
+    expect(result.orders[0]).toMatchObject({ masked: true, total: null, currency: "", amountHidden: true, status: "", orderNumber: null });
     expect(result.orders[0].id).toMatch(/^masked-/);
   });
 
