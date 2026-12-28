@@ -194,6 +194,16 @@ async function assertSingleDocument(store, id, customer) {
     const digits = digitsOnly(phone);
     if (digits && digits !== phone) probes.push({ field: "Phone", value: digits });
   }
+  // مستند مفتاحه الإيميل أو الرقم بلا الحقل المقابل: نجرّب المعرّف نفسه،
+  // وإلا ممكن يفوتنا مستند تاني بنفس الإيميل/الهاتف.
+  const idText = String(id || "");
+  if (idText.includes("@") && !probes.some((p) => p.field === "Email")) {
+    probes.push({ field: "Email", value: idText.toLowerCase() });
+  }
+  const idDigits = digitsOnly(idText);
+  if (idDigits.length >= 8 && !probes.some((p) => p.field === "Phone")) {
+    probes.push({ field: "Phone", value: idDigits });
+  }
   for (const probe of probes) {
     let rows;
     try {

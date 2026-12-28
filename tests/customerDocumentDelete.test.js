@@ -188,6 +188,18 @@ describe("deleteCustomerDocument", () => {
     expect(store.writes).toEqual([]);
   });
 
+  it("catches a duplicate even when the target document has no Email field", async () => {
+    const store = memoryStore({
+      [`Customers/${EMAIL}`]: { Phone: PHONE, "Total Orders": 1 },
+      "Customers/second-doc": { Email: EMAIL, "Total Orders": 0 },
+    });
+    await expect(
+      deleteCustomerDocument({ store, customerId: EMAIL, identifier: EMAIL, actor }),
+    ).rejects.toMatchObject({ code: "ambiguous_customer_documents", status: 409 });
+    expect(store.map.has(`Customers/${EMAIL}`)).toBe(true);
+    expect(store.writes).toEqual([]);
+  });
+
   it("fails closed when the duplicate check cannot be read", async () => {
     const store = seeded();
     store.query = async () => { throw new Error("store down"); };
