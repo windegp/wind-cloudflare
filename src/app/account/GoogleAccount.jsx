@@ -18,6 +18,7 @@ import React, { useState } from "react";
 import { EGYPT_GOVERNORATES } from "@/lib/governorates";
 import GoogleSignInButton from "./login/GoogleSignInButton";
 import HideOrderButton from "./HideOrderButton";
+import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import OrderDetails from "./OrderDetails";
 
 const card = "rounded-2xl border border-[#E5E7EB] bg-white p-4";
@@ -73,7 +74,13 @@ export default function GoogleAccount({
   canHide = phoneVerified,
   logout = null,
 }) {
-  const [values, setValues] = useState({ ...initial, email: initial.email || email });
+  // الرقم المعروض بيوصل من الملف أحيانًا بصيغة دولية (+201…): نعرضه محليًا
+  // زي ما هيتحفظ، وأي قيمة مش موبايل مصري تفضل زي ما هي (رقم مقنّع مثلًا).
+  const [values, setValues] = useState({
+    ...initial,
+    email: initial.email || email,
+    phone: normalizeEgyptMobile(initial.phone) || initial.phone || "",
+  });
   // الملف الكامل = الاسم والعنوان. جلسة جوجل بملف كامل بتشوف صفحتها وطلباتها؛
   // والملف الناقص بيفتح على الفورم (نفس الصفحة، مش خطوة).
   const profileComplete = Boolean(initial.firstName && initial.address);
@@ -99,9 +106,12 @@ export default function GoogleAccount({
   const canVerifyPhone = !phoneVerified;
 
   async function requestCode() {
-    const phone = String(values.phone || "").trim();
+    // نفس التطبيع في كل شكل يكتبه العميل أو نجيبه من ملفه (‎+20 / 0020 / مسافات).
+    const phone = normalizeEgyptMobile(values.phone);
     setOtpMessage("");
-    if (!/^01[0125]\d{8}$/.test(phone)) { setOtpMessage(MESSAGES.invalid_phone); return; }
+    if (!phone) { setOtpMessage(MESSAGES.invalid_phone); return; }
+    // المعروض = اللي هيتحفظ: الصيغة المحلية.
+    if (values.phone !== phone) setValues((prev) => ({ ...prev, phone }));
     if (!/^\S+@\S+\.\S+$/.test(String(values.email || email).trim())) { setOtpMessage("اكتب بريدك الإلكتروني أولًا."); return; }
     setOtpBusy(true);
     try {
@@ -123,7 +133,7 @@ export default function GoogleAccount({
       const response = await fetch("/api/account/otp/verify", {
         method: "POST", headers: { "Content-Type": "application/json" },
         // البريد في نفس الطلب: هو اللي بيتربط بالرقم بعد التحقق.
-        body: JSON.stringify({ phone: otpPhone || values.phone, code, email: values.email || email }) });
+        body: JSON.stringify({ phone: normalizeEgyptMobile(otpPhone || values.phone), code, email: values.email || email }) });
       const result = await response.json().catch(() => ({}));
       if (response.ok && result?.success) { setOtpStep("done"); await keepTyped(); window.location.reload(); return; }
       setOtpMessage(MESSAGES[result?.error] || MESSAGES.default);
