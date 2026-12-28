@@ -202,7 +202,7 @@ export default function EmailSignIn({ initialEmail = "" }) {
                   value={email}
                   onChange={(event) => { setEmail(event.target.value); setError(""); }}
                   aria-label="البريد الإلكتروني"
-                  className="h-12 w-full rounded-xl border border-[#E8E8E8] bg-white pl-12 pr-4 text-left text-[15px] text-[#111] outline-none focus:border-[#111]"
+                  className="h-12 w-full rounded-xl border border-[#E8E8E8] bg-white pl-12 pr-4 text-right text-[15px] text-[#111] outline-none focus:border-[#111]"
                 />
                 {/* السهم: بسيط وهو فاضي، وأبيض داخل إطار أسود أول ما يتكتب حرف. */}
                 <button

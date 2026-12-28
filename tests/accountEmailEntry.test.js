@@ -24,6 +24,9 @@ describe("شاشة إدخال البريد", () => {
     // الخانة LTR (البريد إنجليزي) والسهم على الشمال — آخر السطر في RTL.
     expect(html).toContain('dir="ltr"');
     expect(html).toContain("left-1.5");
+    // والنص نفسه ملزوق بحرف الخانة اليمين (تحت العنوان)، والسهم في الطرف التاني.
+    expect(html).toContain("text-right");
+    expect(html).not.toContain("text-left");
   });
 
   it("«أو» في سطر لوحدها، وزر Google تحتها بنفس العرض", () => {
