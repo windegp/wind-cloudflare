@@ -7,6 +7,7 @@ import { getCairoTimestamp, parseDateToMs } from "@/lib/analytics-helpers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { resolveAccountTarget } from "@/lib/customerAccount";
 import { readAccountLink, linkUnavailableError } from "@/lib/accountLink";
+import { shippingAddressFields } from "@/lib/addressFields";
 import { isCustomerVisibleOrder, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs } from "@/lib/accountOrders";
 import { isCustomerHiddenOrder } from "@/lib/orderHiding";
 
@@ -84,6 +85,11 @@ export function whatsappOffersAllowed(value) {
 function cardData(fields) {
   const data = Object.fromEntries(Object.entries(CARD_FIELDS)
     .filter(([field]) => fields[field]).map(([field, column]) => [column, fields[field]]));
+  // نفس زوج حقول الشحنة اللي الشيك أوت بيكتبه، عشان بوسطة يقرا من الحساب
+  // نفس اللي بيقراه من الطلب. القيم الفاضية ما بتتكتبش.
+  for (const [column, value] of Object.entries(shippingAddressFields(fields))) {
+    if (value) data[column] = value;
+  }
   // فاضي/غائب = لا نكتب شيئًا، والبطاقة تفضل «—». «no» تُكتب فقط عند رفض صريح.
   if (fields.offers === "yes" || fields.offers === "no") data["WhatsApp Offers"] = fields.offers;
   return data;

@@ -15,7 +15,8 @@
 // والطلبات ما تظهرش إلا لما الهوية تتطابق (identityStatus = matched).
 
 import React, { useState } from "react";
-import { EGYPT_GOVERNORATES } from "@/lib/governorates";
+import AreaSuggestions, { useAreaSearch } from "@/components/checkout/AreaSuggestions";
+import { areaSelection } from "@/lib/addressFields";
 import GoogleSignInButton from "./login/GoogleSignInButton";
 import HideOrderButton from "./HideOrderButton";
 import { normalizeEgyptMobile } from "@/lib/egyptPhone";
@@ -107,6 +108,22 @@ export default function GoogleAccount({
     setError("");
   };
   const bind = (name) => ({ name, value: values[name] || "", onChange: set });
+
+  // نفس بحث المنطقة المستخدم في صفحة الشيك أوت (نفس المسار العام ونفس
+  // الاشتقاق): اختيار منطقة بيكتب اسمها في الحقل ويحدد محافظتها.
+  const areaSearch = useAreaSearch({
+    value: values.city,
+    endpoint: "/api/bosta/area-search",
+    onConfirm: () => {},
+    onPick: (area) => {
+      const picked = areaSelection(area);
+      setValues((prev) => ({
+        ...prev,
+        city: picked.city || prev.city,
+        governorate: picked.governorate || prev.governorate,
+      }));
+    },
+  });
   const fullName = [values.firstName, values.lastName].filter(Boolean).join(" ");
   const percent = Math.round((COMPLETION.filter((key) => values[key]).length / COMPLETION.length) * 100);
   const canVerifyPhone = !phoneVerified;
@@ -275,13 +292,11 @@ export default function GoogleAccount({
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <label className="block text-[13px] font-semibold">المحافظة
-            <select className={input} required {...bind("governorate")}>
-              <option value="">اختر</option>
-              {EGYPT_GOVERNORATES.map((g) => <option key={g} value={g}>{g}</option>)}
-            </select>
-          </label>
-          <Field label="المدينة / المنطقة" autoComplete="address-level2" required {...bind("city")} />
+          <Field label="المحافظة" autoComplete="address-level1" required {...bind("governorate")} />
+          <div className="relative">
+            <Field label="المدينة / المنطقة" autoComplete="address-level2" required {...bind("city")} />
+            <AreaSuggestions {...areaSearch.panelProps} inline selectedGovernorate={values.governorate} />
+          </div>
         </div>
         <Field label="العنوان بالتفصيل" autoComplete="street-address" required {...bind("address")} />
         <Field label="علامة مميزة (اختياري)" {...bind("landmark")} />
