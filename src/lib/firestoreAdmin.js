@@ -321,14 +321,19 @@ export async function firestoreAdminCommit(writes) {
     // مش دليل — ممكن يكونوا حاجة تانية خالص، وساعتها الخطأ يفضل عام زي
     // قبل كده. وبكده مفيش أي مسار كتابة تاني بيتأثر.
     let errorStatus = "";
+    let parsedBody = false;
     try {
       errorStatus = String(JSON.parse(errBody)?.error?.status || "");
+      parsedBody = true;
     } catch {
-      // جسم مش JSON: نقع على نص الرد نفسه
+      // جسم مش JSON: البحث في النص هو الوسيلة الوحيدة
     }
+    // البحث في النص مسموح فقط لما الجسم مش JSON. جسم JSON صحيح بحالة فاضية
+    // ما بيتصنّفش من جديد لمجرد إن كلمة FAILED_PRECONDITION ظهرت في رسالته.
     const preconditionFailed = hasVersionedDelete && (
-      errorStatus === "FAILED_PRECONDITION"
-      || (!errorStatus && /FAILED_PRECONDITION/.test(errBody))
+      parsedBody
+        ? errorStatus === "FAILED_PRECONDITION"
+        : /FAILED_PRECONDITION/.test(errBody)
     );
     if (preconditionFailed) {
       const conflict = new Error("ORDER_WRITE_CONFLICT");

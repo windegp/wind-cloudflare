@@ -53,6 +53,30 @@ describe("firestoreAdminCommit", () => {
     expect(error.status).toBe(409);
   });
 
+  it("does not reclassify valid JSON whose error.status is empty, even if the message mentions FAILED_PRECONDITION", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ error: { code: 400, message: "commit failed; see FAILED_PRECONDITION docs" } }),
+      { status: 400 },
+    ));
+    const error = await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true, version: "2026-12-28T05:00:00.000000Z" },
+    ]).catch((e) => e);
+    expect(error.code).toBeUndefined();
+    expect(error.message).toContain("Firestore admin commit failed (400)");
+  });
+
+  it("still maps a non-JSON body that reports FAILED_PRECONDITION", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(
+      "FAILED_PRECONDITION: the stored version does not match",
+      { status: 400 },
+    ));
+    const error = await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true, version: "2026-12-28T05:00:00.000000Z" },
+    ]).catch((e) => e);
+    expect(error.code).toBe("ORDER_WRITE_CONFLICT");
+    expect(error.status).toBe(409);
+  });
+
   it("does not treat ABORTED as ORDER_WRITE_CONFLICT, even with a versioned delete", async () => {
     globalThis.fetch = vi.fn(async () => new Response(
       JSON.stringify({ error: { code: 409, status: "ABORTED", message: "too much contention" } }),
