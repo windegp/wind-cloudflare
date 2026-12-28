@@ -97,6 +97,7 @@ export default function GoogleAccount({
     const phone = String(values.phone || "").trim();
     setOtpMessage("");
     if (!/^01[0125]\d{8}$/.test(phone)) { setOtpMessage(MESSAGES.invalid_phone); return; }
+    if (!/^\S+@\S+\.\S+$/.test(String(values.email || email).trim())) { setOtpMessage("اكتب بريدك الإلكتروني أولًا."); return; }
     setOtpBusy(true);
     try {
       const response = await fetch("/api/account/otp/request", {
@@ -119,10 +120,22 @@ export default function GoogleAccount({
         // البريد في نفس الطلب: هو اللي بيتربط بالرقم بعد التحقق.
         body: JSON.stringify({ phone: otpPhone || values.phone, code, email: values.email || email }) });
       const result = await response.json().catch(() => ({}));
-      if (response.ok && result?.success) { setOtpStep("done"); window.location.reload(); return; }
+      if (response.ok && result?.success) { setOtpStep("done"); await keepTyped(); window.location.reload(); return; }
       setOtpMessage(MESSAGES[result?.error] || MESSAGES.default);
     } catch { setOtpMessage(MESSAGES.default); }
     setOtpBusy(false);
+  }
+
+  // ما كتبه العميل قبل تأكيد الرقم لا يضيع: يُدمج (غير الفارغ فقط) مع المحفوظ.
+  async function keepTyped() {
+    const typed = Object.fromEntries(Object.entries(values).filter(([key, value]) => value && key !== "phone"));
+    if (!typed.firstName && !typed.address) return;
+    try {
+      const saved = await fetch("/api/account/profile", { cache: "no-store" }).then((response) => response.json());
+      await fetch("/api/account/profile", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...saved?.profile, ...typed }) });
+    } catch { /* الدخول تم؛ يقدر يعيد كتابتها */ }
   }
 
   async function save(event) {

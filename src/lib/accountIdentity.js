@@ -48,7 +48,8 @@ export function identityEmail(value) {
  */
 export async function resolveIdentity({
   phone,
-  email = "",
+  // undefined = جلسة قديمة قبل ربط البريد. "" = تأكيد جديد بلا بريد: لا يفتح شيئًا.
+  email,
   phoneVerified = false,
   store = serverOrderStore,
 } = {}) {
@@ -63,7 +64,8 @@ export async function resolveIdentity({
   } catch (error) {
     return { status: IDENTITY_STATUS.UNAVAILABLE, showOrders: false, ownerEmail: "", storedEmails: [], docs: [], detail: error?.code || "" };
   }
-  const boundEmail = identityEmail(email) || identityEmail(profile?.data?.ownerEmail);
+  const legacy = email === undefined;
+  const boundEmail = legacy ? identityEmail(profile?.data?.ownerEmail) : identityEmail(email);
 
   let read;
   try {
@@ -81,7 +83,7 @@ export async function resolveIdentity({
   // مفيش بريد محفوظ: مفيش حاجة تناقض الرقم المتحقق.
   if (!storedEmails.length) return { ...base, status: IDENTITY_STATUS.MATCHED, showOrders: true };
   // جلسة/ملف بلا بريد مربوط (عميل قديم): نفس سلوك اليوم، الرقم وحده كافٍ.
-  if (!boundEmail) return { ...base, status: IDENTITY_STATUS.MATCHED, showOrders: true, legacy: true };
+  if (!boundEmail && legacy) return { ...base, status: IDENTITY_STATUS.MATCHED, showOrders: true, legacy: true };
   if (storedEmails.includes(boundEmail)) return { ...base, status: IDENTITY_STATUS.MATCHED, showOrders: true };
   return { ...base, status: IDENTITY_STATUS.EMAIL_MISMATCH, showOrders: false };
 }

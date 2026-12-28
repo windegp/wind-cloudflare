@@ -82,7 +82,7 @@ describe("حكم الهوية", () => {
   it("جلسة قديمة بلا بريد: البريد المربوط على ملف الرقم هو المرجع", async () => {
     customer(PHONE, { Email: "m@x.com" });
     docs.set(key(PHONE_PROFILES, PHONE), { ownerEmail: "m@x.com" });
-    const identity = await resolveIdentity({ phone: PHONE, email: "", phoneVerified: true, store: store() });
+    const identity = await resolveIdentity({ phone: PHONE, phoneVerified: true, store: store() });
     expect(identity).toMatchObject({ status: IDENTITY_STATUS.MATCHED, showOrders: true, ownerEmail: "m@x.com" });
   });
 

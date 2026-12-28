@@ -87,7 +87,7 @@ export default async function AccountPage({ searchParams }) {
   let profile = {};
   try { profile = await readProfile({ method: "phone", phone, email }); } catch (_) { /* فاضي */ }
 
-  const identity = await resolveIdentity({ phone, email, phoneVerified: true });
+  const identity = await resolveIdentity({ phone, email: session.data?.email, phoneVerified: true });
   const showOrders = identity.status === IDENTITY_STATUS.MATCHED;
 
   let orders = [];

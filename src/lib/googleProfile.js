@@ -41,7 +41,9 @@ export async function readAccountSession(request) {
       token: request.cookies?.get?.(SESSION_COOKIE)?.value, secret: process.env.ACCOUNT_SESSION_SECRET });
     const record = parsed && await readSession(parsed.sessionId);
     if (!record || !sessionIsValid(record, Date.now()) || !record.data?.phone) return null;
-    return { method: "phone", phone: record.data.phone };
+    // undefined = جلسة قديمة قبل حفظ البريد في الجلسة.
+    return { method: "phone", phone: record.data.phone,
+      email: record.data.email === undefined ? undefined : String(record.data.email).toLowerCase() };
   } catch {
     return null;
   }
@@ -157,6 +159,11 @@ export async function readProfile(session, { store = serverOrderStore } = {}) {
   if (!link.googleSub) {
     const saved = (await store.get(PHONE_PROFILES, session.phone))?.data || {};
     const profile = cleanProfile(saved) || cleanProfile({});
+    // بيانات محفوظة ببريد آخر قد تخص صاحب الرقم السابق: لا تُعرض ولا تُملأ.
+    const owner = String(saved.email || "").toLowerCase();
+    if (session.email !== undefined && owner && owner !== session.email) {
+      return { ...cleanProfile({}), phone: session.phone };
+    }
     return { ...profile, phone: session.phone };
   }
   const saved = (await store.get(GOOGLE_PROFILES, link.googleSub))?.data || {};
