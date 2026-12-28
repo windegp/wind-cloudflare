@@ -33,7 +33,7 @@ describe("durable checkout foundation", () => {
   it("atomically persists the canonical snapshot, projection and jobs, without sending", async () => {
     expect(await run()).toMatchObject({ persisted: true, replay: false, status: "confirmed" });
     expect(store.commit).toHaveBeenCalledTimes(1);
-    expect(docs.size).toBe(8);
+    expect(docs.size).toBe(9);
     expect(docs.get(`Orders/${input.orderId}`)).toMatchObject({ Total: 920, "Financial Status": "pending" });
     expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).financials.lineItems).toEqual(quote.lineItems);
   });
@@ -136,12 +136,12 @@ describe("durable checkout foundation", () => {
   });
   it("concurrent identical retries converge on one durable attempt", async () => {
     const results = await Promise.all([run(), run()]);
-    expect(results.every(r => r.persisted)).toBe(true); expect(docs.size).toBe(8);
+    expect(results.every(r => r.persisted)).toBe(true); expect(docs.size).toBe(9);
   });
   it("lost commit response is recovered by key", async () => {
     const commit = store.commit;
     store.commit = vi.fn(async w => { await commit(w); throw new Error("connection reset after commit"); });
-    expect(await run()).toMatchObject({ persisted: true, replay: true }); expect(docs.size).toBe(8);
+    expect(await run()).toMatchObject({ persisted: true, replay: true }); expect(docs.size).toBe(9);
   });
   it("different parameters under the same key are rejected, never overwritten", async () => {
     await run();
@@ -210,7 +210,7 @@ describe("atomic sequential display number allocation", () => {
     expect(docs.get(`${ORDER_NUMBER_COLLECTION}/${ORDER_SEQUENCE_ID}`).lastNumber).toBe(1851);
     expect(docs.get("WindCheckoutEffects/order_number_1851")).toMatchObject({ orderId: input.orderId, orderNumber: 1851 });
     expect(docs.get(`Orders/${input.orderId}`)["Order Number"]).toBe(1851);
-    expect(store.commit.mock.calls[0][0]).toHaveLength(8);
+    expect(store.commit.mock.calls[0][0]).toHaveLength(9);
   });
   it("different concurrent attempts get distinct contiguous committed numbers", async () => {
     const results = await Promise.all(Array.from({ length: 5 }, (_, i) => run({ orderId: `WIND-concurrent-${i}abcd` })));
