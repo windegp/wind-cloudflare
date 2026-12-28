@@ -23,9 +23,7 @@ export default function AccountShell({ avatarLetter = "", initialTab = "", order
   return (
     <div dir="rtl" className="mx-auto w-full max-w-[430px] bg-white text-[#111]">
       <div className="px-4 pt-4">
-        <div className="flex items-center justify-between gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="WIND" className="h-7 w-auto" />
+        <div className="flex items-center justify-end gap-2">
           <div
             aria-hidden="true"
             className="grid h-11 w-11 place-items-center rounded-full bg-[#F6F6F6] text-[15px] font-bold"

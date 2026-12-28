@@ -25,7 +25,6 @@ import { listOrdersByEmail } from "@/lib/accountOrders";
 import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
-import { accountSuggestions } from "@/lib/accountSuggestions";
 import { readProfileExtras } from "@/lib/accountProfileExtras";
 
 export const dynamic = "force-dynamic";
@@ -129,7 +128,6 @@ export default async function AccountPage({ searchParams }) {
       ? ""
       : "سجل الطلبات يظهر بعد تأكيد بريدك الإلكتروني من الرابط المرسل إليك، أو بعد تأكيد رقم هاتفك بكود واتساب.";
 
-    const suggestions = await accountSuggestions([...orders, ...linkedOrders]);
     const extras = await readProfileExtras({ email: accountEmail, phone: accountPhone });
     return (
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
@@ -151,7 +149,6 @@ export default async function AccountPage({ searchParams }) {
           accountDateState={accountDateState}
           canHide={phoneVerified}
           initialTab={String(params.tab || "")}
-          suggestions={suggestions}
           logout={<LogoutButton />}
         />
       </main>
@@ -178,7 +175,6 @@ export default async function AccountPage({ searchParams }) {
         hiddenOrders = await listHiddenOrders({ googleSub: "" }).catch(() => []);
       } catch (_) { orders = []; readError = true; }
     }
-    const suggestions = await accountSuggestions(orders);
     const extras = await readProfileExtras({ email: accountEmail });
     return (
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
@@ -197,7 +193,6 @@ export default async function AccountPage({ searchParams }) {
           showReadError={readError}
           canHide={false}
           initialTab={String(params.tab || "")}
-          suggestions={suggestions}
           logout={<LogoutButton />}
         />
       </main>
@@ -222,7 +217,6 @@ export default async function AccountPage({ searchParams }) {
         hiddenOrders = await listHiddenOrders({ googleSub: identity.googleSub }).catch(() => []);
       } catch (_) { orders = []; hiddenOrders = []; }
     }
-    const suggestions = await accountSuggestions(orders);
     const extras = await readProfileExtras({ email });
     return (
       <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
@@ -240,7 +234,6 @@ export default async function AccountPage({ searchParams }) {
           orders={orders}
           hiddenOrders={hiddenOrders}
           canHide={false}
-          suggestions={suggestions}
           logout={<LogoutButton />}
         />
       </main>
@@ -289,7 +282,6 @@ export default async function AccountPage({ searchParams }) {
   }
   const showReadError = Boolean(ordersError) && orders.length === 0;
 
-  const suggestions = await accountSuggestions([...orders, ...linkedOrders]);
   const extras = await readProfileExtras({ email: identity.ownerEmail || email, phone });
   return (
     <main className="mx-auto w-full max-w-md text-[#1F2937]" dir="rtl">
@@ -310,7 +302,6 @@ export default async function AccountPage({ searchParams }) {
         showReadError={showReadError}
         accountDateState={accountDateState}
         nextCursor={nextCursor ? encodeCursor(nextCursor) : ""}
-        suggestions={suggestions}
         logout={<LogoutButton />}
       />
     </main>

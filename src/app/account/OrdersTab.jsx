@@ -161,8 +161,8 @@ function OrderCard({ order, canHide }) {
           href={track}
           className="mt-2 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#111] bg-[#111] px-4 text-[15px] font-semibold text-white"
         >
-          <Icon name="truck" />
           تتبع الشحنة
+          <Icon name="truck" />
         </Link>
       ) : null}
       {reorder.length ? (
@@ -192,7 +192,6 @@ export default function OrdersTab({
   identityNote = "",
   nextCursor = "",
   memberSince = "",
-  recommendations = [],
 }) {
   const rows = visibleOrders(orders, linkedOrders);
 
@@ -262,39 +261,12 @@ export default function OrdersTab({
         </details>
       ) : null}
 
-      <h2 className="mt-6 text-[17px] font-bold">قد يعجبك أيضًا</h2>
-      {recommendations.length ? (
-        <div className="mt-2 grid grid-cols-2 gap-4">
-          {recommendations.map((product) => (
-            <Link
-              key={product.id}
-              href={product.href}
-              className="flex flex-col overflow-hidden rounded-2xl border border-[#E8E8E8]"
-            >
-              <div className="grid aspect-[4/5] w-full place-items-center overflow-hidden bg-[#F6F6F6] text-[#666]">
-                {product.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={product.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-                ) : (
-                  <Icon name="img" />
-                )}
-              </div>
-              <div className="px-4 pb-4 pt-2 text-center text-[13px] leading-7">
-                {product.title}
-                <br />
-                <b>{product.priceLabel}</b>
-              </div>
-            </Link>
-          ))}
-        </div>
-      ) : null}
-
       <Link
         href="/collections/shop-all"
         className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#111] bg-[#111] px-4 text-[15px] font-semibold text-white"
       >
-        <Icon name="bag" />
         تسوق الآن
+        <Icon name="bag" />
       </Link>
     </div>
   );

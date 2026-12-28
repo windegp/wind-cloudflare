@@ -6,16 +6,23 @@ import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import { readAccountProfile, saveAccountProfile } from "@/lib/accountCredentials";
 import { cleanMarketing, readProfileExtras, saveProfileExtras } from "@/lib/accountProfileExtras";
 import { cleanAddressList } from "@/lib/accountAddresses";
+import { readEmailSession } from "@/lib/accountEmailChange";
 
 export const dynamic = "force-dynamic";
 const reply = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store, private" } });
 
 export async function GET(request) {
-  const session = await readAccountSession(request);
+  // جلسة «email» (دخول الكود) مش معروفة لـreadAccountSession، فبنقرأها من
+  // مسارها. قبل كده كان الطلب بيرجع 401 وكل حفظ في شاشة الملف بيفشل.
+  const session = (await readAccountSession(request)) || (await readEmailSession(request));
   if (!session) return reply({ success: true, signedIn: false });
   try {
     // حساب بكلمة مرور: الملف على سجل الحساب، مش على ملف الرقم/جوجل.
     const extras = await readProfileExtras(session);
+    if (session.method === "email") {
+      const saved = await readAccountProfile({ accountId: session.email });
+      return reply({ success: true, signedIn: true, profile: { ...cleanProfile(saved), email: session.email }, ...extras });
+    }
     if (session.method === "password") {
       const saved = await readAccountProfile({ accountId: session.accountId, phone: session.phone });
       return reply({ success: true, signedIn: true, profile: { ...cleanProfile(saved), phone: session.phone || saved.phone || "" }, ...extras });
@@ -31,7 +38,7 @@ export async function PUT(request) {
   if (!isSameOrigin(request)) return reply({ success: false, error: "forbidden" }, 403);
   const limited = await enforceRateLimit(request, "ACCOUNT_OTP_VERIFY");
   if (limited) return limited;
-  const session = await readAccountSession(request);
+  const session = (await readAccountSession(request)) || (await readEmailSession(request));
   if (!session) return reply({ success: false, error: "signed_out" }, 401);
   const body = await request.json().catch(() => ({}));
   // حساب الرقم يرى رقمه مخفيًا؛ الرقم الحقيقي من الجلسة.
@@ -48,7 +55,10 @@ export async function PUT(request) {
   const hasMarketing = body?.marketing !== undefined;
   try {
     // حساب بكلمة مرور: الملف على سجل الحساب، مش على ملف الرقم/جوجل.
-    if (session.method === "password") {
+    if (session.method === "email") {
+      // نفس مستند الملف اللي صفحة الحساب بتقرأه لجلسات البريد.
+      await saveAccountProfile({ accountId: session.email, phone: session.phone || "", fields });
+    } else if (session.method === "password") {
       await saveAccountProfile({ accountId: session.accountId, phone: session.phone, fields });
     } else {
       await saveProfile(session, fields);

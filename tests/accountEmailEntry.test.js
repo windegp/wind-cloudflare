@@ -11,8 +11,8 @@ const { default: EmailSignIn, arrowClass } = await import("@/app/account/EmailSi
 describe("شاشة إدخال البريد", () => {
   const html = renderToStaticMarkup(React.createElement(EmailSignIn));
 
-  it("الشعار ملف الموقع نفسه، والعنوان فصحى", () => {
-    expect(html).toContain('src="/logo.png"');
+  it("بلا شعار (قرار المالك: مفيش لوجو جوّه الحساب)، والعنوان فصحى", () => {
+    expect(html).not.toContain("/logo.png");
     expect(html).toContain("تسجيل الدخول");
     expect(html).toContain("أدخل بريدك الإلكتروني وسنرسل إليك رمز تحقق.");
   });

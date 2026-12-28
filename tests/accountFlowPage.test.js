@@ -92,7 +92,7 @@ describe("زائر جديد", () => {
     // «أو» في سطر لوحدها فوق زر Google (تخطيط ٢٠٢٦-١٢-٢٨).
     expect(html).toContain(">أو<");
     expect(html).toContain('data-google-action="signin"');
-    expect(html).toContain("/logo.png");
+    expect(html).not.toContain("/logo.png");
     expect(html).not.toContain("طلباتي");
     expect(h.listAccountOrders).not.toHaveBeenCalled();
   });

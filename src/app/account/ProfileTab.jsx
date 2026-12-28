@@ -17,7 +17,7 @@
 //     ومعاها التنبيه، والزرار مش بيدّعي إنه بيغيّر حاجة.
 //   • تفضيلات التسويق المتاحة فعلاً في البيانات هي رسائل واتساب (حقل offers).
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Icon from "./icons";
 import { addressLine as lineOf, cleanAddressList, defaultAddress, removeAddress, setDefaultAddress, upsertAddress } from "@/lib/accountAddresses";
 import LogoutButton from "@/components/account/LogoutButton";
@@ -36,6 +36,18 @@ const MARKETING_ROWS = [
   { key: "email", label: "عروض البريد الإلكتروني", icon: "mail" },
   { key: "whatsapp", label: "عروض واتساب", icon: "phone" },
 ];
+
+/** رقم محلي من أي كتابة: +20 / 0020 / 0 في الأول بتتشال. */
+export function phoneLocal(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.replace(/^(0020|20|0)/, "").slice(0, 10);
+}
+
+/** الرقم بالشكل المحفوظ في الموقع (٠١…)، أو فراغ لو مش عشرة أرقام. */
+export function phoneStored(local) {
+  const digits = String(local || "").replace(/\D/g, "");
+  return digits.length === 10 ? `0${digits}` : "";
+}
 
 /** «YYYY-MM-DD» من ثلاث قوائم، أو فراغ لو أي جزء ناقص. */
 export function joinBirthdate(year, month, day) {
@@ -59,6 +71,13 @@ function fullName(first, last) {
 }
 
 function Sheet({ open, title, onClose, children }) {
+  // الخلفية ما بتتسكرولش والشيت مفتوح، وبترجع لحالتها أول ما يتقفل.
+  useEffect(() => {
+    if (!open) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={title}>
@@ -80,6 +99,7 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   const [addresses, setAddresses] = useState(() => cleanAddressList(savedAddresses));
   const [marketing, setMarketing] = useState(() => ({ email: "no", whatsapp: "no", ...(savedMarketing || {}) }));
   const [editingAddress, setEditingAddress] = useState(null);
+  const [draft, setDraft] = useState({});
   const [deleteId, setDeleteId] = useState("");
   const [emailChange, setEmailChange] = useState({ step: "enter", email: "", code: "", busy: false, error: "" });
   const [sheet, setSheet] = useState(String(initialSheet || ""));
@@ -146,20 +166,39 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
     }
   }
 
+  function openAddressSheet(row) {
+    setDeleteId("");
+    setEditingAddress(row || {});
+    setDraft({
+      country: row?.country || "مصر",
+      firstName: row?.firstName || "",
+      lastName: row?.lastName || "",
+      address: row?.address || "",
+      apartment: row?.apartment || "",
+      city: row?.city || "",
+      governorate: row?.governorate || "",
+      postalCode: row?.postalCode || "",
+      phone: phoneLocal(row?.phone || ""),
+    });
+    setSheet("address");
+  }
+
+  // الحفظ بيتفعّل لما الحقول المطلوبة تبقى سليمة: العنوان والمدينة والمحافظة
+  // ورقم موبايل مصري من عشرة أرقام بعد +20.
+  const draftValid = Boolean(
+    String(draft.address || "").trim() &&
+    String(draft.city || "").trim() &&
+    String(draft.governorate || "").trim() &&
+    String(draft.phone || "").replace(/\D/g, "").length === 10
+  );
+
   async function submitAddress(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (!draftValid) return;
     const result = upsertAddress(addresses, {
       id: editingAddress?.id || "",
-      firstName: String(form.get("firstName") || "").trim(),
-      lastName: String(form.get("lastName") || "").trim(),
-      country: String(form.get("country") || ""),
-      address: String(form.get("address") || "").trim(),
-      apartment: String(form.get("apartment") || "").trim(),
-      city: String(form.get("city") || "").trim(),
-      governorate: String(form.get("governorate") || ""),
-      postalCode: String(form.get("postalCode") || "").trim(),
-      phone: String(form.get("phone") || "").trim(),
+      ...draft,
+      phone: phoneStored(draft.phone),
       isDefault: editingAddress?.isDefault === true || addresses.length === 0,
     });
     if (!result.ok) {
@@ -229,8 +268,8 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
         <div className="flex items-center justify-between gap-2">
           <b className="text-[18px]">{name || "—"}</b>
           <button type="button" onClick={() => setSheet("edit")} className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14px] underline">
-            <Icon name="pen" />
             تعديل
+            <Icon name="pen" />
           </button>
         </div>
         <div className="mt-2 flex items-center gap-2 text-[14px]">
@@ -256,11 +295,11 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
         <h2 className="text-[17px] font-bold">العناوين</h2>
         <button
           type="button"
-          onClick={() => { setDeleteId(""); setEditingAddress({}); setSheet("address"); }}
+          onClick={() => openAddressSheet(null)}
           className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14px] underline"
         >
-          <Icon name="plus" />
           إضافة
+          <Icon name="plus" />
         </button>
       </div>
 
@@ -282,9 +321,9 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
               <span>{lineOf(row)}</span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-[13px]">
-              <button type="button" onClick={() => { setDeleteId(""); setEditingAddress(row); setSheet("address"); }} className="inline-flex min-h-[44px] items-center gap-1 underline">
-                <Icon name="pen" />
+              <button type="button" onClick={() => openAddressSheet(row)} className="inline-flex min-h-[44px] items-center gap-1 underline">
                 تعديل
+                <Icon name="pen" />
               </button>
               {!row.isDefault ? (
                 <button
@@ -409,8 +448,8 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
               onClick={() => { setEmailChange({ step: "enter", email: "", code: "", busy: false, error: "" }); setSheet("email"); }}
               className={SECONDARY}
             >
-              <Icon name="mail" />
               تغيير البريد الإلكتروني
+              <Icon name="mail" />
             </button>
           ) : null}
           <button type="submit" disabled={busy} className={PRIMARY}>{busy ? "جارٍ الحفظ…" : "حفظ"}</button>
@@ -422,35 +461,35 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
           <div className="grid grid-cols-2 gap-2">
             <label className="mt-2 block text-[13px] font-medium">
               الاسم الأول
-              <input name="firstName" defaultValue={editingAddress?.firstName || ""} className={FIELD} />
+              <input value={draft.firstName || ""} onChange={(event) => setDraft((c) => ({ ...c, firstName: event.target.value }))} className={FIELD} />
             </label>
             <label className="mt-2 block text-[13px] font-medium">
               اسم العائلة
-              <input name="lastName" defaultValue={editingAddress?.lastName || ""} className={FIELD} />
+              <input value={draft.lastName || ""} onChange={(event) => setDraft((c) => ({ ...c, lastName: event.target.value }))} className={FIELD} />
             </label>
           </div>
           <label className="mt-2 block text-[13px] font-medium">
             الدولة/المنطقة
-            <select name="country" defaultValue={editingAddress?.country || "مصر"} className={FIELD}>
+            <select value={draft.country || "مصر"} onChange={(event) => setDraft((c) => ({ ...c, country: event.target.value }))} className={FIELD}>
               {COUNTRIES.map((country) => <option key={country} value={country}>{country}</option>)}
             </select>
           </label>
           <label className="mt-2 block text-[13px] font-medium">
             العنوان
-            <input name="address" defaultValue={editingAddress?.address || ""} className={FIELD} required />
+            <input value={draft.address || ""} onChange={(event) => setDraft((c) => ({ ...c, address: event.target.value }))} className={FIELD} required />
           </label>
           <label className="mt-2 block text-[13px] font-medium">
             الشقة/الجناح (اختياري)
-            <input name="apartment" defaultValue={editingAddress?.apartment || ""} className={FIELD} />
+            <input value={draft.apartment || ""} onChange={(event) => setDraft((c) => ({ ...c, apartment: event.target.value }))} className={FIELD} />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label className="mt-2 block text-[13px] font-medium">
               المدينة
-              <input name="city" defaultValue={editingAddress?.city || ""} className={FIELD} />
+              <input value={draft.city || ""} onChange={(event) => setDraft((c) => ({ ...c, city: event.target.value }))} className={FIELD} />
             </label>
             <label className="mt-2 block text-[13px] font-medium">
               المحافظة
-              <select name="governorate" defaultValue={editingAddress?.governorate || ""} className={FIELD}>
+              <select value={draft.governorate || ""} onChange={(event) => setDraft((c) => ({ ...c, governorate: event.target.value }))} className={FIELD}>
                 <option value="">اختر</option>
                 {GOVERNORATES.map((governorate) => (
                   <option key={governorate} value={governorate}>{governorate}</option>
@@ -461,17 +500,45 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
           <div className="grid grid-cols-2 gap-2">
             <label className="mt-2 block text-[13px] font-medium">
               الرمز البريدي
-              <input name="postalCode" defaultValue={editingAddress?.postalCode || ""} dir="ltr" inputMode="numeric" className={FIELD} />
+              <input value={draft.postalCode || ""} onChange={(event) => setDraft((c) => ({ ...c, postalCode: event.target.value }))} dir="ltr" inputMode="numeric" className={FIELD} />
             </label>
             <label className="mt-2 block text-[13px] font-medium">
               الهاتف
-              <input name="phone" defaultValue={editingAddress?.phone || ""} dir="ltr" inputMode="tel" className={FIELD} />
+              {/* العلم و+20 جوّه الخانة، والرقم المحلي لوحده بعدهم. */}
+              <span className="mt-1 flex h-12 items-center gap-2 rounded-xl border border-[#E8E8E8] bg-white px-3">
+                <span className="flex items-center gap-1 border-l border-[#EEE] pl-2 text-[15px]">
+                  {/* علم مصر مرسوم، مش إيموجي: الإيموجي بيطلع مربعات على أجهزة
+                      مفيهاش خط رموز، والعلم لازم يبان في كل الأحوال. */}
+                  <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true" focusable="false" className="shrink-0 rounded-[2px]">
+                    <rect width="20" height="14" fill="#fff" />
+                    <rect width="20" height="4.67" y="0" fill="#CE1126" />
+                    <rect width="20" height="4.67" y="9.33" fill="#111" />
+                    <circle cx="10" cy="7" r="1.5" fill="#C09300" />
+                  </svg>
+                  <span dir="ltr">+20</span>
+                </span>
+                <input
+                  value={draft.phone || ""}
+                  onChange={(event) => setDraft((c) => ({ ...c, phone: String(event.target.value).replace(/\D/g, "").slice(0, 10) }))}
+                  dir="ltr"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  aria-label="رقم الهاتف"
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-[#111] outline-none"
+                />
+              </span>
             </label>
           </div>
-          <button type="submit" disabled={busy} className={PRIMARY}>{busy ? "جارٍ الحفظ…" : "حفظ العنوان"}</button>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <button type="button" onClick={() => setSheet("")} className="min-h-[44px] px-2 text-[15px] text-[#111] underline">
+              إلغاء
+            </button>
+            <button type="submit" disabled={busy || !draftValid} className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-[#111] bg-[#111] px-4 text-[15px] font-semibold text-white disabled:opacity-40">
+              {busy ? "جارٍ الحفظ…" : "حفظ"}
+            </button>
+          </div>
         </form>
       </Sheet>
-
       <Sheet open={sheet === "email"} title="تغيير البريد الإلكتروني" onClose={() => setSheet("")}>
         {emailChange.step === "done" ? (
           <div>

@@ -27,6 +27,7 @@ export default function SignedInAccount({
   addresses = [],
   marketing = null,
   emailChangeable = true,
+  initialSheet = "",
   initialTab = "",
   logout = null,
   ...ordersProps
@@ -39,6 +40,7 @@ export default function SignedInAccount({
       addresses={addresses}
       marketing={marketing}
       emailChangeable={emailChangeable}
+      initialSheet={initialSheet}
       logout={logout}
     />
   );

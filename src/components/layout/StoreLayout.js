@@ -16,6 +16,8 @@ export default function StoreLayout({ children }) {
   const pathname = usePathname();
   const isAdmin = pathname?.startsWith('/admin');
   const isCheckout = pathname === '/checkout' || pathname?.startsWith('/checkout/');
+  // منطقة الحساب: بدون فوتر ولا زر صعود ولا زر واتساب عائم (قرار المالك).
+  const isAccount = pathname === '/account' || pathname?.startsWith('/account/');
   // صفحة /guides قصيرة (3 كروت) وmin-h-screen كان بيسيب فراغ أبيض كبير
   // بين آخر كارت والفوتر، فبنخليها تنتهي عند الفوتر زي أي صفحة عادية.
   const isGuidesIndex = pathname === '/guides';
@@ -117,9 +119,9 @@ export default function StoreLayout({ children }) {
       </main>
 
       {/* لو مش في الأدمن، اعرض الفوتر وزر الصعود */}
-      {!isAdmin && !isCheckout && <Footer />}
-      {!isAdmin && !isCheckout && <ScrollToTop />}
-      {!isAdmin && !isCheckout && <WhatsAppWidget />}
+      {!isAdmin && !isCheckout && !isAccount && <Footer />}
+      {!isAdmin && !isCheckout && !isAccount && <ScrollToTop />}
+      {!isAdmin && !isCheckout && !isAccount && <WhatsAppWidget />}
     </>
   );
 }
