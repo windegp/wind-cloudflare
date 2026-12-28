@@ -312,14 +312,23 @@ export async function firestoreAdminCommit(writes) {
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
-    // فشل شرط النسخة على الحذف: Firestore بيرجّع FAILED_PRECONDITION
-    // (غالبًا 400، وأحيانًا 409/412). بنحوّله لخطأ بكود ORDER_WRITE_CONFLICT
-    // زي باقي المخازن، عشان المسار يرد 409 بدل 503. التحويل مقصور على
-    // دفعة فيها حذف بشرط نسخة، فمفيش أي مسار كتابة تاني بيتأثر.
+    // فشل شرط النسخة على الحذف: Firestore بيكتب في جسم الرد
+    // `error.status: "FAILED_PRECONDITION"` (HTTP غالبًا 400). بنحوّله لخطأ
+    // بكود ORDER_WRITE_CONFLICT زي باقي المخازن، عشان المسار يرد 409 بدل 503.
+    //
+    // الشرط ضيّق بقصد: لازم (١) الدفعة فيها حذف بشرط نسخة، و(٢) جسم الرد
+    // نفسه يقول FAILED_PRECONDITION. كود HTTP لوحده (409/412) أو ABORTED
+    // مش دليل — ممكن يكونوا حاجة تانية خالص، وساعتها الخطأ يفضل عام زي
+    // قبل كده. وبكده مفيش أي مسار كتابة تاني بيتأثر.
+    let errorStatus = "";
+    try {
+      errorStatus = String(JSON.parse(errBody)?.error?.status || "");
+    } catch {
+      // جسم مش JSON: نقع على نص الرد نفسه
+    }
     const preconditionFailed = hasVersionedDelete && (
-      res.status === 409
-      || res.status === 412
-      || /FAILED_PRECONDITION|ABORTED/.test(errBody)
+      errorStatus === "FAILED_PRECONDITION"
+      || (!errorStatus && /FAILED_PRECONDITION/.test(errBody))
     );
     if (preconditionFailed) {
       const conflict = new Error("ORDER_WRITE_CONFLICT");

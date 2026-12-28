@@ -53,6 +53,39 @@ describe("firestoreAdminCommit", () => {
     expect(error.status).toBe(409);
   });
 
+  it("does not treat ABORTED as ORDER_WRITE_CONFLICT, even with a versioned delete", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ error: { code: 409, status: "ABORTED", message: "too much contention" } }),
+      { status: 409 },
+    ));
+    const error = await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true, version: "2026-12-28T05:00:00.000000Z" },
+    ]).catch((e) => e);
+    expect(error.code).toBeUndefined();
+    expect(error.message).toContain("Firestore admin commit failed (409)");
+  });
+
+  it("does not treat another error as ORDER_WRITE_CONFLICT, even with a versioned delete", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: "no" } }),
+      { status: 403 },
+    ));
+    const error = await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true, version: "2026-12-28T05:00:00.000000Z" },
+    ]).catch((e) => e);
+    expect(error.code).toBeUndefined();
+    expect(error.message).toContain("Firestore admin commit failed (403)");
+  });
+
+  it("still treats a bare HTTP 412 without FAILED_PRECONDITION as a plain error", async () => {
+    globalThis.fetch = vi.fn(async () => new Response("Precondition Failed", { status: 412 }));
+    const error = await firestoreAdminCommit([
+      { collection: "Customers", id: "a@x.com", delete: true, version: "2026-12-28T05:00:00.000000Z" },
+    ]).catch((e) => e);
+    expect(error.code).toBeUndefined();
+    expect(error.message).toContain("Firestore admin commit failed (412)");
+  });
+
   it("leaves every other write path unchanged: same failure without a versioned delete stays a plain error", async () => {
     globalThis.fetch = vi.fn(async () => new Response(
       JSON.stringify({ error: { code: 400, status: "FAILED_PRECONDITION" } }),
