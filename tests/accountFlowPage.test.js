@@ -11,6 +11,9 @@ const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
 
 const h = vi.hoisted(() => ({ session: null, docs: new Map(), listAccountOrders: vi.fn(), subOrderRows: vi.fn(), listOrdersByEmail: vi.fn() }));
 
+// السلة سياق عميل: صفحة الحساب بتستورده عبر زر «إعادة الطلب» فقط،
+// والاختبار بيرسم سيرفر — فبيتكفي بديل بلا حالة.
+vi.mock("@/context/CartContext", () => ({ useCart: () => ({ addToCart: () => {} }) }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/navigation", () => ({
   redirect: () => { throw new Error("redirect"); },
@@ -190,7 +193,9 @@ describe("جلسة رقم متحققة", () => {
     h.session = { data: { phone: PHONE, email: "m@x.com" } };
     h.docs.set(`Customers/${PHONE}`, { Phone: PHONE, accountPhone: PHONE, Email: "m@x.com", accountCreatedAt: daysAgo(30) });
     const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("الإعدادات");
+    // قرار المالك: تبويبان فقط في منطقة الحساب.
+    expect(html).toContain("الملف الشخصي");
+    expect(html).not.toContain("الإعدادات");
     expect(html).not.toContain("أرسل الكود");
     // الرقم مؤكَّد ⇒ مفيش مدخل تأكيد في تاب بياناتي.
     expect(html).not.toContain("تأكيد رقم الهاتف بكود واتساب");

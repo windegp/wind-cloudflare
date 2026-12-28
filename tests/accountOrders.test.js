@@ -161,7 +161,7 @@ describe("listAccountOrders", () => {
     for (const order of orders) {
       expect(Object.keys(order).sort()).toEqual([
         "amountHidden", "createdAtMs", "currency", "discount", "discountLabel", "id", "items",
-        "masked", "orderNumber", "shipping", "status", "subtotal", "total",
+        "masked", "orderNumber", "paymentMethod", "shipping", "status", "subtotal", "total",
       ]);
       expect(JSON.stringify(order)).not.toContain("someone@example.com");
       expect(JSON.stringify(order)).not.toContain("شارع ما");
@@ -368,8 +368,8 @@ describe("الفاتورة تُقرأ من المستند نفسه", () => {
     });
     const { orders } = await listAccountOrders({ phone: PHONE, accountCreatedAt: SINCE, now: NOW, store: makeStore([real]) });
     expect(orders[0].items).toEqual([
-      { title: "قميص كتان", quantity: 2, price: 650, size: "M", color: "" },
-      { title: "بنطلون", quantity: 1, price: 550, size: "", color: "" },
+      { productId: "", title: "قميص كتان", quantity: 2, price: 650, size: "M", color: "", image: "" },
+      { productId: "", title: "بنطلون", quantity: 1, price: 550, size: "", color: "", image: "" },
     ]);
     expect(orders[0]).toMatchObject({ subtotal: 1300, shipping: 60, discount: 110.5, discountLabel: "كود الخصم WIND10", total: 1249.5 });
   });
