@@ -6,6 +6,7 @@ import { lookupKashierOrder } from "@/lib/kashierOrderLookup";
 import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
 import { sanitizeBostaAreaFields } from "@/lib/bostaCheckoutArea";
 import { normalizeAccountPhone } from "@/lib/customerAccount";
+import { testOrderForIdentity } from "@/lib/testMode";
 import { buildNewOrderLinkWrites } from "@/lib/orderLinks";
 
 export const CHECKOUT_ATTEMPTS = "WindCheckoutAttempts";
@@ -99,7 +100,11 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   };
   // Issued/expires-at token metadata deliberately excluded: same quote can be freshly signed on retry.
   const fingerprint = await checkoutFingerprint({ customer, financials, paymentMethod });
-  const testOrder = isManualTestOrder === true;
+  // وضع الاختبار: نافذة مفتوحة + نفس الهوية اللي الشيك أوت بيبعتها، أو
+  // علامة يدوية من الأدمن. الاختيار ده بيحصل **قبل** أي تخصيص لرقم الطلب،
+  // فالطلب التجريبي ما بيستهلكش رقمًا ولا بيزوّد عدّادًا ولا بيدخل الإحصاءات.
+  const testOrder = isManualTestOrder === true ||
+    await testOrderForIdentity({ phone: customer.phone, email: customer.email, store });
   const receipt = async ({ data }) => {
     const rejectReplay = () => fail("CHECKOUT_ID_REUSED", 409, "هذا الطلب محفوظ ببيانات مختلفة. تحقق من حالته قبل بدء طلب جديد.");
     if (data.fingerprint !== fingerprint) rejectReplay();
