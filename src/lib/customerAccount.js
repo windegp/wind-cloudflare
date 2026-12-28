@@ -100,6 +100,65 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
 }
 
 /**
+ * مستند `Customers` عند التسجيل — بنفس شكل اللي الشيك أوت بيكتبه
+ * (`src/lib/checkoutCustomerEffects.js:34-40`)، عشان قائمة عملاء الأدمن
+ * والعدّادات وربط الطلبات تشوف العميل من أول لحظة.
+ *
+ * القواعد:
+ *   - المعرّف = البريد المطبَّع (نفس مفتاح الشيك أوت: `Email: customerId`).
+ *   - **ما بيكتبش أي عدّاد**: لا `Total Orders` ولا `Total Spent` ولا `status`
+ *     ولا `segments` — العدّادات بتتكتب من مسار الطلب وحده.
+ *   - لو المستند موجود: بيكمّل الحقول الفاضية بس، وبلا أي مسّ لبيانات الطلبات.
+ *   - idempotent: التسجيل المتكرر ما بيعملش مستند تاني ولا بيصفّر حاجة.
+ */
+export async function ensureCustomerDocument({ email, phone = "", profile = {}, now = Date.now(), store = serverOrderStore } = {}) {
+  const id = emailKey(email);
+  if (!id) return { ok: false, reason: "invalid_email" };
+  const iso = new Date(now).toISOString();
+  const normalizedPhone = normalizeAccountPhone(phone) || "";
+  const first = String(profile?.firstName || "").trim();
+  const last = String(profile?.lastName || "").trim();
+  const contact = {
+    "First Name": first,
+    "Last Name": last,
+    "Default Address Address1": String(profile?.address || "").trim(),
+    "Default Address City": String(profile?.city || "").trim(),
+    "Default Address Province": String(profile?.governorate || "").trim(),
+  };
+
+  const existing = await store.get(CUSTOMERS_COLLECTION, id).catch(() => null);
+  if (existing) {
+    const data = existing.data || {};
+    // الحقول الفاضية بس — والعدّادات والحالة خارج القائمة تمامًا.
+    const fill = {};
+    for (const [field, value] of Object.entries(contact)) {
+      if (value && !String(data[field] || "").trim()) fill[field] = value;
+    }
+    if (normalizedPhone && !String(data.Phone || "").trim()) fill.Phone = normalizedPhone;
+    if (!String(data.accountEmail || "").trim()) fill.accountEmail = id;
+    if (!Object.keys(fill).length) return { ok: true, id, created: false };
+    await store.commit([{ collection: CUSTOMERS_COLLECTION, id, version: existing.version, merge: true, data: fill }]);
+    return { ok: true, id, created: false };
+  }
+
+  const data = {
+    ...contact,
+    Email: id,
+    ...(normalizedPhone ? { Phone: normalizedPhone } : {}),
+    data_source: "WIND_Web",
+    // نفس حقول الحساب اللي بيكتبها `attachAccountFields`.
+    accountCreatedAt: iso,
+    accountPhone: normalizedPhone,
+    accountEmail: id,
+    lastLoginAt: iso,
+    // القائمة بتترتب بـ`last_active` — من غيره المستند بيقع في آخر القائمة.
+    last_active: iso,
+  };
+  await store.commit([{ collection: CUSTOMERS_COLLECTION, id, create: true, data }]);
+  return { ok: true, id, created: true };
+}
+
+/**
  * يختم `accountCreatedAt` عند تسجيل دخول ناجح بـOTP — مرة واحدة، ولا يحرّكه بعدها.
  *
  * القاعدة: التاريخ المخزَّن نهائي. إن وُجد تاريخ على مستند العميل فلا كتابة

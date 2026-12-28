@@ -20,6 +20,7 @@ import { sendVerificationEmail } from "@/lib/accountMail";
 import { writeSession } from "@/lib/otpStore";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 import { cleanProfile } from "@/lib/googleProfile";
+import { ensureCustomerDocument } from "@/lib/customerAccount";
 
 export const dynamic = "force-dynamic";
 const HEADERS = { "Cache-Control": "no-store, private" };
@@ -53,10 +54,19 @@ export async function POST(request) {
   }
 
   // ملف الحساب من نفس الفورم (غير الفارغ فقط).
+  let profileFields = null;
   try {
-    const fields = cleanProfile({ ...body, email, phone: phone || body?.phone });
-    if (fields) await saveAccountProfile({ accountId: created.accountId, phone, fields });
+    profileFields = cleanProfile({ ...body, email, phone: phone || body?.phone });
+    if (profileFields) await saveAccountProfile({ accountId: created.accountId, phone, fields: profileFields });
   } catch (_) { /* التسجيل تم؛ يقدر يكتب بياناته بعدين */ }
+
+  // مستند العميل اللي قائمة الأدمن بتقرأه: نفس شكل الشيك أوت، بلا عدّادات،
+  // وidempotent. فشله ما بيفشّلش التسجيل — لكن بيتسجّل عشان يبان.
+  try {
+    await ensureCustomerDocument({ email, phone, profile: profileFields || {} });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "account_signup", code: "CUSTOMER_DOCUMENT_FAILED", detail: error?.code || "UNEXPECTED" }));
+  }
 
   const secret = process.env.ACCOUNT_SESSION_SECRET;
   const now = Date.now();
