@@ -10,6 +10,8 @@ import CustomerOrderLinks from '@/components/admin/CustomerOrderLinks';
 import { accountCreatedAtDisplay } from "@/lib/accountCreatedAtDisplay";
 // تأكيد كتابة معرّف العميل: نفس قواعد المطابقة على السيرفر، بلا حروف في التليفون.
 import { confirmMatchesIdentifier } from "@/lib/customerDeleteConfirm";
+// توجيه الحذف: اختيار واحد = مسار المستند الواحد، واتنين+ = الحذف العام.
+import { deleteModeForSelection, singleDeleteRequest, singleDeleteTarget } from "@/lib/adminCustomerDeleteFlow";
 
 export const dynamic = 'force-dynamic';
 
@@ -341,6 +343,12 @@ export default function CustomersPage() {
 
   const handleDeleteSelected = async () => {
     if (activeSegment === 'Email_Subscriber') return handleDeleteSubscribers();
+    // بلا اختيار: رسالة في الصفحة، وبلا أي نداء للسيرفر (كان بيروح وياخد
+    // «لم يتم اختيار عملاء» من غير ما المستخدم يفهم ليه).
+    if (!selectedCustomers.length) {
+      showToast('اختار عميل واحد على الأقل الأول.', 'error');
+      return;
+    }
     setIsDeleting(true);
     try {
       // الحذف على السيرفر (حساب الخدمة، للمالك فقط): التحقق من الطلبات
@@ -415,20 +423,35 @@ export default function CustomersPage() {
   // والسيرفر بيرفض لو المعرّف مش مطابق للمستند أو لو المستند مش وحيد.
   // الطلبات والإحصائيات والشحن وربط جوجل/الرقم مش بتتلمس هنا.
   const openSingleDelete = (customer) => {
-    const identifier = (customer.Email || customer.email
-      || String(customer.Phone || '').replace(/[^0-9]/g, '')
-      || customer.id || '').toString().trim();
-    if (!identifier) {
-      showToast('العميل ده بلا إيميل أو تليفون، مينفعش يتأكد حذفه من هنا.', 'error');
+    const target = singleDeleteTarget(customer);
+    if (!target) {
+      showToast('العميل ده بلا إيميل أو تليفون أو معرّف، مينفعش يتأكد حذفه من هنا.', 'error');
       return;
     }
     setSingleConfirmText('');
-    setSingleDelete({
-      id: customer.id,
-      identifier,
-      name: `${customer['First Name'] || ''} ${customer['Last Name'] || ''}`.trim() || customer.id,
-      orders: Number(customer['Total Orders'] || 0) || 0,
-    });
+    setSingleDelete(target);
+  };
+
+  // زر الحذف في أعلى الجدول: بيحترم عدد المختارين.
+  // اختيار واحد كان بيروح للحذف العام، فكان بيرد «لم يتم اختيار عملاء» أو
+  // «عنده طلبات سابقة» بدل ما يحذف مستند العميل. دلوقتي: واحد = مسار
+  // المستند الواحد (بكتابة المعرّف)، واتنين+ = الحذف العام زي الأول.
+  const openDeleteForSelection = () => {
+    const mode = deleteModeForSelection(selectedCustomers);
+    if (mode === 'none') {
+      showToast('اختار عميل واحد على الأقل الأول.', 'error');
+      return;
+    }
+    if (mode === 'single') {
+      const row = allRawCustomers.find((c) => c.id === selectedCustomers[0]);
+      if (!row) {
+        showToast('العميل المحدد مش في القائمة المحمّلة — أعد تحميل الصفحة.', 'error');
+        return;
+      }
+      openSingleDelete(row);
+      return;
+    }
+    setShowDeleteModal(true);
   };
 
   const handleDeleteOne = async () => {
@@ -439,14 +462,8 @@ export default function CustomersPage() {
     }
     setIsDeletingOne(true);
     try {
-      const res = await adminFetch(
-        `/api/admin/customers/${encodeURIComponent(singleDelete.id)}/delete`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ identifier: singleDelete.identifier }),
-        },
-      );
+      const { url, init } = singleDeleteRequest(singleDelete);
+      const res = await adminFetch(url, init);
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body?.success) {
         const code = body?.error || 'delete_failed';
@@ -668,7 +685,7 @@ export default function CustomersPage() {
                       </>
                     )}
                     {selectedCustomers.length > 0 && (
-                      <button onClick={() => setShowDeleteModal(true)} className="bg-red-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm">
+                      <button onClick={openDeleteForSelection} className="bg-red-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm">
                         <Trash2 size={16} /> حذف ({selectedCustomers.length})
                       </button>
                     )}
