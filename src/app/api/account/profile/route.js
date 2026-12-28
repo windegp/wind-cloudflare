@@ -4,6 +4,8 @@ import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { cleanProfile, readAccountSession, readProfile, saveProfile } from "@/lib/googleProfile";
 import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import { readAccountProfile, saveAccountProfile } from "@/lib/accountCredentials";
+import { cleanMarketing, readProfileExtras, saveProfileExtras } from "@/lib/accountProfileExtras";
+import { cleanAddressList } from "@/lib/accountAddresses";
 
 export const dynamic = "force-dynamic";
 const reply = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store, private" } });
@@ -13,11 +15,12 @@ export async function GET(request) {
   if (!session) return reply({ success: true, signedIn: false });
   try {
     // حساب بكلمة مرور: الملف على سجل الحساب، مش على ملف الرقم/جوجل.
+    const extras = await readProfileExtras(session);
     if (session.method === "password") {
       const saved = await readAccountProfile({ accountId: session.accountId, phone: session.phone });
-      return reply({ success: true, signedIn: true, profile: { ...cleanProfile(saved), phone: session.phone || saved.phone || "" } });
+      return reply({ success: true, signedIn: true, profile: { ...cleanProfile(saved), phone: session.phone || saved.phone || "" }, ...extras });
     }
-    return reply({ success: true, signedIn: true, profile: await readProfile(session) });
+    return reply({ success: true, signedIn: true, profile: await readProfile(session), ...extras });
   } catch (error) {
     if (error?.code === "link_unavailable") return reply({ success: false, error: "link_unavailable" }, 503);
     return reply({ success: false, error: "profile_unavailable" }, 503);
@@ -39,14 +42,27 @@ export async function PUT(request) {
     ? { ...body, phone: session.phone }
     : { ...body, phone: typedPhone || body?.phone });
   if (!fields) return reply({ success: false, error: "invalid_fields" }, 400);
+  // الإضافات (العناوين وتفضيلات التسويق) بتتحفظ في مخزنها المستقل بعد نجاح
+  // حفظ الملف نفسه: ما بتتكتبش لو الحفظ فشل.
+  const hasAddresses = Array.isArray(body?.addresses);
+  const hasMarketing = body?.marketing !== undefined;
   try {
     // حساب بكلمة مرور: الملف على سجل الحساب، مش على ملف الرقم/جوجل.
     if (session.method === "password") {
       await saveAccountProfile({ accountId: session.accountId, phone: session.phone, fields });
-      return reply({ success: true });
+    } else {
+      await saveProfile(session, fields);
     }
-    await saveProfile(session, fields);
-    return reply({ success: true });
+    let extras = null;
+    if (hasAddresses || hasMarketing) {
+      const current = await readProfileExtras(session);
+      extras = await saveProfileExtras(session, {
+        addresses: hasAddresses ? cleanAddressList(body.addresses) : current.addresses,
+        marketing: hasMarketing ? cleanMarketing(body.marketing) : current.marketing,
+      });
+      if (!extras.ok) return reply({ success: false, error: "not_saved" }, 503);
+    }
+    return reply({ success: true, ...(extras ? { addresses: extras.addresses, marketing: extras.marketing } : {}) });
   } catch (error) {
     // فشل قراءة الربط ≠ فشل حفظ عادي: نقول للعميل إن الحالة مجهولة، ومحفوظش شيء.
     if (error?.code === "link_unavailable") return reply({ success: false, error: "link_unavailable" }, 503);

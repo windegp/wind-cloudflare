@@ -19,6 +19,7 @@
 
 import React, { useState } from "react";
 import Icon from "./icons";
+import { addressLine as lineOf, cleanAddressList, defaultAddress, removeAddress, setDefaultAddress, upsertAddress } from "@/lib/accountAddresses";
 import LogoutButton from "@/components/account/LogoutButton";
 import RevokeAllSessionsButton from "./RevokeAllSessionsButton";
 
@@ -72,8 +73,15 @@ function Sheet({ open, title, onClose, children }) {
   );
 }
 
-export default function ProfileTab({ initial = {}, email = "", phone = "", logout = null }) {
+export default function ProfileTab({ initial = {}, email = "", phone = "", addresses: savedAddresses = [], marketing: savedMarketing = null, logout = null }) {
   const [profile, setProfile] = useState(initial);
+  const [addresses, setAddresses] = useState(() => cleanAddressList(savedAddresses));
+  const [marketing, setMarketing] = useState(() => ({ email: "no", whatsapp: "no", ...(savedMarketing || {}) }));
+  const [editingAddress, setEditingAddress] = useState(null);
+  const [deleteId, setDeleteId] = useState("");
+  const [emailStep, setEmailStep] = useState("idle");
+  const [newEmail, setNewEmail] = useState("");
+  const [code, setCode] = useState("");
   const [sheet, setSheet] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ kind: "", text: "" });
