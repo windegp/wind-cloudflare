@@ -80,18 +80,25 @@ export default function SignInPanel({ onSignup = "/account?mode=signup" }) {
         />
         {error && <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">{error}</p>}
         <button type="submit" disabled={busy} className={primary}>{busy ? "جارٍ الدخول…" : "تسجيل الدخول"}</button>
-        <a href="/account?mode=reset" className="block text-center text-[13px] text-[#1D4ED8] underline">نسيت كلمة المرور؟</a>
       </form>
       <div className="border-t border-[#EEE] pt-3">
-        {/* السؤال والرابط في سطر واحد: السؤال عادي والرابط أزرق تحته خط. */}
-        <p className="text-center text-[14px] text-[#545454]">
-          ليس لديك حساب؟{" "}
-          <a href={onSignup} className="font-semibold text-[#1D4ED8] underline underline-offset-4 hover:text-[#1E40AF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">إنشاء حساب جديد</a>
+        {/* سطر واحد: «نسيت كلمة المرور؟» ثم مسافتان ثم سؤال التسجيل ورابطه.
+            السؤال رمادي فاتح والرابط أزرق، زي ما هو. */}
+        <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-[13px] text-[#9CA3AF]">
+          <a href="/account?mode=reset" className="text-[#1D4ED8] underline underline-offset-4">نسيت كلمة المرور؟</a>
+          <span aria-hidden="true">&nbsp;&nbsp;</span>
+          <span>
+            ليس لديك حساب؟{" "}
+            <a href={onSignup} className="font-semibold text-[#1D4ED8] underline underline-offset-4 hover:text-[#1E40AF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">إنشاء حساب جديد</a>
+          </span>
         </p>
       </div>
       <div className="border-t border-[#EEE] pt-3">
-        <p className="text-center text-[14px] text-[#545454]">أو سجّل باستخدام Google</p>
-        <GoogleSignInButton onCredential={googleSignIn} />
+        {/* «أو» في سطر لوحدها، وبعدها الزر الرسمي في النص بمسافة واضحة. */}
+        <p className="text-center text-[14px] text-[#545454]">أو</p>
+        <div className="mx-auto mt-3 w-full max-w-[340px]">
+          <GoogleSignInButton onCredential={googleSignIn} />
+        </div>
       </div>
     </div>
   );

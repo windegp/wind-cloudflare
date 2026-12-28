@@ -92,10 +92,14 @@ describe("رابط التسجيل في سطر السؤال", () => {
     const container = render(React.createElement(SignInPanel, {}));
     const paragraph = [...container.querySelectorAll("p")].find((node) => node.textContent.includes("ليس لديك حساب؟"));
     expect(paragraph).toBeTruthy();
-    const link = paragraph.querySelector("a");
-    expect(link.textContent).toBe("إنشاء حساب جديد");
-    expect(link.className).toContain("text-[#1D4ED8]");
-    // مش في سطر لوحده تحت السؤال.
-    expect(paragraph.textContent.replace(/\s+/g, " ").trim()).toBe("ليس لديك حساب؟ إنشاء حساب جديد");
+    // السطر فيه «نسيت كلمة المرور؟» وبعدها مسافتان وبعدها سؤال التسجيل ورابطه.
+    const links = [...paragraph.querySelectorAll("a")];
+    expect(links.map((a) => a.textContent)).toEqual(["نسيت كلمة المرور؟", "إنشاء حساب جديد"]);
+    const signup = links[1];
+    expect(signup.className).toContain("text-[#1D4ED8]");
+    expect(paragraph.textContent.replace(/\s+/g, " ").trim())
+      .toBe("نسيت كلمة المرور؟ ليس لديك حساب؟ إنشاء حساب جديد");
+    // السؤال نفسه رمادي فاتح.
+    expect(paragraph.className).toContain("text-[#9CA3AF]");
   });
 });

@@ -10,7 +10,7 @@ import PhoneVerifyPanel from "@/app/account/PhoneVerifyPanel";
 import GoogleAccount from "@/app/account/GoogleAccount";
 
 const PROFILE_FIELDS = ["الاسم الأول", "اسم العائلة", "المحافظة", "المدينة / المنطقة", "العنوان بالتفصيل", "تاريخ الميلاد"];
-const GOOGLE = "أو سجّل باستخدام Google";
+const GOOGLE = ">أو<";
 const SIGNUP = "إنشاء حساب جديد";
 
 describe("لوحة تأكيد الرقم", () => {
@@ -60,7 +60,7 @@ describe("متى يظهر الفورم الكامل", () => {
   it("الزائر الجديد: شاشة الدخول فيها خيار جوجل، والفورم من غير أي زر جوجل لعميل مسجّل", async () => {
     const { default: SignInPanel } = await import("@/app/account/SignInPanel");
     const signIn = renderToStaticMarkup(React.createElement(SignInPanel, {}));
-    expect(signIn).toContain("أو سجّل باستخدام Google");
+    expect(signIn).toContain(">أو<");
     // الفورم نفسه (زائر بيسجّل) ما بيعرضش الخيار مرتين.
     const entryForm = renderToStaticMarkup(React.createElement(GoogleAccount, { entry: true, initial: {}, email: "" }));
     expect(entryForm).toContain("الاسم الأول");
