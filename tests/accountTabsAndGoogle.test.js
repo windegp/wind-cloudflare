@@ -77,6 +77,7 @@ describe("زر جوجل ما بيختفيش", () => {
     expect(typeof globalThis.window).toBe("undefined");
     const html = renderToStaticMarkup(React.createElement(SignInPanel, {}));
     expect(html).toContain(GOOGLE_ACTION);
-    expect(html).toContain(">G<");
+    // علامة Google الرسمية بالأربعة ألوان، مش حرف G.
+    expect(html).toContain('fill="#4285F4"');
   });
 });
