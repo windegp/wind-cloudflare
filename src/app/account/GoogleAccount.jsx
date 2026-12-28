@@ -19,6 +19,8 @@ import AreaSuggestions, { useAreaSearch } from "@/components/checkout/AreaSugges
 import { areaSelection } from "@/lib/addressFields";
 import GoogleSignInButton from "./login/GoogleSignInButton";
 import HideOrderButton from "./HideOrderButton";
+import PhoneVerifyPanel from "./PhoneVerifyPanel";
+import PasswordField from "./PasswordField";
 import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import OrderDetails from "./OrderDetails";
 
@@ -75,6 +77,8 @@ export default function GoogleAccount({
   nextCursor = "",
   // الإخفاء مربوط بالرقم المؤكد: جلسة جوجل بلا رقم متحقق ما بتعرضش الزر.
   canHide = phoneVerified,
+  // تاب البداية: من رابط (?tab=settings) أو الاختبار. الافتراضي الطلبات.
+  initialTab = "orders",
   logout = null,
 }) {
   // الرقم المعروض بيوصل من الملف أحيانًا بصيغة دولية (+201…): نعرضه محليًا
@@ -88,6 +92,12 @@ export default function GoogleAccount({
   // والملف الناقص بيفتح على الفورم (نفس الصفحة، مش خطوة).
   const profileComplete = Boolean(initial.firstName && initial.address);
   const [view, setView] = useState(entry || !profileComplete ? "edit" : "home");
+  // تلات تابات بس: الطلبات، بياناتي، الإعدادات.
+  const [tab, setTab] = useState(["orders", "profile", "settings"].includes(initialTab) ? initialTab : "orders");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [settingsBusy, setSettingsBusy] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState({ kind: "", text: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // التسجيل: كلمة المرور + احتمال «البريد عنده حساب» (عرض إعادة التعيين).
@@ -176,6 +186,40 @@ export default function GoogleAccount({
     } catch { /* الدخول تم؛ يقدر يعيد كتابتها */ }
   }
 
+  async function changePassword(event) {
+    event.preventDefault();
+    setSettingsMessage({ kind: "", text: "" });
+    if (String(newPassword).length < 8) { setSettingsMessage({ kind: "error", text: "كلمة المرور الجديدة قصيرة: ٨ حروف على الأقل." }); return; }
+    setSettingsBusy(true);
+    try {
+      const response = await fetch("/api/account/password/change", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }) });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result?.success) {
+        setCurrentPassword(""); setNewPassword("");
+        setSettingsMessage({ kind: "ok", text: "تم تغيير كلمة المرور." });
+      } else if (result?.error === "invalid_credentials") {
+        setSettingsMessage({ kind: "error", text: "كلمة المرور الحالية غير صحيحة." });
+      } else {
+        setSettingsMessage({ kind: "error", text: "تعذّر تغيير كلمة المرور. يُرجى المحاولة مرة أخرى." });
+      }
+    } catch { setSettingsMessage({ kind: "error", text: "تعذّر تغيير كلمة المرور. يُرجى المحاولة مرة أخرى." }); }
+    setSettingsBusy(false);
+  }
+
+  async function saveOffers(next) {
+    setValues((prev) => ({ ...prev, offers: next ? "yes" : "" }));
+    setSettingsMessage({ kind: "", text: "" });
+    try {
+      const response = await fetch("/api/account/profile", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...values, offers: next ? "yes" : "" }) });
+      setSettingsMessage(response.ok
+        ? { kind: "ok", text: "تم حفظ تفضيل رسائل العروض." }
+        : { kind: "error", text: "تعذّر حفظ التفضيل. يُرجى المحاولة مرة أخرى." });
+    } catch { setSettingsMessage({ kind: "error", text: "تعذّر حفظ التفضيل. يُرجى المحاولة مرة أخرى." }); }
+  }
+
   async function requestReset() {
     setResetSent(false);
     try {
@@ -222,6 +266,17 @@ export default function GoogleAccount({
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential }) })
       .then((response) => { if (response.ok) window.location.reload(); else setError(MESSAGES.google_failed); })
       .catch(() => setError(MESSAGES.google_failed));
+  }
+
+  // ── تأكيد الرقم: لوحة لوحدها — مفيش حقول ملف ولا زر جوجل ولا رابط تسجيل.
+  if (view === "verify") {
+    return (
+      <PhoneVerifyPanel
+        initialPhone={values.phone || ""}
+        email={values.email || email}
+        onCancel={() => setView("home")}
+      />
+    );
   }
 
   // ── الفورم: أول شاشة، والشاشة اللي بيعدّل منها بياناته.
@@ -306,18 +361,14 @@ export default function GoogleAccount({
           أرغب في استلام العروض على واتساب (اختياري)
         </label>
         {signup && (
-          <label className="block text-[13px] font-semibold">
-            كلمة المرور
-            <input
-              className={input}
-              type="password"
-              dir="ltr"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => { setPassword(event.target.value); setError(""); }}
-            />
-            <span className="mt-1 block text-[12px] font-normal text-[#6B7280]">٨ حروف على الأقل.</span>
-          </label>
+          <PasswordField
+            id="signup-password"
+            label="كلمة المرور"
+            value={password}
+            autoComplete="new-password"
+            hint="٨ حروف على الأقل."
+            onChange={(event) => { setPassword(event.target.value); setError(""); }}
+          />
         )}
         {registered && (
           <div className="space-y-2 rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] leading-6 text-[#1D4ED8]">
@@ -343,7 +394,8 @@ export default function GoogleAccount({
           <button type="button" onClick={() => setView("home")} className="w-full py-2 text-[13px] text-[#1D4ED8] underline">رجوع</button>
         )}
         {/* تحت الفورم: زر جوجل، ومفيش أي حاجة تانية. */}
-        {!signup && (entry || !phoneVerified) ? <GoogleSignInButton onCredential={googleSignIn} /> : null}
+        {/* زر جوجل للزائر الجديد بس: العميل المسجّل ما بيشوفهوش في أي شاشة. */}
+        {!signup && entry ? <GoogleSignInButton onCredential={googleSignIn} /> : null}
         {signup ? <a href="/account" className="block text-center text-[13px] text-[#1D4ED8] underline">لديك حساب؟ سجّل الدخول</a> : null}
       </form>
     );
@@ -357,32 +409,30 @@ export default function GoogleAccount({
     </button>
   );
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-[22px] font-bold">مرحبًا{values.firstName ? `، ${values.firstName}` : ""}</h2>
-        <p className="text-[14px] text-[#545454]" dir="ltr">{values.email || email}</p>
-        {memberSince && <p className="mt-1 text-[12px] text-[#8A8078]">عضو منذ {memberSince}</p>}
-      </div>
+  const tabButton = (key, label) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === key}
+      onClick={() => setTab(key)}
+      className={`flex-1 rounded-xl border px-3 py-2 text-[14px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${
+        tab === key
+          ? "border-[#1D4ED8] bg-[#1D4ED8] text-white shadow-sm"
+          : "border-[#D9D9D9] bg-white text-[#1F2937] hover:border-[#1D4ED8] hover:bg-[#F8FAFF]"
+      }`}
+    >
+      {label}
+    </button>
+  );
 
-      {percent < 100 && (
-        <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] p-4">
-          <div className="flex justify-between text-[14px] font-bold">
-            <span>اكتمل ملفك بنسبة {percent}%</span>
-            <button type="button" onClick={() => setView("edit")} className="text-[#1D4ED8] underline">أكمل</button>
-          </div>
-          <div role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1.5 rounded bg-[#DBEAFE]">
-            <div className="h-1.5 rounded bg-[#1D4ED8]" style={{ width: `${percent}%` }} />
-          </div>
-        </div>
-      )}
-
+  const ordersTab = (
+    <div className="space-y-3">
       {identityNote ? (
         <div className={`${card} space-y-3`}>
           <p className="text-[14px] leading-7 text-[#545454]">{identityNote}</p>
           <a href="/collections/shop-all" className={primary}>ابدأ التسوق</a>
         </div>
-      ) : last ? (
+      ) : notice ? null : last ? (
         <div className={card}>
           {last.masked ? (
             <>
@@ -407,57 +457,149 @@ export default function GoogleAccount({
         </div>
       )}
 
-      <div>
-        {accountDateState !== "ok" && orders.length > 0 && (
-          <p role="alert" className="mb-3 rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">
-            تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.
-          </p>
-        )}
-        <h3 className="mb-2 text-[15px] font-bold">طلباتي</h3>
-        {notice ? (
-          <p role="status" className="mb-3 rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] font-bold leading-6 text-[#1D4ED8]">{notice}</p>
-        ) : null}
-        {showReadError ? (
-          <p className="rounded-2xl border border-[#E8E4DF] bg-white p-6 text-center text-[14px] text-[#6B625B]">تعذر تحميل الطلبات الآن. حدّث الصفحة بعد قليل.</p>
-        ) : orders.length === 0 && linkedOrders.length === 0 ? (
+      {accountDateState !== "ok" && orders.length > 0 && (
+        <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">
+          تعذّر التحقّق من تاريخ إنشاء حسابك؛ لذلك لن نعرض تفاصيل الطلبات إلى حين التحقّق منه.
+        </p>
+      )}
+      {notice ? (
+        <p role="status" className="rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] font-bold leading-6 text-[#1D4ED8]">{notice}</p>
+      ) : null}
+      {/* مدخل التأكيد من تاب الطلبات نفسه: ضغطة واحدة تفتح لوحة التأكيد الصغيرة. */}
+      {!phoneVerified && (
+        <div className="space-y-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
+          <p className="text-[14px] font-bold text-[#92400E]">رقم الهاتف غير مؤكد</p>
+          <p className="text-[13px] leading-6 text-[#92400E]">أكّده بكود واتساب لتظهر طلباتك المرتبطة بالرقم.</p>
+          <button
+            type="button"
+            onClick={() => setView("verify")}
+            className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#B45309] bg-white px-4 text-[14px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B45309]"
+          >
+            تأكيد رقم الهاتف
+          </button>
+        </div>
+      )}
+      {showReadError ? (
+        <p className="rounded-2xl border border-[#E8E4DF] bg-white p-6 text-center text-[14px] text-[#6B625B]">تعذر تحميل الطلبات الآن. حدّث الصفحة بعد قليل.</p>
+      ) : orders.length === 0 && linkedOrders.length === 0 ? (
+        identityNote || notice ? null : (
           <p className="rounded-2xl border border-dashed border-[#E8E4DF] p-6 text-center text-[14px] text-[#6B625B]">لا توجد طلبات مرتبطة بحسابك بعد.</p>
-        ) : (
-          <ul className="divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
-            {[...orders, ...linkedOrders].map((order) => (
-              <li key={order.id}>
-                <OrderDetails order={order} />
-                {!order.masked && canHide && (
-                  <div className="px-3 pb-2 text-left"><HideOrderButton orderId={order.id} /></div>
-                )}
+        )
+      ) : (
+        <ul className="divide-y divide-[#F0ECE7] rounded-2xl border border-[#E8E4DF] bg-white">
+          {[...orders, ...linkedOrders].map((order) => (
+            <li key={order.id}>
+              <OrderDetails order={order} />
+              {!order.masked && canHide && (
+                <div className="px-3 pb-2 text-left"><HideOrderButton orderId={order.id} /></div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {nextCursor ? (
+        <div className="text-center">
+          <a href={`/account?cursor=${nextCursor}`} className="inline-block rounded-xl border border-[#E8E4DF] bg-white px-5 py-2 text-[13px] font-semibold text-[#1A1A1A] transition hover:border-[#1D4ED8] hover:bg-[#F8FAFF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">عرض المزيد من الطلبات</a>
+        </div>
+      ) : null}
+      {canHide && hiddenOrders.length > 0 && (
+        <details className="rounded-xl border border-[#E8E4DF] bg-white">
+          <summary className="cursor-pointer px-3 py-2 text-[13px] font-bold text-[#1F2937]">الطلبات المخفية ({hiddenOrders.length})</summary>
+          <ul className="divide-y divide-[#F0ECE7]">
+            {hiddenOrders.map((row) => (
+              <li key={row.ref} className="flex items-center justify-between gap-3 px-3 py-2 text-[12px] text-[#545454]">
+                <span>{row.createdAtLabel || "—"} · {row.total} ج.م</span>
+                <HideOrderButton hiddenRef={row.ref} hidden={false} />
               </li>
             ))}
           </ul>
-        )}
-        {nextCursor ? (
-          <div className="mt-4 text-center">
-            <a href={`/account?cursor=${nextCursor}`} className="inline-block rounded-xl border border-[#E8E4DF] bg-white px-5 py-2 text-[13px] font-semibold text-[#1A1A1A]">عرض المزيد من الطلبات</a>
+        </details>
+      )}
+    </div>
+  );
+
+  const profileTab = (
+    <div className="space-y-3">
+      <dl className={`${card} space-y-3 text-[14px]`}>
+        <div className="flex justify-between gap-3"><dt className="text-[#8A8078]">الاسم</dt><dd className="font-semibold text-[#1A1A1A]">{fullName || "—"}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-[#8A8078]">البريد الإلكتروني</dt><dd className="font-semibold text-[#1A1A1A]" dir="ltr">{values.email || email || "—"}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-[#8A8078]">رقم الهاتف</dt><dd className="font-semibold text-[#1A1A1A]" dir="ltr">{values.phone || "—"}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-[#8A8078]">العنوان</dt><dd className="font-semibold text-[#1A1A1A]">{values.address ? `${values.address}${values.governorate ? ` — ${values.governorate}` : ""}` : "لم يُضف بعد"}</dd></div>
+      </dl>
+      <button type="button" onClick={() => setView("edit")} className={primary}>تعديل بياناتي</button>
+      {!phoneVerified && (
+        <button type="button" onClick={() => setView("verify")} className={secondary}>تأكيد رقم الهاتف بكود واتساب</button>
+      )}
+    </div>
+  );
+
+  const settingsTab = (
+    <div className="space-y-3">
+      <form onSubmit={changePassword} className={`${card} space-y-3`}>
+        <h3 className="text-[15px] font-bold">تغيير كلمة المرور</h3>
+        <PasswordField
+          id="settings-current-password"
+          label="كلمة المرور الحالية"
+          value={currentPassword}
+          autoComplete="current-password"
+          onChange={(event) => { setCurrentPassword(event.target.value); setSettingsMessage({ kind: "", text: "" }); }}
+        />
+        <PasswordField
+          id="settings-new-password"
+          label="كلمة المرور الجديدة"
+          value={newPassword}
+          autoComplete="new-password"
+          hint="٨ حروف على الأقل."
+          onChange={(event) => { setNewPassword(event.target.value); setSettingsMessage({ kind: "", text: "" }); }}
+        />
+        <button type="submit" disabled={settingsBusy} className={primary}>{settingsBusy ? "جارٍ الحفظ…" : "حفظ كلمة المرور"}</button>
+      </form>
+      <div className={`${card} space-y-3`}>
+        <h3 className="text-[15px] font-bold">رسائل العروض</h3>
+        <label className="flex items-start gap-3 text-[13px] leading-7">
+          <input type="checkbox" checked={values.offers === "yes"} onChange={(event) => saveOffers(event.target.checked)} className="mt-1 h-5 w-5" />
+          أرغب في استلام العروض على واتساب
+        </label>
+        <p className="text-[12px] text-[#8A8078]">الحالة الحالية: {values.offers === "yes" ? "مفعّلة" : "غير مفعّلة"}</p>
+      </div>
+      {settingsMessage.text ? (
+        <p role={settingsMessage.kind === "error" ? "alert" : "status"}
+          className={`rounded-xl px-4 py-3 text-[13px] font-bold ${settingsMessage.kind === "error" ? "bg-[#FBEDED] text-[#B23B3B]" : "bg-[#ECFDF3] text-[#166534]"}`}>
+          {settingsMessage.text}
+        </p>
+      ) : null}
+      {logout ? <div className={card}>{logout}</div> : null}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-[22px] font-bold">مرحبًا{values.firstName ? `، ${values.firstName}` : ""}</h2>
+        <p className="text-[14px] text-[#545454]" dir="ltr">{values.email || email}</p>
+        {memberSince && <p className="mt-1 text-[12px] text-[#8A8078]">عضو منذ {memberSince}</p>}
+      </div>
+
+      {percent < 100 && (
+        <div className="space-y-2 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] p-4">
+          <div className="flex justify-between text-[14px] font-bold">
+            <span>اكتمل ملفك بنسبة {percent}%</span>
+            <button type="button" onClick={() => { setTab("profile"); setView("edit"); }} className="rounded-lg px-2 py-1 text-[#1D4ED8] underline hover:bg-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">أكمل</button>
           </div>
-        ) : null}
-        {canHide && hiddenOrders.length > 0 && (
-          <details className="mt-3 rounded-xl border border-[#E8E4DF] bg-white">
-            <summary className="cursor-pointer px-3 py-2 text-[13px] font-bold text-[#1F2937]">الطلبات المخفية ({hiddenOrders.length})</summary>
-            <ul className="divide-y divide-[#F0ECE7]">
-              {hiddenOrders.map((row) => (
-                <li key={row.ref} className="flex items-center justify-between gap-3 px-3 py-2 text-[12px] text-[#545454]">
-                  <span>{row.createdAtLabel || "—"} · {row.total} ج.م</span>
-                  <HideOrderButton hiddenRef={row.ref} hidden={false} />
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {row("عنواني", values.address ? values.governorate : "أضف عنوانك", () => setView("edit"))}
-        {row("بياناتي", fullName, () => setView("edit"))}
-        {phoneVerified
-          ? row("رقم الهاتف المؤكد", values.phone || "—", () => setView("edit"))
-          : row("رقم الهاتف", "غير مؤكد — أكّده بكود واتساب", () => setView("edit"))}
-        {row("رسائل العروض", values.offers === "yes" ? "واتساب" : "غير مفعّلة", () => setView("edit"))}
-        <div className="pt-4">{logout}</div>
+          <div role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1.5 rounded bg-[#DBEAFE]">
+            <div className="h-1.5 rounded bg-[#1D4ED8]" style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      )}
+
+      <div role="tablist" aria-label="أقسام الحساب" className="flex gap-2">
+        {tabButton("orders", "الطلبات")}
+        {tabButton("profile", "بياناتي")}
+        {tabButton("settings", "الإعدادات")}
+      </div>
+
+      <div role="tabpanel">
+        {tab === "orders" ? ordersTab : tab === "profile" ? profileTab : settingsTab}
       </div>
     </div>
   );

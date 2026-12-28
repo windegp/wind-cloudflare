@@ -9,6 +9,7 @@
 
 import React, { useState } from "react";
 import GoogleSignInButton from "./login/GoogleSignInButton";
+import PasswordField from "./PasswordField";
 
 const input = "mt-1 h-[46px] w-full rounded-[10px] border border-[#D9D9D9] bg-white px-3 text-[14px] outline-none focus:border-[#1D4ED8]";
 const primary = "flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#1D4ED8] px-4 text-[15px] font-bold text-white disabled:opacity-60";
@@ -70,24 +71,23 @@ export default function SignInPanel({ onSignup = "/account?mode=signup" }) {
             onChange={(event) => { setIdentifier(event.target.value); setError(""); }}
           />
         </label>
-        <label className="block text-[13px] font-semibold">
-          كلمة المرور
-          <input
-            className={input}
-            type="password"
-            dir="ltr"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => { setPassword(event.target.value); setError(""); }}
-          />
-        </label>
+        <PasswordField
+          id="signin-password"
+          label="كلمة المرور"
+          value={password}
+          autoComplete="current-password"
+          onChange={(event) => { setPassword(event.target.value); setError(""); }}
+        />
         {error && <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">{error}</p>}
         <button type="submit" disabled={busy} className={primary}>{busy ? "جارٍ الدخول…" : "تسجيل الدخول"}</button>
         <a href="/account?mode=reset" className="block text-center text-[13px] text-[#1D4ED8] underline">نسيت كلمة المرور؟</a>
       </form>
-      <div className="border-t border-[#EEE] pt-3 text-center">
-        <p className="text-[14px] text-[#545454]">ليس لديك حساب؟</p>
-        <a href={onSignup} className={link}>إنشاء حساب جديد</a>
+      <div className="border-t border-[#EEE] pt-3">
+        {/* السؤال والرابط في سطر واحد: السؤال عادي والرابط أزرق تحته خط. */}
+        <p className="text-center text-[14px] text-[#545454]">
+          ليس لديك حساب؟{" "}
+          <a href={onSignup} className="font-semibold text-[#1D4ED8] underline underline-offset-4 hover:text-[#1E40AF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]">إنشاء حساب جديد</a>
+        </p>
       </div>
       <div className="border-t border-[#EEE] pt-3">
         <p className="text-center text-[14px] text-[#545454]">أو سجّل باستخدام Google</p>

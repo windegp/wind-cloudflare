@@ -41,7 +41,17 @@ export async function readAccountSession(request) {
     const parsed = await verifySessionToken({
       token: request.cookies?.get?.(SESSION_COOKIE)?.value, secret: process.env.ACCOUNT_SESSION_SECRET });
     const record = parsed && await readSession(parsed.sessionId);
-    if (!record || !sessionIsValid(record, Date.now()) || !record.data?.phone) return null;
+    if (!record || !sessionIsValid(record, Date.now())) return null;
+    // جلسة حساب بكلمة مرور: معرّف الحساب هو اللي بيحدد الملف والطلبات.
+    if (record.data?.method === "password" && record.data?.accountId) {
+      return {
+        method: "password",
+        accountId: String(record.data.accountId),
+        email: String(record.data.email || "").toLowerCase(),
+        phone: String(record.data.phone || ""),
+      };
+    }
+    if (!record.data?.phone) return null;
     // undefined = جلسة قديمة قبل حفظ البريد في الجلسة.
     return { method: "phone", phone: record.data.phone,
       email: record.data.email === undefined ? undefined : String(record.data.email).toLowerCase() };

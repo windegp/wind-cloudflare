@@ -135,6 +135,7 @@ export default async function AccountPage({ searchParams }) {
           memberSince={formatDate(memberSinceMs)}
           showReadError={showReadError}
           canHide={phoneVerified}
+          initialTab={String(params.tab || "")}
           logout={<LogoutButton />}
         />
       </main>
