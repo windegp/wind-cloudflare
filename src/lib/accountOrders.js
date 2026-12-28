@@ -496,6 +496,22 @@ export async function subOrderRows(sub, options = {}) {
 }
 
 /**
+ * طلبات هوية بريد مؤكَّد: القراءة ببريد الطلب نفسه (`Email`، مطبَّع lowercase).
+ * الملكية مثبتة بتأكيد البريد، فالصفوف بتوصل كاملة (`ownershipProven`)، ونفس
+ * قواعد العرض: نوع الطلب + نافذة الستة أشهر + المخفي ما بيتبنيش.
+ */
+export async function listOrdersByEmail(email, { store = serverOrderStore, limit = ACCOUNT_ORDERS_LIST_MAX, now = Date.now() } = {}) {
+  const wanted = String(email || "").trim().toLowerCase();
+  if (!wanted) return [];
+  const rows = await store.query("Orders", { filters: [{ field: "Email", op: "EQUAL", value: wanted }], limit });
+  const entries = await Promise.all((rows || [])
+    .filter((row) => isWindowVisibleOrder(row, { now }))
+    .filter((row) => !isCustomerHiddenOrder(row.data))
+    .map(async (row) => ({ row, mapped: await mapOrderRow(row, null, { ownershipProven: true }) })));
+  return entries.sort((a, b) => (b.mapped.createdAtMs || 0) - (a.mapped.createdAtMs || 0)).map(({ mapped }) => mapped);
+}
+
+/**
  * صفحة واحدة من طلبات الحساب، مرتّبة من الأحدث، بمؤشّر (cursor) للسطر التالي.
  * المؤشّر = { value: "Created at" للسطر الأخير, id: معرّفه }، ويُمرَّر كما هو
  * إلى `startAfter` في الاستعلام، فلا تُقرأ الصفحات السابقة ولا تُحتسب.

@@ -61,6 +61,8 @@ export default function GoogleAccount({
   emailLocked = false,
   phoneVerified = false,
   entry = false,
+  signup = false,
+  notice = "",
   identityStatus = "matched",
   identityNote = "",
   accountDateState = "ok",
@@ -87,6 +89,10 @@ export default function GoogleAccount({
   const [view, setView] = useState(entry || !profileComplete ? "edit" : "home");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // التسجيل: كلمة المرور + احتمال «البريد عنده حساب» (عرض إعادة التعيين).
+  const [password, setPassword] = useState("");
+  const [registered, setRegistered] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   // تأكيد الكود: جوّا الفورم، مش خطوة ولا صفحة.
   const [otpPhone, setOtpPhone] = useState("");
@@ -153,6 +159,32 @@ export default function GoogleAccount({
     } catch { /* الدخول تم؛ يقدر يعيد كتابتها */ }
   }
 
+  async function requestReset() {
+    setResetSent(false);
+    try {
+      const response = await fetch("/api/account/password/reset", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: values.email || email }) });
+      if (response.ok) setResetSent(true);
+    } catch { /* نفس الرد: مفيش تسريب */ }
+  }
+
+  async function createAccount(event) {
+    event.preventDefault();
+    setError("");
+    if (String(password).length < 8) { setError("كلمة المرور قصيرة: ٨ حروف على الأقل."); return; }
+    setBusy(true);
+    try {
+      const response = await fetch("/api/account/signup", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...values, password }) });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result?.success) { window.location.reload(); return; }
+      if (result?.error === "email_registered") { setRegistered(true); return; }
+      setError(result?.error === "invalid_email" ? "البريد الإلكتروني غير صحيح." : "تعذّر إنشاء الحساب. يُرجى المحاولة مرة أخرى.");
+    } catch { setError("تعذّر إنشاء الحساب. يُرجى المحاولة مرة أخرى."); }
+    setBusy(false);
+  }
+
   async function save(event) {
     event.preventDefault();
     // الزائر الجديد ما عندوش جلسة: الحفظ بيبدأ بعد تأكيد الرقم.
@@ -178,11 +210,14 @@ export default function GoogleAccount({
   // ── الفورم: أول شاشة، والشاشة اللي بيعدّل منها بياناته.
   if (view === "edit" || entry) {
     return (
-      <form onSubmit={save} className="space-y-3">
+      <form onSubmit={signup ? createAccount : save} className="space-y-3">
         <div>
           <h1 className="text-[24px] font-bold">بياناتك</h1>
           <p className="mt-1 text-[14px] leading-7 text-[#545454]">تكتبها مرة واحدة، وتُملأ تلقائيًا في كل طلب.</p>
         </div>
+        {notice ? (
+          <p role="status" className="rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] font-bold leading-6 text-[#1D4ED8]">{notice}</p>
+        ) : null}
         <div className="grid grid-cols-2 gap-3">
           <Field label="الاسم الأول" autoComplete="given-name" required {...bind("firstName")} />
           <Field label="اسم العائلة" autoComplete="family-name" {...bind("lastName")} />
@@ -207,7 +242,7 @@ export default function GoogleAccount({
           {...bind("phone")}
         />
         {/* التأكيد جوّا الفورم: خانة كود صغيرة تحت الهاتف، وبس. */}
-        {canVerifyPhone && (
+        {canVerifyPhone && !signup && (
           <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-3">
             {otpStep === "sent" ? (
               <div className="space-y-2">
@@ -255,8 +290,36 @@ export default function GoogleAccount({
           <input type="checkbox" name="offers" checked={values.offers === "yes"} onChange={set} className="mt-1 h-5 w-5" />
           أرغب في استلام العروض على واتساب (اختياري)
         </label>
+        {signup && (
+          <label className="block text-[13px] font-semibold">
+            كلمة المرور
+            <input
+              className={input}
+              type="password"
+              dir="ltr"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => { setPassword(event.target.value); setError(""); }}
+            />
+            <span className="mt-1 block text-[12px] font-normal text-[#6B7280]">٨ حروف على الأقل.</span>
+          </label>
+        )}
+        {registered && (
+          <div className="space-y-2 rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] leading-6 text-[#1D4ED8]">
+            <p className="font-bold">يوجد حساب مسجّل بهذا البريد الإلكتروني.</p>
+            <p>تقدر تدخل بكلمة المرور، أو نبعثلك رابط لإعادة تعيينها.</p>
+            {resetSent ? (
+              <p className="font-bold">لو البريد عنده حساب، وصلك رابط إعادة التعيين.</p>
+            ) : (
+              <button type="button" onClick={requestReset} className="font-bold underline">أرسل رابط إعادة التعيين</button>
+            )}
+            <a href="/account" className="block font-bold underline">تسجيل الدخول</a>
+          </div>
+        )}
         {error && <p role="alert" className="rounded-xl bg-[#FBEDED] px-4 py-3 text-[13px] font-bold text-[#B23B3B]">{error}</p>}
-        {entry ? (
+        {signup ? (
+          <button type="submit" disabled={busy} className={primary}>{busy ? "جارٍ إنشاء الحساب…" : "إنشاء الحساب"}</button>
+        ) : entry ? (
           <p className="text-[12px] leading-6 text-[#6B7280]">أكّد رقمك بكود واتساب، وبعدها تُحفظ بياناتك.</p>
         ) : (
           <button type="submit" disabled={busy} className={primary}>{busy ? "جارٍ الحفظ…" : "حفظ البيانات"}</button>
@@ -265,7 +328,8 @@ export default function GoogleAccount({
           <button type="button" onClick={() => setView("home")} className="w-full py-2 text-[13px] text-[#1D4ED8] underline">رجوع</button>
         )}
         {/* تحت الفورم: زر جوجل، ومفيش أي حاجة تانية. */}
-        {entry || !phoneVerified ? <GoogleSignInButton onCredential={googleSignIn} /> : null}
+        {!signup && (entry || !phoneVerified) ? <GoogleSignInButton onCredential={googleSignIn} /> : null}
+        {signup ? <a href="/account" className="block text-center text-[13px] text-[#1D4ED8] underline">لديك حساب؟ سجّل الدخول</a> : null}
       </form>
     );
   }
@@ -335,6 +399,9 @@ export default function GoogleAccount({
           </p>
         )}
         <h3 className="mb-2 text-[15px] font-bold">طلباتي</h3>
+        {notice ? (
+          <p role="status" className="mb-3 rounded-xl bg-[#EFF6FF] px-4 py-3 text-[13px] font-bold leading-6 text-[#1D4ED8]">{notice}</p>
+        ) : null}
         {showReadError ? (
           <p className="rounded-2xl border border-[#E8E4DF] bg-white p-6 text-center text-[14px] text-[#6B625B]">تعذر تحميل الطلبات الآن. حدّث الصفحة بعد قليل.</p>
         ) : orders.length === 0 && linkedOrders.length === 0 ? (

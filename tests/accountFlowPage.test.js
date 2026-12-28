@@ -9,7 +9,7 @@ const SUB = "109876543210987654321";
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
 
-const h = vi.hoisted(() => ({ session: null, docs: new Map(), listAccountOrders: vi.fn(), subOrderRows: vi.fn() }));
+const h = vi.hoisted(() => ({ session: null, docs: new Map(), listAccountOrders: vi.fn(), subOrderRows: vi.fn(), listOrdersByEmail: vi.fn() }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/navigation", () => ({
@@ -37,6 +37,7 @@ vi.mock("@/lib/accountOrders", async () => {
     listAccountOrders: (...args) => h.listAccountOrders(...args),
     listAllAccountOrders: async () => ({ orders: [], error: "", capped: false }),
     listHiddenOrders: async () => [],
+    listOrdersByEmail: (...args) => h.listOrdersByEmail(...args),
     subOrderRows: (...args) => h.subOrderRows(...args),
   };
 });
@@ -69,25 +70,37 @@ beforeEach(() => {
   h.session = null;
   h.listAccountOrders.mockReset().mockResolvedValue({ orders: [order()], nextCursor: null });
   h.subOrderRows.mockReset().mockResolvedValue([]);
+  h.listOrdersByEmail.mockReset().mockResolvedValue([]);
 });
 
 describe("زائر جديد", () => {
-  it("فورم واحد + زر جوجل، ومفيش طلبات ولا تحويل لصفحة دخول", async () => {
-    const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("بياناتك");
-    expect(html).toContain("رقم الهاتف");
-    expect(html).toContain("البريد الإلكتروني");
+  const render = (query = {}) => AccountPage({ searchParams: Promise.resolve(query) }).then((page) => renderToStaticMarkup(page));
+
+  it("شاشة دخول واحدة: بريد أو هاتف + كلمة مرور + دخول، وتحتها «ليس لديك حساب؟» ثم جوجل", async () => {
+    const html = await render();
+    expect(html).toContain("تسجيل الدخول");
+    expect(html).toContain("البريد الإلكتروني أو رقم الهاتف");
+    expect(html).toContain("كلمة المرور");
+    expect(html).toContain("ليس لديك حساب؟");
+    expect(html).toContain("إنشاء حساب جديد");
+    expect(html).toContain("أو سجّل باستخدام Google");
     expect(html).not.toContain("طلباتي");
-    expect(html).not.toContain("طلب #");
     expect(h.listAccountOrders).not.toHaveBeenCalled();
   });
 
-  it("الكود تأكيد داخلي في الفورم: زرار «أرسل الكود» جوّاه، ومفيش خطوة منفصلة", async () => {
-    const html = renderToStaticMarkup(await AccountPage(params));
-    expect(html).toContain("أرسل الكود");
-    expect(html).toContain("أكّد رقمك بكود واتساب");
-    // مفيش انتقال لخطوة تانية: خانة الكود مش ظاهرة قبل ما يطلب، والفورم واحد.
-    expect(html).not.toContain("كود التحقق");
+  it("التسجيل يفتح فورم الملف بكلمة مرور، وبلا كود واتساب", async () => {
+    const html = await render({ mode: "signup" });
+    expect(html).toContain("بياناتك");
+    expect(html).toContain("كلمة المرور");
+    expect(html).toContain("إنشاء الحساب");
+    expect(html).not.toContain("أرسل الكود");
+    expect(html).not.toContain("أكّد رقمك بكود واتساب");
+  });
+
+  it("إعادة التعيين ليها شاشتها: طلب رابط بالبريد", async () => {
+    const html = await render({ mode: "reset" });
+    expect(html).toContain("إعادة تعيين كلمة المرور");
+    expect(html).toContain("أرسل رابط إعادة التعيين");
   });
 });
 
@@ -153,5 +166,45 @@ describe("جلسة رقم متحققة", () => {
     const html = renderToStaticMarkup(await AccountPage(params));
     expect(html).toContain("رقم الهاتف المؤكد");
     expect(html).not.toContain("أرسل الكود");
+  });
+});
+
+describe("جلسة بكلمة مرور", () => {
+  const accountId = "islam@example.com";
+  const credential = (data = {}) => {
+    h.docs.set(`WindAccountCredentials/${accountId}`, {
+      email: accountId, phone: "01055351494", emailVerifiedAt: null, phoneVerifiedAt: null, ...data,
+    });
+    // ملف كامل: العميل بيشوف صفحته الرئيسية (والطلبات) مش الفورم.
+    h.docs.set(`WindAccountProfiles/${accountId}`, { firstName: "إسلام", address: "شارع ٩", governorate: "القاهرة" });
+  };
+
+  it("قبل أي تأكيد: بيشوف ملفه وتنبيهًا رسميًا، ومفيش طلبات ولا قراءة", async () => {
+    credential();
+    h.session = { data: { method: "password", accountId, email: accountId, phone: "01055351494" } };
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(html).toContain("سجل الطلبات يظهر بعد تأكيد بريدك الإلكتروني");
+    expect(html).not.toContain("طلب #");
+    expect(h.listAccountOrders).not.toHaveBeenCalled();
+    expect(h.listOrdersByEmail).not.toHaveBeenCalled();
+  });
+
+  it("بعد تأكيد البريد: طلباته المسجَّلة على نفس البريد تظهر", async () => {
+    credential({ emailVerifiedAt: Date.now() });
+    h.session = { data: { method: "password", accountId, email: accountId, phone: "" } };
+    h.listOrdersByEmail.mockResolvedValue([order()]);
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(h.listOrdersByEmail).toHaveBeenCalledWith(accountId);
+    expect(html).toContain("1902");
+    expect(html).not.toContain("سجل الطلبات يظهر بعد تأكيد");
+  });
+
+  it("بعد تأكيد الرقم: مسار الهاتف المعتاد (نفس قواعد التعتيم)", async () => {
+    credential({ phoneVerifiedAt: Date.now() });
+    h.session = { data: { method: "password", accountId, email: accountId, phone: "01055351494" } };
+    h.docs.set(`Customers/01055351494`, { Phone: "01055351494", accountPhone: "01055351494", Email: accountId, accountCreatedAt: daysAgo(30) });
+    const html = renderToStaticMarkup(await AccountPage(params));
+    expect(h.listAccountOrders).toHaveBeenCalled();
+    expect(html).toContain("1902");
   });
 });

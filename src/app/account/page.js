@@ -10,6 +10,8 @@
 // الحالية + بريد مطابق للمحفوظ، وإلا فعميل جديد بلا طلبات قديمة.
 
 import GoogleAccount from "./GoogleAccount";
+import SignInPanel from "./SignInPanel";
+import PasswordResetPanel from "./PasswordResetPanel";
 import { readProfile } from "@/lib/googleProfile";
 import { cookies } from "next/headers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
@@ -17,6 +19,8 @@ import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/custom
 import { readSession } from "@/lib/otpStore";
 import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
 import { IDENTITY_STATUS, resolveGoogleIdentity, resolveIdentity } from "@/lib/accountIdentity";
+import { readAccountProfile, readCredential } from "@/lib/accountCredentials";
+import { listOrdersByEmail } from "@/lib/accountOrders";
 import { readAccountLink } from "@/lib/accountLink";
 import LogoutButton from "@/components/account/LogoutButton";
 import { formatDate, maskPhone } from "@/app/account/accountFormat";
@@ -45,12 +49,94 @@ export default async function AccountPage({ searchParams }) {
   const params = (await searchParams) || {};
   const cursor = decodeCursor(params.cursor);
 
-  // زائر جديد: الفورم وحده + زر جوجل. مفيش قراءة طلبات ولا أي بيانات حساب.
+  // زائر جديد: شاشة دخول واحدة (بريد أو رقم + كلمة المرور)، وتحتها «ليس لديك
+  // حساب؟» ثم «أو سجّل باستخدام Google». والتسجيل يفتح فورم الملف + كلمة مرور،
+  // وإعادة التعيين ليها شاشتها. مفيش قراءة طلبات في أي حالة من التلاتة.
   if (!session) {
+    const mode = String(params.mode || "");
     return (
       <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
         <h1 className="sr-only">حسابي</h1>
-        <GoogleAccount entry initial={{}} email="" />
+        {mode === "reset" ? (
+          <PasswordResetPanel token={String(params.token || "")} />
+        ) : mode === "signup" ? (
+          <GoogleAccount entry signup initial={{}} email="" />
+        ) : (
+          <SignInPanel />
+        )}
+      </main>
+    );
+  }
+
+  // ── حساب بكلمة مرور: الطلبات تظهر بس بعد إثبات الملكية (بريد مؤكَّد من
+  // رابط، أو رقم متحقق بكود). قبل كده: الملف + تنبيه رسمي، والتسجيل نفسه
+  // عمره ما بيتوقف على التحقق.
+  if (session.data?.method === "password" && session.data?.accountId) {
+    const accountId = String(session.data.accountId);
+    let credential = null;
+    try { credential = await readCredential(accountId); } catch (_) { credential = null; }
+    const data = credential?.data || {};
+    const accountEmail = String(data.email || session.data.email || "");
+    const accountPhone = String(data.phone || session.data.phone || "");
+    const emailVerified = Boolean(data.emailVerifiedAt);
+    const phoneVerified = Boolean(data.phoneVerifiedAt) && Boolean(accountPhone);
+
+    let profile = {};
+    try { profile = await readAccountProfile({ accountId, phone: accountPhone }); } catch (_) { /* فاضي */ }
+
+    let orders = [];
+    let linkedOrders = [];
+    let hiddenOrders = [];
+    let accountDateState = "ok";
+    let memberSinceMs = null;
+    let showReadError = false;
+
+    if (phoneVerified) {
+      const identity = await resolveIdentity({ phone: accountPhone, email: accountEmail, phoneVerified: true });
+      if (identity.status === IDENTITY_STATUS.MATCHED) {
+        try {
+          const dateRead = await readAccountCreatedAtDetailed(accountPhone);
+          accountDateState = dateRead.state || "missing";
+          const accountDate = await resolveAccountDateMs(accountPhone, { accountCreatedAt: dateRead.value });
+          memberSinceMs = accountDate.ms;
+          const page = await listAccountOrders({ phone: accountPhone, rawPhone: accountPhone, accountCreatedAt: dateRead.value, accountDateMs: accountDate.ms, cursor });
+          orders = page.orders;
+          showReadError = Boolean(page.error) && orders.length === 0;
+          hiddenOrders = await listHiddenOrders({ phone: accountPhone, rawPhone: accountPhone }).catch(() => []);
+        } catch (_) { orders = []; showReadError = true; }
+      }
+    } else if (emailVerified) {
+      // بريد مؤكَّد = ملكية مثبتة للطلبات المسجَّلة على نفس البريد.
+      try {
+        orders = await listOrdersByEmail(accountEmail);
+        hiddenOrders = await listHiddenOrders({ googleSub: "" }).catch(() => []);
+      } catch (_) { orders = []; showReadError = true; }
+    }
+
+    const notice = phoneVerified || emailVerified
+      ? ""
+      : "سجل الطلبات يظهر بعد تأكيد بريدك الإلكتروني من الرابط المرسل إليك، أو بعد تأكيد رقم هاتفك بكود واتساب.";
+
+    return (
+      <main className="mx-auto w-full max-w-md px-4 py-8 text-[#1F2937]" dir="rtl">
+        <h1 className="sr-only">حسابي</h1>
+        <GoogleAccount
+          initial={{ ...profile, phone: accountPhone || profile.phone || "" }}
+          email={accountEmail}
+          emailLocked
+          phoneVerified={phoneVerified}
+          identityStatus={phoneVerified || emailVerified ? IDENTITY_STATUS.MATCHED : IDENTITY_STATUS.PHONE_UNVERIFIED}
+          identityNote=""
+          notice={notice}
+          accountDateState={accountDateState}
+          orders={orders}
+          linkedOrders={linkedOrders}
+          hiddenOrders={hiddenOrders}
+          memberSince={formatDate(memberSinceMs)}
+          showReadError={showReadError}
+          canHide={phoneVerified}
+          logout={<LogoutButton />}
+        />
       </main>
     );
   }
