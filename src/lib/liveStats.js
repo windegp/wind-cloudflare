@@ -224,8 +224,10 @@ export function isCountedOrder(o) {
   // 🧪 طلب تجريبي: بيتشال من أرقام اللايف ومن تصنيف عميل جديد/عائد.
   if (isTestOrder(o)) return false;
   const status = o["Financial Status"];
-  if (status === "deleted" || status === "abandoned" || status === "pending_payment") return false;
+  // `converted` = مسودة سلة صار لها طلب حقيقي، فهي مستند تاني لنفس الطلب.
+  if (status === "deleted" || status === "abandoned" || status === "converted" || status === "pending_payment") return false;
   if (o.Name && String(o.Name).startsWith("DRAFT-")) return false;
+  if (String(o.id || "").startsWith("WIND-A-")) return false;
   return true;
 }
 

@@ -132,9 +132,13 @@ const rows = await serverOrderStore.query("Orders", { filters: [
         // الأوردرات ولا المبيعات ولا نسبة التحويل.
         if (isTestOrder(o)) continue;
         
+        // مسودة السلة: `abandoned` قبل الطلب، و`converted` بعده. الاتنين
+        // مستندات مسودة لنفس الطلب، فما يتعدّوش. `WIND-A-` هو معرّف المسودة.
         const isAbandoned = o['Financial Status'] === 'abandoned' ||
+                            o['Financial Status'] === 'converted' ||
                             o['Financial Status'] === 'pending_payment' ||
-                            (o.Name && o.Name.startsWith('DRAFT-'));
+                            (o.Name && o.Name.startsWith('DRAFT-')) ||
+                            String(d.id || '').startsWith('WIND-A-');
         if (isAbandoned) continue;
         
         result.orders++;

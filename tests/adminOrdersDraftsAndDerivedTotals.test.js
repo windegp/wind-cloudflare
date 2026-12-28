@@ -132,6 +132,8 @@ describe("إجمالي الطلبات المحسوب من المستندات", (
       { id: "WIND-D-test", data: { "Financial Status": "Completed", isTest: true, Total: 100, "Created at": "2026-12-27 09:00:00" } },
       { id: "WIND-D-pend", data: { "Financial Status": "pending_payment", Total: 50, "Created at": "2026-12-27 08:00:00" } },
       { id: "WIND-D-2", data: { Name: "#1043", "Financial Status": "Completed", Total: 550, "Created at": "2026-12-26 08:00:00" } },
+      // مسودة محوَّلة لنفس الطلب الحقيقي: مستند تاني، مش طلب تاني.
+      { id: "WIND-A-conv", data: { Name: "WIND-A-conv", "Financial Status": "converted", Total: 450, "Created at": "2026-12-28 12:05:00" } },
     ]);
     const totals = await deriveOrderTotals({ store });
     expect(totals.orders).toBe(2);
@@ -158,5 +160,17 @@ describe("إجمالي الطلبات المحسوب من المستندات", (
     const afterBulk = await deriveOrderTotals({ store });
     expect(afterBulk.orders).toBe(0);
     expect(afterBulk.sales).toBe(0);
+  });
+});
+
+describe("قواعد العدّ المشتركة", () => {
+  it("isCountedOrder بيرفض المسودة المحوَّلة والمتروكة والمحذوفة والتجريبية", async () => {
+    const { isCountedOrder } = await import("@/lib/liveStats");
+    expect(isCountedOrder({ "Financial Status": "Completed", Total: 100 })).toBe(true);
+    expect(isCountedOrder({ "Financial Status": "converted" })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "abandoned" })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "deleted" })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "Completed", isTest: true })).toBe(false);
+    expect(isCountedOrder({ "Financial Status": "Completed", id: "WIND-A-123" })).toBe(false);
   });
 });
