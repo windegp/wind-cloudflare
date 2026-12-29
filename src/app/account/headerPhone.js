@@ -20,6 +20,8 @@ export function phoneStored(local) {
  * بيفضل معتّم بنفس الشكل — التعديل ما بيكشفش رقمًا كان السيرفر بيخفيه.
  */
 export function headerPhoneAfterSave(propPhone, savedValue) {
+  // مسح الرقم: الرأس يفضى فورًا (مفيش قناع على لا شيء، ومفيش رقم قديم عالق).
+  if (!String(savedValue ?? "").trim()) return "";
   const saved = savedPhoneOf(savedValue);
   if (!saved) return String(propPhone || "");
   return String(propPhone || "").includes("\u2022") ? maskPhone(saved) : saved;

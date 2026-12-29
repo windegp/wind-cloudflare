@@ -103,4 +103,15 @@ describe("headerPhoneAfterSave", () => {
   it("رقم غير صالح ما يمسحش المعروض", () => {
     expect(headerPhoneAfterSave("01012345678", "123")).toBe("01012345678");
   });
+
+  it("مسح الرقم بيفضّي الرأس فورًا، معتَّم أو ظاهر", () => {
+    expect(headerPhoneAfterSave("01012345678", "")).toBe("");
+    expect(headerPhoneAfterSave("01012345678", "   ")).toBe("");
+    expect(headerPhoneAfterSave("••••••••678", "")).toBe("");
+  });
+
+  it("مسح الرقم في المكوّن بيستخدم نفس القاعدة", () => {
+    const tab = readFileSync(new URL("../src/app/account/ProfileTab.jsx", import.meta.url), "utf8");
+    expect(tab).toContain("setShownPhone(headerPhoneAfterSave(phone, fields.phone));");
+  });
 });
