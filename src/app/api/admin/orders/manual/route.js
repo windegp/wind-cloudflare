@@ -33,7 +33,10 @@ import { ManualOrderError, normalizeManualOrderInput } from "@/lib/manualOrder";
 
 export const dynamic = "force-dynamic";
 
-const DELIVERY_JOBS = ["customer_counters", "admin_email", "customer_email", "admin_push"];
+// الواتساب بعد `customer_counters` (اللي بيصرف رقم الطلب) وقبل الإيميلات:
+// نفس مهام الـoutbox اللي بيسجّلها persistVerifiedCheckout (durableCheckout.js:226)،
+// وكان ناقص هنا فماكانش بيتنفّذ على الطلب اليدوي خالص.
+const DELIVERY_JOBS = ["customer_counters", "customer_whatsapp", "admin_email", "customer_email", "admin_push"];
 
 function fail(error, status, message) {
   return NextResponse.json({ success: false, error, message }, { status, headers: { "Cache-Control": "no-store, private" } });

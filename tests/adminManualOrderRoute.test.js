@@ -153,16 +153,17 @@ describe("POST /api/admin/orders/manual", () => {
     );
   });
 
-  it("runs all four delivery jobs inline", async () => {
+  it("runs all five delivery jobs inline, WhatsApp after the order number", async () => {
     const body = await (await post()).json();
-    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(4);
+    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(5);
     expect(mocks.processCheckoutJob.mock.calls.map((call) => call[0])).toEqual([
       `${ORDER_ID}.customer_counters`,
+      `${ORDER_ID}.customer_whatsapp`,
       `${ORDER_ID}.admin_email`,
       `${ORDER_ID}.customer_email`,
       `${ORDER_ID}.admin_push`,
     ]);
-    expect(body.delivery).toEqual({ attempted: 4, sent: 4, failed: 0 });
+    expect(body.delivery).toEqual({ attempted: 5, sent: 5, failed: 0 });
   });
 
   it("sends one Meta Purchase for the created order", async () => {
@@ -196,7 +197,7 @@ describe("POST /api/admin/orders/manual", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.delivery).toEqual({ attempted: 4, sent: 0, failed: 4 });
+    expect(body.delivery).toEqual({ attempted: 5, sent: 0, failed: 5 });
     expect(body.meta.sent).toBe(false);
   });
 
@@ -280,13 +281,14 @@ describe("POST /api/admin/orders/manual — test order", () => {
     expect(body.test).toBe(true);
     expect(mocks.sendManualOrderPurchase).not.toHaveBeenCalled();
     expect(body.meta).toEqual({ sent: false, skipped: true, reason: "test" });
-    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(3);
+    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(4);
     expect(mocks.processCheckoutJob.mock.calls.map((call) => call[0])).toEqual([
+      `${ORDER_ID}.customer_whatsapp`,
       `${ORDER_ID}.admin_email`,
       `${ORDER_ID}.customer_email`,
       `${ORDER_ID}.admin_push`,
     ]);
-    expect(body.delivery).toEqual({ attempted: 3, sent: 3, failed: 0 });
+    expect(body.delivery).toEqual({ attempted: 4, sent: 4, failed: 0 });
   });
 
   it("passes the trusted test marker to persistence and returns the document id as fallback", async () => {
@@ -311,6 +313,6 @@ describe("POST /api/admin/orders/manual — test order", () => {
     await post({ ...BODY, isTest: "true" });
     expect(mocks.sendManualOrderPurchase).toHaveBeenCalledTimes(1);
     expect(mocks.persistVerifiedCheckout).toHaveBeenCalledWith(expect.anything(), { isManualTestOrder: false });
-    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(4);
+    expect(mocks.processCheckoutJob).toHaveBeenCalledTimes(5);
   });
 });
