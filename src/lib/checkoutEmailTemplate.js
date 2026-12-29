@@ -1,6 +1,51 @@
 import { PAYMENT_METHOD_DISPLAY, SITE_NAME, SITE_DOMAIN, CURRENCY } from "@/lib/constants";
 import { escapeHtml, safeHttpUrl } from "@/lib/apiGuards";
 
+// ============================================
+// 🖼️ صور الإيميل عبر Cloudflare Image Transformations
+// ============================================
+//
+// صور الإيميل كانت بتتبعت بأحجامها الأصلية من media.windeg.com (WebP تحت
+// امتداد .jpg)، وجيميل بيعيد ترميزها من البروكسي بتاعه عند أول فتح، فالصورة
+// تبان مكسورة ثواني. الحل: رابط تحويل على نفس الهوست بيرجّع JPEG بعرض مناسب
+// للخانة، فالحجم أصغر والصيغة مفهومة لكل العملاء.
+//
+// القواعد:
+//   - مفيش تغيير للتصميم أو النصوص؛ الرابط بس.
+//   - أي رابط مش http(s) أو مش على نطاق windeg بيرجع زي ما هو.
+//   - رابط متحوّل قبل كده ما بيتحوّلش تاني.
+//   - **مفتاح تشغيل**: التحويلات لازم تكون مفعّلة على الزون الأول. لحد ما
+//     تتفتح، الدالة بترجّع الرابط الأصلي بالحرف (سلوك النهاردة)، فالنشر
+//     ما بيكسرش صور أي إيميل.
+export const EMAIL_IMAGE_TRANSFORM_FLAG = "EMAIL_IMAGE_TRANSFORMS";
+
+export function emailImageTransformsEnabled(env = process.env) {
+  return String(env?.[EMAIL_IMAGE_TRANSFORM_FLAG] || "").trim().toLowerCase() === "true";
+}
+
+const EMAIL_IMAGE_HOSTS = ["windeg.com", "media.windeg.com"];
+const EMAIL_IMAGE_MAX_WIDTH = 1600;
+
+export function emailImageUrl(url, width, { quality = 80, enabled = emailImageTransformsEnabled() } = {}) {
+  const raw = String(url ?? "").trim();
+  if (!raw || !enabled) return raw;
+  const w = Math.round(Number(width));
+  if (!Number.isFinite(w) || w <= 0) return raw;
+  const clamped = Math.min(w, EMAIL_IMAGE_MAX_WIDTH);
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return raw;
+  }
+  if (!/^https?:$/.test(parsed.protocol)) return raw;
+  const host = parsed.hostname.toLowerCase();
+  if (!EMAIL_IMAGE_HOSTS.includes(host)) return raw;
+  if (parsed.pathname.startsWith("/cdn-cgi/image/")) return raw;
+  const q = Math.min(Math.max(Math.round(Number(quality) || 80), 40), 95);
+  return `${parsed.origin}/cdn-cgi/image/width=${clamped},format=jpeg,quality=${q}${parsed.pathname}${parsed.search}`;
+}
+
 // Existing checkout email markup, shared unchanged with durable delivery.
 // Itemized money rows shared by both emails. total = subtotal - discount + shipping.
 // Every discount the server applied (offer, code, first order, subscriber) gets its own line.
@@ -91,7 +136,7 @@ export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, sign
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background: #fafafa; border-radius: 6px; border: 1px solid #f0f0f0; margin-bottom: 8px;">
         <tr>
           <td width="56" style="padding: 10px;">
-            <img src="${escapeHtml(safeHttpUrl(imgUrl))}" alt="${escapeHtml(title)}" width="52" height="52" style="width: 52px; height: 52px; object-fit: cover; border-radius: 4px; display: block; background: #efefef;" />
+            <img src="${escapeHtml(emailImageUrl(safeHttpUrl(imgUrl), 104))}" alt="${escapeHtml(title)}" width="52" height="52" style="width: 52px; height: 52px; object-fit: cover; border-radius: 4px; display: block; background: #efefef;" />
           </td>
           <td style="padding: 10px 6px; vertical-align: middle;">
             <span style="color: #111111; font-size: 12px; font-weight: bold; display: block; margin-bottom: 2px;">${escapeHtml(title)}</span>
@@ -200,13 +245,13 @@ export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, sign
       const meta = [item.selectedSize && `المقاس: ${item.selectedSize}`, item.selectedColor && `اللون: ${item.selectedColor}`].filter(Boolean).map(escapeHtml).join(' &nbsp;|&nbsp; ');
       const note = item.isOfferBenefit === true ? (item.isFree ? "هدية مجانية من العرض" : "خصم العرض") : item.isCustomerChoiceGiftSelection ? "اختيار ضمن العرض" : "";
       return `<tr>
-        <td width="64" style="padding: 8px 0; vertical-align: top;"><img src="${escapeHtml(imgUrl)}" alt="" width="56" height="56" style="width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid #e1e3e5; display: block; background: #f6f6f7;" /></td>
+        <td width="64" style="padding: 8px 0; vertical-align: top;"><img src="${escapeHtml(emailImageUrl(imgUrl, 112))}" alt="" width="56" height="56" style="width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid #e1e3e5; display: block; background: #f6f6f7;" /></td>
         <td style="padding: 8px 10px; vertical-align: top; font-size: 15px; color: #202223;">${escapeHtml(title)}<br><span style="font-size: 14px; color: #6d7175;">${price === 0 ? 'مجاني' : `${price} ${CURRENCY}`} × ${quantity}</span>${meta ? `<br><span style="font-size: 12px; color: #6d7175;">${meta}</span>` : ''}${note ? `<br><span style="font-size: 12px; color: #16835f;">${note}</span>` : ''}</td>
         <td style="padding: 8px 0; vertical-align: top; text-align: left; font-size: 15px; color: #202223; white-space: nowrap;">${price === 0 ? 'مجاني' : `${price * quantity} ${CURRENCY}`}</td>
       </tr>`;
     };
     const moneyRow = (label, value, color = '#202223') => `<tr><td style="${rowTd} color: ${color};">${label}</td><td style="${rowTd} color: ${color}; text-align: left;">${value}</td></tr>`;
-    const logoBlock = `<tr><td style="padding: 8px 28px 28px; text-align: center; border-top: 1px solid #e1e3e5;"><img src="https://${SITE_DOMAIN}/logo.png" alt="${escapeHtml(SITE_NAME)}" width="120" style="width: 120px; max-width: 50%; height: auto; display: inline-block; margin-top: 24px;" /></td></tr>`;
+    const logoBlock = `<tr><td style="padding: 8px 28px 28px; text-align: center; border-top: 1px solid #e1e3e5;"><img src="${emailImageUrl(`https://${SITE_DOMAIN}/logo.png`, 240)}" alt="${escapeHtml(SITE_NAME)}" width="120" style="width: 120px; max-width: 50%; height: auto; display: inline-block; margin-top: 24px;" /></td></tr>`;
     const detailsBlocks = `
           <tr><td style="padding: 0 28px;"><div style="border-top: 1px solid #e1e3e5;"></div></td></tr>
           <tr><td style="padding: 20px 28px 0; font-size: 15px; line-height: 1.7; color: #202223;">
@@ -283,8 +328,8 @@ export function buildCheckoutEmails({ paymentMethod, formData, orderNumber, sign
       return rows.join(''); };
     const gridCell = (inner, pad='0 5px') => `<td width="33%" valign="top" style="padding:${pad};text-align:center;box-sizing:border-box">${inner}</td>`;
     const topRows = rowsOf3(agg.map(i => gridCell(
-      `<img src="${imgOf(i)}" alt="${titleOf(i)}" width="100%" style="width:100%;border-radius:14px;display:block;border:1px solid #e8e8e8;box-sizing:border-box"><div style="font-size:11px;padding:7px 0">${titleOf(i)}</div>`)));
-    const itemRow = (i) => `<tr><td style="padding:12px 0;border-bottom:1px solid #f1ece2"><img src="${imgOf(i)}" alt="" width="52" style="border-radius:9px;display:block"></td><td style="padding:12px 10px;border-bottom:1px solid #f1ece2;font-size:13px;font-weight:bold">${titleOf(i)}<div style="font-size:11px;color:#8a8378;font-weight:normal">المقاس: ${escapeHtml(i.selectedSize || '-')} &nbsp;|&nbsp; اللون: ${escapeHtml(i.selectedColor || '-')} &nbsp;|&nbsp; الكمية: ${i.quantity}</div></td><td align="left" style="padding:12px 0;border-bottom:1px solid #f1ece2;font-size:13px;font-weight:bold;white-space:nowrap">${money((Number(i.price) || 0) * i.quantity)}</td></tr>`;
+      `<img src="${emailImageUrl(imgOf(i), 360)}" alt="${titleOf(i)}" width="100%" height="170" style="width:100%;height:auto;border-radius:14px;display:block;border:1px solid #e8e8e8;box-sizing:border-box"><div style="font-size:11px;padding:7px 0">${titleOf(i)}</div>`)));
+    const itemRow = (i) => `<tr><td style="padding:12px 0;border-bottom:1px solid #f1ece2"><img src="${emailImageUrl(imgOf(i), 104)}" alt="" width="52" height="52" style="border-radius:9px;display:block"></td><td style="padding:12px 10px;border-bottom:1px solid #f1ece2;font-size:13px;font-weight:bold">${titleOf(i)}<div style="font-size:11px;color:#8a8378;font-weight:normal">المقاس: ${escapeHtml(i.selectedSize || '-')} &nbsp;|&nbsp; اللون: ${escapeHtml(i.selectedColor || '-')} &nbsp;|&nbsp; الكمية: ${i.quantity}</div></td><td align="left" style="padding:12px 0;border-bottom:1px solid #f1ece2;font-size:13px;font-weight:bold;white-space:nowrap">${money((Number(i.price) || 0) * i.quantity)}</td></tr>`;
     const isCod = String(paymentMethod).toLowerCase().includes('cod');
     const totalsRows = `
 <tr><td style="padding:8px 0;text-align:right">المجموع الفرعي</td><td align="left">${money(breakdown.subtotal)}</td></tr>
@@ -295,16 +340,19 @@ ${breakdown.discountRows.map(r => `<tr><td style="padding:8px 0;text-align:right
     const heading = t => `<div style="font-size:14px;font-weight:bold;padding-bottom:10px;padding-right:2px;text-align:right">${t}</div>`;
     const recRows = rowsOf3((recommendations || []).slice(0, 6).map(p => {
       const handle = p.handle || p.slug || p.seo?.handle || p.id;
-      return gridCell(`<a href="https://${SITE_DOMAIN}/products/${encodeURIComponent(String(handle))}" style="text-decoration:none;color:#161513"><img src="${imgOf(p)}" alt="${titleOf(p)}" width="100%" style="width:100%;height:150px;object-fit:cover;border-radius:14px;display:block;border:1px solid #e8e8e8;box-sizing:border-box"><div style="font-size:11px;line-height:18px;height:18px;padding:7px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${titleOf(p)}</div><div style="background:#161513;color:#ffffff;border-radius:999px;font-size:10px;font-weight:bold;line-height:16px;height:16px;padding:7px 0">تسوق الآن</div></a>`, '6px 5px'); }));
+      return gridCell(`<a href="https://${SITE_DOMAIN}/products/${encodeURIComponent(String(handle))}" style="text-decoration:none;color:#161513"><img src="${emailImageUrl(imgOf(p), 300)}" alt="${titleOf(p)}" width="100%" height="150" style="width:100%;height:150px;object-fit:cover;border-radius:14px;display:block;border:1px solid #e8e8e8;box-sizing:border-box"><div style="font-size:11px;line-height:18px;height:18px;padding:7px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${titleOf(p)}</div><div style="background:#161513;color:#ffffff;border-radius:999px;font-size:10px;font-weight:bold;line-height:16px;height:16px;padding:7px 0">تسوق الآن</div></a>`, '6px 5px'); }));
     const steps = [['01','تم التأكيد',true],['02','قيد التجهيز'],['03','في الطريق'],['04','تم التسليم']]
       .map(([n,t,on]) => `<td width="25%" valign="top" style="border-top:2px solid ${on ? '#161513' : '#e5e0d5'};padding:7px 4px 0;font-size:10px;box-sizing:border-box;color:${on ? '#161513' : '#a49c8f'}"><b>${n}</b><br>${t}</td>`).join('');
-    const heroImg = escapeHtml(safeHttpUrl(heroImage)) || 'https://media.windeg.com/site-media/turtleneck-desktop-1920x700.jpg';
+    // الرابط الخام هنا (من غير escape): التحويل بيشتغل على الرابط الأصلي،
+    // والتهريب بيحصل مرة واحدة بعد التحويل — تهريب قبل التحويل بيخلّي
+    // & تتحوّل &amp; مرتين في الـquery string.
+    const heroImg = safeHttpUrl(heroImage) || 'https://media.windeg.com/site-media/turtleneck-desktop-1920x700.jpg';
     const customerHtmlContent = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"></head>
 <body dir="rtl" style="margin:0;background:#f2f2f2;font-family:Arial,Tahoma,sans-serif;color:#161513">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="ltr" style="width:100%;margin:0 auto;background:#f2f2f2"><tr><td align="center" style="padding:0 12px;text-align:center;background:#f2f2f2">
 <table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="width:100%;max-width:600px;margin:0 auto;background:#f2f2f2;box-sizing:border-box">
-<tr><td align="center" style="background:#f7f7f7;padding:22px 0 14px"><img src="https://${SITE_DOMAIN}/logo.png" alt="WIND Shopping" height="50" style="margin-bottom:10px"><div style="font-size:16px;font-weight:bold;letter-spacing:2px" dir="ltr">WIND Shopping</div></td></tr>
-${heroImg ? `<tr><td><img alt="" src="${heroImg}" width="100%" style="max-width:100%;width:100%;height:auto;display:block"></td></tr>` : ''}
+<tr><td align="center" style="background:#f7f7f7;padding:22px 0 14px"><img src="${emailImageUrl(`https://${SITE_DOMAIN}/logo.png`, 100)}" alt="WIND Shopping" width="100" height="50" style="margin-bottom:10px"><div style="font-size:16px;font-weight:bold;letter-spacing:2px" dir="ltr">WIND Shopping</div></td></tr>
+${heroImg ? `<tr><td><img alt="" src="${escapeHtml(emailImageUrl(heroImg, 1200))}" width="1200" height="437" style="max-width:100%;width:100%;height:auto;display:block"></td></tr>` : ''}
 <tr><td style="padding:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#ffffff;border-radius:24px;border:1px solid #ececec"><tr><td style="padding:20px">
 <table role="presentation" width="100%" dir="rtl"><tr><td><span style="display:inline-block;margin-right:-20px;border:1px solid #e3ded4;border-radius:999px;padding:5px 12px;font-size:10px;font-weight:bold">● تم تأكيد الطلب</span></td><td align="left"><span style="border:1px solid #e3ded4;border-radius:999px;padding:5px 12px;font-size:10px;font-weight:bold">طلب رقم ${escapeHtml(orderNumber)}</span></td></tr></table>
 <div style="font-size:34px;font-weight:bold;line-height:1.3;padding-top:16px;text-align:right">شكراً،<br><span style="color:#c9c9c9">${escapeHtml(formData.firstName || '')}.</span></div>
