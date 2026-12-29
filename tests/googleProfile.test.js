@@ -16,7 +16,7 @@ describe("ملف عميل جوجل", () => {
   it("يظهر في الأدمن من أول دخول، ولا يمسح بطاقة موجودة", async () => {
     const store = memory();
     await ensureGoogleCustomer({ ...session, name: "منى أحمد" }, { store });
-    expect(store.docs.get("Customers/m@x.com")).toMatchObject({ "First Name": "منى", "Total Orders": 0 });
+    expect(store.docs.get("Customers/m@x.com")).toMatchObject({ "First Name": "منى", signup_source: "google" });
     store.docs.get("Customers/m@x.com")["Total Orders"] = 3;
     await saveProfile(session, cleanProfile({ phone: "01000000000", address: "شارع" }), { store });
     expect(store.docs.get("Customers/m@x.com")).toMatchObject({ "Total Orders": 3, "First Name": "منى", Phone: "01000000000" });
