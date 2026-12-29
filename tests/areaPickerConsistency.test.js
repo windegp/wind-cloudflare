@@ -99,3 +99,27 @@ describe("التكلفة: مفيش نداء لكل ضغطة مفتاح", () => {
     expect(googleAccount).toContain('endpoint: "/api/bosta/area-search"');
   });
 });
+
+describe("وصولية حقل المدينة في عنوان الحساب", () => {
+  it("الحقل له اسم مقروء مش placeholder بس", () => {
+    const at = profileTab.indexOf('aria-label="المدينة / المنطقة"');
+    expect(at).toBeGreaterThan(-1);
+    // الاسم ظاهر للمستخدم كذلك
+    expect(profileTab).toContain("<span>المدينة / المنطقة</span>");
+  });
+
+  it("مفيش onChange مكرر بيتلغى بالـspread", () => {
+    const at = profileTab.indexOf('aria-label="المدينة / المنطقة"');
+    const block = profileTab.slice(at, at + 400);
+    expect(block).not.toContain("onChange={(event) => setDraft");
+    expect(block).toContain("{...addressSearch.inputProps}");
+  });
+
+  it("حالة الاختيار بتترجع عند فتح الشيت على صف تاني", () => {
+    expect(profileTab).toContain("addressSearch.resetPick();");
+    const at = profileTab.indexOf("function openAddressSheet");
+    expect(profileTab.slice(at, at + 300)).toContain("addressSearch.resetPick();");
+    expect(hook).toContain("const resetPick = useCallback(");
+    expect(hook).toContain("setCityFromPick(false);");
+  });
+});

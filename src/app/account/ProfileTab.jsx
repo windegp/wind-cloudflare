@@ -179,6 +179,8 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   }
 
   function openAddressSheet(row) {
+    // حالة "الاختيار" من فتحة سابقة ما تتسرّبش للصف الجديد.
+    addressSearch.resetPick();
     setDeleteId("");
     setEditingAddress(row || {});
     setDraft({
@@ -499,7 +501,7 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
             <div className="relative" ref={addressSearch.containerRef}>
               <input
                 value={draft.city || ""}
-                onChange={(event) => setDraft((c) => ({ ...c, city: event.target.value }))}
+                aria-label="المدينة / المنطقة"
                 placeholder="اكتب المنطقة أو اختار من القايمة"
                 className={`${FIELD} pl-12`}
                 {...addressSearch.inputProps}

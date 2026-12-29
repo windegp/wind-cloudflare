@@ -74,6 +74,13 @@ export function useCityGovernoratePicker({
     [city, cityFromPick, governorate, onCityChange, onGovernorateChange],
   );
 
+  // إعادة ضبط حالة "النص جه من اختيار": بتتنادى لما الشيت يتفتح على صف
+  // تاني، عشان حالة صف ما تتسرّبش لصف آخر.
+  const resetPick = useCallback(() => {
+    setCityFromPick(false);
+    setNote("");
+  }, []);
+
   // أي كتابة في الحقل: النص بقى نص العميل، والتنبيه يختفي.
   const inputProps = {
     ...areaSearch.inputProps,
@@ -90,6 +97,7 @@ export function useCityGovernoratePicker({
     confirmProps: areaSearch.confirmProps,
     panelProps: areaSearch.panelProps,
     changeGovernorate,
+    resetPick,
     note: note && !String(city || "").trim() ? note : "",
     clearNote: () => setNote(""),
   };
