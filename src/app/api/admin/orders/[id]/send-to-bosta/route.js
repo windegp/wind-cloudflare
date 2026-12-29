@@ -98,6 +98,11 @@ export async function POST(request, { params }) {
   const currentVersion = record.version;
 
   // ——— البوابات ———
+  // طلب تجريبي مايتحوّلش لشحنة حقيقية: بوسطة بتخصم فلوس وتحرّك بضاعة.
+  // الرفض صريح للمستخدم بدل تخطّي صامت.
+  if (order.isTest === true) {
+    return fail("order_is_test", 409, { message: "ده طلب تجريبي. وضع التجربة مايتبعتش لبوسطة — اقفله من إعدادات التجربة لو ده طلب حقيقي." });
+  }
   if (order.data_source !== "WIND_Web") {
     return fail("order_not_editable_source", 403);
   }
