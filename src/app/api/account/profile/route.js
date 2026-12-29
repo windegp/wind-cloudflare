@@ -49,29 +49,21 @@ export async function PUT(request) {
     ? { ...body, phone: session.phone }
     : { ...body, phone: typedPhone || body?.phone });
   if (!fields) return reply({ success: false, error: "invalid_fields" }, 400);
-  // الإضافات (العناوين وتفضيلات التسويق) بتتحفظ في مخزنها المستقل بعد نجاح
-  // حفظ الملف نفسه: ما بتتكتبش لو الحفظ فشل.
+  // الإضافات (العناوين وتفضيلات التسويق) بتتحفظ في مخزنها المستقل، وبتتكتب
+  // **قبل** الملف: العنوان الافتراضي بينعكس على حقول الملف (مرآة)، فلو
+  // الإضافات فشلت ما ينفعش تكون المرآة اتحركت والعميل اتقاله العنوان ما اتحفظش.
   const hasAddresses = Array.isArray(body?.addresses);
   const nextAddresses = hasAddresses ? cleanAddressList(body.addresses) : null;
-  // العنوان الافتراضي في دفتر العناوين بينعكس على حقول الملف في نفس الكتابة،
-  // عشان الشيك آوت يلاقيه في القراءة الوحيدة اللي بيعملها (مافيش قراءة زيادة).
-  // الصف الافتراضي هو isDefault، وإلا أول صف. القيم الفاضية ما بتكتبش فوق
-  // قيمة موجودة، ومسح الافتراضي بيسيب آخر قيمة معروفة.
+  const hasMarketing = body?.marketing !== undefined;
+  // المرآة: الصف الافتراضي (isDefault، وإلا أول صف) بيتنسخ على حقول الملف في
+  // نفس الكتابة، عشان الشيك آوت يلاقيه في القراءة الوحيدة اللي بيعملها.
+  // القيم الفاضية ما بتكتبش فوق قيمة موجودة، ومسح الافتراضي بيسيب آخر قيمة.
   const fieldsToSave = nextAddresses
     ? cleanProfile(mergeDefaultAddressIntoProfile(fields, nextAddresses))
     : fields;
   if (!fieldsToSave) return reply({ success: false, error: "invalid_fields" }, 400);
-  const hasMarketing = body?.marketing !== undefined;
   try {
-    // حساب بكلمة مرور: الملف على سجل الحساب، مش على ملف الرقم/جوجل.
-    if (session.method === "email") {
-      // نفس مستند الملف اللي صفحة الحساب بتقرأه لجلسات البريد.
-      await saveAccountProfile({ accountId: session.email, phone: session.phone || "", fields: fieldsToSave });
-    } else if (session.method === "password") {
-      await saveAccountProfile({ accountId: session.accountId, phone: session.phone, fields: fieldsToSave });
-    } else {
-      await saveProfile(session, fieldsToSave);
-    }
+    // 1) الإضافات أولًا. فشلها = مفيش أي كتابة على الملف، والرد 503.
     let extras = null;
     if (hasAddresses || hasMarketing) {
       const current = await readProfileExtras(session);
@@ -80,6 +72,16 @@ export async function PUT(request) {
         marketing: hasMarketing ? cleanMarketing(body.marketing) : current.marketing,
       });
       if (!extras.ok) return reply({ success: false, error: "not_saved" }, 503);
+    }
+    // 2) الملف بعد نجاح الإضافات، بمرآة العنوان الافتراضي.
+    // حساب بكلمة مرور: الملف على سجل الحساب، مش على ملف الرقم/جوجل.
+    if (session.method === "email") {
+      // نفس مستند الملف اللي صفحة الحساب بتقرأه لجلسات البريد.
+      await saveAccountProfile({ accountId: session.email, phone: session.phone || "", fields: fieldsToSave });
+    } else if (session.method === "password") {
+      await saveAccountProfile({ accountId: session.accountId, phone: session.phone, fields: fieldsToSave });
+    } else {
+      await saveProfile(session, fieldsToSave);
     }
     return reply({ success: true, ...(extras ? { addresses: extras.addresses, marketing: extras.marketing } : {}) });
   } catch (error) {
