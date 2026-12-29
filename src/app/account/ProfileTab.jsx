@@ -18,6 +18,7 @@
 //   • تفضيلات التسويق المتاحة فعلاً في البيانات هي رسائل واتساب (حقل offers).
 
 import React, { useEffect, useState } from "react";
+import { headerPhoneAfterSave, headerPhoneInitial, phoneLocal, phoneStored } from "@/app/account/headerPhone";
 import Icon from "./icons";
 import { addressLine as lineOf, cleanAddressList, defaultAddress, removeAddress, setDefaultAddress, upsertAddress } from "@/lib/accountAddresses";
 import LogoutButton from "@/components/account/LogoutButton";
@@ -36,18 +37,6 @@ const MARKETING_ROWS = [
   { key: "email", label: "عروض البريد الإلكتروني", icon: "mail" },
   { key: "whatsapp", label: "عروض واتساب", icon: "phone" },
 ];
-
-/** رقم محلي من أي كتابة: +20 / 0020 / 0 في الأول بتتشال. */
-export function phoneLocal(value) {
-  const digits = String(value || "").replace(/\D/g, "");
-  return digits.replace(/^(0020|20|0)/, "").slice(0, 10);
-}
-
-/** الرقم بالشكل المحفوظ في الموقع (٠١…)، أو فراغ لو مش عشرة أرقام. */
-export function phoneStored(local) {
-  const digits = String(local || "").replace(/\D/g, "");
-  return digits.length === 10 ? `0${digits}` : "";
-}
 
 /** «YYYY-MM-DD» من ثلاث قوائم، أو فراغ لو أي جزء ناقص. */
 export function joinBirthdate(year, month, day) {
@@ -106,7 +95,7 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   const [busy, setBusy] = useState(false);
   // رقم الرأس: كان بياخد الـprop من السيرفر، فبعد الحفظ يفضل القديم لحد
   // إعادة تحميل الصفحة. بقى حالة محلية بتتحدث بعد نجاح الحفظ، بلا قراءة تانية.
-  const [shownPhone, setShownPhone] = useState(String(phone || ""));
+  const [shownPhone, setShownPhone] = useState(headerPhoneInitial(phone));
   const [message, setMessage] = useState({ kind: "", text: "" });
 
   const birth = splitBirthdate(profile.birthdate);
@@ -124,8 +113,7 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
       if (!response.ok || !body?.success) throw new Error("failed");
       setProfile((current) => ({ ...current, ...fields }));
       if (fields && Object.hasOwn(fields, "phone")) {
-        const saved = phoneStored(fields.phone);
-        if (saved) setShownPhone(saved);
+        setShownPhone(headerPhoneAfterSave(phone, fields.phone));
       }
       setSheet("");
       setMessage({ kind: "ok", text: "تم الحفظ." });

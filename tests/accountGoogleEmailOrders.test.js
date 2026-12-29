@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { emailOrderRows } from "@/lib/accountOrders";
+import { headerPhoneAfterSave } from "@/app/account/headerPhone";
 
 function storeWith(rows) {
   return { query: vi.fn(async () => rows), get: vi.fn(async () => null) };
@@ -75,13 +76,31 @@ describe("رقم الهاتف في رأس الملف الشخصي", () => {
   const tab = readFileSync(new URL("../src/app/account/ProfileTab.jsx", import.meta.url), "utf8");
 
   it("الرأس بيعرض الحالة المحلية مش الـprop", () => {
-    expect(tab).toContain("const [shownPhone, setShownPhone] = useState(String(phone || \"\"));");
+    expect(tab).toContain("useState(headerPhoneInitial(phone))");
     expect(tab).toContain("{shownPhone ? (");
-    expect(tab).not.toContain("{phone ? (\n          <div className=\"mt-2 flex items-center gap-2 text-[14px]\">");
+    expect(tab).toContain('<span dir="ltr" className="inline-block">{shownPhone}</span>');
   });
 
-  it("الحفظ الناجح بيحدّث الرقم المعروض فورًا", () => {
+  it("الحفظ الناجح بيحدّث الرقم المعروض فورًا، بلا قراءة تانية", () => {
     expect(tab).toContain('if (fields && Object.hasOwn(fields, "phone")) {');
-    expect(tab).toContain("if (saved) setShownPhone(saved);");
+    expect(tab).toContain("setShownPhone(headerPhoneAfterSave(phone, fields.phone));");
+    expect(tab).not.toContain("fetch(\"/api/account\"");
+  });
+});
+
+describe("headerPhoneAfterSave", () => {
+  it("جلسة غير معتَّمة: الرقم المحفوظ يظهر زي ما هو", () => {
+    expect(headerPhoneAfterSave("01012345678", "01098765432")).toBe("01098765432");
+  });
+
+  it("جلسة معتَّمة: الحفظ ما بيكشفش الرقم", () => {
+    const shown = headerPhoneAfterSave("••••••••678", "01098765432");
+    expect(shown).not.toContain("01098765432");
+    expect(shown.endsWith("432")).toBe(true);
+    expect(shown).toContain("•");
+  });
+
+  it("رقم غير صالح ما يمسحش المعروض", () => {
+    expect(headerPhoneAfterSave("01012345678", "123")).toBe("01012345678");
   });
 });
