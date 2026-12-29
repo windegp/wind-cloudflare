@@ -341,6 +341,42 @@ export default function CustomersPage() {
     }
   };
 
+  // 🧾 تعبئة مستندات العملاء الناقصة (مالك فقط): معاينة أولًا، وبعدها تأكيد.
+  const [backfill, setBackfill] = useState({ stage: 'idle', plan: null, busy: false, result: null });
+
+  const openBackfillPreview = async () => {
+    setBackfill({ stage: 'loading', plan: null, busy: true, result: null });
+    try {
+      const res = await adminFetch('/api/admin/customers/accounts-backfill');
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) throw new Error(body?.error || 'preview_failed');
+      setBackfill({ stage: 'preview', plan: body, busy: false, result: null });
+    } catch (error) {
+      console.error('WIND Error: customers backfill preview failed', error);
+      setBackfill({ stage: 'idle', plan: null, busy: false, result: null });
+      showToast('تعذّر حساب عدد الحسابات الناقصة، حاول مرة أخرى', 'error');
+    }
+  };
+
+  const confirmBackfill = async () => {
+    setBackfill((prev) => ({ ...prev, busy: true }));
+    try {
+      const res = await adminFetch('/api/admin/customers/accounts-backfill', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'BACKFILL_CUSTOMERS' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.success) throw new Error(body?.error || 'apply_failed');
+      setBackfill({ stage: 'done', plan: null, busy: false, result: body });
+      showToast(`تم إنشاء ${body.created} مستند عميل.`, 'success');
+    } catch (error) {
+      console.error('WIND Error: customers backfill apply failed', error);
+      setBackfill((prev) => ({ ...prev, busy: false }));
+      showToast('تعذّر إنشاء مستندات العملاء، حاول مرة أخرى', 'error');
+    }
+  };
+
   const handleDeleteSelected = async () => {
     if (activeSegment === 'Email_Subscriber') return handleDeleteSubscribers();
     // بلا اختيار: رسالة في الصفحة، وبلا أي نداء للسيرفر (كان بيروح وياخد
@@ -622,6 +658,9 @@ export default function CustomersPage() {
               {isExporting ? <span className="animate-spin h-4 w-4 border-2 border-gray-700 border-t-transparent rounded-full"></span> : <Download size={16} />}
               {isExporting ? 'جاري السحب...' : 'تصدير'}
             </button>
+            <button onClick={openBackfillPreview} className="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm hover:bg-gray-50 transition-all">
+              تعبئة مستندات العملاء
+            </button>
             {/* زر تحميل المزيد يعتمد الآن على isLoadingMore */}
             {(hasMore && (activeTab === 'wind' || isArchiveVisible)) && (
               <button onClick={loadMoreCustomers} disabled={isLoadingMore} className="bg-[#008060] text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm hover:bg-[#006e52] transition-all disabled:opacity-50">
@@ -885,6 +924,62 @@ export default function CustomersPage() {
                   {isDeleting ? <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full"></span> : 'نعم، احذف نهائياً'}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {backfill.stage !== 'idle' && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl p-6 max-w-2xl w-full shadow-2xl relative max-h-[85vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label="تعبئة مستندات العملاء الناقصة">
+              <button onClick={() => setBackfill({ stage: 'idle', plan: null, busy: false, result: null })} className="absolute top-4 left-4 p-2 bg-gray-50 hover:bg-gray-100 rounded-full text-gray-500" aria-label="إغلاق"><X size={16} /></button>
+              <h3 className="text-xl font-bold mb-2">تعبئة مستندات العملاء الناقصة</h3>
+
+              {backfill.stage === 'loading' && (
+                <p className="text-sm text-gray-500 py-6 text-center">جارٍ حساب عدد الحسابات التي لا مستند لها…</p>
+              )}
+
+              {backfill.stage === 'preview' && backfill.plan && (
+                <>
+                  <p className="text-sm text-gray-600 leading-7">
+                    عدد الحسابات التي لا مستند عميل لها: <b className="text-[#202223]">{backfill.plan.missingCount}</b>.
+                    {" "}حسابات لها مستند وينقصها حقول فاضية: <b className="text-[#202223]">{backfill.plan.fillCount}</b> (لن تُلمس).
+                  </p>
+                  <p className="mt-1 text-[12px] text-gray-500">
+                    المعاينة لا تكتب شيئًا. لن يُنشأ أي مستند قبل ضغط «تأكيد التعبئة».
+                  </p>
+                  {backfill.plan.willCreate?.length > 0 && (
+                    <ul className="mt-4 divide-y divide-gray-100 border border-gray-100 rounded-xl max-h-72 overflow-y-auto text-[13px]">
+                      {backfill.plan.willCreate.map((item) => (
+                        <li key={item.key} className="p-3">
+                          <div className="font-bold text-[#202223]" dir="ltr">{item.key}</div>
+                          {item.phone ? <div className="text-gray-500" dir="ltr">{item.phone}</div> : null}
+                          <div className="mt-1 text-[11px] text-gray-400">{Object.keys(item.fields || {}).join(" · ")}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-5 flex gap-3">
+                    <button onClick={() => setBackfill({ stage: 'idle', plan: null, busy: false, result: null })} className="flex-1 py-3 bg-gray-100 text-gray-800 font-bold rounded-xl">إلغاء</button>
+                    <button
+                      onClick={confirmBackfill}
+                      disabled={backfill.busy || !(backfill.plan.missingCount > 0)}
+                      className="flex-1 py-3 bg-[#008060] text-white font-bold rounded-xl disabled:opacity-50"
+                    >
+                      {backfill.busy ? 'جارٍ الإنشاء…' : `تأكيد التعبئة (${backfill.plan.missingCount})`}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {backfill.stage === 'done' && backfill.result && (
+                <>
+                  <p className="text-sm text-gray-600 leading-7">
+                    تم إنشاء <b>{backfill.result.created}</b> مستند عميل.
+                    {backfill.result.failed?.length ? ` وتعذّر ${backfill.result.failed.length}.` : ""}
+                  </p>
+                  <button onClick={() => setBackfill({ stage: 'idle', plan: null, busy: false, result: null })} className="mt-5 w-full py-3 bg-gray-100 text-gray-800 font-bold rounded-xl">إغلاق</button>
+                </>
+              )}
             </div>
           </div>
         )}

@@ -24,7 +24,7 @@ vi.mock("@/lib/firestoreAdmin", () => ({ firestoreAdminGet: mocks.firestoreAdmin
 
 import { GET as ordersGET } from "@/app/api/admin/orders/route";
 import { GET as orderGET } from "@/app/api/admin/orders/[id]/route";
-import { deriveOrderTotals } from "@/lib/orderTotals";
+import { deriveOrderTotals, resetOrderTotalsMemo } from "@/lib/orderTotals";
 import { bulkDeleteOrders } from "@/lib/adminWrites";
 
 const AUTH = { ok: true, uid: "owner-1", role: "owner", status: 200 };
@@ -124,6 +124,7 @@ function pagingStore(docs) {
 }
 
 describe("إجمالي الطلبات المحسوب من المستندات", () => {
+  beforeEach(() => { resetOrderTotalsMemo(); });
   it("بيستثني المسودة والمحذوف والتجريبي والمعلّق، ويجمع الإجمالي", async () => {
     const store = pagingStore([
       { id: real.id, data: real.data },
@@ -151,12 +152,14 @@ describe("إجمالي الطلبات المحسوب من المستندات", (
 
     // حذف فردي = نفس مسار bulk-delete بمعرّف واحد.
     await bulkDeleteOrders({ store, ids: [real.id] });
+    resetOrderTotalsMemo();
     const afterSingle = await deriveOrderTotals({ store });
     expect(afterSingle.orders).toBe(1);
     expect(afterSingle.sales).toBe(550);
 
     // حذف جماعي.
     await bulkDeleteOrders({ store, ids: ["WIND-D-2"] });
+    resetOrderTotalsMemo();
     const afterBulk = await deriveOrderTotals({ store });
     expect(afterBulk.orders).toBe(0);
     expect(afterBulk.sales).toBe(0);

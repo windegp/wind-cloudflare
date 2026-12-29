@@ -274,6 +274,8 @@ export async function GET(request) {
     // العدّاد المخزَّن للمقارنة فقط — الإجمالي المعروض مش تابع له.
     let storedOrdersCounter = null;
     let counterDrift = null;
+    let ordersSource = "counter";
+    let ordersScan = null;
 
     if (period === 'all') {
       // ALL: الزوّار والعملاء من العدّادات، والطلبات من المستندات.
@@ -284,10 +286,21 @@ export async function GET(request) {
       visitorsForPeriod = totalVisitors;
       customersForPeriod = totalCustomersCount;
       const derived = await deriveOrderTotals({ store: serverOrderStore });
-      orderStats.orders = derived.orders;
-      orderStats.sales = derived.sales;
+      // لو الفحص وصل للسقف، الرقم المحسوب ناقص: بنرجع للعدّاد المخزَّن
+      // بدل ما نعرض رقمًا أقل من الحقيقة، وبنقول المصدر للمالك.
+      if (derived.complete) {
+        orderStats.orders = derived.orders;
+        orderStats.sales = derived.sales;
+        ordersSource = "documents";
+        counterDrift = totalOrders - derived.orders;
+      } else {
+        orderStats.orders = totalOrders;
+        orderStats.sales = totalSales;
+        ordersSource = "counter";
+        counterDrift = null;
+      }
       storedOrdersCounter = totalOrders;
-      counterDrift = totalOrders - derived.orders;
+      ordersScan = { reads: derived.reads, pages: derived.scannedPages, cached: derived.cached === true };
       orderStats.completed = derived.orders;
       periodDays = Math.max(
         1,
@@ -407,6 +420,8 @@ export async function GET(request) {
         // العدّاد المخزَّن وفرقه عن المحسوب — للتشخيص، مش للعرض.
         storedOrdersCounter,
         counterDrift,
+        ordersSource,
+        ordersScan,
         completedOrders: orderStats.completed,
         sales: parseFloat(orderStats.sales.toFixed(2)),
         conversionRate,
