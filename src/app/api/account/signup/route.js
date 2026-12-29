@@ -20,7 +20,7 @@ import { sendVerificationEmail } from "@/lib/accountMail";
 import { writeSession } from "@/lib/otpStore";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 import { cleanProfile } from "@/lib/googleProfile";
-import { ensureCustomerDocument } from "@/lib/customerAccount";
+import { registerNewCustomer } from "@/lib/newCustomerRegistration";
 
 export const dynamic = "force-dynamic";
 const HEADERS = { "Cache-Control": "no-store, private" };
@@ -63,7 +63,7 @@ export async function POST(request) {
   // مستند العميل اللي قائمة الأدمن بتقرأه: نفس شكل الشيك أوت، بلا عدّادات،
   // وidempotent. فشله ما بيفشّلش التسجيل — لكن بيتسجّل عشان يبان.
   try {
-    await ensureCustomerDocument({ email, phone, profile: profileFields || {} });
+    await registerNewCustomer({ email, phone, profile: profileFields || {}, source: body?.source || "password_signup" });
   } catch (error) {
     console.error(JSON.stringify({ event: "account_signup", code: "CUSTOMER_DOCUMENT_FAILED", detail: error?.code || "UNEXPECTED" }));
   }

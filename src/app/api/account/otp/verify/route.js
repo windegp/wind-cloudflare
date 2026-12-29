@@ -19,6 +19,7 @@ import { readOtpRecord, incrementOtpAttempts, deleteOtpRecord } from "@/lib/otpS
 import { writeSession } from "@/lib/otpStore";
 import { attemptsRemaining, isLockedOut, OTP_LIMITS } from "@/lib/otpLimits";
 import { stampAccountLogin } from "@/lib/customerAccount";
+import { registerNewCustomer } from "@/lib/newCustomerRegistration";
 import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import { bindVerifiedIdentity, identityEmail } from "@/lib/accountIdentity";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
@@ -131,6 +132,16 @@ export async function POST(request) {
     await bindVerifiedIdentity({ phone, email, now });
   } catch (_) {
     console.error(JSON.stringify({ event: "account_otp", code: "IDENTITY_BIND_FAILED" }));
+  }
+
+  // بريد معروف مع الرقم: مستند العميل يتنشئ فورًا بمصدر رمز الهاتف.
+  // بلا بريد لا ننشئ مستندًا بمفتاح الهاتف حتى لا يتكرر العميل لاحقًا.
+  if (email) {
+    try {
+      await registerNewCustomer({ email, phone, source: body?.source || "phone_otp", now });
+    } catch (_) {
+      console.error(JSON.stringify({ event: "account_otp", code: "CUSTOMER_DOCUMENT_FAILED" }));
+    }
   }
 
   // ختم تاريخ إنشاء الحساب عند أول دخول ناجح — لا يفشل الدخول إن فشل الختم.

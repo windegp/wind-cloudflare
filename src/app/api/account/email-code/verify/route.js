@@ -20,6 +20,7 @@ import { attemptsRemaining } from "@/lib/emailCodeLimits";
 import { timingSafeEqual } from "@/lib/otp";
 import { writeSession } from "@/lib/otpStore";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
+import { registerNewCustomer } from "@/lib/newCustomerRegistration";
 
 export const dynamic = "force-dynamic";
 
@@ -111,6 +112,14 @@ export async function POST(request) {
 
   const cookie = await sessionCookieHeader({ sessionId, secret: process.env.ACCOUNT_SESSION_SECRET });
   if (!cookie) return fail("session_not_configured", 503);
+
+  // أول تحقق ناجح = عميل يظهر في الأدمن فورًا، قبل أي طلب، مع مصدره.
+  // فشل الإنشاء/الإشعار لا يفشل الدخول، لكنه يتسجل.
+  try {
+    await registerNewCustomer({ email, source: body?.source || "account_page", now });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "account_email_code", code: "CUSTOMER_DOCUMENT_FAILED", detail: error?.code || "UNEXPECTED" }));
+  }
 
   console.error(JSON.stringify({ event: "account_email_code", code: "VERIFIED" }));
 

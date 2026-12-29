@@ -35,6 +35,8 @@ export async function applyCheckoutCustomerEffects({ order }, { store = serverOr
         "Default Address Address1": c.address || "", "Default Address City": c.city || "", "Default Address Province": c.governorate || "",
         "Total Orders": orders + 1, "Total Spent": spent + total,
         Last_Order_Status: order.status === "paid" ? "Paid" : "New", segments: [segment], status: segment, last_active: now(), data_source: "WIND_Web",
+        // المصدر الأول يثبت: طلب الشراء مصدر فقط إن لم يكن للعميل مصدر سابق.
+        signup_source: customer?.data?.signup_source || "checkout_order",
       } },
       { collection: "settings", id: "siteSettings", version: settings.version, merge: true, data: { counters: {
         ...counters, orders: number(counters.orders) + 1, sales: number(counters.sales) + total,
@@ -51,7 +53,7 @@ export async function applyCheckoutCustomerEffects({ order }, { store = serverOr
         ...(promo.usageType === "once_per_customer" ? { usedBy: [...new Set([...usedBy, customerId])] } : {}),
       } });
     }
-    try { await store.commit(writes); return { replay: false }; }
+    try { await store.commit(writes); return { replay: false, createdCustomer: !customer }; }
     catch (error) {
       if (await store.get(CUSTOMER_EFFECTS, id)) return { replay: true };
       if (error.code !== "ORDER_WRITE_CONFLICT") throw error;

@@ -579,6 +579,7 @@ export default function SubscriberGamePopup() {
         // مسجل سابقاً بنفس الإيميل أو التليفون: لا خصم ثانٍ،
         // وتظهر نتيجته الأولى فقط، وتُحفظ علامة الجهاز فلا تظهر اللعبة مجدداً.
         if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
+        try { sessionStorage.setItem("wind_signup_source", "subscriber_game"); } catch (_) {}
         persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email.toLowerCase().trim() });
         ownSubscribeRef.current = true;
         setDone(true);
@@ -592,7 +593,8 @@ export default function SubscriberGamePopup() {
       } catch (_) {}
       // النسبة المعروضة تأتي من نتيجة السيرفر نفسها اللي تُحفظ للمشترك.
       if (body.gameScore !== null && body.gameScore !== undefined && Number.isFinite(Number(body.gameScore))) setRevealScore(Number(body.gameScore));
-      persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email.toLowerCase().trim() });
+      try { sessionStorage.setItem("wind_signup_source", "subscriber_game"); } catch (_) {}
+        persist({ subscribed: true, subscribedAt: Date.now(), subscribedEmail: email.toLowerCase().trim() });
       ownSubscribeRef.current = true;
       window.dispatchEvent(new Event("wind:subscribed"));
       setDone(true);

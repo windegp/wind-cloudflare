@@ -15,6 +15,7 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { digitsOnly } from "@/lib/otp";
 import { parseOrderTime } from "@/lib/accountOrders";
+import { normalizeCustomerSource } from "@/lib/customerSource";
 
 export const CUSTOMERS_COLLECTION = "Customers";
 
@@ -111,7 +112,7 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
  *   - لو المستند موجود: بيكمّل الحقول الفاضية بس، وبلا أي مسّ لبيانات الطلبات.
  *   - idempotent: التسجيل المتكرر ما بيعملش مستند تاني ولا بيصفّر حاجة.
  */
-export async function ensureCustomerDocument({ email, phone = "", profile = {}, now = Date.now(), store = serverOrderStore } = {}) {
+export async function ensureCustomerDocument({ email, phone = "", profile = {}, source, now = Date.now(), store = serverOrderStore } = {}) {
   const id = emailKey(email);
   if (!id) return { ok: false, reason: "invalid_email" };
   const iso = new Date(now).toISOString();
@@ -136,6 +137,10 @@ export async function ensureCustomerDocument({ email, phone = "", profile = {}, 
     }
     if (normalizedPhone && !String(data.Phone || "").trim()) fill.Phone = normalizedPhone;
     if (!String(data.accountEmail || "").trim()) fill.accountEmail = id;
+    // المصدر الأول يثبت ولا يُستبدل: يُملأ فقط إن غاب عن مستند قديم.
+    if (source && !String(data.signup_source || "").trim()) {
+      fill.signup_source = normalizeCustomerSource(source);
+    }
     if (!Object.keys(fill).length) return { ok: true, id, created: false };
     await store.commit([{ collection: CUSTOMERS_COLLECTION, id, version: existing.version, merge: true, data: fill }]);
     return { ok: true, id, created: false };
@@ -146,6 +151,7 @@ export async function ensureCustomerDocument({ email, phone = "", profile = {}, 
     Email: id,
     ...(normalizedPhone ? { Phone: normalizedPhone } : {}),
     data_source: "WIND_Web",
+    signup_source: normalizeCustomerSource(source),
     // نفس حقول الحساب اللي بيكتبها `attachAccountFields`.
     accountCreatedAt: iso,
     accountPhone: normalizedPhone,

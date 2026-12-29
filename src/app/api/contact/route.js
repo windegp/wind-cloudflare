@@ -171,10 +171,17 @@ export async function POST(request) {
       // كل مشترك (لعبة/فوتر/بوب أب) يظهر في «المشتركين» بقائمة عملاء
       // الأدمن (Customers) بالإيميل والتليفون، بدمج لا يمس عدّادات
       // الطلبات أو الشرائح الموجودة.
-      await firestoreAdminSet("Customers", result.data.phone || result.data.email, {
+      const customerDocId = result.data.phone || result.data.email;
+      const existingCustomer = parseFirestoreDocDeep(
+        await firestoreAdminGet("Customers", customerDocId).catch(() => null)
+      );
+      await firestoreAdminSet("Customers", customerDocId, {
         Email: result.data.email,
         ...(result.data.phone ? { Phone: result.data.phone } : {}),
         data_source: "WIND_Web",
+        // مصدر العميل الأول يثبت ولا يُستبدل باشتراك لاحق من مكان آخر.
+        signup_source: existingCustomer?.signup_source
+          || (isGame ? "subscriber_game" : "footer_banner"),
         subscriber_source: keepExisting ? existing.source || "footer" : result.data.source || "footer",
         ...(isGame && !keepExisting ? { gameScore } : {}),
         last_active: new Date().toISOString(),

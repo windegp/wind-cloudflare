@@ -88,7 +88,7 @@ function Newsletter() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "subscribe", email, website: honey }),
+        body: JSON.stringify({ type: "subscribe", email, website: honey, source: "footer_banner" }),
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
@@ -98,6 +98,7 @@ function Newsletter() {
           fbTrack("Lead", { email, content_name: "newsletter" });
           ttTrack("SubmitForm", { email, content_name: "newsletter" });
         } catch (_) {}
+        try { sessionStorage.setItem("wind_signup_source", "footer_banner"); } catch (_) {}
         window.dispatchEvent(new CustomEvent("wind:subscribed", { detail: { email } }));
         setStatus("sent");
         setEmail("");

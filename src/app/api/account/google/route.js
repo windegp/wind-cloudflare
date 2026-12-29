@@ -6,6 +6,8 @@ import { getClientIP } from "@/lib/rateLimit";
 import { verifyGoogleIdToken } from "@/lib/googleIdToken";
 import { writeSession } from "@/lib/otpStore";
 import { ensureGoogleCustomer } from "@/lib/googleProfile";
+import { sendNewCustomerAdminEmail } from "@/lib/accountMail";
+import { normalizeCustomerSource } from "@/lib/customerSource";
 import { newSessionId, sessionCookieHeader, SESSION_TTL_MS } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +37,13 @@ export async function POST(request) {
     const cookie = stored && await sessionCookieHeader({ sessionId, secret });
     if (!cookie) return reply({ success: false, error: "session_failed" }, 503);
     // يظهر في الأدمن من أول دخول. فشل الإنشاء لا يمنع الدخول.
-    try { await ensureGoogleCustomer(profile); }
+    try {
+      const source = normalizeCustomerSource(body?.source, "google");
+      const ensured = await ensureGoogleCustomer(profile, { source });
+      if (ensured?.created) {
+        await sendNewCustomerAdminEmail({ name: profile.name, email: profile.email, source }).catch(() => null);
+      }
+    }
     catch (_) { console.error(JSON.stringify({ event: "account_google", code: "CUSTOMER_NOT_SAVED" })); }
     return reply({ success: true }, 200, cookie);
   } catch {

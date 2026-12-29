@@ -12,6 +12,7 @@ import { accountCreatedAtDisplay } from "@/lib/accountCreatedAtDisplay";
 import { confirmMatchesIdentifier } from "@/lib/customerDeleteConfirm";
 // توجيه الحذف: اختيار واحد = مسار المستند الواحد، واتنين+ = الحذف العام.
 import { deleteModeForSelection, singleDeleteRequest, singleDeleteTarget } from "@/lib/adminCustomerDeleteFlow";
+import { CUSTOMER_SOURCE_OPTIONS, customerSourceLabel, effectiveCustomerSource } from "@/lib/customerSource";
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,7 @@ export default function CustomersPage() {
   const router = useRouter();
 
   const [activeSegment, setActiveSegment] = useState('all');
+  const [sourceFilter, setSourceFilter] = useState('all');
   const [activeTab, setActiveTab] = useState('wind'); 
   const [search, setSearch] = useState("");
   
@@ -248,6 +250,10 @@ export default function CustomersPage() {
       result = result.filter(c => c.segments && c.segments.includes(activeSegment));
     }
 
+    if (sourceFilter !== 'all') {
+      result = result.filter(c => effectiveCustomerSource(c) === sourceFilter);
+    }
+
     if (search) {
       result = result.filter(c => 
         (c.Email||'').toLowerCase().includes(search.toLowerCase()) || 
@@ -263,7 +269,7 @@ export default function CustomersPage() {
     });
 
     return result;
-  }, [allRawCustomers, activeSegment, search]);
+  }, [allRawCustomers, activeSegment, sourceFilter, search]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -724,6 +730,17 @@ export default function CustomersPage() {
                     <input type="text" placeholder="ابحث بالاسم أو الإيميل..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full pr-12 pl-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:border-[#008060] transition-all" />
                   </div>
                   <div className="flex items-center gap-2">
+                    <select
+                      value={sourceFilter}
+                      onChange={(e) => setSourceFilter(e.target.value)}
+                      aria-label="تصفية العملاء حسب المصدر"
+                      className="px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-600 outline-none focus:border-[#008060]"
+                    >
+                      <option value="all">كل المصادر</option>
+                      {CUSTOMER_SOURCE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
                     {activeSegment === 'Email_Subscriber' && (
                       <>
                         <input type="email" placeholder="حذف اشتراك بالإيميل..." value={orphanEmail} onChange={(e) => setOrphanEmail(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handlePurgeOrphan(); }} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-red-400" dir="ltr" />
@@ -797,6 +814,11 @@ export default function CustomersPage() {
                                 {c['First Name']} {c['Last Name']}
                               </p>
                               {c.data_source === 'WIND_Web' && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[12px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
+                              {effectiveCustomerSource(c) && (
+                                <span className="inline-block mt-1 mr-1 bg-gray-100 text-gray-600 text-[12px] px-1.5 py-0.5 rounded font-bold">
+                                  المصدر: {customerSourceLabel(effectiveCustomerSource(c))}
+                                </span>
+                              )}
                             </td>
                             <td className="px-6 py-4">
                               <p className="text-[12px] font-bold text-gray-600 mb-1">{c.Email || 'بدون إيميل'}</p>
