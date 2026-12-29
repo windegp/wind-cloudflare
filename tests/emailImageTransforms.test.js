@@ -12,9 +12,12 @@ describe("emailImageUrl", () => {
       .toBe("https://media.windeg.com/cdn-cgi/image/width=104,format=jpeg,quality=80/products/a.jpg");
   });
 
-  it("بيشتغل على لوجو الموقع على windeg.com كذلك", () => {
-    expect(emailImageUrl("https://windeg.com/logo.png", 240, ON))
-      .toBe("https://windeg.com/cdn-cgi/image/width=240,format=jpeg,quality=80/logo.png");
+  it("اللوجو ما بيتحوّلش أبدًا (الشفافية تفضل)", () => {
+    expect(emailImageUrl("https://windeg.com/logo.png", 240, ON)).toBe("https://windeg.com/logo.png");
+    expect(emailImageUrl("https://media.windeg.com/logo.png", 100, ON)).toBe("https://media.windeg.com/logo.png");
+    // اللوجو اللي على media في مجلد site-media كمان
+    expect(emailImageUrl("https://media.windeg.com/site-media/logo.png", 100, ON))
+      .toBe("https://media.windeg.com/site-media/logo.png");
   });
 
   it("ما بيحوّلش مرتين لو الرابط متحوّل قبل كده", () => {
@@ -64,8 +67,9 @@ describe("HTML الإيميل بعد التحويل", () => {
     process.env.EMAIL_IMAGE_TRANSFORMS = "true";
     const { customerHtml, adminHtml } = buildCheckoutEmails({ paymentMethod: "cod", formData, orderNumber: "1001", orderId: "WIND-D-abc", signedQuote: quote });
     expect(customerHtml).toContain("https://media.windeg.com/cdn-cgi/image/width=104,format=jpeg,quality=80/products/shirt.jpg");
-    expect(customerHtml).toContain("https://windeg.com/cdn-cgi/image/width=100,format=jpeg,quality=80/logo.png");
-    expect(adminHtml).toContain("https://windeg.com/cdn-cgi/image/width=240,format=jpeg,quality=80/logo.png");
+    // اللوجو في الحالتين بلا تحويل
+    expect(customerHtml).toContain('src="https://windeg.com/logo.png"');
+    expect(adminHtml).toContain('src="https://windeg.com/logo.png"');
     expect(customerHtml).toContain('height="437"');
     expect(customerHtml).toContain('height="170"');
     expect(customerHtml).not.toContain("loading=\"lazy\"");
