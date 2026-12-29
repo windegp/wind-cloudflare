@@ -65,6 +65,9 @@ export function useAreaSearch({
   const [result, setResult] = useState({ query: "", areas: [] });
   const containerRef = useRef(null);
   const [highlight, setHighlight] = useState(-1);
+  // اتجاه الفتح: تحت الحقل افتراضيًا، وفوقه لو مفيش مساحة كافية تحت
+  // (كيبورد الموبايل بيغطي القايمة، فالعميل ما يشوفش الاقتراحات).
+  const [dropUp, setDropUp] = useState(false);
   const onPickRef = useRef(onPick);
   const onConfirmRef = useRef(onConfirm);
   const closeTimerRef = useRef(null);
@@ -80,6 +83,17 @@ export function useAreaSearch({
     },
     [],
   );
+
+  // قياس المساحة المتاحة وقت الفتح: أقل من 320px تحت = نفتح فوق.
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+    const box = containerRef.current;
+    if (!box) return;
+    const rect = box.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    setDropUp(spaceBelow < 320 && spaceAbove > spaceBelow);
+  }, [open, governorate, limit]);
 
   const query = String(value || "").trim();
   const active = query.length >= MIN_QUERY;
@@ -193,6 +207,15 @@ export function useAreaSearch({
     "aria-expanded": visible,
     onFocus: (event) => {
       setOpen(true);
+      // على الموبايل: الحقل يتوسّط الشاشة قبل ما الكيبورد يفتح، فيفضل
+      // الحقل والقايمة اللي تحته/فوقه في المساحة الظاهرة.
+      try {
+        if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)")?.matches) {
+          containerRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+        }
+      } catch {
+        /* بعض المتصفحات بترفض الخيارات دي */
+      }
       if (event?.target && isLatinQuery(event.target.value)) {
         try {
           event.target.select();
@@ -245,6 +268,7 @@ export function useAreaSearch({
       onConfirm: confirmText,
     },
     panelProps: {
+      dropUp,
       open: visible,
       onClose: close,
       loading,
@@ -258,6 +282,7 @@ export function useAreaSearch({
 
 export default function AreaSuggestions({
   open,
+  dropUp = false,
   loading = false,
   items = [],
   highlight = -1,
@@ -315,7 +340,11 @@ export default function AreaSuggestions({
       ref={panelRef}
       dir="rtl"
       data-testid="area-suggest-panel"
-      className={inline ? "area-suggest-panel mt-1 scroll-mb-24" : "area-suggest-panel absolute inset-x-0 top-full z-40"}
+      className={
+        inline
+          ? "area-suggest-panel mt-1 max-h-[60vh] scroll-mb-24 overflow-y-auto"
+          : `area-suggest-panel absolute inset-x-0 z-40 max-h-[60vh] overflow-y-auto ${dropUp ? "bottom-full mb-1" : "top-full"}`
+      }
     >
       <div className={`overflow-hidden bg-white shadow-[0_10px_24px_-16px_rgba(15,23,42,0.25)] ${inline ? "rounded-xl border border-gray-300" : "rounded-b-xl border border-t-0 border-gray-300"}`}>
         <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2">

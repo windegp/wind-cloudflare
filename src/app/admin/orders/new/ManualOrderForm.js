@@ -143,7 +143,9 @@ export default function ManualOrderForm({
                 onChange={(event) => onChange("landmark", event.target.value)}
               />
             </Field>
-            <div className="relative">
+            {/* الـref لازم يشمل الحقل والقايمة مع بعض، وإلا أي لمسة على اقتراح
+                بتتحسب "برّه" فالقايمة بتتقفل قبل ما الاختيار يوصل. */}
+            <div className="relative" ref={areaSearch.containerRef}>
               <Field label="المدينة / المنطقة">
                 <div className="relative">
                   <input

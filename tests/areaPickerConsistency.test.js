@@ -123,3 +123,46 @@ describe("وصولية حقل المدينة في عنوان الحساب", () =
     expect(hook).toContain("setCityFromPick(false);");
   });
 });
+
+describe("لمسة حقيقية على اقتراح ما تقفلش القايمة قبل الاختيار", () => {
+  it("الحاوية اللي عليها الـref فيها الحقل والعلامة والقايمة", () => {
+    // القايمة بتتقفل على أي pointerdown برّه الحاوية: لازم الاقتراح يبقى جواها.
+    const at = profileTab.indexOf("ref={addressSearch.containerRef}");
+    expect(at).toBeGreaterThan(-1);
+    const after = profileTab.slice(at, at + 900);
+    expect(after).toContain("<AreaConfirmButton");
+    expect(after).toContain("<AreaSuggestions {...addressSearch.panelProps}");
+  });
+
+  it("فورم الطلب اليدوي بقى بيوصّل الـref (كان null فكل لمسة كانت بتقفل القايمة)", () => {
+    const at = manualForm.indexOf("ref={areaSearch.containerRef}");
+    expect(at).toBeGreaterThan(-1);
+    const after = manualForm.slice(at, at + 1500);
+    expect(after).toContain("<AreaConfirmButton");
+    expect(after).toContain("<AreaSuggestions {...areaSearch.panelProps}");
+  });
+
+  it("الاقتراح بيتنفّذ على pointerdown/click بعد منع البلور، مش click لوحده", () => {
+    expect(component).toContain("onMouseDown={(event) => event.preventDefault()}");
+    expect(component).toContain("onClick={() => onPick?.(area)}");
+  });
+});
+
+describe("تخطيط القايمة على الموبايل", () => {
+  it("بتفتح فوق لما مفيش مساحة تحت، والقايمة في حاوية تمرير بارتفاع محدود", () => {
+    expect(component).toContain("const [dropUp, setDropUp] = useState(false);");
+    expect(component).toContain("spaceBelow < 320 && spaceAbove > spaceBelow");
+    expect(component).toContain("max-h-[60vh] overflow-y-auto");
+    expect(component).toContain("${dropUp ? \"bottom-full mb-1\" : \"top-full\"}");
+  });
+
+  it("الحقل بيتوسّط الشاشة على الموبايل عند الفوكس (قبل ما الكيبورد يغطيه)", () => {
+    expect(component).toContain('window.matchMedia?.("(max-width: 640px)")');
+    expect(component).toContain('containerRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" })');
+  });
+
+  it("الشيك آوت زي ما هو: القايمة inline جوه الصفحة مش طايرة", () => {
+    expect(checkoutPage).toContain("<AreaSuggestions {...areaSearch.panelProps} inline");
+    expect(component).toContain('"area-suggest-panel mt-1 max-h-[60vh]');
+  });
+});
