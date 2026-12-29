@@ -141,6 +141,8 @@ export async function ensureGoogleCustomer({ sub, email, name }, { store = serve
   // البطاقة الجديدة بمصدرها، والقديمة يُملأ مصدرها فقط إن غاب ولا يُستبدل.
   const result = await ensureCustomerDocument({
     email, profile: { firstName, lastName: rest.join(" ") }, source, store,
+    // بطاقة جوجل تفضل معروفة كمصدرها في الأدمن، مش WIND_Web.
+    dataSource: "WIND_Google",
   });
   return { created: result?.created === true };
 }
