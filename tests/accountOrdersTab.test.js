@@ -73,8 +73,8 @@ describe("حالة الطلب وشارته", () => {
     expect(statusView({ ...order, status: "paid" }).label).toBe("مدفوع");
   });
 
-  it("الطلب المعتّم بلا حالة: «بانتظار تأكيد رقم الطلب»", () => {
-    expect(statusView(maskedOrder).label).toBe("بانتظار تأكيد رقم الطلب");
+  it("الطلب المعتّم بلا حالة: «طلب قبل إنشاء الحساب»", () => {
+    expect(statusView(maskedOrder).label).toBe("طلب قبل إنشاء الحساب");
   });
 });
 

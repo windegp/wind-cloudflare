@@ -14,7 +14,7 @@ export default function OrderDetails({ order }) {
   const title = order.masked
     ? "طلب سابق على حسابك"
     : order.orderNumber ? `طلب رقم ${order.orderNumber}` : "طلب";
-  const status = order.masked ? "بانتظار تأكيد رقم الطلب" : (STATUS_LABELS[order.status] || "غير محدد");
+  const status = order.masked ? "طلب قبل إنشاء الحساب" : (STATUS_LABELS[order.status] || "غير محدد");
 
   // حارس التطابق: لا نعرض سطور المجموع الفرعي/الخصم/الشحن إلا إذا جمعت
   // الإجمالي المعروض (بهامش سنت واحد). مستند ناقص حقلًا قد يُنتج سطورًا لا
