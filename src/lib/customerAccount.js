@@ -112,8 +112,15 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
  *   - لو المستند موجود: بيكمّل الحقول الفاضية بس، وبلا أي مسّ لبيانات الطلبات.
  *   - idempotent: التسجيل المتكرر ما بيعملش مستند تاني ولا بيصفّر حاجة.
  */
-export async function ensureCustomerDocument({ email, phone = "", profile = {}, source, now = Date.now(), store = serverOrderStore } = {}) {
-  const id = emailKey(email);
+export async function ensureCustomerDocument({
+  email, phone = "", profile = {}, source, now = Date.now(), store = serverOrderStore,
+  // مستند موجود بالفعل لصاحب الحساب (مفتاح رقم مثلًا، أو عنوان قديم بعد تغيير
+  // البريد): بنكتب فيه هو، وما بنعملش مستند تاني بنفس الشخص.
+  documentId = "",
+  dataSource = "WIND_Web",
+} = {}) {
+  const explicitId = String(documentId || "").trim();
+  const id = explicitId || emailKey(email);
   if (!id) return { ok: false, reason: "invalid_email" };
   const iso = new Date(now).toISOString();
   const normalizedPhone = normalizeAccountPhone(phone) || "";
@@ -150,7 +157,7 @@ export async function ensureCustomerDocument({ email, phone = "", profile = {}, 
     ...contact,
     Email: id,
     ...(normalizedPhone ? { Phone: normalizedPhone } : {}),
-    data_source: "WIND_Web",
+    data_source: dataSource,
     signup_source: normalizeCustomerSource(source),
     // نفس حقول الحساب اللي بيكتبها `attachAccountFields`.
     accountCreatedAt: iso,
@@ -160,7 +167,15 @@ export async function ensureCustomerDocument({ email, phone = "", profile = {}, 
     // القائمة بتترتب بـ`last_active` — من غيره المستند بيقع في آخر القائمة.
     last_active: iso,
   };
-  await store.commit([{ collection: CUSTOMERS_COLLECTION, id, create: true, data }]);
+  try {
+    await store.commit([{ collection: CUSTOMERS_COLLECTION, id, create: true, data }]);
+  } catch (error) {
+    // سبقنا أحد لنفس المفتاح: المستند موجود بالفعل، مش خطأ يستاهل يفشّل الدخول.
+    if (error?.code === "ORDER_WRITE_CONFLICT" || error?.message === "already_exists") {
+      return { ok: false, id, created: false, reason: "conflict" };
+    }
+    throw error;
+  }
   return { ok: true, id, created: true };
 }
 

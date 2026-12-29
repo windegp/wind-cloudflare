@@ -53,7 +53,9 @@ export async function applyCheckoutCustomerEffects({ order }, { store = serverOr
         ...(promo.usageType === "once_per_customer" ? { usedBy: [...new Set([...usedBy, customerId])] } : {}),
       } });
     }
-    try { await store.commit(writes); return { replay: false, createdCustomer: !customer }; }
+    // ملاحظة: العميل الجديد من مسار الطلب بيوصله إشعار الأدمن مع إيميل
+    // الطلب نفسه (checkoutDeliveryHandlers.admin_email)، فمفيش إشعار تاني هنا.
+    try { await store.commit(writes); return { replay: false }; }
     catch (error) {
       if (await store.get(CUSTOMER_EFFECTS, id)) return { replay: true };
       if (error.code !== "ORDER_WRITE_CONFLICT") throw error;
