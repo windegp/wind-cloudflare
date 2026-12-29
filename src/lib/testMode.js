@@ -76,7 +76,14 @@ export function testModeRemainingMs(state, now = Date.now()) {
 // المستند اللي بيتكتب عند فتح النافذة. enabledUntil رقم (epoch ms) لأن
 // كاتب Firestore على السيرفر بيدعم نص/رقم/بوليان بس.
 export async function buildTestModeState({ phone, email, armedBy = "", now = Date.now() } = {}) {
-  const { phoneHash, emailHash } = await testIdentityHashes({ phone, email });
+  // الهوية الافتراضية بتكمّل الناقص: النافذة بتتفتح عادة برقم صاحب المتجر،
+  // ولو الإيميل ما اتبعتش معاه تبقى البصمة على الرقم وحده — وأي غلطة رقم
+  // واحدة (زي 01055351495 بدل 01055351494) بتخلي الطلب يعدّي كطلب حقيقي.
+  // بنكمّل الإيميل (والميل) من الافتراضي بدل ما نوسّع المطابقة نفسها:
+  // البصمات تفضل SHA-256 مطابقة بالحرف، مفيش أي تسامح جديد.
+  const filledPhone = normalizeTestPhone(phone) || DEFAULT_TEST_IDENTITIES.phone;
+  const filledEmail = normalizeTestEmail(email) || DEFAULT_TEST_IDENTITIES.email;
+  const { phoneHash, emailHash } = await testIdentityHashes({ phone: filledPhone, email: filledEmail });
   return {
     enabledUntil: now + TEST_MODE_WINDOW_MS,
     phoneHash,
