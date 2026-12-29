@@ -30,7 +30,7 @@ beforeEach(() => {
 const run = () => runOrderOutboxInline({ orderId: ORDER, store, handlers, now: () => new Date(clock) });
 
 describe("runOrderOutboxInline", () => {
-  it("ينفّذ مهام الطلب الأربع بالترتيب ويعلّمها", async () => {
+  it("ينفّذ مهام الطلب الخمسة بالترتيب ويعلّمها", async () => {
     const results = await run();
     for (const type of ORDER_OUTBOX_TYPES) {
       expect(handlers[type]).toHaveBeenCalledTimes(1);
@@ -77,6 +77,7 @@ describe("runOrderOutboxInline", () => {
   });
 
   it("orderOutboxJobIds: نفس صيغة معرّفات الإنشاء", () => {
-    expect(orderOutboxJobIds("WIND-X")).toEqual(["WIND-X.customer_counters", "WIND-X.admin_email", "WIND-X.customer_email", "WIND-X.admin_push"]);
+    // الواتساب بعد العدّادات (اللي بيصرف رقم الطلب) وقبل الإيميلات.
+    expect(orderOutboxJobIds("WIND-X")).toEqual(["WIND-X.customer_counters", "WIND-X.customer_whatsapp", "WIND-X.admin_email", "WIND-X.customer_email", "WIND-X.admin_push"]);
   });
 });

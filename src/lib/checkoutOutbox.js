@@ -4,7 +4,10 @@ import { serverOrderStore, OrderStoreError } from "@/lib/serverOrderStore";
 const MAX_ATTEMPTS = 12;
 const LEASE_MS = 5 * 60 * 1000;
 const EMAIL_RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
-const validTypes = new Set(["customer_counters", "admin_email", "customer_email", "admin_push"]);
+// `customer_whatsapp` جزء من أنواع المهام اللي بينفّذها الطلب (durableCheckout.js:226).
+// غيابه هنا كان بيخلي المُشغّل يرمي OUTBOX_HANDLER_UNAVAILABLE ويسيب المهمة
+// في retry/review للأبد — يعني حتى لو المُشغّل الدوري اشتغل، الرسالة ما كانتش هتخرج.
+const validTypes = new Set(["customer_counters", "customer_whatsapp", "admin_email", "customer_email", "admin_push"]);
 const email = type => type === "admin_email" || type === "customer_email";
 
 /** Process a single durable job, using injected handlers. A scheduler must enumerate due jobs.
