@@ -5,7 +5,7 @@ import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/custom
 import { readSession } from "@/lib/otpStore";
 import { getCairoTimestamp, parseDateToMs } from "@/lib/analytics-helpers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
-import { ensureCustomerDocument, resolveAccountTarget } from "@/lib/customerAccount";
+import { normalizeAccountPhone, ensureCustomerDocument, resolveAccountTarget } from "@/lib/customerAccount";
 import { readAccountLink, linkUnavailableError } from "@/lib/accountLink";
 import { shippingAddressFields } from "@/lib/addressFields";
 import { isCustomerVisibleOrder, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs } from "@/lib/accountOrders";
@@ -14,7 +14,11 @@ import { isCustomerHiddenOrder } from "@/lib/orderHiding";
 export const GOOGLE_PROFILES = "WindAccountGoogle";
 export const PHONE_PROFILES = "WindAccountPhone";
 const LIMITS = { firstName: 60, lastName: 60, phone: 11, governorate: 60, city: 60, address: 200, landmark: 120, birthdate: 10, offers: 3, gender: 10, email: 254 };
-const CARD_FIELDS = { firstName: "First Name", lastName: "Last Name", phone: "Phone",
+// `phone` هنا **مش** عمود الهوية: الرقم اللي العميل بيكتبه بنفسه بيانات تواصل،
+// فبيتخزن في `PhoneUnverified`. عمود `Phone` بيفضل للرقم اللي أثبته الشيك آوت
+// أو تحقق بكود، فمحدش يقدر يكتب رقم غيره ويترتب على ده حاجة في المطابقة.
+const CARD_FIELDS = { firstName: "First Name", lastName: "Last Name", phone: "PhoneUnverified",
+  phoneUnverified: "PhoneUnverified",
   governorate: "Default Address Province", city: "Default Address City", address: "Default Address Address1",
   birthdate: "Birthdate" };
 const CARD_ID = /^[A-Za-z0-9_.@+-]{3,200}$/;
@@ -246,7 +250,16 @@ export async function saveProfile(session, fields, { store = serverOrderStore } 
     await store.commit([{ collection: GOOGLE_PROFILES, id: link.googleSub,
       ...(current ? { version: current.version, merge: true } : { create: true }),
       data: { ...data, updatedAt: Date.now() } }]);
-    if (email) await upsertCard(email, data, store);
+    if (email) {
+      // الرقم المؤكد وحده بيوصل لعمود الهوية `Phone`؛ أي رقم مكتوب بلا تحقق
+      // بيفضل `PhoneUnverified` (بيانات تواصل) حتى لو شكله صحيح.
+      const verified = link.phone ? normalizeAccountPhone(link.phone) : "";
+      const typed = normalizeAccountPhone(data.phone);
+      const cardFields = verified && typed === verified
+        ? data
+        : { ...data, phone: "", phoneUnverified: data.phone || "" };
+      await upsertCard(email, cardFields, store);
+    }
     return;
   }
   const collection = PHONE_PROFILES;
