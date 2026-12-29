@@ -108,3 +108,30 @@ export function addressLine(address) {
   if (!address) return "";
   return [address.address, address.city, address.governorate].map((part) => String(part || "").trim()).filter(Boolean).join("، ");
 }
+
+// الحقول اللي الشيك آوت بيقراها من الملف كعنوان افتراضي واحد.
+// الشيك آوت بيعمل قراءة واحدة للملف (/api/account/profile) ويملا الحقول
+// الفاضية منها، فالعنوان الافتراضي لازم يكون في نفس الوثيقة.
+export const DEFAULT_ADDRESS_FIELDS = ["city", "governorate", "address", "landmark"];
+
+// الصف الافتراضي: اللي عليه isDefault، وإلا أول صف. مفيش اختراع صف.
+export function defaultAddressRow(list) {
+  const rows = Array.isArray(list) ? list : [];
+  return rows.find((row) => row?.isDefault === true) || rows[0] || null;
+}
+
+/**
+ * بينسخ حقول العنوان الافتراضي على حقول الملف. القيم الفاضية ما بتكتبش
+ * فوق قيمة موجودة: صف ناقص ما بيمسحش عنوانًا معروفًا، ومسح الافتراضي
+ * بيسيب آخر قيمة معروفة بدل ما يفضّي الملف.
+ */
+export function mergeDefaultAddressIntoProfile(fields, addresses) {
+  const merged = { ...(fields || {}) };
+  const row = defaultAddressRow(addresses);
+  if (!row) return merged;
+  for (const field of DEFAULT_ADDRESS_FIELDS) {
+    const value = String(row[field] ?? "").trim();
+    if (value) merged[field] = value;
+  }
+  return merged;
+}

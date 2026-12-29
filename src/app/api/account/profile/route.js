@@ -5,7 +5,7 @@ import { cleanProfile, readAccountSession, readProfile, saveProfile } from "@/li
 import { normalizeEgyptMobile } from "@/lib/egyptPhone";
 import { readAccountProfile, saveAccountProfile } from "@/lib/accountCredentials";
 import { cleanMarketing, readProfileExtras, saveProfileExtras } from "@/lib/accountProfileExtras";
-import { cleanAddressList } from "@/lib/accountAddresses";
+import { cleanAddressList, mergeDefaultAddressIntoProfile } from "@/lib/accountAddresses";
 import { readEmailSession } from "@/lib/accountEmailChange";
 
 export const dynamic = "force-dynamic";
@@ -52,22 +52,31 @@ export async function PUT(request) {
   // الإضافات (العناوين وتفضيلات التسويق) بتتحفظ في مخزنها المستقل بعد نجاح
   // حفظ الملف نفسه: ما بتتكتبش لو الحفظ فشل.
   const hasAddresses = Array.isArray(body?.addresses);
+  const nextAddresses = hasAddresses ? cleanAddressList(body.addresses) : null;
+  // العنوان الافتراضي في دفتر العناوين بينعكس على حقول الملف في نفس الكتابة،
+  // عشان الشيك آوت يلاقيه في القراءة الوحيدة اللي بيعملها (مافيش قراءة زيادة).
+  // الصف الافتراضي هو isDefault، وإلا أول صف. القيم الفاضية ما بتكتبش فوق
+  // قيمة موجودة، ومسح الافتراضي بيسيب آخر قيمة معروفة.
+  const fieldsToSave = nextAddresses
+    ? cleanProfile(mergeDefaultAddressIntoProfile(fields, nextAddresses))
+    : fields;
+  if (!fieldsToSave) return reply({ success: false, error: "invalid_fields" }, 400);
   const hasMarketing = body?.marketing !== undefined;
   try {
     // حساب بكلمة مرور: الملف على سجل الحساب، مش على ملف الرقم/جوجل.
     if (session.method === "email") {
       // نفس مستند الملف اللي صفحة الحساب بتقرأه لجلسات البريد.
-      await saveAccountProfile({ accountId: session.email, phone: session.phone || "", fields });
+      await saveAccountProfile({ accountId: session.email, phone: session.phone || "", fields: fieldsToSave });
     } else if (session.method === "password") {
-      await saveAccountProfile({ accountId: session.accountId, phone: session.phone, fields });
+      await saveAccountProfile({ accountId: session.accountId, phone: session.phone, fields: fieldsToSave });
     } else {
-      await saveProfile(session, fields);
+      await saveProfile(session, fieldsToSave);
     }
     let extras = null;
     if (hasAddresses || hasMarketing) {
       const current = await readProfileExtras(session);
       extras = await saveProfileExtras(session, {
-        addresses: hasAddresses ? cleanAddressList(body.addresses) : current.addresses,
+        addresses: nextAddresses || current.addresses,
         marketing: hasMarketing ? cleanMarketing(body.marketing) : current.marketing,
       });
       if (!extras.ok) return reply({ success: false, error: "not_saved" }, 503);
