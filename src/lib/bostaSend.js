@@ -415,6 +415,10 @@ export async function createBostaDelivery(payload, { apiKey, fetchImpl } = {}) {
 // area: نتيجة resolveBostaArea أو اختيار يدوي من المنتقي
 // { cityId, cityName, zoneId, districtId } — لا بد أن تحمل districtId.
 export async function sendOrderToBosta({ order, area, apiKey, fetchImpl, instapayChoice }) {
+  // حارس أخير: طلب تجريبي مايتحوّلش لشحنة حقيقية عند بوسطة مهما نادى عليه مين.
+  if (order?.isTest === true) {
+    return { ok: false, error: "order_is_test", reason: "test_order_not_shippable" };
+  }
   const payload = buildBostaDeliveryPayload(order, area, { instapayChoice });
   const result = await createBostaDelivery(payload, { apiKey, fetchImpl });
   return { ...result, cod: payload.cod };
