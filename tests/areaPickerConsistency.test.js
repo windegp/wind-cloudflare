@@ -147,3 +147,22 @@ describe("لمسة حقيقية على اقتراح ما تقفلش القايم
     expect(component).toContain("onClick={() => onPick?.(area)}");
   });
 });
+
+describe("تخطيط القايمة على الموبايل", () => {
+  it("بتفتح فوق لما مفيش مساحة تحت، والقايمة في حاوية تمرير بارتفاع محدود", () => {
+    expect(component).toContain("const [dropUp, setDropUp] = useState(false);");
+    expect(component).toContain("spaceBelow < 320 && spaceAbove > spaceBelow");
+    expect(component).toContain("max-h-[60vh] overflow-y-auto");
+    expect(component).toContain("${dropUp ? \"bottom-full mb-1\" : \"top-full\"}");
+  });
+
+  it("الحقل بيتوسّط الشاشة على الموبايل عند الفوكس (قبل ما الكيبورد يغطيه)", () => {
+    expect(component).toContain('window.matchMedia?.("(max-width: 640px)")');
+    expect(component).toContain('containerRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" })');
+  });
+
+  it("الشيك آوت زي ما هو: القايمة inline جوه الصفحة مش طايرة", () => {
+    expect(checkoutPage).toContain("<AreaSuggestions {...areaSearch.panelProps} inline");
+    expect(component).toContain('"area-suggest-panel mt-1 max-h-[60vh]');
+  });
+});
