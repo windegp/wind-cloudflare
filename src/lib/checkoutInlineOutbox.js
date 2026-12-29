@@ -18,7 +18,12 @@ import { processCheckoutJob } from "@/lib/checkoutOutbox";
  *  - لا تنفيذ مزدوج: الحجز (lease) وشرط النسخة داخل `processCheckoutJob`
  *    يمنعان المُشغّل من إعادة ما نُفِّذ هنا، والعكس.
  */
-export const ORDER_OUTBOX_TYPES = ["customer_counters", "admin_email", "customer_email", "admin_push"];
+// ترتيب التنفيذ مقصود: الواتساب بعد `customer_counters` (اللي بيصرف رقم الطلب
+// ويكتب العدّادات) وقبل الإيميلات، عشان الرسالة تخرج ورقم الطلب موجود.
+// كان `customer_whatsapp` مسجَّل في المهام (durableCheckout.js:226) وبس؛
+// المنفّذ الفوري ما كانش بيعرف نوعه، فالمهمة كانت تفضل `pending` للأبد
+// والرسالة ما تخرجش أبدًا على مسار الشيك آوت الحالي.
+export const ORDER_OUTBOX_TYPES = ["customer_counters", "customer_whatsapp", "admin_email", "customer_email", "admin_push"];
 
 /** معرّفات مهام الطلب — نفس صيغة الإنشاء `{orderId}.{type}`. */
 export function orderOutboxJobIds(orderId) {
