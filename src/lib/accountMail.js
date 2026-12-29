@@ -6,7 +6,8 @@
 // (RESEND_API_KEY)، ونفس المُرسل EMAIL_FROM — مفيش مزوّد جديد ولا عنوان جديد.
 // الدوال ما بترميش: أي فشل بيرجع { ok:false }، والمسار اللي بينادي بيتعامل معاه.
 
-import { EMAIL_FROM, SITE_NAME } from "@/lib/constants";
+import { ADMIN_EMAIL, EMAIL_FROM, SITE_NAME } from "@/lib/constants";
+import { customerSourceLabel, normalizeCustomerSource } from "@/lib/customerSource";
 
 const RESEND_URL = "https://api.resend.com/emails";
 export const ACCOUNT_MAIL_FROM = EMAIL_FROM;
@@ -115,4 +116,48 @@ export function buildLoginCodeEmail({ code, ttlMinutes = 10 }) {
 export async function sendLoginCodeEmail({ to, code, ttlMinutes = 10, env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const { subject, text, html } = buildLoginCodeEmail({ code, ttlMinutes });
   return send({ to, subject, text, html, env, fetchImpl });
+}
+
+// ── إشعار الأدمن بعميل جديد ──────────────────────────────────────────────
+// يُرسل مرة واحدة عند أول إنشاء لمستند العميل فقط (المسار المنادي يتحقق من
+// `created`)، ويحمل الاسم والبريد والمصدر حتى يعرف المالك من أين جاء العميل.
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+export function buildNewCustomerAdminEmail({ name = "", email = "", phone = "", source } = {}) {
+  const sourceLabel = customerSourceLabel(normalizeCustomerSource(source));
+  const cleanName = String(name || "").trim();
+  const subject = `عميل جديد — ${SITE_NAME}`;
+  const lines = [
+    "سجّل عميل جديد في المتجر.",
+    ...(cleanName ? [`الاسم: ${cleanName}`] : []),
+    `البريد الإلكتروني: ${email}`,
+    ...(phone ? [`الهاتف: ${phone}`] : []),
+    `المصدر: ${sourceLabel}`,
+  ];
+  const text = lines.join("\n");
+  const rows = [
+    ...(cleanName ? [["الاسم", escapeHtml(cleanName)]] : []),
+    ["البريد الإلكتروني", `<span dir="ltr">${escapeHtml(email)}</span>`],
+    ...(phone ? [["الهاتف", `<span dir="ltr">${escapeHtml(phone)}</span>`]] : []),
+    ["المصدر", escapeHtml(sourceLabel)],
+  ].map(([label, value]) =>
+    `<tr><td style="padding:8px 12px;background:#f6f6f6;font-weight:bold;width:140px;vertical-align:top">${label}</td><td style="padding:8px 12px">${value}</td></tr>`
+  ).join("");
+  const html = `<div dir="rtl" style="font-family:system-ui,sans-serif;line-height:1.9;color:#111">
+    <h2 style="margin:0 0 12px">عميل جديد</h2>
+    <p style="margin:0 0 12px">سجّل عميل جديد في المتجر.</p>
+    <table style="border-collapse:collapse;width:100%;border:1px solid #e5e5e5">${rows}</table>
+  </div>`;
+  return { subject, text, html };
+}
+
+export async function sendNewCustomerAdminEmail({ name = "", email = "", phone = "", source, env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  if (!String(email || "").includes("@")) return { ok: false, error: "invalid_email" };
+  const { subject, text, html } = buildNewCustomerAdminEmail({ name, email, phone, source });
+  return send({ to: ADMIN_EMAIL, subject, text, html, env, fetchImpl });
 }
