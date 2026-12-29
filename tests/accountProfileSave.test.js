@@ -28,7 +28,10 @@ vi.mock("@/lib/accountProfileExtras", () => ({
   saveProfileExtras: async (_session, extras) => { h.extrasSaved.push(extras); return { ok: true, ...extras }; },
   cleanMarketing: (value) => ({ email: value?.email === "yes" ? "yes" : "no", whatsapp: value?.whatsapp === "yes" ? "yes" : "no" }),
 }));
-vi.mock("@/lib/accountAddresses", () => ({ cleanAddressList: (list) => (Array.isArray(list) ? list : []) }));
+vi.mock("@/lib/accountAddresses", async (importOriginal) => ({
+  ...(await importOriginal()),
+  cleanAddressList: (list) => (Array.isArray(list) ? list : []),
+}));
 
 const { PUT, GET } = await import("@/app/api/account/profile/route");
 
