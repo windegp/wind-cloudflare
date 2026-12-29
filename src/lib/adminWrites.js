@@ -162,10 +162,14 @@ export async function bulkDeleteOrders({ store, ids }) {
     counterOrders += 1;
     counterSales += total;
     const email = String(data.Email || "").toLowerCase().trim();
-    // الطلبات القديمة بلا سجل: لا نخمّن ما أضافته لملف العميل.
-    if (durable && DOC_ID.test(email)) {
-      const sum = perCustomer.get(email) || { orders: 0, spent: 0 };
-      perCustomer.set(email, { orders: sum.orders + 1, spent: sum.spent + total });
+    // الطلبات القديمة بلا سجل: لا نخمّن ما أضافته لملف العميل — بس بنسجّل
+    // صاحبها عشان نتحقق بعده هل فضله أي طلب أصلًا (شوف تحت).
+    if (DOC_ID.test(email)) {
+      const sum = perCustomer.get(email) || { orders: 0, spent: 0, counted: 0 };
+      perCustomer.set(email, {
+        orders: sum.orders + 1, spent: sum.spent + total,
+        counted: sum.counted + (durable ? 1 : 0),
+      });
     }
   }
 
@@ -175,15 +179,32 @@ export async function bulkDeleteOrders({ store, ids }) {
   for (const [customerId, sum] of perCustomer) {
     const customer = await store.get("Customers", customerId);
     if (!customer) continue;
-    writes.push({
-      collection: "Customers",
-      id: customerId,
-      merge: true,
-      data: {
-        "Total Orders": Math.max(0, Number(customer.data?.["Total Orders"] || 0) - sum.orders),
-        "Total Spent": Math.max(0, Number(customer.data?.["Total Spent"] || 0) - sum.spent),
-      },
-    });
+    // قراءة واحدة محدودة لكل عميل متأثر: هل فضله أي طلب مسجّل على بريده؟
+    // لو مفيش، عدّاداته بتتظبط على صفر بدل ما تفضل محسوبة كعميل عائد —
+    // وده اللي كان بيخلي عميل «اتمسح طلباته» ما ياخدش كود أول طلب.
+    // الاستعلام بـlimit 1، فالتكلفة قراءة واحدة لكل عميل في الدفعة (بحد أقصى 50).
+    // القراءة بتحصل قبل الـcommit، فالطلبات المحذوفة لسه موجودة: بنقرا
+    // بحد أقصى (عدد المحذوف + 1) ونستبعد اللي بنحذفه، فالتكلفة محدودة
+    // بالدفعة (بحد أقصى 51 مستندًا) وما بتبقاش مسحًا لكل العملاء.
+    let remaining = null;
+    try {
+      remaining = await store.query("Orders", {
+        filters: [{ field: "Email", op: "EQUAL", value: customerId }], limit: list.length + 1,
+      });
+    } catch { remaining = null; }
+    const deleting = new Set(list);
+    const hasRemaining = Array.isArray(remaining) && remaining.some((row) => !deleting.has(row?.id));
+    const data = hasRemaining
+      ? {
+          "Total Orders": Math.max(0, Number(customer.data?.["Total Orders"] || 0) - sum.orders),
+          "Total Spent": Math.max(0, Number(customer.data?.["Total Spent"] || 0) - sum.spent),
+        }
+      : { "Total Orders": 0, "Total Spent": 0 };
+    // مفيش طلبات باقية ⇒ صفر بغض النظر عن نوع الطلبات المحذوفة.
+    // فيه طلبات باقية والطلبات المحذوفة قديمة (بلا سجل عدّاد) ⇒ ما نخمّنش،
+    // فما بنكتبش حاجة على عدّاداتها.
+    if (hasRemaining && sum.counted === 0) continue;
+    writes.push({ collection: "Customers", id: customerId, merge: true, data });
   }
   if (counterOrders > 0) {
     writes.push({
