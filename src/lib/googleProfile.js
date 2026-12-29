@@ -143,6 +143,10 @@ export async function ensureGoogleCustomer({ sub, email, name }, { store = serve
     email, profile: { firstName, lastName: rest.join(" ") }, source, store,
     // بطاقة جوجل تفضل معروفة كمصدرها في الأدمن، مش WIND_Web.
     dataSource: "WIND_Google",
+    // أول دخول بجوجل يختم تاريخ إنشاء الحساب مرة واحدة. بدونه تفضل مبالغ
+    // الحساب مخفية («—») لأن تاريخ الحساب غير متحقق، وهو نفسه الحارس الذي
+    // يمنع رقمًا مُعاد تدويره من رؤية تاريخ غيره.
+    stampAccountCreatedAt: true,
   });
   return { created: result?.created === true };
 }
