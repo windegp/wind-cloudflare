@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   recordSend: vi.fn(),
   sendMail: vi.fn(),
   writeSession: vi.fn(),
+  registerNewCustomer: vi.fn(),
 }));
 
 vi.mock("@/lib/emailCodeStore", () => ({
@@ -28,6 +29,7 @@ vi.mock("@/lib/emailCodeLimits", async (importOriginal) => ({
   recordEmailCodeSend: m.recordSend,
 }));
 vi.mock("@/lib/accountMail", () => ({ sendLoginCodeEmail: m.sendMail }));
+vi.mock("@/lib/newCustomerRegistration", () => ({ registerNewCustomer: m.registerNewCustomer }));
 vi.mock("@/lib/otpStore", () => ({
   writeSession: m.writeSession,
   deleteExpiredSessions: vi.fn(async () => 0),
@@ -64,6 +66,7 @@ beforeEach(() => {
   m.sendMail.mockResolvedValue({ ok: true, id: "mail-1" });
   m.writeSession.mockResolvedValue(true);
   m.incrementEmailCodeAttempts.mockResolvedValue(1);
+  m.registerNewCustomer.mockResolvedValue({ ok: true, created: true });
 });
 
 describe("طلب الرمز", () => {
@@ -145,7 +148,7 @@ describe("التحقق من الرمز", () => {
 
   it("نجاح: جلسة بريد متحقَّق وكوكي، والسجل بيتشال (كود أحادي الاستخدام)", async () => {
     m.readEmailCodeRecord.mockResolvedValue({ data: { codeHash: await hash("123456"), expiresAt: Date.now() + 60000, attempts: 0 } });
-    const response = await verify({ email: EMAIL, code: "123456" });
+    const response = await verify({ email: EMAIL, code: "123456", source: "footer_banner" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true });
     expect(response.headers.get("set-cookie")).toContain("wind_account=");
@@ -155,6 +158,10 @@ describe("التحقق من الرمز", () => {
     expect(session).toMatchObject({ method: "email", email: EMAIL });
     expect(typeof session.emailVerifiedAt).toBe("number");
     // الجلسة ما بتحملش رقم ولا sub: البريد هو الإثبات الوحيد.
+    // العميل يتنشئ فورًا بمصدره، قبل أي طلب.
+    expect(m.registerNewCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({ email: EMAIL, source: "footer_banner" }),
+    );
     expect(session.phone).toBeUndefined();
     expect(session.googleSub).toBeUndefined();
   });

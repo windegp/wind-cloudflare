@@ -5,7 +5,7 @@ import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/custom
 import { readSession } from "@/lib/otpStore";
 import { getCairoTimestamp, parseDateToMs } from "@/lib/analytics-helpers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
-import { resolveAccountTarget } from "@/lib/customerAccount";
+import { ensureCustomerDocument, resolveAccountTarget } from "@/lib/customerAccount";
 import { readAccountLink, linkUnavailableError } from "@/lib/accountLink";
 import { shippingAddressFields } from "@/lib/addressFields";
 import { isCustomerVisibleOrder, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs } from "@/lib/accountOrders";
@@ -130,17 +130,19 @@ async function upsertCard(email, fields, store) {
   }
 }
 
-/** عند كل دخول: ينشئ الملف والبطاقة لو غير موجودين. */
-export async function ensureGoogleCustomer({ sub, email, name }, { store = serverOrderStore } = {}) {
+/** عند كل دخول: ينشئ الملف والبطاقة لو غير موجودين. يرجع { created } للإشعار مرة واحدة. */
+export async function ensureGoogleCustomer({ sub, email, name }, { store = serverOrderStore, source = "google" } = {}) {
   const [firstName = "", ...rest] = String(name || "").split(" ");
   if (!(await store.get(GOOGLE_PROFILES, sub))) {
     await store.commit([{ collection: GOOGLE_PROFILES, id: sub, create: true,
       data: { email, firstName, lastName: rest.join(" "), createdAt: Date.now() } }]);
   }
-  // اسم جوجل للبطاقة الجديدة فقط: لا يكتب فوق اسم جاء من طلب أو من الفورم.
-  if (CARD_ID.test(email || "") && !(await store.get("Customers", email))) {
-    await upsertCard(email, { firstName, lastName: rest.join(" ") }, store);
-  }
+  if (!CARD_ID.test(email || "")) return { created: false };
+  // البطاقة الجديدة بمصدرها، والقديمة يُملأ مصدرها فقط إن غاب ولا يُستبدل.
+  const result = await ensureCustomerDocument({
+    email, profile: { firstName, lastName: rest.join(" ") }, source, store,
+  });
+  return { created: result?.created === true };
 }
 
 /** طلبات الحساب، الأحدث أولًا. */
