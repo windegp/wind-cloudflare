@@ -80,3 +80,18 @@ describe("HTML الإيميل بعد التحويل", () => {
     expect(customerHtml).toContain("https://media.windeg.com/products/shirt.jpg");
   });
 });
+
+describe("تهريب رابط الهيرو مرة واحدة", () => {
+  it("رابط هيرو فيه query: & واحدة مهرَّبة مرة واحدة في HTML النهائي", () => {
+    process.env.EMAIL_IMAGE_TRANSFORMS = "true";
+    const hero = "https://media.windeg.com/site-media/hero.jpg?w=1920&v=2";
+    const { customerHtml } = buildCheckoutEmails({
+      paymentMethod: "cod", formData, orderNumber: "1001", orderId: "WIND-D-abc",
+      signedQuote: quote, heroImage: hero,
+    });
+    // المسار محوَّل، والـquery فيه & مهرَّبة مرة واحدة بس (مش &amp;amp;)
+    expect(customerHtml).toContain("hero.jpg?w=1920&amp;v=2");
+    expect(customerHtml).not.toContain("&amp;amp;");
+    delete process.env.EMAIL_IMAGE_TRANSFORMS;
+  });
+});

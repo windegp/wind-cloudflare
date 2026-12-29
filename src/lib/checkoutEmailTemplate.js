@@ -343,7 +343,10 @@ ${breakdown.discountRows.map(r => `<tr><td style="padding:8px 0;text-align:right
       return gridCell(`<a href="https://${SITE_DOMAIN}/products/${encodeURIComponent(String(handle))}" style="text-decoration:none;color:#161513"><img src="${emailImageUrl(imgOf(p), 300)}" alt="${titleOf(p)}" width="100%" height="150" style="width:100%;height:150px;object-fit:cover;border-radius:14px;display:block;border:1px solid #e8e8e8;box-sizing:border-box"><div style="font-size:11px;line-height:18px;height:18px;padding:7px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${titleOf(p)}</div><div style="background:#161513;color:#ffffff;border-radius:999px;font-size:10px;font-weight:bold;line-height:16px;height:16px;padding:7px 0">تسوق الآن</div></a>`, '6px 5px'); }));
     const steps = [['01','تم التأكيد',true],['02','قيد التجهيز'],['03','في الطريق'],['04','تم التسليم']]
       .map(([n,t,on]) => `<td width="25%" valign="top" style="border-top:2px solid ${on ? '#161513' : '#e5e0d5'};padding:7px 4px 0;font-size:10px;box-sizing:border-box;color:${on ? '#161513' : '#a49c8f'}"><b>${n}</b><br>${t}</td>`).join('');
-    const heroImg = escapeHtml(safeHttpUrl(heroImage)) || 'https://media.windeg.com/site-media/turtleneck-desktop-1920x700.jpg';
+    // الرابط الخام هنا (من غير escape): التحويل بيشتغل على الرابط الأصلي،
+    // والتهريب بيحصل مرة واحدة بعد التحويل — تهريب قبل التحويل بيخلّي
+    // & تتحوّل &amp; مرتين في الـquery string.
+    const heroImg = safeHttpUrl(heroImage) || 'https://media.windeg.com/site-media/turtleneck-desktop-1920x700.jpg';
     const customerHtmlContent = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"></head>
 <body dir="rtl" style="margin:0;background:#f2f2f2;font-family:Arial,Tahoma,sans-serif;color:#161513">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="ltr" style="width:100%;margin:0 auto;background:#f2f2f2"><tr><td align="center" style="padding:0 12px;text-align:center;background:#f2f2f2">
