@@ -52,9 +52,11 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const limit = parseLimit(searchParams.get("limit"), 20, 500);
   const offset = parseOffset(searchParams.get("offset"));
+  // الافتراضي «كل العملاء»: القائمة ما تخفيش عميل بسبب مصدره. أي تصفية
+  // بالمصدر تبقى اختيار صريح من التاب أو من فلتر المصدر.
   const tab = TABS.includes(searchParams.get("tab"))
     ? searchParams.get("tab")
-    : "wind";
+    : "all";
 
   const filters = [];
   if (tab === "wind") {

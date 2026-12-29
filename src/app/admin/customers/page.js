@@ -50,7 +50,7 @@ export default function CustomersPage() {
 
   const [activeSegment, setActiveSegment] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
-  const [activeTab, setActiveTab] = useState('wind'); 
+  const [activeTab, setActiveTab] = useState('all'); 
   const [search, setSearch] = useState("");
   
   const [currentPage, setCurrentPage] = useState(1);
@@ -681,14 +681,14 @@ export default function CustomersPage() {
         <CustomerOrderLinks customerId={(selectedCustomers && selectedCustomers[0]) || ''} />
 
         <div className="flex gap-2 sm:gap-6 mb-6 border-b border-gray-200 overflow-x-auto scrollbar-hide">
+          <button onClick={() => handleTabChange('all')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'all' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
+            <Layers size={16}/> كل العملاء
+          </button>
           <button onClick={() => handleTabChange('wind')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'wind' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Monitor size={16}/> عملاء موقع WIND
           </button>
           <button onClick={() => handleTabChange('shopify')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'shopify' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
             <Archive size={16}/> أرشيف شوبيفاي
-          </button>
-          <button onClick={() => handleTabChange('all')} className={`flex items-center gap-2 pb-3 px-2 font-bold text-sm transition-all whitespace-nowrap ${activeTab === 'all' ? 'border-b-2 border-[#008060] text-[#008060]' : 'text-gray-400 hover:text-gray-600'}`}>
-            <Layers size={16}/> كل العملاء
           </button>
         </div>
 
@@ -813,7 +813,7 @@ export default function CustomersPage() {
                               >
                                 {c['First Name']} {c['Last Name']}
                               </p>
-                              {c.data_source === 'WIND_Web' && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[12px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
+                              {String(c.data_source || '').startsWith('WIND') && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[12px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
                               {effectiveCustomerSource(c) && (
                                 <span className="inline-block mt-1 mr-1 bg-gray-100 text-gray-600 text-[12px] px-1.5 py-0.5 rounded font-bold">
                                   المصدر: {customerSourceLabel(effectiveCustomerSource(c))}
