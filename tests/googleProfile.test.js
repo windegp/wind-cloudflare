@@ -19,7 +19,10 @@ describe("ملف عميل جوجل", () => {
     expect(store.docs.get("Customers/m@x.com")).toMatchObject({ "First Name": "منى", signup_source: "google" });
     store.docs.get("Customers/m@x.com")["Total Orders"] = 3;
     await saveProfile(session, cleanProfile({ phone: "01000000000", address: "شارع" }), { store });
-    expect(store.docs.get("Customers/m@x.com")).toMatchObject({ "Total Orders": 3, "First Name": "منى", Phone: "01000000000" });
+    // الرقم المكتوب في الملف بيانات تواصل (قرار ٢٠٢٦-١٢-٢٩): بيتخزن في
+    // `PhoneUnverified`، وعمود الهوية `Phone` ما بيتكتبش من كتابة العميل.
+    expect(store.docs.get("Customers/m@x.com")).toMatchObject({ "Total Orders": 3, "First Name": "منى", PhoneUnverified: "01000000000" });
+    expect(store.docs.get("Customers/m@x.com").Phone).toBeUndefined();
     await saveProfile(session, cleanProfile({ firstName: "منى السيد" }), { store });
     await ensureGoogleCustomer({ ...session, name: "Mona A" }, { store });
     expect(store.docs.get("Customers/m@x.com")["First Name"]).toBe("منى السيد");

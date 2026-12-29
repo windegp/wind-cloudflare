@@ -46,6 +46,57 @@ function emailKey(email) {
   return /^[A-Za-z0-9_.@+-]{3,254}$/.test(clean) && clean.includes("@") ? clean : "";
 }
 
+/** هوية البريد المكتوبة على مستند عميل: `accountEmail` أولًا ثم `Email`. */
+export function documentEmailIdentity(data) {
+  const raw = String(data?.accountEmail || data?.Email || "").trim().toLowerCase();
+  return /^[A-Za-z0-9_.@+-]{3,254}$/.test(raw) && raw.includes("@") ? raw : "";
+}
+
+/**
+ * هل المستند ده بيت بتاع بريد تاني؟ الهاتف مفتاح ضعيف: أي حد بيكتب رقم حد
+ * تاني في ملفه. فالمطابقة بالهاتف ما تنفعش تودّي على مستند مملوك لبريد مختلف.
+ */
+export function documentOwnedByOtherEmail(data, emailKeyValue) {
+  const owner = documentEmailIdentity(data);
+  const key = String(emailKeyValue || "").trim().toLowerCase();
+  return Boolean(owner) && Boolean(key) && owner !== key;
+}
+
+/**
+ * كل مستندات العملاء اللي ممكن تكون لنفس الشخص، بالبيانات مش بالمعرّفات
+ * (القرار محتاج يشوف بريد كل مستند).
+ */
+export async function findCustomerDocumentRows({
+  phone, email, rawPhone, store = serverOrderStore,
+} = {}) {
+  const rows = new Map();
+  const normalizedPhone = normalizeAccountPhone(phone || rawPhone);
+  const key = emailKey(email);
+  const add = (id, data) => { if (id && !rows.has(id)) rows.set(id, { id, data: data || {} }); };
+
+  if (key) {
+    const byEmail = await store.get(CUSTOMERS_COLLECTION, key).catch(() => null);
+    if (byEmail) add(key, byEmail.data);
+  }
+  if (normalizedPhone) {
+    const byPhoneId = await store.get(CUSTOMERS_COLLECTION, normalizedPhone).catch(() => null);
+    if (byPhoneId) add(normalizedPhone, byPhoneId.data);
+    const variants = new Set([normalizedPhone]);
+    const raw = digitsOnly(rawPhone || "");
+    if (raw) variants.add(raw);
+    for (const value of variants) {
+      const found = await store
+        .query(CUSTOMERS_COLLECTION, {
+          filters: [{ field: "Phone", op: "EQUAL", value }],
+          limit: 5,
+        })
+        .catch(() => []);
+      for (const row of found) add(row?.id, row?.data);
+    }
+  }
+  return [...rows.values()];
+}
+
 /**
  * كل مستندات العملاء اللي ممكن تكون لنفس الشخص.
  * بيرجع مصفوفة معرّفات بدون تكرار.
@@ -94,9 +145,26 @@ export async function resolveAccountTarget({ phone, email, rawPhone, store = ser
   const normalizedPhone = normalizeAccountPhone(phone || rawPhone);
   const key = emailKey(email);
   if (!normalizedPhone && !key) return { status: "invalid" };
-  const ids = await findCustomerDocuments({ phone: normalizedPhone, email: key, rawPhone, store });
-  if (ids.length === 1) return { status: "existing", id: ids[0] };
-  if (ids.length > 1) return { status: "ambiguous", ids };
+  const rows = await findCustomerDocumentRows({ phone: normalizedPhone, email: key, rawPhone, store });
+
+  // القاعدة: مطابقة الهاتف ما تودّيش على مستند مملوك لبريد مختلف.
+  // المستند المملوك لبريد تاني بيُستبعد من الاختيار، والبريد الجديد بياخد
+  // مستنده المستقل. ده اللي بيمنع حد يكتب رقم غيره ويترتب على ده حاجة.
+  const foreign = key ? rows.filter((row) => documentOwnedByOtherEmail(row.data, key)) : [];
+  const usable = key ? rows.filter((row) => !documentOwnedByOtherEmail(row.data, key)) : rows;
+
+  if (usable.length === 1) return { status: "existing", id: usable[0].id };
+  if (usable.length > 1) return { status: "ambiguous", ids: usable.map((row) => row.id) };
+  if (foreign.length) {
+    // فورك آمن: بريد جديد برقم مسجّل على بريد تاني — مستند منفصل، وبننسجل
+    // الحالة (بلا بيانات شخصية) عشان تبان لو احتاجت مراجعة.
+    console.log(JSON.stringify({
+      event: "account_target_forked",
+      reason: "phone_belongs_to_other_email",
+      kept: foreign.map((row) => row.id).length,
+    }));
+    return { status: "new", id: key || normalizedPhone, forkedFrom: foreign.map((row) => row.id) };
+  }
   return { status: "new", id: key || normalizedPhone };
 }
 
