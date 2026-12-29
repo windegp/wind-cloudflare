@@ -1,5 +1,6 @@
 import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
 import { orderDisplayLabel } from "@/lib/orderDisplayNumber";
+import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 // Logic for the public order tracking lookup.
 // A lookup only succeeds when the order number AND the phone on the order match.
 // The response contains status and items only: no address, name, email or phone.
@@ -55,6 +56,23 @@ export function isTrackableOrder(order) {
   if (fin === "") return false;
   // نفس التصنيف الواحد (`orderKind`): لا سلة متروكة، ولا مسودة محوَّلة، ولا محذوف.
   return orderKind(order) === ORDER_KINDS.ORDER;
+}
+
+/**
+ * مفتاح الحالة اللي العميل بيشوفه: تجهيز الأدمن (`Fulfillment Status`) هو اللي
+ * بيوصف رحلة الطلب، والحالة المالية بديل لما التجهيز لسه «لم يتم التجهيز» أو
+ * مش مكتوب أصلًا.
+ *
+ * صفحة الحساب كانت بتقرا `Financial Status` لوحده (accountOrders.js)، والأدمن
+ * بيكتب «تم الشحن» في `Fulfillment Status` (adminWrites.js)، فشريط المراحل
+ * وشارة الحالة ماكانوش بيشوفوا التغيير أبدًا. التعريف واحد هنا وبيستخدمه الاتنين.
+ */
+export function orderStatusKey(order) {
+  const fulfillment = normalizeFulfillment(
+    order?.["Fulfillment Status"] ?? order?.fulfillment_status ?? order?.Fulfillment,
+  );
+  if (fulfillment && fulfillment !== "unfulfilled") return fulfillment;
+  return String(order?.["Financial Status"] ?? "").trim().toLowerCase();
 }
 
 /**

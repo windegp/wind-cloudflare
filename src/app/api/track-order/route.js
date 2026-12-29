@@ -49,42 +49,77 @@ export async function POST(request) {
   try {
     if (displayNumber) {
       const index = await serverOrderStore.get(ORDER_NUMBER_COLLECTION, orderNumberIndexId(displayNumber));
-      const resolved = index?.data?.orderId;
-      if (index?.data?.orderNumber !== displayNumber || typeof resolved !== "string" ||
-          !validDocId(resolved)) {
+      const indexedId = index?.data?.orderId;
+      // الرقم قد يكون مخزّنًا نصًّا في مستند فهرس قديم: المقارنة بالرقم لا بالشكل.
+      const indexMatches = Number(index?.data?.orderNumber) === displayNumber &&
+        typeof indexedId === "string" && validDocId(indexedId);
+
+      if (indexMatches && !DURABLE_ORDER_ID.test(indexedId)) {
+        // طلب عادي (مش مسار الـdurable): الرقم مكتوب على مستند الطلب نفسه،
+        // والتحقق بالهاتف زي أي مسار تاني. الأرقام قابلة للتعداد، فالهاتف
+        // هو اللي بيأذن بالقراءة — مش الرقم ولا الفهرس.
+        const order = await serverOrderStore.getData("Orders", indexedId);
+        if (order && Number(order["Order Number"]) === displayNumber) {
+          if (!isTrackableOrder(order) || !phoneMatchesOrder(phone, order)) {
+            return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+          }
+          return NextResponse.json({ found: true, order: toPublicOrder(order, indexedId) }, { headers: HEADERS });
+        }
+      } else if (indexMatches) {
+        // Sequential numbers are enumerable. Authorize against the private canonical
+        // phone, never a browser-writable Orders projection or the index alone.
+        const canonical = await serverOrderStore.get(CHECKOUT_ATTEMPTS, indexedId);
+        const source = canonical?.data;
+        if (source && source.orderNumber === displayNumber) {
+          const safeOrder = {
+            "Order Number": source.orderNumber, Phone: source.customer?.phone, "Alternate Phone": source.customer?.altPhone,
+            "Financial Status": source.status === "confirmed" ? "pending" : source.status,
+            "Payment Method": source.paymentMethod, "Created at": source.createdAt,
+            Total: source.financials?.total, Currency: source.financials?.currency,
+            lineItems: source.financials?.lineItems,
+          };
+          if (!isTrackableOrder(safeOrder) || !phoneMatchesOrder(phone, safeOrder)) {
+            return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+          }
+          // Fulfilment stays in the dashboard projection; use only allowlisted status.
+          // Service-account read (public read is being closed), same document as before.
+          const projection = await serverOrderStore.getData("Orders", indexedId);
+          if (projection) safeOrder["Fulfillment Status"] = projection["Fulfillment Status"];
+          return NextResponse.json({ found: true, order: toPublicOrder(safeOrder, indexedId) }, { headers: HEADERS });
+        }
+      }
+
+      // فهرس الرقم مستند إضافي، مش الطلب نفسه: لو غاب أو أشار لمستند ناقص،
+      // التتبع ما يتقفلش على صاحب الطلب. استعلام واحد بنفس الرقم، وبنفس قواعد
+      // التفويض: الهاتف هو الإذن، ومستند الـdurable الأساسي (لو الطلب منه) هو
+      // المرجع للهاتف مش الإسقاط. التكلفة بتقع بس لما المسار السريع يفشل.
+      const rows = await serverOrderStore.query("Orders", {
+        filters: [{ field: "Order Number", op: "EQUAL", value: displayNumber }],
+        limit: 1,
+      });
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (!row) return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+      if (DURABLE_ORDER_ID.test(row.id)) {
+        // نفس قاعدة الـdurable: رقم على مستند محاولة خاص، وهاتفها هي المرجع.
+        const canonical = await serverOrderStore.get(CHECKOUT_ATTEMPTS, row.id);
+        const source = canonical?.data;
+        if (!source || source.orderNumber !== displayNumber) return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+        const safeOrder = {
+          "Order Number": source.orderNumber, Phone: source.customer?.phone, "Alternate Phone": source.customer?.altPhone,
+          "Financial Status": source.status === "confirmed" ? "pending" : source.status,
+          "Payment Method": source.paymentMethod, "Created at": source.createdAt,
+          Total: source.financials?.total, Currency: source.financials?.currency,
+          lineItems: source.financials?.lineItems,
+        };
+        if (!isTrackableOrder(safeOrder) || !phoneMatchesOrder(phone, safeOrder)) return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
+        const projection = await serverOrderStore.getData("Orders", row.id);
+        if (projection) safeOrder["Fulfillment Status"] = projection["Fulfillment Status"];
+        return NextResponse.json({ found: true, order: toPublicOrder(safeOrder, row.id) }, { headers: HEADERS });
+      }
+      if (!isTrackableOrder(row.data) || !phoneMatchesOrder(phone, row.data)) {
         return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
       }
-      // طلب عادي (مش مسار الـdurable): الرقم مكتوب على مستند الطلب نفسه،
-      // والتحقق بالهاتف زي أي مسار تاني. الأرقام قابلة للتعداد، فالهاتف
-      // هو اللي بيأذن بالقراءة — مش الرقم ولا الفهرس.
-      if (!DURABLE_ORDER_ID.test(resolved)) {
-        const order = await serverOrderStore.getData("Orders", resolved);
-        if (!order || Number(order["Order Number"]) !== displayNumber) {
-          return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
-        }
-        if (!isTrackableOrder(order) || !phoneMatchesOrder(phone, order)) {
-          return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
-        }
-        return NextResponse.json({ found: true, order: toPublicOrder(order, resolved) }, { headers: HEADERS });
-      }
-      // Sequential numbers are enumerable. Authorize against the private canonical
-      // phone, never a browser-writable Orders projection or the index alone.
-      const canonical = await serverOrderStore.get(CHECKOUT_ATTEMPTS, resolved);
-      const source = canonical?.data;
-      if (source?.orderNumber !== displayNumber) return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
-      const safeOrder = {
-        "Order Number": source.orderNumber, Phone: source.customer?.phone, "Alternate Phone": source.customer?.altPhone,
-        "Financial Status": source.status === "confirmed" ? "pending" : source.status,
-        "Payment Method": source.paymentMethod, "Created at": source.createdAt,
-        Total: source.financials?.total, Currency: source.financials?.currency,
-        lineItems: source.financials?.lineItems,
-      };
-      if (!isTrackableOrder(safeOrder) || !phoneMatchesOrder(phone, safeOrder)) return NextResponse.json(NOT_FOUND, { status: 404, headers: HEADERS });
-      // Fulfilment stays in the dashboard projection; use only allowlisted status.
-      // Service-account read (public read is being closed), same document as before.
-      const projection = await serverOrderStore.getData("Orders", resolved);
-      if (projection) safeOrder["Fulfillment Status"] = projection["Fulfillment Status"];
-      return NextResponse.json({ found: true, order: toPublicOrder(safeOrder, resolved) }, { headers: HEADERS });
+      return NextResponse.json({ found: true, order: toPublicOrder(row.data, row.id) }, { headers: HEADERS });
     }
     // Service-account read (public read is being closed), same document as before.
     const order = await serverOrderStore.getData("Orders", orderNumber);

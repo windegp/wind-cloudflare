@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const serverGetMock = vi.hoisted(() => vi.fn());
+// مسار الاحتياطي بيسأل `Orders` بالرقم لما فهرس الرقم يغيب: الاستعلام هنا
+// افتراضيًا فاضي، فالتستات القديمة بتقيس نفس السلوك بالظبط.
+const serverQueryMock = vi.hoisted(() => vi.fn(async () => []));
 vi.mock("@/lib/serverOrderStore", () => ({
   OrderStoreError: class extends Error {},
   serverOrderStore: {
@@ -9,6 +12,7 @@ vi.mock("@/lib/serverOrderStore", () => ({
       const record = await serverGetMock(...a);
       return record ? record.data : null;
     },
+    query: (...a) => serverQueryMock(...a),
   },
 }));
 vi.mock("@/lib/apiGuards", async (orig) => ({ ...(await orig()), enforceRateLimit: vi.fn(async () => null) }));
@@ -36,7 +40,7 @@ const call = (body, headers = { origin: "https://windeg.com" }) =>
 
 const ordersReads = () => serverGetMock.mock.calls.filter(([collection]) => collection === "Orders");
 
-beforeEach(() => { serverGetMock.mockReset(); });
+beforeEach(() => { serverGetMock.mockReset(); serverQueryMock.mockClear(); serverQueryMock.mockImplementation(async () => []); });
 
 describe("track-order", () => {
   it("normalizes input", () => {

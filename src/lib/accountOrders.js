@@ -26,6 +26,7 @@
 import { serverOrderStore } from "@/lib/serverOrderStore";
 import { isCustomerHiddenOrder } from "@/lib/orderHiding";
 import { orderKind, ORDER_KINDS } from "@/lib/ordersListState";
+import { orderStatusKey } from "@/lib/orderTracking";
 import { formatDate } from "@/app/account/accountFormat";
 
 // صفحة صغيرة عن قصد: كل صفحة تقرأ ١٠ مستندات فقط من `Orders`، لا كل طلبات
@@ -423,7 +424,10 @@ async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipPro
     id: masked ? await maskedDisplayId(row.id) : row.id,
     orderNumber: masked ? null : orderNumber,
     createdAtMs,
-    status: masked ? "" : String(data["Financial Status"] || ""),
+    // نفس مفتاح الحالة المستخدم في شريط المراحل: التجهيز أولًا ثم المالي.
+    // قبل كده كان بيقرا `Financial Status` لوحده، فتغيير الأدمن لـ«تم الشحن»
+    // ماكانش بيوصل للعميل خالص.
+    status: masked ? "" : orderStatusKey(data),
     // طريقة الدفع بتُعرض بنص رسمي في تبويب الطلبات؛ الطلب المعتّم بلا طريقة دفع.
     paymentMethod: masked ? "" : String(data["Payment Method"] || ""),
     total: hideAmounts ? null : number(data.Total),
