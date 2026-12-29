@@ -12,7 +12,7 @@ import { accountCreatedAtDisplay } from "@/lib/accountCreatedAtDisplay";
 import { confirmMatchesIdentifier } from "@/lib/customerDeleteConfirm";
 // توجيه الحذف: اختيار واحد = مسار المستند الواحد، واتنين+ = الحذف العام.
 import { deleteModeForSelection, singleDeleteRequest, singleDeleteTarget } from "@/lib/adminCustomerDeleteFlow";
-import { CUSTOMER_SOURCE_OPTIONS, customerSourceLabel, effectiveCustomerSource } from "@/lib/customerSource";
+import { CUSTOMER_SOURCE_OPTIONS, customerSourceDisplay, effectiveCustomerSource } from "@/lib/customerSource";
 
 export const dynamic = 'force-dynamic';
 
@@ -814,10 +814,12 @@ export default function CustomersPage() {
                                 {c['First Name']} {c['Last Name']}
                               </p>
                               {c.data_source === 'WIND_Web' && <span className="inline-block mt-1 bg-green-100 text-green-700 text-[12px] px-1.5 py-0.5 rounded font-bold">WIND</span>}
-                              {effectiveCustomerSource(c) && (
+                              {customerSourceDisplay(c).known ? (
                                 <span className="inline-block mt-1 mr-1 bg-gray-100 text-gray-600 text-[12px] px-1.5 py-0.5 rounded font-bold">
-                                  المصدر: {customerSourceLabel(effectiveCustomerSource(c))}
+                                  المصدر: {customerSourceDisplay(c).label}
                                 </span>
+                              ) : (
+                                <span className="inline-block mt-1 mr-1 text-gray-400 text-[12px]">المصدر: {customerSourceDisplay(c).label}</span>
                               )}
                             </td>
                             <td className="px-6 py-4">

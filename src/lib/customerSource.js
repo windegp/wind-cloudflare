@@ -66,6 +66,27 @@ export function effectiveCustomerSource(customer) {
   return "";
 }
 
+/** نص المصدر للعرض: شارة لو معروف، و«غير معروف» نصًّا لو المستند قديم بلا مصدر. */
+export const UNKNOWN_CUSTOMER_SOURCE_LABEL = "غير معروف";
+
+export function customerSourceDisplay(customer) {
+  const source = effectiveCustomerSource(customer);
+  return source
+    ? { known: true, source, label: customerSourceLabel(source) }
+    : { known: false, source: "", label: UNKNOWN_CUSTOMER_SOURCE_LABEL };
+}
+
+/**
+ * مصدر المشترك الجديد في مسار الاشتراك.
+ * المستند الموجود **ما بيتكتبش عليه مصدر** لو كان بلا مصدر: بياناته ما سجلتش
+ * أول مرة جاء منين، واختراع مصدر له أسوأ من تركه «غير معروف». المستند
+ * الجديد بس هو اللي بياخد مصدره من المسار اللي أنشأه.
+ */
+export function subscriberSignupSource({ isNew = false, isGame = false } = {}) {
+  if (!isNew) return "";
+  return isGame ? "subscriber_game" : "footer_banner";
+}
+
 export const CUSTOMER_SOURCE_OPTIONS = Object.freeze(
   Object.entries(CUSTOMER_SOURCES).map(([value, label]) => ({ value, label })),
 );

@@ -2,7 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import {
   normalizeCustomerSource,
   customerSourceLabel,
+  customerSourceDisplay,
   effectiveCustomerSource,
+  subscriberSignupSource,
 } from "@/lib/customerSource";
 import { ensureCustomerDocument } from "@/lib/customerAccount";
 import { registerNewCustomer } from "@/lib/newCustomerRegistration";
@@ -53,6 +55,38 @@ describe("مصدر العميل", () => {
     expect(signupSourceFromLocation("?source=footer_banner", "subscriber_game")).toBe("footer_banner");
     expect(signupSourceFromLocation("", "subscriber_game")).toBe("subscriber_game");
     expect(signupSourceFromLocation("", "")).toBe("account_page");
+  });
+});
+
+describe("المصدر في مسار الاشتراك", () => {
+  it("المستند الجديد بياخد مصدره من المسار", () => {
+    expect(subscriberSignupSource({ isNew: true, isGame: true })).toBe("subscriber_game");
+    expect(subscriberSignupSource({ isNew: true, isGame: false })).toBe("footer_banner");
+  });
+
+  it("المستند القديم ما بيتكتبش عليه مصدر مخترع", () => {
+    expect(subscriberSignupSource({ isNew: false, isGame: true })).toBe("");
+    expect(subscriberSignupSource({ isNew: false, isGame: false })).toBe("");
+  });
+});
+
+describe("عرض المصدر في الأدمن", () => {
+  it("معروف: شارة باسمه العربي", () => {
+    expect(customerSourceDisplay({ signup_source: "checkout_order" })).toEqual({
+      known: true, source: "checkout_order", label: "طلب شراء",
+    });
+  });
+
+  it("قديم بلا مصدر: «غير معروف» مش شارة غلط", () => {
+    expect(customerSourceDisplay({ Email: "old@example.com" })).toEqual({
+      known: false, source: "", label: "غير معروف",
+    });
+  });
+
+  it("سجل قديم بمصدر اشتراك بيتقرأ منه بدل ما يفضل مجهول", () => {
+    expect(customerSourceDisplay({ subscriber_source: "game" })).toMatchObject({
+      known: true, label: "لعبة المشتركين",
+    });
   });
 });
 
