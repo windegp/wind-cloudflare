@@ -118,6 +118,10 @@ export async function ensureCustomerDocument({
   // البريد): بنكتب فيه هو، وما بنعملش مستند تاني بنفس الشخص.
   documentId = "",
   dataSource = "WIND_Web",
+  // جوجل وحده: يختم `accountCreatedAt` عند أول دخول ناجح إن كان غايبًا.
+  // القرار (٢٠٢٦-١٢-٢٩): جوجل متحقق من البريد، فتاريخ أول دخول بيه تاريخ
+  // موثوق؛ ومن غيره تفضل مبالغ الحساب مخفية للأبد.
+  stampAccountCreatedAt = false,
 } = {}) {
   const explicitId = String(documentId || "").trim();
   const id = explicitId || emailKey(email);
@@ -148,9 +152,15 @@ export async function ensureCustomerDocument({
     if (source && !String(data.signup_source || "").trim()) {
       fill.signup_source = normalizeCustomerSource(source);
     }
+    // الختم مرة واحدة: تاريخ موجود ما بيتغيّرش أبدًا، ولا يُحرَّك للخلف.
+    // `fill` بيتحسب قبل الختم، فلو الختم هو الحاجة الوحيدة اللي هتتكتب
+    // (`fill` فاضي) لازم نكتبها بدل ما نرجع من غير كتابة.
+    if (stampAccountCreatedAt && !String(data.accountCreatedAt || "").trim()) {
+      fill.accountCreatedAt = iso;
+    }
     if (!Object.keys(fill).length) return { ok: true, id, created: false };
     await store.commit([{ collection: CUSTOMERS_COLLECTION, id, version: existing.version, merge: true, data: fill }]);
-    return { ok: true, id, created: false };
+    return { ok: true, id, created: false, stamped: Boolean(fill.accountCreatedAt) };
   }
 
   const data = {

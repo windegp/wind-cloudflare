@@ -18,7 +18,7 @@ import { cookies } from "next/headers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
+import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, readAccountCreatedAtByEmail, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
 import { IDENTITY_STATUS, resolveEmailIdentity, resolveGoogleIdentity, resolveIdentity } from "@/lib/accountIdentity";
 import { readAccountProfile, readCredential } from "@/lib/accountCredentials";
 import { listOrdersByEmail } from "@/lib/accountOrders";
@@ -213,7 +213,11 @@ export default async function AccountPage({ searchParams }) {
     let hiddenOrders = [];
     if (identity.showOrders) {
       try {
-        orders = await subOrderRows(identity.googleSub, { ownershipProven: true });
+        // تاريخ الحساب من مستند العميل: بيمنع إخفاء المبالغ (اللي كان بيحصل
+        // لأن التاريخ غير متحقق)، وبيعتّم طلبًا أقدم من التاريخ بنفس القاعدة.
+        const accountCreatedAt = await readAccountCreatedAtByEmail(email);
+        const accountDateMs = (await resolveAccountDateMs("", { accountCreatedAt })).ms;
+        orders = await subOrderRows(identity.googleSub, { ownershipProven: true, accountDateMs });
         hiddenOrders = await listHiddenOrders({ googleSub: identity.googleSub }).catch(() => []);
       } catch (_) { orders = []; hiddenOrders = []; }
     }

@@ -336,6 +336,21 @@ export async function readOldestOrderTime(phone, { store = serverOrderStore } = 
  * ومفيش هنا أي قراءة: الدالة بتحوّل القيمة المخزَّنة إلى مللي ثانية فقط، فما
  * بتلمسش `Orders` ولا بتكتب حاجة.
  */
+/**
+ * تاريخ إنشاء الحساب على مستند العميل المفتاح بالبريد — لجلسة جوجل.
+ *
+ * جلسة جوجل مالهاش رقم متحقق، فمسار الهاتف (`readAccountCreatedAtDetailed`)
+ * ما ينفعش. المستند نفسه هو المصدر، وقراءة واحدة عليه: غياب الحقل = `null`
+ * (فشل مغلق) زي أي مسار تاني.
+ */
+export async function readAccountCreatedAtByEmail(email, { store = serverOrderStore } = {}) {
+  const id = String(email || "").trim().toLowerCase();
+  if (!id) return null;
+  const doc = await store.get(CUSTOMERS_COLLECTION, id).catch(() => null);
+  const value = doc?.data?.accountCreatedAt;
+  return typeof value === "string" && value ? value : null;
+}
+
 export async function resolveAccountDateMs(phone, { accountCreatedAt = null, store = serverOrderStore } = {}) {
   const storedMs = parseOrderTime(accountCreatedAt);
   if (storedMs !== null) return { ms: storedMs, source: "stored" };
