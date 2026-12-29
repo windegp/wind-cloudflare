@@ -104,6 +104,9 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   const [emailChange, setEmailChange] = useState({ step: "enter", email: "", code: "", busy: false, error: "" });
   const [sheet, setSheet] = useState(String(initialSheet || ""));
   const [busy, setBusy] = useState(false);
+  // رقم الرأس: كان بياخد الـprop من السيرفر، فبعد الحفظ يفضل القديم لحد
+  // إعادة تحميل الصفحة. بقى حالة محلية بتتحدث بعد نجاح الحفظ، بلا قراءة تانية.
+  const [shownPhone, setShownPhone] = useState(String(phone || ""));
   const [message, setMessage] = useState({ kind: "", text: "" });
 
   const birth = splitBirthdate(profile.birthdate);
@@ -120,6 +123,10 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body?.success) throw new Error("failed");
       setProfile((current) => ({ ...current, ...fields }));
+      if (fields && Object.hasOwn(fields, "phone")) {
+        const saved = phoneStored(fields.phone);
+        if (saved) setShownPhone(saved);
+      }
       setSheet("");
       setMessage({ kind: "ok", text: "تم الحفظ." });
     } catch {
@@ -276,10 +283,10 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
           <Icon name="mail" />
           <span dir="ltr" className="inline-block">{email || profile.email || "—"}</span>
         </div>
-        {phone ? (
+        {shownPhone ? (
           <div className="mt-2 flex items-center gap-2 text-[14px]">
             <Icon name="phone" />
-            <span dir="ltr" className="inline-block">{phone}</span>
+            <span dir="ltr" className="inline-block">{shownPhone}</span>
           </div>
         ) : null}
       </div>

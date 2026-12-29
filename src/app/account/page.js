@@ -18,7 +18,7 @@ import { cookies } from "next/headers";
 import { isAccountOtpEnabled } from "@/lib/accountFlags";
 import { SESSION_COOKIE, sessionIsValid, verifySessionToken } from "@/lib/customerSession";
 import { readSession } from "@/lib/otpStore";
-import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, readAccountCreatedAtByEmail, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
+import { ACCOUNT_ORDERS_LIST_MAX, listAccountOrders, listAllAccountOrders, listHiddenOrders, readAccountCreatedAtDetailed, readAccountCreatedAtByEmail, emailOrderRows, resolveAccountDateMs, subOrderDocs, subOrderRows, mergeOrderRows } from "@/lib/accountOrders";
 import { IDENTITY_STATUS, resolveEmailIdentity, resolveGoogleIdentity, resolveIdentity } from "@/lib/accountIdentity";
 import { readAccountProfile, readCredential } from "@/lib/accountCredentials";
 import { listOrdersByEmail } from "@/lib/accountOrders";
@@ -217,7 +217,15 @@ export default async function AccountPage({ searchParams }) {
         // لأن التاريخ غير متحقق)، وبيعتّم طلبًا أقدم من التاريخ بنفس القاعدة.
         const accountCreatedAt = await readAccountCreatedAtByEmail(email);
         const accountDateMs = (await resolveAccountDateMs("", { accountCreatedAt })).ms;
-        orders = await subOrderRows(identity.googleSub, { ownershipProven: true, accountDateMs });
+        // الطلبات بالهوية (sub) + الطلبات المسجلة على نفس البريد المتحقق من
+        // توكن جوجل — نفس ما بتشوفه جلسة كود الإيميل، بنفس قواعد التعتيم.
+        const [subRows, mailRows] = await Promise.all([
+          subOrderRows(identity.googleSub, { ownershipProven: true, accountDateMs }),
+          emailOrderRows(email, { accountDateMs }),
+        ]);
+        const seenIds = new Set(subRows.map((row) => row.id));
+        orders = [...subRows, ...mailRows.filter((row) => !seenIds.has(row.id))]
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
         hiddenOrders = await listHiddenOrders({ googleSub: identity.googleSub }).catch(() => []);
       } catch (_) { orders = []; hiddenOrders = []; }
     }
