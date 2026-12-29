@@ -8,7 +8,8 @@
 // مفيش أي سعر بيتحسب هنا — السعر النهائي بيرجع من السيرفر بعد الإنشاء.
 
 import React from "react";
-import AreaSuggestions, { useAreaSearch } from "@/components/checkout/AreaSuggestions";
+import AreaSuggestions, { AreaConfirmButton } from "@/components/checkout/AreaSuggestions";
+import { useCityGovernoratePicker } from "@/components/checkout/useCityGovernoratePicker";
 import { manualOrderButtonState, manualOrderWarnings } from "@/lib/manualOrderFeedback";
 
 const FIELD_CLASS =
@@ -57,16 +58,15 @@ export default function ManualOrderForm({
   // بيكتب الاسم ويحدد المحافظة أوتوماتيك (سموحة -> الإسكندرية). المحافظة
   // تفضل حقل نصي عادي يتعدل. مفيش أي ids بتتخزن ومفيش تغيير في الحفظ
   // أو التسعير.
-  const areaSearch = useAreaSearch({
-    value: values.city || "",
-    // المسار العام احتياطي: لو مسار الأدمن رفض (صلاحية أو خدمة واقعة)
-    // القايمة تفضل تشتغل بأسماء المناطق والمحافظة، من غير معرّفات.
-    fallbackEndpoint: "/api/bosta/area-search",
+  // نفس قواعد الشيك آوت (مكوّن مشترك): الاختيار بيكتب المنطقة ويحدد
+  // المحافظة، وتغيير المحافظة بعد الاختيار بيمسح المنطقة مع نفس التنبيه.
+  // المسار العام احتياطي لو مسار الأدمن رفض، والفشل ما بيمنعش الحفظ.
+  const areaSearch = useCityGovernoratePicker({
+    city: values.city || "",
     governorate: values.governorate || "",
-    onPick: (area) => {
-      onChange("city", area.name);
-      if (area.governorate) onChange("governorate", area.governorate);
-    },
+    fallbackEndpoint: "/api/bosta/area-search",
+    onCityChange: (value) => onChange("city", value),
+    onGovernorateChange: (value) => onChange("governorate", value),
   });
 
   return (
@@ -145,26 +145,32 @@ export default function ManualOrderForm({
             </Field>
             <div className="relative">
               <Field label="المدينة / المنطقة">
-                <input
-                  className={`${FIELD_CLASS}${areaSearch.panelProps.open ? " !border-gray-300 !border-b-gray-100 !rounded-b-none ring-2 ring-blue-600" : ""}`}
-                  name="city"
-                  placeholder="اكتب المنطقة أو اختار من القايمة"
-                  autoComplete="off"
-                  value={values.city || ""}
-                  onChange={(event) => onChange("city", event.target.value)}
-                  {...areaSearch.inputProps}
-                />
+                <div className="relative">
+                  <input
+                    className={`${FIELD_CLASS} pl-12${areaSearch.panelProps.open ? " !border-gray-300 !border-b-gray-100 !rounded-b-none ring-2 ring-blue-600" : ""}`}
+                    name="city"
+                    placeholder="اكتب المنطقة أو اختار من القايمة"
+                    autoComplete="off"
+                    value={values.city || ""}
+                    onChange={(event) => onChange("city", event.target.value)}
+                    {...areaSearch.inputProps}
+                  />
+                  <AreaConfirmButton {...areaSearch.confirmProps} />
+                </div>
               </Field>
               {/* اللوحة برة الـlabel: لو جوه، ضغطة على اقتراح بترجع تفوّس الحقل
                   وتفتح القايمة تاني بعد الاختيار. */}
               <AreaSuggestions {...areaSearch.panelProps} />
+              {areaSearch.note ? (
+                <p role="status" className="mt-1 text-[12px] font-medium text-amber-700">{areaSearch.note}</p>
+              ) : null}
             </div>
             <Field label="المحافظة">
               <input
                 className={FIELD_CLASS}
                 name="governorate"
                 value={values.governorate || ""}
-                onChange={(event) => onChange("governorate", event.target.value)}
+                onChange={(event) => areaSearch.changeGovernorate(event.target.value)}
                 placeholder="القاهرة"
               />
             </Field>

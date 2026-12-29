@@ -393,6 +393,7 @@ export default function AreaSuggestions({
 }
 
 // علامة صح جوه حقل المدينة (الطرف الأخير): بتظهر والقايمة مفتوحة وفي نص مكتوب.
+// لونها أخضر متوسط (#16a34a) — لون الحقل ده تحديدًا، مش لون أيقونات الموقع.
 export function AreaConfirmButton({ visible, onConfirm }) {
   if (!visible) return null;
   return (
@@ -402,7 +403,7 @@ export function AreaConfirmButton({ visible, onConfirm }) {
       aria-label={AREA_CONFIRM_LABEL}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onConfirm}
-      className="absolute left-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-gray-100 text-gray-700"
+      className="absolute left-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-gray-100 text-[#16a34a]"
     >
       <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M4 10.5l4 4 8-9" />

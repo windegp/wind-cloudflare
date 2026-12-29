@@ -36,9 +36,11 @@ describe("admin manual order — area then governorate", () => {
   it("searches every governorate through the admin route", () => {
     expect(fieldSource).toContain("DEFAULT_AREA_SEARCH_ENDPOINT = \"/api/admin/bosta/area-search\"");
     expect(fieldSource).toContain("const MIN_QUERY = 2;");
-    expect(formSource).toContain('import AreaSuggestions, { useAreaSearch } from "@/components/checkout/AreaSuggestions";');
-    expect(formSource).toContain("useAreaSearch({");
-    expect(formSource).toContain("value: values.city || \"\"");
+    expect(formSource).toContain('from "@/components/checkout/AreaSuggestions";');
+    expect(formSource).toContain("AreaSuggestions");
+    expect(formSource).toContain("useCityGovernoratePicker");
+    expect(formSource).toContain("useCityGovernoratePicker({");
+    expect(formSource).toContain("city: values.city || \"\"");
   });
 
   it("stops using the single-governorate checkout picker", () => {
@@ -47,14 +49,22 @@ describe("admin manual order — area then governorate", () => {
   });
 
   it("sets the area and the governorate together when staff pick a suggestion", () => {
-    expect(formSource).toContain('onChange("city", area.name);');
-    expect(formSource).toContain('onChange("governorate", area.governorate);');
+    // القاعدة في الهوك المشترك (نفس الشيك آوت): الاختيار بيكتب المنطقة
+    // ويحدد المحافظة، والفورم بيوصّل التغييرين للحالة.
+    expect(formSource).toContain('onCityChange: (value) => onChange("city", value)');
+    expect(formSource).toContain('onGovernorateChange: (value) => onChange("governorate", value)');
+    const hookSource = readFileSync(
+      new URL("../src/components/checkout/useCityGovernoratePicker.js", import.meta.url),
+      "utf8",
+    );
+    expect(hookSource).toContain("if (name) onCityChange(name);");
+    expect(hookSource).toContain("onGovernorateChange(picked)");
   });
 
   it("leaves the governorate editable and free text", () => {
     const block = formSource.slice(governorateAt, governorateAt + 700);
     expect(block).toContain('name="governorate"');
-    expect(block).toContain('onChange={(event) => onChange("governorate", event.target.value)}');
+    expect(block).toContain("onChange={(event) => areaSearch.changeGovernorate(event.target.value)}");
     expect(block).toContain("value={values.governorate || \"\"}");
     expect(block).not.toContain("readOnly");
     expect(block).not.toContain("disabled");

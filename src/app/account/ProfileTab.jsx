@@ -22,6 +22,8 @@ import Icon from "./icons";
 import { addressLine as lineOf, cleanAddressList, defaultAddress, removeAddress, setDefaultAddress, upsertAddress } from "@/lib/accountAddresses";
 import LogoutButton from "@/components/account/LogoutButton";
 import RevokeAllSessionsButton from "./RevokeAllSessionsButton";
+import AreaSuggestions, { AreaConfirmButton } from "@/components/checkout/AreaSuggestions";
+import { useCityGovernoratePicker } from "@/components/checkout/useCityGovernoratePicker";
 
 const FIELD = "mt-1 block h-12 w-full rounded-xl border border-[#E8E8E8] bg-white px-4 text-[15px] text-[#111] outline-none focus:border-[#111]";
 const PRIMARY = "mt-2 flex min-h-[48px] w-full items-center justify-center rounded-xl border border-[#111] bg-[#111] px-4 text-[15px] font-semibold text-white disabled:opacity-60";
@@ -106,6 +108,16 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ kind: "", text: "" });
 
+  // اقتراحات المنطقة في عنوان الحساب: نفس حقل الشيك آوت (نفس المسار العام
+  // ونفس الاشتقاق). اختيار منطقة بيكتب اسمها ويحدد محافظتها. لو النداء فشل
+  // أو مفيش نتائج، الحقل يفضل نص حر عادي والحفظ ما يتأثرش.
+  const addressSearch = useCityGovernoratePicker({
+    city: draft.city || "",
+    governorate: draft.governorate || "",
+    onCityChange: (value) => setDraft((current) => ({ ...current, city: value })),
+    onGovernorateChange: (value) => setDraft((current) => ({ ...current, governorate: value })),
+  });
+
   const birth = splitBirthdate(profile.birthdate);
 
   async function save(fields) {
@@ -167,6 +179,8 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   }
 
   function openAddressSheet(row) {
+    // حالة "الاختيار" من فتحة سابقة ما تتسرّبش للصف الجديد.
+    addressSearch.resetPick();
     setDeleteId("");
     setEditingAddress(row || {});
     setDraft({
@@ -482,21 +496,35 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
             الشقة/الجناح (اختياري)
             <input value={draft.apartment || ""} onChange={(event) => setDraft((c) => ({ ...c, apartment: event.target.value }))} className={FIELD} />
           </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="mt-2 block text-[13px] font-medium">
-              المدينة
-              <input value={draft.city || ""} onChange={(event) => setDraft((c) => ({ ...c, city: event.target.value }))} className={FIELD} />
-            </label>
-            <label className="mt-2 block text-[13px] font-medium">
-              المحافظة
-              <select value={draft.governorate || ""} onChange={(event) => setDraft((c) => ({ ...c, governorate: event.target.value }))} className={FIELD}>
-                <option value="">اختر</option>
-                {GOVERNORATES.map((governorate) => (
-                  <option key={governorate} value={governorate}>{governorate}</option>
-                ))}
-              </select>
-            </label>
+          <div className="mt-2 block text-[13px] font-medium">
+            <span>المدينة / المنطقة</span>
+            <div className="relative" ref={addressSearch.containerRef}>
+              <input
+                value={draft.city || ""}
+                aria-label="المدينة / المنطقة"
+                placeholder="اكتب المنطقة أو اختار من القايمة"
+                className={`${FIELD} pl-12`}
+                {...addressSearch.inputProps}
+              />
+              <AreaConfirmButton {...addressSearch.confirmProps} />
+            </div>
+            <AreaSuggestions {...addressSearch.panelProps} inline selectedGovernorate={draft.governorate || ""} />
+            {addressSearch.note ? (
+              <p role="status" className="mt-1 text-[12px] font-medium text-amber-700">{addressSearch.note}</p>
+            ) : null}
           </div>
+          <label className="mt-2 block text-[13px] font-medium">
+            المحافظة
+            <select value={draft.governorate || ""} onChange={(event) => addressSearch.changeGovernorate(event.target.value)} className={FIELD}>
+              <option value="">اختر</option>
+              {GOVERNORATES.map((governorate) => (
+                <option key={governorate} value={governorate}>{governorate}</option>
+              ))}
+              {draft.governorate && !GOVERNORATES.includes(draft.governorate) ? (
+                <option value={draft.governorate}>{draft.governorate}</option>
+              ) : null}
+            </select>
+          </label>
           <div className="grid grid-cols-2 gap-2">
             <label className="mt-2 block text-[13px] font-medium">
               الرمز البريدي
