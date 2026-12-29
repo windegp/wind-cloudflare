@@ -102,7 +102,18 @@ function emptyOnly(fields, existing) {
  * تعبئة جزئية من غير ما حد يعرف.
  */
 async function readCollection(collection, store = serverOrderStore) {
-  const rows = await store.query(collection, { limit: MAX_DOCS });
+  // حد الاستعلام الواحد في serverOrderStore هو 1000 مستند، فبنقرأ بصفحات
+  // لحد سقف MAX_DOCS بدل طلب واحد كبير بيترفض بـ INVALID_ORDER_QUERY.
+  const PAGE = 1000;
+  const rows = [];
+  while (rows.length < MAX_DOCS) {
+    const page = await store.query(collection, {
+      limit: Math.min(PAGE, MAX_DOCS - rows.length),
+      ...(rows.length ? { offset: rows.length } : {}),
+    });
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
   return { docs: rows, capped: rows.length >= MAX_DOCS };
 }
 
