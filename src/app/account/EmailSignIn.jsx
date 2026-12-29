@@ -49,6 +49,25 @@ export function arrowClass(filled) {
   }`;
 }
 const CODE_LENGTH = 6;
+const SOURCE_STORAGE_KEY = "wind_signup_source";
+
+/**
+ * مصدر التسجيل: `?source=` في الرابط أولًا (روابط البانر/البوب أب)، ثم
+ * ما حفظته اللعبة/الفوتر في نفس الجلسة، وإلا صفحة الحساب. السيرفر يتحقق
+ * من القيمة بقائمة بيضاء، فأي قيمة غريبة ترجع للافتراضي.
+ */
+export function signupSourceFromLocation(search = "", stored = "") {
+  const fromQuery = new URLSearchParams(String(search || "")).get("source");
+  return String(fromQuery || stored || "account_page").trim().toLowerCase();
+}
+
+function currentSignupSource() {
+  try {
+    return signupSourceFromLocation(window.location.search, sessionStorage.getItem(SOURCE_STORAGE_KEY));
+  } catch {
+    return "account_page";
+  }
+}
 
 /** سهم لليسار: نفس اتجاه القراءة في RTL، وهو اللي بيرسل. */
 function ArrowIcon() {
@@ -125,7 +144,7 @@ export default function EmailSignIn({ initialEmail = "" }) {
       const response = await fetch("/api/account/email-code/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code: candidate }),
+        body: JSON.stringify({ email, code: candidate, source: currentSignupSource() }),
       });
       const result = await response.json().catch(() => ({}));
       if (response.ok && result?.success) { window.location.reload(); return; }
@@ -171,7 +190,7 @@ export default function EmailSignIn({ initialEmail = "" }) {
     fetch("/api/account/google", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential }),
+      body: JSON.stringify({ credential, source: currentSignupSource() }),
     })
       .then((response) => { if (response.ok) window.location.reload(); else setError(MESSAGES.google_failed); })
       .catch(() => setError(MESSAGES.google_failed));
