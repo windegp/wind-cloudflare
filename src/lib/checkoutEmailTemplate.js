@@ -26,6 +26,20 @@ export function emailImageTransformsEnabled(env = process.env) {
 const EMAIL_IMAGE_HOSTS = ["windeg.com", "media.windeg.com"];
 const EMAIL_IMAGE_MAX_WIDTH = 1600;
 
+// اللوجو مستثنى بالكامل: تحويله لـJPEG بيمسح الشفافية (خلفية بيضا في الإيميل)،
+// وتحويل PNG بيمرّ بالمسار نفسه اللي ممكن يقع. اللوجو أصلًا صغير (حوالي 8KB)،
+// فمكسب التحويل صفر والخطورة على علامة الموقع في كل إيميل. بنسيبه زي ما هو.
+export function isLogoUrl(url) {
+  try {
+    const parsed = new URL(String(url ?? "").trim());
+    // أي ملف اسمه logo.png (بأي مجلد): /logo.png و /site-media/logo.png الاتنين
+    // مستخدمين في الإيميلات، والاتنين لازم يفضلوا PNG شفاف.
+    return /(^|\/)logo\.png$/i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function emailImageUrl(url, width, { quality = 80, enabled = emailImageTransformsEnabled() } = {}) {
   const raw = String(url ?? "").trim();
   if (!raw || !enabled) return raw;
@@ -42,6 +56,7 @@ export function emailImageUrl(url, width, { quality = 80, enabled = emailImageTr
   const host = parsed.hostname.toLowerCase();
   if (!EMAIL_IMAGE_HOSTS.includes(host)) return raw;
   if (parsed.pathname.startsWith("/cdn-cgi/image/")) return raw;
+  if (isLogoUrl(raw)) return raw; // الشفافية والعلامة قبل أي مكسب حجم
   const q = Math.min(Math.max(Math.round(Number(quality) || 80), 40), 95);
   return `${parsed.origin}/cdn-cgi/image/width=${clamped},format=jpeg,quality=${q}${parsed.pathname}${parsed.search}`;
 }
