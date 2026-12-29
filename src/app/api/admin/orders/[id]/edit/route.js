@@ -49,6 +49,8 @@
 
 import { NextResponse } from "next/server";
 import { getCairoTimestamp } from "@/lib/analytics-helpers";
+import { AUDIT_COLLECTION } from "@/lib/adminWrites";
+import { CHECKOUT_ATTEMPTS } from "@/lib/durableCheckout";
 import { SHIPPING_COST, FREE_SHIPPING_THRESHOLD } from "@/lib/constants";
 import { normalizeFulfillment } from "@/lib/fulfillmentStatus";
 import {
@@ -377,6 +379,43 @@ export async function POST(request, { params }) {
     const bostaUpdated = bostaResult.pushed === true;
 
     const nowStamp = getCairoTimestamp();
+    // ── تصحيح الهاتف: تلات مستندات، commit واحد ─────────────────────
+    // الهاتف بيتقرا من مكانين مختلفين: `Orders` (الواتساب، استعلام الحساب،
+    // فرع التتبع غير الـdurable) و`WindCheckoutAttempts` (مرجع التتبع للطلب
+    // الـdurable). تعديل واحد من غير التاني بيخلي التتبع يرفض طلبًا موجودًا.
+    // وكل تصحيح على طلب حقيقي بيتسجل في سجل التدقيق في نفس الـcommit:
+    // إما يتكتبوا كلهم أو ما يحصلش حاجة.
+    const nextPhone = typeof customerEdit.patch.Phone === "string" ? customerEdit.patch.Phone : "";
+    const phoneAudit = nextPhone
+      ? {
+          action: "customer_phone",
+          orderId: docId,
+          field: "Phone",
+          from: String(order.Phone ?? order["Shipping Phone"] ?? "") || null,
+          to: nextPhone,
+          adminUid: auth.uid,
+          adminRole: auth.role || null,
+          reason: String(body.reason || "").trim(),
+          at: nowStamp,
+          atMs: Date.now(),
+          canonicalUpdated: false,
+        }
+      : null;
+    let canonicalWrite = null;
+    if (nextPhone) {
+      const canonical = await serverOrderStore.get(CHECKOUT_ATTEMPTS, docId).catch(() => null);
+      if (canonical) {
+        // الخريطة كاملة مع الهاتف الجديد: `merge` على مفتاح `customer` بيستبدل
+        // الخريطة كلها، فبنكتبها كاملة بعد قراءتها (بلا فقد أي حقل).
+        const canonicalCustomer = canonical.data?.customer && typeof canonical.data.customer === "object"
+          ? canonical.data.customer : {};
+        canonicalWrite = {
+          collection: CHECKOUT_ATTEMPTS, id: docId, version: canonical.version, merge: true,
+          data: { customer: { ...canonicalCustomer, phone: nextPhone } },
+        };
+        phoneAudit.canonicalUpdated = true;
+      }
+    }
     const customerWrite = {
       ...customerEdit.patch,
       customerUpdatedAt: nowStamp,
@@ -395,10 +434,14 @@ export async function POST(request, { params }) {
         },
       ].slice(-50),
     };
+    const customerWrites = [
+      { collection: "Orders", id: docId, data: customerWrite, version: currentVersion, merge: true },
+      ...(canonicalWrite ? [canonicalWrite] : []),
+      ...(phoneAudit ? [{ collection: AUDIT_COLLECTION, id: `phone-${docId}-${phoneAudit.atMs}`,
+        data: phoneAudit, merge: false }] : []),
+    ];
     try {
-      await serverOrderStore.commit([
-        { collection: "Orders", id: docId, data: customerWrite, version: currentVersion, merge: true },
-      ]);
+      await serverOrderStore.commit(customerWrites);
     } catch (error) {
       if (error instanceof OrderStoreError && error.code === "ORDER_WRITE_CONFLICT") {
         return fail("order_write_conflict", 409);
