@@ -133,5 +133,11 @@ export function mergeDefaultAddressIntoProfile(fields, addresses) {
     const value = String(row[field] ?? "").trim();
     if (value) merged[field] = value;
   }
+  // رقم العنوان الافتراضي كمان: الشيك آوت بيقرا `profile.phone`، ورقم صف
+  // العنوان كان بيتحفظ في دفتر العناوين بس، فتصحيحه ماكانش بيوصل للشيك آوت.
+  // الشكل لازم يكون صالح (01[0125] + ٨ أرقام): `cleanProfile` بيرفض الملف
+  // كله لو الرقم مش صالح، فصف عنوان برقم غريب ما يوقفش حفظ الملف.
+  const phone = String(row.phone ?? "").trim();
+  if (/^01[0125]\d{8}$/.test(phone)) merged.phone = phone;
   return merged;
 }
