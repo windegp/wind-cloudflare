@@ -700,8 +700,13 @@ export async function createServerCheckoutQuote(input = {}) {
     promotions.firstOrderEnabled === true &&
     Number(promotions.firstOrderDiscount) > 0 &&
     Number(promotions.firstOrderDiscount) <= 100;
+  const nextOrderEmailIsActive =
+    promotions.nextOrderEmail?.enabled === true &&
+    Number(promotions.nextOrderEmail?.percent) > 0 &&
+    Number(promotions.nextOrderEmail?.percent) <= 100;
   const needsFirstOrderCheck =
     firstOrderDiscountIsActive ||
+    nextOrderEmailIsActive ||
     (Boolean(input.promoCode) && !isCouponCode) ||
     (subscriberSettings.enabled && subscriberSettings.firstOrderOnly === true) ||
     (gameSettings.enabled && gameSettings.firstOrderOnly === true);

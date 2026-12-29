@@ -106,8 +106,16 @@ describe("checkout quote — فحص أول طلب شرطي", () => {
     }
   });
 
-  it("يتخطى كل قراءات العملاء وهو مقفول (ومع nextOrderEmail مفعّل)", async () => {
+  it("يشتغل مع nextOrderEmail مفعّل عشان كود الطلب القادم يتصدر لأول طلب", async () => {
     install();
+    const quote = await createServerCheckoutQuote(input);
+    expect(harness.state.calls.getData).toBeGreaterThan(0);
+    expect(quote.isFirstOrder).toBe(true);
+    expect(quote.total).toBe(570);
+  });
+
+  it("يتخطى كل قراءات العملاء وكل الإعدادات مقفولة", async () => {
+    install({ promotions: { nextOrderEmail: { enabled: false, percent: 10 } } });
     const quote = await createServerCheckoutQuote(input);
     expect(harness.state.calls.getData).toBe(0);
     expect(harness.state.calls.query).toBe(0);
@@ -126,7 +134,7 @@ describe("checkout quote — فحص أول طلب شرطي", () => {
   });
 
   it("يفضل متخطي لو الخصم مفعّل بقيمة غير صالحة (صفر)", async () => {
-    install({ promotions: { firstOrderEnabled: true, firstOrderDiscount: 0 } });
+    install({ promotions: { firstOrderEnabled: true, firstOrderDiscount: 0, nextOrderEmail: { enabled: false, percent: 10 } } });
     const quote = await createServerCheckoutQuote(input);
     expect(harness.state.calls.getData).toBe(0);
     expect(quote.isFirstOrder).toBe(false);
@@ -154,7 +162,7 @@ describe("checkout quote — فحص أول طلب شرطي", () => {
   });
 
   it("يرجع يشتغل في الطلب اللي بعده أول ما الإعداد يتفعّل (بيتقري في كل طلب)", async () => {
-    install();
+    install({ promotions: { nextOrderEmail: { enabled: false, percent: 10 } } });
     const first = await createServerCheckoutQuote(input);
     expect(harness.state.calls.getData).toBe(0);
     expect(first.isFirstOrder).toBe(false);
@@ -165,7 +173,7 @@ describe("checkout quote — فحص أول طلب شرطي", () => {
     expect(second.isFirstOrder).toBe(true);
     expect(second.discountSource).toBe("first_order");
 
-    install();
+    install({ promotions: { nextOrderEmail: { enabled: false, percent: 10 } } });
     const third = await createServerCheckoutQuote(input);
     expect(harness.state.calls.getData).toBe(0);
     expect(third.isFirstOrder).toBe(false);
