@@ -123,3 +123,27 @@ describe("وصولية حقل المدينة في عنوان الحساب", () =
     expect(hook).toContain("setCityFromPick(false);");
   });
 });
+
+describe("لمسة حقيقية على اقتراح ما تقفلش القايمة قبل الاختيار", () => {
+  it("الحاوية اللي عليها الـref فيها الحقل والعلامة والقايمة", () => {
+    // القايمة بتتقفل على أي pointerdown برّه الحاوية: لازم الاقتراح يبقى جواها.
+    const at = profileTab.indexOf("ref={addressSearch.containerRef}");
+    expect(at).toBeGreaterThan(-1);
+    const after = profileTab.slice(at, at + 900);
+    expect(after).toContain("<AreaConfirmButton");
+    expect(after).toContain("<AreaSuggestions {...addressSearch.panelProps}");
+  });
+
+  it("فورم الطلب اليدوي بقى بيوصّل الـref (كان null فكل لمسة كانت بتقفل القايمة)", () => {
+    const at = manualForm.indexOf("ref={areaSearch.containerRef}");
+    expect(at).toBeGreaterThan(-1);
+    const after = manualForm.slice(at, at + 1500);
+    expect(after).toContain("<AreaConfirmButton");
+    expect(after).toContain("<AreaSuggestions {...areaSearch.panelProps}");
+  });
+
+  it("الاقتراح بيتنفّذ على pointerdown/click بعد منع البلور، مش click لوحده", () => {
+    expect(component).toContain("onMouseDown={(event) => event.preventDefault()}");
+    expect(component).toContain("onClick={() => onPick?.(area)}");
+  });
+});

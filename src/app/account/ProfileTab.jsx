@@ -498,6 +498,8 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
           </label>
           <div className="mt-2 block text-[13px] font-medium">
             <span>المدينة / المنطقة</span>
+            {/* الـref على حاوية فيها الحقل والعلامة والقايمة: لمسة على اقتراح
+                لازم تتحسب "جوه" الحقل، وإلا القايمة بتتقفل قبل ما اللمسة توصل. */}
             <div className="relative" ref={addressSearch.containerRef}>
               <input
                 value={draft.city || ""}
@@ -507,8 +509,8 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
                 {...addressSearch.inputProps}
               />
               <AreaConfirmButton {...addressSearch.confirmProps} />
+              <AreaSuggestions {...addressSearch.panelProps} inline selectedGovernorate={draft.governorate || ""} />
             </div>
-            <AreaSuggestions {...addressSearch.panelProps} inline selectedGovernorate={draft.governorate || ""} />
             {addressSearch.note ? (
               <p role="status" className="mt-1 text-[12px] font-medium text-amber-700">{addressSearch.note}</p>
             ) : null}
