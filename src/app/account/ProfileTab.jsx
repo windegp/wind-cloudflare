@@ -18,6 +18,7 @@
 //   • تفضيلات التسويق المتاحة فعلاً في البيانات هي رسائل واتساب (حقل offers).
 
 import React, { useEffect, useState } from "react";
+import { headerPhoneAfterSave, headerPhoneInitial, phoneLocal, phoneStored } from "@/app/account/headerPhone";
 import Icon from "./icons";
 import { addressLine as lineOf, cleanAddressList, defaultAddress, removeAddress, setDefaultAddress, upsertAddress } from "@/lib/accountAddresses";
 import LogoutButton from "@/components/account/LogoutButton";
@@ -38,18 +39,6 @@ const MARKETING_ROWS = [
   { key: "email", label: "عروض البريد الإلكتروني", icon: "mail" },
   { key: "whatsapp", label: "عروض واتساب", icon: "phone" },
 ];
-
-/** رقم محلي من أي كتابة: +20 / 0020 / 0 في الأول بتتشال. */
-export function phoneLocal(value) {
-  const digits = String(value || "").replace(/\D/g, "");
-  return digits.replace(/^(0020|20|0)/, "").slice(0, 10);
-}
-
-/** الرقم بالشكل المحفوظ في الموقع (٠١…)، أو فراغ لو مش عشرة أرقام. */
-export function phoneStored(local) {
-  const digits = String(local || "").replace(/\D/g, "");
-  return digits.length === 10 ? `0${digits}` : "";
-}
 
 /** «YYYY-MM-DD» من ثلاث قوائم، أو فراغ لو أي جزء ناقص. */
 export function joinBirthdate(year, month, day) {
@@ -106,6 +95,9 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
   const [emailChange, setEmailChange] = useState({ step: "enter", email: "", code: "", busy: false, error: "" });
   const [sheet, setSheet] = useState(String(initialSheet || ""));
   const [busy, setBusy] = useState(false);
+  // رقم الرأس: كان بياخد الـprop من السيرفر، فبعد الحفظ يفضل القديم لحد
+  // إعادة تحميل الصفحة. بقى حالة محلية بتتحدث بعد نجاح الحفظ، بلا قراءة تانية.
+  const [shownPhone, setShownPhone] = useState(headerPhoneInitial(phone));
   const [message, setMessage] = useState({ kind: "", text: "" });
 
   // اقتراحات المنطقة في عنوان الحساب: نفس حقل الشيك آوت (نفس المسار العام
@@ -132,6 +124,9 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body?.success) throw new Error("failed");
       setProfile((current) => ({ ...current, ...fields }));
+      if (fields && Object.hasOwn(fields, "phone")) {
+        setShownPhone(headerPhoneAfterSave(phone, fields.phone));
+      }
       setSheet("");
       setMessage({ kind: "ok", text: "تم الحفظ." });
     } catch {
@@ -290,10 +285,10 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
           <Icon name="mail" />
           <span dir="ltr" className="inline-block">{email || profile.email || "—"}</span>
         </div>
-        {phone ? (
+        {shownPhone ? (
           <div className="mt-2 flex items-center gap-2 text-[14px]">
             <Icon name="phone" />
-            <span dir="ltr" className="inline-block">{phone}</span>
+            <span dir="ltr" className="inline-block">{shownPhone}</span>
           </div>
         ) : null}
       </div>
