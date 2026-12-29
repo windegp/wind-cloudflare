@@ -404,6 +404,23 @@ export async function mapOrderRowForHide(row, accountMs) {
   return mapOrderRow(row, accountMs);
 }
 
+/**
+ * قاعدة التعتيم في سطر واحد.
+ *
+ * بريد متحقَّق (جلسة جوجل أو كود البريد) = ملكية مثبتة: مفيش تعتيم أبدًا،
+ * حتى لطلب أقدم من إنشاء الحساب — البريد اللي أكّده العميل هو نفس البريد
+ * اللي اتسجل عليه الطلب.
+ *
+ * جلسة الرقم مختلفة: الرقم بيتعاد تدويره بين الناس، فطلب أقدم من تاريخ
+ * الحساب ممكن يكون لصاحب الرقم القديم. القطع بالتاريخ يفضل هناك، والفشل
+ * مغلق: تاريخ ناقص = صف معتَّم.
+ */
+export function isRowMasked({ ownershipProven = false, accountMs = null, createdAtMs = null } = {}) {
+  if (ownershipProven === true) return false;
+  const ownershipKnown = accountMs !== null && createdAtMs !== null;
+  return !ownershipKnown || createdAtMs < accountMs;
+}
+
 async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipProven = false } = {}) {
   const data = row.data || {};
   const createdAtMs = parseOrderTime(data["Created at"]);
@@ -414,8 +431,7 @@ async function mapOrderRow(row, accountMs, { amountsHidden = false, ownershipPro
   // فنُخفِي رقم الطلب وحالته ومنتجاته (يبقى التاريخ والإجمالي فقط).
   // `ownershipProven`: ملكية الهوية نفسها مثبتة من الجلسة (توكن جوجل موقّع)،
   // فمش محتاجين تاريخ حساب يتقارن بيه — الصف بتاع صاحبه بالتعريف.
-  const ownershipKnown = ownershipProven === true || (accountMs !== null && createdAtMs !== null);
-  const masked = !ownershipKnown || createdAtMs < accountMs;
+  const masked = isRowMasked({ ownershipProven, accountMs, createdAtMs });
   // تاريخ الحساب غير متحقق ⇒ مفيش مبلغ ولا عملة على أي مسار، حتى لو
   // المستدعي نسي يمرّر amountsHidden. الفشل مغلق: الغياب يعني الإخفاء.
   const hideAmounts = amountsHidden === true || accountMs === null;

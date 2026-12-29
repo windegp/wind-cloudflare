@@ -34,13 +34,12 @@ describe("emailOrderRows", () => {
     expect(store.query).not.toHaveBeenCalled();
   });
 
-  it("بيمرّر قواعد التعتيم: طلب قبل تاريخ الحساب معتّم، وبعده ظاهر", async () => {
+  it("بريد متحقَّق: الطلب القديم والجديد بيوصلوا كاملين (بلا تعتيم)", async () => {
     const store = storeWith([row("OLD", "2026-12-01 10:00:00"), row("NEW", "2026-12-29 11:57:05")]);
     const rows = await emailOrderRows("m@x.com", { store, accountDateMs: Date.parse("2026-12-29T09:00:00Z") });
-    const byId = Object.fromEntries(rows.map((r) => [r.orderNumber === null ? "masked" : r.id, r]));
     expect(rows).toHaveLength(2);
-    expect(rows.filter((r) => r.masked)).toHaveLength(1);
-    expect(rows.find((r) => !r.masked).total).toBe(1320);
+    expect(rows.filter((r) => r.masked)).toHaveLength(0);
+    expect(rows.every((r) => r.orderNumber === 1888)).toBe(true);
   });
 
   it("بيستبعد الطلبات المخفية والمسودات", async () => {
