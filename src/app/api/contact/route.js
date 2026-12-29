@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { EMAIL_FROM } from "@/lib/constants";
 import { firestoreAdminGet, firestoreAdminSet, firestoreAdminSetIfUnchanged } from "@/lib/firestoreAdmin";
+import { subscriberSignupSource } from "@/lib/customerSource";
 import {
   GAME_SESSION_COLLECTION,
   parseFirestoreDocDeep,
@@ -175,13 +176,15 @@ export async function POST(request) {
       const existingCustomer = parseFirestoreDocDeep(
         await firestoreAdminGet("Customers", customerDocId).catch(() => null)
       );
+      const newCustomerSource = subscriberSignupSource({ isNew: !existingCustomer, isGame });
       await firestoreAdminSet("Customers", customerDocId, {
         Email: result.data.email,
         ...(result.data.phone ? { Phone: result.data.phone } : {}),
         data_source: "WIND_Web",
-        // مصدر العميل الأول يثبت ولا يُستبدل باشتراك لاحق من مكان آخر.
-        signup_source: existingCustomer?.signup_source
-          || (isGame ? "subscriber_game" : "footer_banner"),
+        // المصدر بيتكتب للمستند الجديد بس. المستند القديم اللي بلا مصدر يفضل
+        // بلا مصدر (بيظهر «غير معروف» في الأدمن) — بياناته ما سجلتش أول مرة
+        // جاء منين، فاختراع مصدر له غلط. والمصدر الموجود ما بيتغيّرش.
+        ...(newCustomerSource ? { signup_source: newCustomerSource } : {}),
         subscriber_source: keepExisting ? existing.source || "footer" : result.data.source || "footer",
         ...(isGame && !keepExisting ? { gameScore } : {}),
         last_active: new Date().toISOString(),
