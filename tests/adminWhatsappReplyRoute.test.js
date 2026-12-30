@@ -42,6 +42,7 @@ vi.mock("@/lib/kv-cache", () => ({
 }));
 
 import { POST } from "@/app/api/admin/whatsapp/reply/route";
+import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
 const AUTH = { ok: true, uid: "staff-1", role: "admin", status: 200 };
 const URL = "https://www.windeg.com/api/admin/whatsapp/reply";
@@ -276,7 +277,7 @@ describe("POST /api/admin/whatsapp/reply", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://graph.facebook.com/v22.0/1506822452515307/messages",
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/1506822452515307/messages`,
       {
         method: "POST",
         headers: {

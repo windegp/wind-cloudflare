@@ -180,7 +180,7 @@ lives on `/admin/whatsapp` itself.
   the thread's `replyTargetId`, which is a real document id from one of
   those two collections (`buildThreads` keeps it for exactly this).
   Text is 1–4096 characters, trimmed.
-- Send: `POST https://graph.facebook.com/v22.0/1506822452515307/messages`
+- Send: `POST https://graph.facebook.com/v27.0/1506822452515307/messages`
   with `Authorization: Bearer ${WHATSAPP_ACCESS_TOKEN}`, body
   `{ messaging_product: "whatsapp", to, type: "text", text:
   { preview_url: false, body } }`. Success returns the wamid
