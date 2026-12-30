@@ -9,6 +9,7 @@
 import { normalizePhoneForMetaHash } from "@/lib/metaEventData";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { readAccountEventData, PROFILE_EVENT_FIELDS } from "@/lib/accountEventData";
+import { metaAgeGenderFields } from "@/lib/metaAgeGender";
 
 const ALLOWED_EVENTS = new Set([
   "PageView", "ViewContent", "AddToCart", "InitiateCheckout", "AddPaymentInfo",
@@ -136,6 +137,14 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
       }
     }
 
+    // تاريخ الميلاد والجنس: مسجّل فقط، والقيم من ملفه. الشرط كله في
+    // metaAgeGenderFields (مفيش سن مُثبت ⇒ مفيش حقلين). الزائر والطلب اليدوي
+    // ما بيبعتوش الحقلين دول.
+    const ageGender = account ? metaAgeGenderFields({
+      birthdate: account.fields?.birthdate,
+      gender: account.fields?.gender,
+    }) : {};
+
     const [
       hashedEmail,
       hashedPhone,
@@ -147,6 +156,8 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
       hashedZip,
       hashedExternalId,
       hashedAccountId,
+      hashedDob,
+      hashedGender,
     ] =
       await Promise.all([
         sha256(fields.email),
@@ -159,6 +170,8 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
         sha256(fields.zip),
         sha256(external_id),
         sha256(account?.accountId),
+        sha256(ageGender.db),
+        sha256(ageGender.ge),
       ]);
 
     const userData = {};
@@ -174,6 +187,9 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
     if (hashedState) userData.st = hashedState;
     if (hashedCountry) userData.country = hashedCountry;
     if (hashedZip) userData.zp = hashedZip;
+    // db/ge بيتجزّؤا زي أي حقل عميل، وما بيتبعتوش إلا بعد إثبات السن.
+    if (hashedDob) userData.db = hashedDob;
+    if (hashedGender) userData.ge = hashedGender;
     // معرّف الحساب الثابت مع معرّف المتصفح الحالي، مصفوفةً حين يوجدا معًا.
     if (hashedAccountId && hashedExternalId) userData.external_id = [hashedAccountId, hashedExternalId];
     else if (hashedAccountId) userData.external_id = hashedAccountId;

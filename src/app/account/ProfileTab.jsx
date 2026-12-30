@@ -446,6 +446,8 @@ export default function ProfileTab({ initial = {}, email = "", phone = "", addre
               </label>
             </div>
           </div>
+          {/* إفصاح مختصر تحت الحقلين: البيانات دي بتتستخدم في تحسين الإعلانات. */}
+          <p className="mt-2 text-[12px] text-[#666]">يُستخدم لتحسين الإعلانات، وهو اختياري.</p>
           <label className="mt-2 block text-[13px] font-medium">
             البريد الإلكتروني
             <input value={email || profile.email || ""} readOnly dir="ltr" className={FIELD} />
