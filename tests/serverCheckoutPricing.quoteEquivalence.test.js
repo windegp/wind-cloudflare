@@ -299,12 +299,12 @@ const scenarios = [
   },
 ];
 
-// السيناريوهات اللي فحص «أول طلب» فيها مش مستخدم في أي رقم (كل الإعدادات اللي
-// بتقراه مقفولة ومفيش كود) — الفرق الوحيد المسموح فيها هو isFirstOrder true→false.
-const FIRST_ORDER_CHECK_SKIPPED = new Set([
-  "08_subscriber_game_new_customer",
-  "10_subscriber_discount_enabled",
-]);
+// ملاحظة (٢٠٢٦-١٢-٣٠): كان فيه هنا استثناء للسيناريوهين 08 و10 بيفترض إن فحص
+// «أول طلب» اتخطى فيهما، فيبقى isFirstOrder = false. الاستثناء بقى غلط بعد
+// c875f079: خصم الطلب القادم (nextOrderEmail) بقى سببًا كافيًا لتشغيل الفحص،
+// والعميل في السيناريوهين جديد فعلًا، فالقيمة الصحيحة true — وهي نفس القيمة
+// المسجّلة في الـbaseline أصلًا. اتأكدت إن مفيش أي فرق تاني عن الـbaseline في
+// السيناريوهين، فالاستثناء بيتشال والمقارنة الكاملة هي الحكم.
 
 const baseline = JSON.parse(fs.readFileSync(new URL("./fixtures/checkoutQuote.baseline.json", import.meta.url), "utf8"));
 
@@ -345,16 +345,6 @@ describe("checkout quote equivalence matrix", () => {
 
       const expected = baseline[scenario.name];
       expect(expected, `no baseline for ${scenario.name}`).toBeDefined();
-
-      if (FIRST_ORDER_CHECK_SKIPPED.has(scenario.name)) {
-        // نفس كل حاجة بالظبط، ما عدا علم isFirstOrder اللي بقى false لأن الفحص اتخطى.
-        expect(output.isFirstOrder).toBe(false);
-        expect(expected.isFirstOrder).toBe(true);
-        const { isFirstOrder: _after, ...restAfter } = output;
-        const { isFirstOrder: _before, ...restBefore } = expected;
-        expect(diffPaths(restBefore, restAfter)).toEqual([]);
-        return;
-      }
 
       expect(diffPaths(expected, output)).toEqual([]);
     });
