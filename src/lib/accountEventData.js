@@ -70,6 +70,10 @@ export async function readAccountEventData(request, { store = serverOrderStore }
         city: profile.city,
         state: profile.governorate,
         country: DEFAULT_COUNTRY,
+        // مش من PROFILE_EVENT_FIELDS: دول مش حقول حدث، دول مدخلات لحقلي
+        // db/ge في Meta، وقواعد إرسالهم في src/lib/metaAgeGender.js.
+        birthdate: profile.birthdate,
+        gender: profile.gender,
       },
     };
     if (store === serverOrderStore) {

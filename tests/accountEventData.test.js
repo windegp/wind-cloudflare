@@ -49,7 +49,8 @@ describe("readAccountEventData", () => {
       email: "user@example.com", phone: PHONE, first_name: "إسلام", last_name: "عبدالحكيم",
       city: "مدينة نصر", state: "القاهرة", country: "eg",
     });
-    expect(Object.keys(data.fields).sort()).toEqual([...PROFILE_EVENT_FIELDS].sort());
+    // حقول الحدث + الحقلان اللي بيغذّوا db/ge في Meta (مش حقول حدث بنفسهم).
+    expect(Object.keys(data.fields).sort()).toEqual([...PROFILE_EVENT_FIELDS, "birthdate", "gender"].sort());
   });
 
   it("prefers the verified phone of a Google account over the typed one", async () => {

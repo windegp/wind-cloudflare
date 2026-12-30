@@ -362,6 +362,7 @@ export default function GoogleAccount({
         <Field label="العنوان بالتفصيل" autoComplete="street-address" required {...bind("address")} />
         <Field label="علامة مميزة (اختياري)" {...bind("landmark")} />
         <Field label="تاريخ الميلاد (اختياري)" type="date" {...bind("birthdate")} />
+        <p className="text-[12px] text-[#666]">يُستخدم لتحسين الإعلانات، وهو اختياري.</p>
         <label className="flex min-h-[44px] items-start gap-3 text-[13px] leading-7">
           <input type="checkbox" name="offers" checked={values.offers === "yes"} onChange={set} className="mt-1 h-5 w-5" />
           أرغب في استلام العروض على واتساب (اختياري)
