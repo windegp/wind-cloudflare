@@ -10,6 +10,7 @@ import { normalizePhoneForMetaHash } from "@/lib/metaEventData";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { readAccountEventData, PROFILE_EVENT_FIELDS } from "@/lib/accountEventData";
 import { metaAgeGenderFields } from "@/lib/metaAgeGender";
+import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
 const ALLOWED_EVENTS = new Set([
   "PageView", "ViewContent", "AddToCart", "InitiateCheckout", "AddPaymentInfo",
@@ -258,7 +259,7 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
       return Response.json({ error: "Server misconfiguration" }, { status: 500 });
     }
 
-    const graphUrl = `https://graph.facebook.com/v21.0/${PIXEL_ID}/events?access_token=${accessToken}`;
+    const graphUrl = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${PIXEL_ID}/events?access_token=${accessToken}`;
 
     // 🔥 محاولة واحدة إضافية فقط عند فشل شبكي أو خطأ 5xx من Meta (أمر خارج
     // سيطرتنا، وغالباً مؤقت). لا إعادة محاولة عند 4xx — هذا رفض حقيقي

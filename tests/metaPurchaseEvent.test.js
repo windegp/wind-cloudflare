@@ -6,6 +6,7 @@ import {
   buildManualOrderPurchasePayload,
   sendManualOrderPurchase,
 } from "@/lib/metaPurchaseEvent";
+import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
 const ORDER = {
   orderId: "WIND-550e8400-e29b-41d4-a716-446655440000",
@@ -87,7 +88,8 @@ describe("sendManualOrderPurchase", () => {
     const result = await sendManualOrderPurchase(ORDER, { token: "t", fetchImpl });
     expect(result).toEqual({ sent: true, status: 200, eventsReceived: 1 });
     const [url, init] = fetchImpl.mock.calls[0];
-    expect(url).toContain(`/${META_PIXEL_ID}/events`);
+    expect(url).toContain(`/${META_GRAPH_API_VERSION}/${META_PIXEL_ID}/events`);
+    expect(META_GRAPH_API_VERSION).toBe("v27.0");
     expect(JSON.parse(init.body).data[0].action_source).toBe("chat");
   });
 
