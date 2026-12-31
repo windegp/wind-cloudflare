@@ -13,7 +13,7 @@
 // - الفشل هنا ما بيفشّلش الطلب أبدًا: الطلب بيتم أولًا، والحدث محاولة
 //   إضافية، وأي خطأ بيترجع في الرد كتحذير.
 
-import { normalizePhoneForMetaHash } from "@/lib/metaEventData";
+import { normalizePhoneForMetaHash, normalizePlaceForMetaHash, normalizePostalCodeForMetaHash } from "@/lib/metaEventData";
 import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
 // نفس البكسل المستخدم في src/app/api/fb-track/route.js.
@@ -40,13 +40,14 @@ export async function buildManualOrderPurchasePayload(order, { now = () => Date.
   const financials = order.financials || {};
   const lineItems = Array.isArray(financials.lineItems) ? financials.lineItems : [];
 
-  const [em, ph, fn, ln, ct, st] = await Promise.all([
+  const [em, ph, fn, ln, ct, st, zp] = await Promise.all([
     sha256(customer.email),
     sha256(normalizePhoneForMetaHash(customer.phone)),
     sha256(customer.firstName),
     sha256(customer.lastName),
-    sha256(customer.city),
-    sha256(customer.governorate),
+    sha256(normalizePlaceForMetaHash(customer.city)),
+    sha256(normalizePlaceForMetaHash(customer.governorate)),
+    sha256(normalizePostalCodeForMetaHash(customer.postalCode)),
   ]);
 
   const userData = {};
@@ -56,6 +57,7 @@ export async function buildManualOrderPurchasePayload(order, { now = () => Date.
   if (ln) userData.ln = ln;
   if (ct) userData.ct = ct;
   if (st) userData.st = st;
+  if (zp) userData.zp = zp;
   userData.country = await sha256("eg");
 
   const contents = lineItems.slice(0, 100).flatMap((line) => {

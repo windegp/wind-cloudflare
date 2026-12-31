@@ -6,7 +6,7 @@
 //
 // Zaraz أُزيل نهائياً من المشروع (Phase 1) — لا يوجد أي Workaround خاص به هنا.
 
-import { normalizePhoneForMetaHash } from "@/lib/metaEventData";
+import { normalizePhoneForMetaHash, normalizePlaceForMetaHash, normalizePostalCodeForMetaHash } from "@/lib/metaEventData";
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 import { readAccountEventData, PROFILE_EVENT_FIELDS } from "@/lib/accountEventData";
 import { metaAgeGenderFields } from "@/lib/metaAgeGender";
@@ -184,10 +184,10 @@ const fbc = fbcCandidates.find(isValidMetaFbc);
         sha256(normalizePhoneForMetaHash(fields.phone)),
         sha256(fields.first_name),
         sha256(fields.last_name),
-        sha256(fields.city),
-        sha256(fields.state),
+        sha256(normalizePlaceForMetaHash(fields.city)),
+        sha256(normalizePlaceForMetaHash(fields.state)),
         sha256(fields.country),
-        sha256(fields.zip),
+        sha256(normalizePostalCodeForMetaHash(fields.zip)),
         sha256(external_id),
         sha256(account?.accountId),
         sha256(ageGender.db),
