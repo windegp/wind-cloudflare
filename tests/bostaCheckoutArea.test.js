@@ -76,7 +76,7 @@ describe("sanitizeBostaAreaFields", () => {
 describe("wiring", () => {
   it("the checkout route overrides anything the browser sent and the persist step only writes sanitized fields", () => {
     const route = read("../src/app/api/checkout-attempt/route.js");
-    expect(route).toContain("persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined })");
+    expect(route).toContain("persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, meta }");
     const durable = read("../src/lib/durableCheckout.js");
     expect(durable).toContain("sanitizeBostaAreaFields(input.bostaAreaFields)");
     expect(durable).toContain("...bostaArea,");

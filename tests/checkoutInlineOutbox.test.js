@@ -78,6 +78,7 @@ describe("runOrderOutboxInline", () => {
 
   it("orderOutboxJobIds: نفس صيغة معرّفات الإنشاء", () => {
     // الواتساب بعد العدّادات (اللي بيصرف رقم الطلب) وقبل الإيميلات.
-    expect(orderOutboxJobIds("WIND-X")).toEqual(["WIND-X.customer_counters", "WIND-X.customer_whatsapp", "WIND-X.admin_email", "WIND-X.customer_email", "WIND-X.admin_push"]);
+    // meta_purchase آخر القائمة: Purchase من السيرفر بنفس event_id المتصفح.
+    expect(orderOutboxJobIds("WIND-X")).toEqual(["WIND-X.customer_counters", "WIND-X.customer_whatsapp", "WIND-X.admin_email", "WIND-X.customer_email", "WIND-X.admin_push", "WIND-X.meta_purchase"]);
   });
 });

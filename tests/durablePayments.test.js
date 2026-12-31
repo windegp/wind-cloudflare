@@ -33,7 +33,7 @@ describe("durable payments", () => {
     const r = await run(); expect(r.state).toBe("applied");
     // 1) إيصال الدفع  2) إنشاء الطلب + المحاولة + المهام  3) صرف الرقم  4) الإيصال
     expect(store.commit.mock.calls[0][0]).toHaveLength(1);
-    expect(store.commit.mock.calls[1][0]).toHaveLength(6);
+    expect(store.commit.mock.calls[1][0]).toHaveLength(7);
     expect(docs.get(key).data).toMatchObject({ status: "paid", paymentReference: "tx-123" });
     expect(docs.get(`Orders/${event.merchantOrderId}`).data).toMatchObject({ "Financial Status": "paid", "Payment Reference": "tx-123" });
     expect(get(PAYMENT_RECEIPTS, r.receiptId).data.nextAttemptAt).toBeUndefined();
@@ -42,7 +42,7 @@ describe("durable payments", () => {
     const result = await run({ transactionResponseCode: code });
     expect(result.state).toBe("applied");
     expect(docs.get(key).data.status).toBe("paid");
-    expect(store.commit.mock.calls[1][0]).toHaveLength(6);
+    expect(store.commit.mock.calls[1][0]).toHaveLength(7);
   });
   it.each(["", "0", "05", "DECLINED", "AUTHENTICATION_IN_PROGRESS", "approved", " 00 "])("does not broaden success approval to %s", async code => {
     expect(await run({ transactionResponseCode: code })).toMatchObject({ state: "review", reason: "PAYMENT_NOT_APPROVED" });
@@ -61,11 +61,11 @@ describe("durable payments", () => {
   it("replays a code 00 success without duplicate jobs", async () => {
     await Promise.all([run({ transactionResponseCode: "00" }), run({ transactionResponseCode: "00" })]);
     await run({ transactionResponseCode: "00" });
-    expect(docs.size).toBe(9);
+    expect(docs.size).toBe(10);
   });
   it("duplicate and concurrent deliveries create jobs and count opportunities once", async () => {
     const r = await Promise.all([run(), run()]); expect(r.every(v => v.state === "applied")).toBe(true);
-    await run(); expect(docs.size).toBe(9);
+    await run(); expect(docs.size).toBe(10);
   });
   it("ignores quote expiry entirely for verified paid canonical financials", async () => {
     docs.get(key).data.quoteExpiresAt = "2000-01-01"; expect((await run()).state).toBe("applied");
@@ -100,13 +100,13 @@ describe("durable payments", () => {
   it("a second successful transaction is flagged, never creates duplicate jobs", async () => {
     await run(); expect(await run({ transactionId: "tx-another" })).toMatchObject({ state: "review", reason: "SECOND_SUCCESSFUL_TRANSACTION" });
     // ٩ مستندات الطلب المدفوع + إيصال المعاملة الثانية
-    expect(docs.size).toBe(10);
+    expect(docs.size).toBe(11);
   });
   it("pending/failure after success never downgrades the paid order", async () => {
     await run(); await run({ status: "FAILURE" }); await run({ status: "PENDING" });
     expect(docs.get(key).data.status).toBe("paid");
     // ٩ للطلب المدفوع + إيصالان (FAILURE و PENDING)
-    expect(docs.size).toBe(11);
+    expect(docs.size).toBe(12);
   });
   it("same transaction/status with changed payload is a conflict", async () => {
     await run(); await expect(run({ amount: "1" })).rejects.toMatchObject({ code: "PAYMENT_EVENT_CONFLICT" });

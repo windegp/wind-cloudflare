@@ -33,6 +33,29 @@ async function readAccountPhone(request) {
     return "";
   }
 }
+// كوكيز ميتا وقت الإنشاء: بتتحفظ على المحاولة قبل أي تحويل لكاشير، عشان
+// الويب هوك يقدر يبعت Purchase لو كان هو أول من أكد الدفع.
+//
+// القراءة آمنة عن قصد: decodeURIComponent بيرمي على ترميز مش صالح، وكوكي
+// مشوهة في المتصفح ما ينفعش توقف الشراء. أي فشل = قيمة غايبة، والطلب يمشي.
+function readCookie(cookieHeader, name) {
+  const match = String(cookieHeader || "").match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  if (!match) return undefined;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch (_) {
+    return undefined;
+  }
+}
+
+// مصدر التحويل الفعلي: الصفحة اللي العميل كان واقف عليها وقت الإرسال.
+// بيتمرر لـ persistVerifiedCheckout ويتحفظ مع الكوكيز، وبيتفحص هناك (https
+// + هوست إنتاج) قبل أي تخزين.
+function readSourceUrl(request) {
+  const raw = request.headers.get("referer") || request.headers.get("origin") || "";
+  return String(raw).slice(0, 300) || undefined;
+}
+
 export async function POST(request) {
   const headers = { "Cache-Control": "no-store, private" };
   if (process.env.CHECKOUT_DURABLE_ENABLED !== "true") return NextResponse.json({ error: "NOT_ENABLED" }, { status: 503, headers });
@@ -70,9 +93,15 @@ export async function POST(request) {
     const accountGoogleSub = (await readGoogleSession(request))?.sub;
     // هوية الحساب من الكوكي وحدها؛ أي قيمة في جسم الطلب تُهمل.
     if (body) { delete body.accountPhone; delete body.accountGoogleSub; }
+    const cookieHeader = request.headers.get("cookie") || "";
+    const meta = {
+      fbp: readCookie(cookieHeader, "_fbp"),
+      fbc: readCookie(cookieHeader, "_fbc"),
+      sourceUrl: readSourceUrl(request),
+    };
     const result = accountPhone || accountGoogleSub
-      ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, accountPhone, accountGoogleSub })
-      : await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined });
+      ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, meta, accountPhone, accountGoogleSub })
+      : await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, meta });
     // مهام الطلب (عدّادات العميل، إيميل الأدمن، إيميل العميل، إشعار الدفع) كانت
     // تنتظر مُشغّلًا دوريًا. الآن تُنفَّذ في نفس الطلب بعد نجاح الـcommit عبر
     // waitUntil: الإيميل والتأكيد في لحظتهما، والرد لا يتأخر، والمُشغّل يبقى

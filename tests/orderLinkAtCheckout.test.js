@@ -65,7 +65,7 @@ describe("الربط عند إنشاء الطلب", () => {
     // الطلب نفسه ورقمه في نفس الكتابة
     expect(docs.has(`Orders/${input.orderId}`)).toBe(true);
     expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).orderNumber).toBe(1851);
-    expect(docs.size).toBe(11);
+    expect(docs.size).toBe(12);
   });
 
   it("الزائر: صفر كتابة إضافية، ونفس تسع كتابات ما قبل التغيير", async () => {
@@ -73,12 +73,12 @@ describe("الربط عند إنشاء الطلب", () => {
     expect(store.commit).toHaveBeenCalledTimes(1);
     const writes = store.commit.mock.calls[0][0];
     expect(writes.some((w) => w.collection === ORDER_LINKS_COLLECTION || w.collection === LINK_AUDIT_COLLECTION)).toBe(false);
-    expect(docs.size).toBe(9);
+    expect(docs.size).toBe(10);
   });
 
   it("رقم حساب غير صالح لا يربط ولا يكسر الطلب", async () => {
     await run({ accountPhone: "12345" });
-    expect(docs.size).toBe(9);
+    expect(docs.size).toBe(10);
     expect(docs.has(`${ORDER_LINKS_COLLECTION}/${input.orderId}`)).toBe(false);
   });
 
