@@ -23,7 +23,10 @@ import { processCheckoutJob } from "@/lib/checkoutOutbox";
 // كان `customer_whatsapp` مسجَّل في المهام (durableCheckout.js:226) وبس؛
 // المنفّذ الفوري ما كانش بيعرف نوعه، فالمهمة كانت تفضل `pending` للأبد
 // والرسالة ما تخرجش أبدًا على مسار الشيك آوت الحالي.
-export const ORDER_OUTBOX_TYPES = ["customer_counters", "customer_whatsapp", "admin_email", "customer_email", "admin_push"];
+// آخر القائمة: Purchase من السيرفر. لو النوع ناقص هنا، المهمة بتتكتب
+// (durableCheckout.js / durablePaidOrder.js) والمنفّذ الفوري ما بيعرفهاش،
+// فتفضل pending لحد المُشغّل الدوري — ده كان بيأخّر الإرسال بدل ما يمنعه.
+export const ORDER_OUTBOX_TYPES = ["customer_counters", "customer_whatsapp", "admin_email", "customer_email", "admin_push", "meta_purchase"];
 
 /** معرّفات مهام الطلب — نفس صيغة الإنشاء `{orderId}.{type}`. */
 export function orderOutboxJobIds(orderId) {

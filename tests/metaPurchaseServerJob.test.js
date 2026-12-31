@@ -14,6 +14,8 @@ import { processCheckoutJob } from "@/lib/checkoutOutbox";
 import { checkoutDeliveryHandlers } from "@/lib/checkoutDeliveryHandlers";
 import { buildSiteOrderPurchasePayload } from "@/lib/metaPurchaseEvent";
 import { getCatalogId } from "@/lib/catalogId";
+import { ORDER_OUTBOX_TYPES, orderOutboxJobIds, runOrderOutboxInline } from "@/lib/checkoutInlineOutbox";
+import { ensurePaidOrder } from "@/lib/durablePaidOrder";
 
 const ORDER = "WIND-D-11111111-2222-4333-8444-555555555555";
 const JOB = `WindCheckoutOutbox/${ORDER}.meta_purchase`;
@@ -341,5 +343,82 @@ describe("معالج meta_purchase والـ outbox", () => {
     clock += 6 * 60 * 1000;
     expect((await run()).state).toBe("done");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── من الإنشاء لحد التنفيذ الفعلي ───────────────────────────────────────────
+describe("المهمة بتتنفّذ فعلاً من المنفّذ الفوري", () => {
+  const quote = {
+    subtotal: 1000, discount: 150, shipping: 70, total: 920,
+    cartItems: [{ id: "A", qty: 1 }], lineItems: [{ productId: "A", price: 1000, quantity: 1 }],
+    discountLines: [], customerIdentity: { email: "new@example.com", phone: "01012345678", governorate: "Cairo" },
+  };
+  const input = {
+    orderId: "WIND-inline-123", paymentMethod: "cod", quoteToken: "signed",
+    formData: { email: "new@example.com", phone: "01012345678", firstName: "Ali", lastName: "Test", address: "Address", city: "Cairo", governorate: "Cairo", postalCode: "11511" },
+  };
+  let docs, versions, serial, store, fetchMock;
+
+  beforeEach(() => {
+    docs = new Map(); versions = new Map(); serial = 0;
+    store = {
+      get: vi.fn(async (c, id) => (docs.has(`${c}/${id}`) ? { data: structuredClone(docs.get(`${c}/${id}`)), version: versions.get(`${c}/${id}`) || "seed" } : null)),
+      query: vi.fn(async () => []),
+      listDue: vi.fn(async () => []),
+      commit: vi.fn(async (writes) => {
+        if (writes.some((w) => (w.create && docs.has(`${w.collection}/${w.id}`)) || (w.version && versions.get(`${w.collection}/${w.id}`) !== w.version))) {
+          throw Object.assign(new Error("conflict"), { code: "ORDER_WRITE_CONFLICT" });
+        }
+        serial += 1;
+        for (const w of writes) {
+          const key = `${w.collection}/${w.id}`;
+          docs.set(key, w.merge && docs.has(key) ? { ...docs.get(key), ...structuredClone(w.data) } : structuredClone(w.data));
+          versions.set(key, String(serial));
+        }
+      }),
+    };
+    process.env.FB_CONVERSIONS_TOKEN = "token-for-tests";
+    fetchMock = vi.fn(async () => new Response(JSON.stringify({ events_received: 1, fbtrace_id: "t-inline" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  const onlyMeta = () => ({ meta_purchase: checkoutDeliveryHandlers({ store }).meta_purchase });
+
+  it("COD: runOrderOutboxInline ينفّذ meta_purchase بعد الحفظ مباشرة", async () => {
+    await persistVerifiedCheckout({ ...input, meta: { fbp: "fb.1.1700000000000.111" } }, { store, verify: async () => structuredClone(quote), now: () => new Date() });
+    const results = await runOrderOutboxInline({ orderId: input.orderId, store, handlers: onlyMeta(), now: () => new Date() });
+    expect(results[`${input.orderId}.meta_purchase`]).toMatchObject({ state: "done" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const event = JSON.parse(fetchMock.mock.calls[0][1].body).data[0];
+    expect(event.event_id).toBe(`Purchase-${input.orderId}`);
+    expect(event.custom_data.value).toBe(920);
+  });
+
+  it("الكارت: ensurePaidOrder ثم runOrderOutboxInline ينفّذ meta_purchase", async () => {
+    const orderId = "WIND-D-99999999-8888-4777-8666-555555555555";
+    docs.set(`WindCheckoutAttempts/${orderId}`, {
+      schemaVersion: 1, orderId, paymentMethod: "card", status: "pending_payment",
+      customer: { email: "c@example.com", phone: "01055351494", firstName: "C", lastName: "D", address: "A", city: "Cairo", governorate: "Cairo", postalCode: "11511" },
+      financials: { subtotal: 370, discount: 0, shipping: 0, total: 370, currency: "EGP", lineItems: [{ productId: "P", price: 370, quantity: 1 }], discountLines: [] },
+      meta: { fbp: "fb.1.1700000000000.111" },
+    });
+    versions.set(`WindCheckoutAttempts/${orderId}`, "seed");
+    const applied = await ensurePaidOrder({ orderId, transactionId: "tx-9", store, now: () => new Date() });
+    expect(applied?.ok).toBe(true);
+    const results = await runOrderOutboxInline({ orderId, store, handlers: onlyMeta(), now: () => new Date() });
+    expect(results[`${orderId}.meta_purchase`]).toMatchObject({ state: "done" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).data[0].event_id).toBe(`Purchase-${orderId}`);
+  });
+
+  it("كل نوع مهمة بيتكتب لازم يكون معروف للمنفّذ الفوري — حارس ضد نفس الغلطة", async () => {
+    await persistVerifiedCheckout({ ...input, orderId: "WIND-inline-456" }, { store, verify: async () => structuredClone(quote), now: () => new Date() });
+    const written = [...docs.keys()].filter((key) => key.startsWith("WindCheckoutOutbox/")).map((key) => docs.get(key).type);
+    expect(written.length).toBeGreaterThan(0);
+    for (const type of written) {
+      expect(ORDER_OUTBOX_TYPES).toContain(type);
+      expect(orderOutboxJobIds("WIND-inline-456")).toContain(`WIND-inline-456.${type}`);
+    }
+    expect(ORDER_OUTBOX_TYPES).toContain("meta_purchase");
   });
 });
