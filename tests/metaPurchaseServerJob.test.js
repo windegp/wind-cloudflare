@@ -87,6 +87,22 @@ describe("حمولة Purchase من المستند المخزّن", () => {
       .toBe(`https://windeg.com/checkout?orderId=${encodeURIComponent(ORDER)}`);
   });
 
+  it("orderId يتحط في الـ query حتى مع query أو #fragment موجودين", async () => {
+    const cases = [
+      ["https://windeg.com/checkout?step=2", `https://windeg.com/checkout?step=2&orderId=${encodeURIComponent(ORDER)}`],
+      ["https://windeg.com/checkout#payment", `https://windeg.com/checkout?orderId=${encodeURIComponent(ORDER)}#payment`],
+      ["https://windeg.com/checkout?step=2#payment", `https://windeg.com/checkout?step=2&orderId=${encodeURIComponent(ORDER)}#payment`],
+    ];
+    for (const [source, expected] of cases) {
+      const { data } = await buildSiteOrderPurchasePayload(attempt({ meta: { sourceUrl: source } }));
+      expect(data[0].event_source_url).toBe(expected);
+      // البارامتر جوّه الـ query مش جوّه الـ fragment.
+      const parsed = new URL(data[0].event_source_url);
+      expect(parsed.searchParams.get("orderId")).toBe(ORDER);
+      expect(parsed.hash).toBe(new URL(source).hash);
+    }
+  });
+
   it("تحذف الحقول الغائبة بدل ما تبعت hash لقيمة فاضية", async () => {
     const bare = attempt({ customer: { email: "", phone: "", firstName: "", lastName: "", city: "", governorate: "", postalCode: "" }, meta: {} });
     const { data } = await buildSiteOrderPurchasePayload(bare);
@@ -276,6 +292,16 @@ describe("معالج meta_purchase والـ outbox", () => {
     await run();
     const sent = sentBody().data[0].event_time;
     expect(Math.abs(sent - Math.floor(purchaseMs / 1000))).toBeLessThanOrEqual(2);
+  });
+
+  it("وقت شراء في المستقبل (ساعة مقدَّمة) ما بيتبعتش كـ event_time", async () => {
+    const futureMs = Date.now() + 3 * 60 * 60 * 1000;
+    docs.get(`WindCheckoutAttempts/${ORDER}`).createdAt = new Date(futureMs).toISOString();
+    await run();
+    const sent = sentBody().data[0].event_time;
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    expect(Math.abs(sent - nowSeconds)).toBeLessThanOrEqual(2);
+    expect(sent).toBeLessThan(Math.floor(futureMs / 1000));
   });
 
   it("الكارت يستخدم paidAt مش وقت الـ worker", async () => {

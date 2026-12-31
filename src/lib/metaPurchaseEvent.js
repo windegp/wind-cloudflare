@@ -129,12 +129,30 @@ export const SITE_PURCHASE_SOURCE_URL = "https://windeg.com/checkout";
 // ميتا بترفض event_time أقدم من ٧ أيام، فلو الوقت المحفوظ أقدم من ٦ أيام
 // بنستخدم وقت الإرسال بدل ما يترفض الحدث.
 const MAX_EVENT_AGE_MS = 6 * 24 * 60 * 60 * 1000;
+// ساعة المتصفح ممكن تكون مقدَّمة، فيتخزن وقت شراء في المستقبل. أي وقت أبعد
+// من خمس دقائق للأمام يعتبر غير معقول ونستخدم وقت الإرسال بدلًا منه.
+const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 function purchaseEventTime(attempt, nowMs) {
   const stored = Date.parse(String(attempt?.paidAt || attempt?.createdAt || ""));
   if (!Number.isFinite(stored)) return Math.floor(nowMs / 1000);
   if (nowMs - stored > MAX_EVENT_AGE_MS) return Math.floor(nowMs / 1000);
+  if (stored - nowMs > MAX_FUTURE_SKEW_MS) return Math.floor(nowMs / 1000);
   return Math.floor(stored / 1000);
+}
+
+// رابط المصدر مع orderId في الـ query دايمًا: لو الصفحة المحفوظة فيها
+// #fragment، اللصق النصّي كان بيحط البارامتر جوّه الـ fragment.
+function purchaseSourceUrl(sourceUrl, orderId) {
+  try {
+    const url = new URL(String(sourceUrl || SITE_PURCHASE_SOURCE_URL));
+    url.searchParams.set("orderId", orderId);
+    return url.toString();
+  } catch (_) {
+    const fallback = new URL(SITE_PURCHASE_SOURCE_URL);
+    fallback.searchParams.set("orderId", orderId);
+    return fallback.toString();
+  }
 }
 
 export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.now() } = {}) {
@@ -199,7 +217,7 @@ export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.
         action_source: "website",
         // الصفحة اللي العميل كان عليها وقت الشراء (اتحفظت مع المحاولة)،
         // وإلا الشيك آوت. مش thank-you ثابت لكل الطرق.
-        event_source_url: `${meta.sourceUrl || SITE_PURCHASE_SOURCE_URL}${String(meta.sourceUrl || "").includes("?") ? "&" : "?"}orderId=${encodeURIComponent(orderId)}`,
+        event_source_url: purchaseSourceUrl(meta.sourceUrl, orderId),
         user_data: userData,
         custom_data: customData,
       },
