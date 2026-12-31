@@ -10,7 +10,8 @@
 //      projection، ونفس وظايف التسليم في الـoutbox.
 //   4. التسليم: بنشغّل وظايف الطلب فورًا (إيميل الأدمن + إيميل تأكيد
 //      العميل + إشعار FCM + عدّادات العميل) بدل ما نستنى الـcron.
-//   5. Meta: Purchase من السيرفر بـaction_source=chat وevent_id ثابت.
+//   5. Meta: Purchase من السيرفر بـaction_source=chat وevent_id ثابت، ومن هوست
+//      إنتاجي فقط (windeg.com / www.windeg.com).
 //
 // التكرار: الصفحة بتبعت مفتاح محاولة (requestId)، والـorderId مشتق منه،
 // فإعادة الإرسال بنفس المفتاح بترجع نفس الطلب (replay) ومش بتنشئ طلب
@@ -30,6 +31,21 @@ import { processCheckoutJob } from "@/lib/checkoutOutbox";
 import { sendManualOrderPurchase } from "@/lib/metaPurchaseEvent";
 import { recordManualOrderCreator } from "@/lib/manualOrderAudit";
 import { ManualOrderError, normalizeManualOrderInput } from "@/lib/manualOrder";
+
+// البكسل إنتاجي فقط: نفس مبدأ Production Hosts المطبّق في
+// src/app/api/fb-track/route.js (PRODUCTION_HOSTS + requestHostname) ونفس
+// الهوستين المفحوصين في src/app/layout.js.
+// القائمة مكتوبة هنا بدل ما تتشارك مع fb-track، لأن نطاق التعديل كان إغلاق مسار
+// الطلبات اليدوية بس، فـ/api/fb-track ما اتلمسش خالص.
+const PRODUCTION_HOSTS = new Set(["windeg.com", "www.windeg.com"]);
+
+function requestHostname(request) {
+  try {
+    return new URL(request.url).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
 
 export const dynamic = "force-dynamic";
 
@@ -140,7 +156,14 @@ export async function POST(request) {
   }
 
   // ——— Meta Purchase (أفضل جهد، مش بيفشّل الطلب) ———
-  const meta = input.isTest
+  // لوحة التحكم بتفتح على نسخ المعاينة كمان، فمن غير الفحص ده الطلب اليدوي
+  // اللي بيتعمل من windeg.pages.dev أو localhost بيبعت Purchase للبكسل
+  // الإنتاجي. الفحص بيوقف الإرسال لـMeta بس: الطلب بيتعمل ويتحفظ عادي،
+  // وسبب التخطي بيرجع في نفس الرد في meta.reason.
+  const metaHostAllowed = PRODUCTION_HOSTS.has(requestHostname(request));
+  const meta = !metaHostAllowed
+    ? { sent: false, skipped: true, reason: "host_not_allowed" }
+    : input.isTest
     ? { sent: false, skipped: true, reason: "test" }
     : persisted.replay
     ? { sent: false, skipped: true, reason: "replay" }
