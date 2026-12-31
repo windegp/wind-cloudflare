@@ -5,6 +5,7 @@ import { ensureNextOrderCode, getOrderEmailExtras } from "@/lib/orderEmailExtras
 import { applyCheckoutCustomerEffects } from "@/lib/checkoutCustomerEffects";
 import { displayOrderNumber, sendOrderConfirmationWhatsApp } from "@/lib/whatsappSend";
 import { sendNewOrderNotification } from "@/lib/fcmAdmin";
+import { sendSiteOrderPurchase } from "@/lib/metaPurchaseEvent";
 import { OrderStoreError, serverOrderStore } from "@/lib/serverOrderStore";
 
 async function sendEmail({ order, idempotencyKey, admin }) {
@@ -60,6 +61,19 @@ export function checkoutDeliveryHandlers({ store = serverOrderStore } = {}) {
       await sendNewOrderNotification({ title: "طلب جديد من WIND", body: `${order.customer.firstName} • ${order.paymentMethod} • ${order.financials.total} EGP • ${orderDisplayLabel(order).startsWith("#") ? orderDisplayLabel(order) : `#${orderDisplayLabel(order)}`}`,
         orderId: order.orderId, strict: true });
       return {};
+    },
+    // Purchase من السيرفر: نفس الـ event_id اللي المتصفح بيبعته
+    // (`Purchase-<orderId>`)، فميتا تدمج النسختين. المستند المخزّن هو
+    // المصدر الوحيد للقيمة والعملة والمحتوى، والطلب التجريبي ما بيدخلش ميتا.
+    // فشل ميتا بيرمي، فالـ outbox بيعيد المحاولة، والـ event_id بيمنع
+    // التكرار لو الرسالة وصلت والرد ضاع.
+    meta_purchase: async ({ order }) => {
+      const projection = await store.get("Orders", order.orderId).catch(() => null);
+      const isTest = order?.isTest === true || projection?.data?.isTest === true;
+      const result = await sendSiteOrderPurchase(order, { isTest });
+      if (result?.skipped) return {};
+      if (!result?.sent) throw new OrderStoreError("META_PURCHASE_FAILED");
+      return { providerId: String(result.fbtraceId || "") };
     },
   };
 }

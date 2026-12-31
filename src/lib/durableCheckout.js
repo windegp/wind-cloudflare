@@ -31,6 +31,15 @@ const fail = (code, status = 400, message = "تعذر تأكيد الطلب. ر�
   throw new CheckoutPersistenceError(code, status, message);
 };
 const text = (value, length = 300) => String(value || "").trim().slice(0, length);
+
+// كوكيز ميتا (_fbp/_fbc) وقت الإنشاء. تُحفظ على المحاولة **قبل** التحويل
+// لكاشير، لأن الويب هوك ممكن يكون أول من يأكد الدفع ومعهاش كوكيز متصفح.
+function sanitizeMetaCookies(value) {
+  const fbp = text(value?.fbp, 200);
+  const fbc = text(value?.fbc, 500);
+  if (!fbp && !fbc) return null;
+  return { ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}) };
+}
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().filter(k => value[k] !== undefined).map(k => [k, canonical(value[k])]));
@@ -60,6 +69,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
   // معرّفات منطقة بوسطة: بتحددها الراوت على السيرفر (مش من المتصفح) وبتتكتب
   // على الطلب بس. مش داخلة في البصمة ولا التسعير ولا الدفع.
   const bostaArea = sanitizeBostaAreaFields(input.bostaAreaFields);
+  const metaCookies = sanitizeMetaCookies(input.meta);
   const form = input.formData || {};
   const customer = {
     email: text(form.email, 120).toLowerCase(), phone: text(form.phone, 30),
@@ -177,6 +187,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
         schemaVersion: 1, orderId, fingerprint, paymentMethod, customer, financials,
         status: "pending_payment", createdAt: now().toISOString(),
         ...(bostaArea ? { bostaArea } : {}),
+        ...(metaCookies ? { meta: metaCookies } : {}),
         ...(accountPhone ? { accountPhone } : {}),
         ...googleAccount,
       };
@@ -208,7 +219,7 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       const orderIdentity = testOrder ? { isTest: true } : { orderNumber };
       const timestamp = now().toISOString();
       const status = paymentMethod === "card" ? "pending_payment" : "confirmed";
-      const record = { schemaVersion: 1, orderId, ...orderIdentity, fingerprint, paymentMethod, customer, financials, status, createdAt: timestamp, ...googleAccount };
+      const record = { schemaVersion: 1, orderId, ...orderIdentity, fingerprint, paymentMethod, customer, financials, status, createdAt: timestamp, ...googleAccount, ...(metaCookies ? { meta: metaCookies } : {}) };
       const projection = {
         Name: orderId, ...(testOrder ? { isTest: true } : { "Order Number": orderNumber }), Email: customer.email, Phone: customer.phone, "Alternate Phone": customer.altPhone,
         "Billing Name": `${customer.firstName} ${customer.lastName}`, "Shipping Address1": `${customer.address}${customer.landmark ? ` - ${customer.landmark}` : ""}`,
@@ -224,6 +235,9 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       };
       const jobs = paymentMethod === "card" ? [] : [
         ...(testOrder ? [] : ["customer_counters"]), "customer_whatsapp", "admin_email", "customer_email", "admin_push",
+        // Purchase من السيرفر، بنفس event_id اللي المتصفح بيبعته. الطلب
+        // التجريبي ما بيدخلش ميتا أبدًا، زي ما المتصفح بيعمل بالظبط.
+        ...(testOrder ? [] : ["meta_purchase"]),
       ];
       const writes = [
         ...(testOrder ? [] : [{ collection: ORDER_NUMBER_COLLECTION, id: ORDER_SEQUENCE_ID,

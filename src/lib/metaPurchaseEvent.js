@@ -15,6 +15,7 @@
 
 import { normalizePhoneForMetaHash, normalizePlaceForMetaHash, normalizePostalCodeForMetaHash } from "@/lib/metaEventData";
 import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
+import { getCatalogId } from "@/lib/catalogId";
 
 // نفس البكسل المستخدم في src/app/api/fb-track/route.js.
 export const META_PIXEL_ID = "880930164288645";
@@ -108,6 +109,109 @@ export async function sendManualOrderPurchase(order, {
   } catch (error) {
     return { sent: false, skipped: true, reason: "invalid_order", error: error?.message };
   }
+  return postPurchasePayload(payload, { fetchImpl, token });
+}
+
+// ── مسار الموقع: نفس الحدث اللي المتصفح بيبعته، بنفس الـ event_id ─────────
+//
+// المصدر هو محاولة الشراء المخزّنة (WindCheckoutAttempts) وقت ما تكون
+// status = confirmed (COD/إنستاباي) أو paid (بطاقة). القيمة والعملة
+// والمحتوى كلهم من المستند، مش من جسم أي طلب.
+//
+// _fbp/_fbc بيتحفظوا على المحاولة **قبل** التحويل لكاشير، لأن الويب هوك
+// ممكن يكون أول من يأكد الدفع ومعهاش كوكيز متصفح.
+
+export const SITE_PURCHASE_SOURCE_URL = "https://windeg.com/thank-you";
+
+export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.now() } = {}) {
+  const orderId = String(attempt?.orderId || "").trim();
+  if (!orderId) throw new Error("site_purchase_requires_order_id");
+  const customer = attempt.customer || {};
+  const financials = attempt.financials || {};
+  const meta = attempt.meta || {};
+  const lineItems = Array.isArray(financials.lineItems) ? financials.lineItems : [];
+
+  const [em, ph, fn, ln, ct, st, zp] = await Promise.all([
+    sha256(customer.email),
+    sha256(normalizePhoneForMetaHash(customer.phone)),
+    sha256(customer.firstName),
+    sha256(customer.lastName),
+    sha256(normalizePlaceForMetaHash(customer.city)),
+    sha256(normalizePlaceForMetaHash(customer.governorate)),
+    sha256(normalizePostalCodeForMetaHash(customer.postalCode)),
+  ]);
+
+  const userData = {};
+  if (meta.fbp) userData.fbp = String(meta.fbp);
+  if (meta.fbc) userData.fbc = String(meta.fbc);
+  if (em) userData.em = em;
+  if (ph) userData.ph = ph;
+  if (fn) userData.fn = fn;
+  if (ln) userData.ln = ln;
+  if (ct) userData.ct = ct;
+  if (st) userData.st = st;
+  if (zp) userData.zp = zp;
+  userData.country = await sha256("eg");
+
+  const contents = lineItems.slice(0, 100).flatMap((line) => {
+    const id = String(line?.productHandle || line?.productId || line?.id || "").trim();
+    const quantity = Number(line?.quantity ?? line?.qty);
+    if (!id || !Number.isFinite(quantity) || quantity <= 0) return [];
+    const item = { id: getCatalogId(id, line?.selectedColor), quantity };
+    const price = Number(line?.price);
+    if (Number.isFinite(price) && price >= 0) item.item_price = price;
+    return [item];
+  });
+
+  const customData = {
+    currency: String(financials.currency || "EGP").toUpperCase(),
+    value: toAmount(financials.total),
+    order_id: orderId,
+    content_type: "product",
+  };
+  if (contents.length) {
+    customData.contents = contents;
+    customData.content_ids = contents.map((item) => item.id);
+    customData.num_items = contents.reduce((sum, item) => sum + item.quantity, 0);
+  }
+
+  return {
+    data: [
+      {
+        event_name: "Purchase",
+        // نفس الـ id اللي المتصفح و/api/fb-track بيستخدموه — Meta تدمج النسختين.
+        event_id: `Purchase-${orderId}`,
+        event_time: Math.floor(now() / 1000),
+        action_source: "website",
+        event_source_url: `${SITE_PURCHASE_SOURCE_URL}?orderId=${encodeURIComponent(orderId)}`,
+        user_data: userData,
+        custom_data: customData,
+      },
+    ],
+  };
+}
+
+/** يرسل Purchase الموقع من المستند المخزّن. ما بيرميش: بيرجع {sent|skipped}. */
+export async function sendSiteOrderPurchase(attempt, {
+  fetchImpl = fetch,
+  token = process.env.FB_CONVERSIONS_TOKEN,
+  now = () => Date.now(),
+  isTest = false,
+} = {}) {
+  if (isTest) return { sent: false, skipped: true, reason: "test" };
+  let payload;
+  try {
+    payload = await buildSiteOrderPurchasePayload(attempt, { now });
+  } catch (error) {
+    return { sent: false, skipped: true, reason: "invalid_order", error: error?.message };
+  }
+  return postPurchasePayload(payload, { fetchImpl, token });
+}
+
+async function postPurchasePayload(payload, {
+  fetchImpl = fetch,
+  token = process.env.FB_CONVERSIONS_TOKEN,
+} = {}) {
   if (!token) return { sent: false, skipped: true, reason: "not_configured" };
 
   const url = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${META_PIXEL_ID}/events?access_token=${token}`;
@@ -128,7 +232,7 @@ export async function sendManualOrderPurchase(order, {
         if (attempt < 2) continue;
         return { sent: false, status: response.status, error: "meta_unavailable" };
       }
-      return { sent: true, status: response.status, eventsReceived: body?.events_received ?? null };
+      return { sent: true, status: response.status, eventsReceived: body?.events_received ?? null, fbtraceId: body?.fbtrace_id || "" };
     } catch (error) {
       if (attempt < 2) continue;
       return { sent: false, error: "meta_unreachable", message: error?.message };

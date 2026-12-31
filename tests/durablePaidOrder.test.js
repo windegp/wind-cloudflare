@@ -63,14 +63,14 @@ describe("إنشاء الطلب عند إثبات الدفع", () => {
     expect(first).toMatchObject({ ok: true, orderNumber: 1851 });
     expect(docs.get(`Orders/${ORDER}`).data).toMatchObject({ "Financial Status": "paid", "Payment Reference": "tx-1", Total: 370, "Order Number": 1851 });
     expect(docs.get(SEQ).data.lastNumber).toBe(1851);
-    expect(jobs()).toHaveLength(4);
+    expect(jobs()).toHaveLength(5);
     expect(docs.get(`Orders/${DRAFT}`).data["Financial Status"]).toBe("converted");
 
     const again = await ensurePaidOrder({ orderId: ORDER, transactionId: "tx-1", store });
     expect(again).toMatchObject({ ok: true, replay: true, orderNumber: 1851 });
     expect(orders().filter((k) => k === `Orders/${ORDER}`)).toHaveLength(1);
     expect(docs.get(SEQ).data.lastNumber).toBe(1851);
-    expect(jobs()).toHaveLength(4);
+    expect(jobs()).toHaveLength(5);
   });
 
   it("الويب هوك أولًا ثم الرجوع: طلب واحد ورقم واحد", async () => {
@@ -79,7 +79,7 @@ describe("إنشاء الطلب عند إثبات الدفع", () => {
     const returned = await ensurePaidOrder({ orderId: ORDER, transactionId: "tx-1", store });
     expect(returned).toMatchObject({ ok: true, replay: true, orderNumber: 1851 });
     expect(docs.get(SEQ).data.lastNumber).toBe(1851);
-    expect(jobs()).toHaveLength(4);
+    expect(jobs()).toHaveLength(5);
   });
 
   it("الرجوع أولًا ثم الويب هوك: طلب واحد ولا مهام مكررة", async () => {
@@ -87,14 +87,14 @@ describe("إنشاء الطلب عند إثبات الدفع", () => {
     const hook = await receiveVerifiedPayment(paidEvent(), { store });
     expect(hook.state).toBe("applied");
     expect(docs.get(SEQ).data.lastNumber).toBe(1851);
-    expect(jobs()).toHaveLength(4);
+    expect(jobs()).toHaveLength(5);
   });
 
   it("ويب هوك مكرر لا يضاعف الطلب ولا الرقم ولا المهام", async () => {
     expect((await receiveVerifiedPayment(paidEvent(), { store })).state).toBe("applied");
     expect((await receiveVerifiedPayment(paidEvent(), { store })).state).toBe("applied");
     expect(docs.get(SEQ).data.lastNumber).toBe(1851);
-    expect(jobs()).toHaveLength(4);
+    expect(jobs()).toHaveLength(5);
     const receipts = [...docs.keys()].filter((k) => k.startsWith(`${PAYMENT_RECEIPTS}/`));
     expect(receipts).toHaveLength(1);
   });

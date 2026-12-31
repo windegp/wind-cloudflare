@@ -86,7 +86,7 @@ describe("sendManualOrderPurchase", () => {
   it("posts to the Conversions API and reports acceptance", async () => {
     const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ events_received: 1 }) });
     const result = await sendManualOrderPurchase(ORDER, { token: "t", fetchImpl });
-    expect(result).toEqual({ sent: true, status: 200, eventsReceived: 1 });
+    expect(result).toEqual({ sent: true, status: 200, eventsReceived: 1, fbtraceId: "" });
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toContain(`/${META_GRAPH_API_VERSION}/${META_PIXEL_ID}/events`);
     expect(META_GRAPH_API_VERSION).toBe("v27.0");

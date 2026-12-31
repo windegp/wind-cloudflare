@@ -29,7 +29,9 @@ import { validDisplayNumber } from "@/lib/orderDisplayNumber";
 import { markAbandonedDraftConvertedQuietly } from "@/lib/cartRecoveryStore";
 import { buildNewOrderLinkWrites } from "@/lib/orderLinks";
 
-export const CONFIRMATION_JOBS = ["customer_counters", "admin_email", "customer_email", "admin_push"];
+// meta_purchase آخر المهام: Purchase من السيرفر بنفس event_id اللي المتصفح
+// بيبعته، فميتا تدمج النسختين بدل ما تحسبها مرتين.
+export const CONFIRMATION_JOBS = ["customer_counters", "admin_email", "customer_email", "admin_push", "meta_purchase"];
 
 /** إسقاط الطلب (Orders) لمحاولة بطاقة صارت مدفوعة — نفس حقول إسقاط COD. */
 export function buildPaidOrderProjection({ orderId, canonical, transactionId, now = () => new Date() }) {
