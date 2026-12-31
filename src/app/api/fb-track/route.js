@@ -19,6 +19,20 @@ const ALLOWED_EVENTS = new Set([
 
 const PIXEL_ID = "880930164288645";
 
+// البكسل إنتاجي فقط: أي طلب جاي من هوست غير الإنتاج (windeg.pages.dev أو أي
+// alias للنسخة التجريبية أو localhost) يُرفض هنا قبل أي قراءة أو إرسال لـMeta.
+// القائمة مقصودة ألا تكون في apiGuards: هناك هوستات المعاينة مسموحة عن قصد
+// لمسارات أخرى. نفس الهوستين المفحوصين في src/app/layout.js.
+const PRODUCTION_HOSTS = new Set(["windeg.com", "www.windeg.com"]);
+
+function requestHostname(request) {
+  try {
+    return new URL(request.url).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 async function sha256(text) {
   if (!text) return undefined;
   const normalized = String(text).trim().toLowerCase();
@@ -58,6 +72,11 @@ function isValidMetaFbc(value) {
 }
 
 export async function POST(request) {
+  // الإنتاج فقط — قبل أي قراءة أو تحقق آخر: نسخة معاينة أو localhost
+  // ما بتوصلش لـMeta ولا بتستهلك أي شيء هنا.
+  if (!PRODUCTION_HOSTS.has(requestHostname(request))) {
+    return Response.json({ error: "host_not_allowed" }, { status: 403 });
+  }
   // Only our own pages may relay events to the Conversions API.
   if (!isSameOrigin(request)) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
