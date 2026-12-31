@@ -8,11 +8,12 @@
 // مباشرة هنا بلا اعتماد على أي وحدة أخرى، حتى تبقى هذه المرحلة مستقلة:
 // غياب الحقل يعني ببساطة حسابًا غير مربوط، ولا يتغير شيء.
 import { readAccountSession, readProfile, GOOGLE_PROFILES, PHONE_PROFILES } from "@/lib/googleProfile";
+import { readProfileExtras } from "@/lib/accountProfileExtras";
 import { serverOrderStore } from "@/lib/serverOrderStore";
 
 /** الحقول التي يكملها ملف الحساب، بأسماء الحدث نفسها. */
 export const PROFILE_EVENT_FIELDS = [
-  "email", "phone", "first_name", "last_name", "city", "state", "country",
+  "email", "phone", "first_name", "last_name", "city", "state", "country", "zip",
 ];
 
 // المتجر يشحن داخل مصر فقط، وكل محافظات الملف مصرية.
@@ -42,6 +43,14 @@ export async function readAccountEventData(request, { store = serverOrderStore }
 
     const profile = await readProfile(session, { store });
 
+    // الرمز البريدي مش في مستند الملف: هو حقل في صف العنوان الافتراضي في دفتر
+    // العناوين. قراءة واحدة إضافية على cache miss فقط (النتيجة متخزنة ٥ دقائق
+    // مع باقي الحدث)، وفشلها ما يمنعش الحدث — زي أي قراءة تانية هنا.
+    const extras = await readProfileExtras(session, { store }).catch(() => null);
+    const addresses = Array.isArray(extras?.addresses) ? extras.addresses : [];
+    const defaultAddress = addresses.find((row) => row?.isDefault) || addresses[0] || null;
+    const postalCode = String(defaultAddress?.postalCode || "");
+
     let verifiedPhone = "";
     let linkedSub = "";
     if (session.method === "phone") {
@@ -70,6 +79,7 @@ export async function readAccountEventData(request, { store = serverOrderStore }
         city: profile.city,
         state: profile.governorate,
         country: DEFAULT_COUNTRY,
+        zip: postalCode,
         // مش من PROFILE_EVENT_FIELDS: دول مش حقول حدث، دول مدخلات لحقلي
         // db/ge في Meta، وقواعد إرسالهم في src/lib/metaAgeGender.js.
         birthdate: profile.birthdate,

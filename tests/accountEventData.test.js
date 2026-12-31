@@ -80,4 +80,23 @@ describe("readAccountEventData", () => {
     mocks.readProfile.mockRejectedValue(new Error("firestore down"));
     expect(await readAccountEventData(request, { store: fakeStore() })).toBeNull();
   });
+
+  it("takes the postal code from the default address row, without touching it", async () => {
+    mocks.readAccountSession.mockResolvedValue({ method: "google", sub: SUB, email: "g@example.com" });
+    const addresses = [
+      { id: "a", address: "شارع 1", isDefault: false, postalCode: "99999" },
+      { id: "b", address: "شارع 2", isDefault: true, postalCode: "11511" },
+    ];
+    const store = fakeStore({ [`WindAccountProfileExtras/g@example.com`]: { data: { addresses } } });
+    const data = await readAccountEventData(request, { store });
+    expect(data.fields.zip).toBe("11511");
+    // الصف المخزّن ما اتلمسش.
+    expect(addresses[1]).toEqual({ id: "b", address: "شارع 2", isDefault: true, postalCode: "11511" });
+  });
+
+  it("sends no postal code when the account has no address row", async () => {
+    mocks.readAccountSession.mockResolvedValue({ method: "google", sub: SUB, email: "g@example.com" });
+    const data = await readAccountEventData(request, { store: fakeStore() });
+    expect(data.fields.zip).toBe("");
+  });
 });
