@@ -68,12 +68,49 @@ describe("حمولة Purchase من المستند المخزّن", () => {
     }
   });
 
+  it("كوكي مشوهة أو غير صالحة الشكل لا تُخزَّن ولا توقف شيئًا", async () => {
+    const { sanitizeMetaCookies } = await import("@/lib/durableCheckout");
+    expect(sanitizeMetaCookies({ fbp: "%E0%A4%A", fbc: "not-a-cookie" })).toBeNull();
+    expect(sanitizeMetaCookies({ fbp: "fb.1.1700000000000.111", fbc: "%zz" })).toEqual({ fbp: "fb.1.1700000000000.111" });
+    expect(sanitizeMetaCookies({ fbp: "fb.1.1700000000000." + "x".repeat(80) })).toBeNull();
+    expect(sanitizeMetaCookies({ sourceUrl: "https://evil.example/checkout" })).toBeNull();
+    expect(sanitizeMetaCookies({ sourceUrl: "javascript:alert(1)" })).toBeNull();
+    expect(sanitizeMetaCookies({ sourceUrl: "https://windeg.com/checkout?step=1" })).toEqual({ sourceUrl: "https://windeg.com/checkout?step=1" });
+  });
+
+  it("event_source_url يعكس مصدر التحويل المحفوظ، وليس thank-you ثابتًا", async () => {
+    const withSource = attempt({ meta: { sourceUrl: "https://windeg.com/checkout" } });
+    expect((await buildSiteOrderPurchasePayload(withSource)).data[0].event_source_url)
+      .toBe(`https://windeg.com/checkout?orderId=${encodeURIComponent(ORDER)}`);
+    const without = attempt({ meta: {} });
+    expect((await buildSiteOrderPurchasePayload(without)).data[0].event_source_url)
+      .toBe(`https://windeg.com/checkout?orderId=${encodeURIComponent(ORDER)}`);
+  });
+
   it("تحذف الحقول الغائبة بدل ما تبعت hash لقيمة فاضية", async () => {
     const bare = attempt({ customer: { email: "", phone: "", firstName: "", lastName: "", city: "", governorate: "", postalCode: "" }, meta: {} });
     const { data } = await buildSiteOrderPurchasePayload(bare);
     const user = data[0].user_data;
     for (const key of ["em", "ph", "fn", "ln", "ct", "st", "zp", "fbp", "fbc"]) expect(user[key]).toBeUndefined();
     expect(user.country).toBe(await sha256("eg"));
+  });
+});
+
+// ── مسار الشيك آوت مع كوكي مشوهة ────────────────────────────────────────────
+describe("كوكي ميتا مشوهة لا توقف الشيك آوت", () => {
+  it("الطلب بيترفض لسبب حقيقي (بيانات ناقصة) مش بخطأ من قراءة الكوكي", async () => {
+    process.env.CHECKOUT_DURABLE_ENABLED = "true";
+    process.env.FIREBASE_PROJECT_ID = "wind-reviews";
+    process.env.FIREBASE_CLIENT_EMAIL = "test@example.com";
+    process.env.FIREBASE_PRIVATE_KEY = "test-key";
+    const { POST } = await import("@/app/api/checkout-attempt/route");
+    const response = await POST(new Request("https://windeg.com/api/checkout-attempt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie: "_fbp=%E0%A4%A; _fbc=%%%; other=1" },
+      body: "{}",
+    }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("INVALID_CHECKOUT_ID");
   });
 });
 
@@ -116,12 +153,12 @@ describe("مهمة meta_purchase في نفس commit الطلب", () => {
   );
 
   it("COD: الأوردر والمهمة في كتابة واحدة، والكوكيز محفوظة على المحاولة", async () => {
-    await run({ meta: { fbp: "fb.1.1.abc", fbc: "fb.1.2.def" } });
+    await run({ meta: { fbp: "fb.1.1700000000000.111", fbc: "fb.1.1700000000000.222" } });
     expect(store.commit).toHaveBeenCalledTimes(1);
     const keys = [...docs.keys()];
     expect(keys).toContain(`Orders/${input.orderId}`);
     expect(keys).toContain(`WindCheckoutOutbox/${input.orderId}.meta_purchase`);
-    expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).meta).toEqual({ fbp: "fb.1.1.abc", fbc: "fb.1.2.def" });
+    expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).meta).toEqual({ fbp: "fb.1.1700000000000.111", fbc: "fb.1.1700000000000.222" });
     expect(docs.get(`WindCheckoutOutbox/${input.orderId}.meta_purchase`)).toMatchObject({ type: "meta_purchase", state: "pending", attempts: 0 });
   });
 
@@ -131,9 +168,9 @@ describe("مهمة meta_purchase في نفس commit الطلب", () => {
   });
 
   it("إرسال البطاقة يحفظ الكوكيز على المحاولة وبلا مهام", async () => {
-    await run({ paymentMethod: "card", meta: { fbp: "fb.1.1.abc" } });
+    await run({ paymentMethod: "card", meta: { fbp: "fb.1.1700000000000.111" } });
     expect([...docs.keys()].some((key) => key.endsWith(".meta_purchase"))).toBe(false);
-    expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).meta).toEqual({ fbp: "fb.1.1.abc" });
+    expect(docs.get(`${CHECKOUT_ATTEMPTS}/${input.orderId}`).meta).toEqual({ fbp: "fb.1.1700000000000.111" });
   });
 
   it("إعادة الإرسال بنفس المعرّف لا تنشئ مهمة ثانية", async () => {
@@ -218,6 +255,56 @@ describe("معالج meta_purchase والـ outbox", () => {
     });
     expect((await run()).state).toBe("processing");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("غياب توكن ميتا لا يحوّل المهمة إلى done", async () => {
+    delete process.env.FB_CONVERSIONS_TOKEN;
+    expect((await run()).state).toBe("retry");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(docs.get(`WindCheckoutOutbox/${ORDER}.meta_purchase`).state).toBe("retry");
+  });
+
+  it("مستند محاولة غير صالح: فشل معلن، لا نجاح صامت", async () => {
+    docs.set(`WindCheckoutAttempts/${ORDER}`, { status: "confirmed" }); // بلا orderId ولا financials
+    expect((await run()).state).toBe("retry");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("تأخر الـ worker: event_time يفضل وقت الشراء المحفوظ", async () => {
+    const purchaseMs = Date.now() - 2 * 60 * 60 * 1000; // الطلب اتعمل قبل ساعتين
+    docs.get(`WindCheckoutAttempts/${ORDER}`).createdAt = new Date(purchaseMs).toISOString();
+    await run();
+    const sent = sentBody().data[0].event_time;
+    expect(Math.abs(sent - Math.floor(purchaseMs / 1000))).toBeLessThanOrEqual(2);
+  });
+
+  it("الكارت يستخدم paidAt مش وقت الـ worker", async () => {
+    const record = docs.get(`WindCheckoutAttempts/${ORDER}`);
+    const paidMs = Date.now() - 60 * 60 * 1000;
+    record.paidAt = new Date(paidMs).toISOString();
+    record.createdAt = new Date(paidMs - 60 * 60 * 1000).toISOString();
+    await run();
+    const sent = sentBody().data[0].event_time;
+    expect(Math.abs(sent - Math.floor(paidMs / 1000))).toBeLessThanOrEqual(2);
+  });
+
+  it("ميتا قبلت الحدث وضاع تسجيل done: إعادة المحاولة بنفس event_id", async () => {
+    const commit = store.commit;
+    let completionWrites = 0;
+    store.commit = vi.fn(async (writes) => {
+      // الفشل مرة واحدة فقط على كتابة الإكمال بعد نجاح الإرسال.
+      if (writes.some((w) => w.collection === "WindCheckoutOutbox") && ++completionWrites === 2) {
+        throw new Error("connection reset after send");
+      }
+      return commit(writes);
+    });
+    await expect(run()).rejects.toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    clock += 6 * 60 * 1000;
+    expect((await run()).state).toBe("done");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const ids = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body).data[0].event_id);
+    expect(ids).toEqual([`Purchase-${ORDER}`, `Purchase-${ORDER}`]);
   });
 
   it("الطلب غير المدفوع للبطاقة يبقى محفوظًا: لا إرسال قبل الدفع", async () => {

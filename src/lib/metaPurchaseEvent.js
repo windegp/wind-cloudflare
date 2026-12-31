@@ -121,7 +121,21 @@ export async function sendManualOrderPurchase(order, {
 // _fbp/_fbc بيتحفظوا على المحاولة **قبل** التحويل لكاشير، لأن الويب هوك
 // ممكن يكون أول من يأكد الدفع ومعهاش كوكيز متصفح.
 
-export const SITE_PURCHASE_SOURCE_URL = "https://windeg.com/thank-you";
+export const SITE_PURCHASE_SOURCE_URL = "https://windeg.com/checkout";
+
+// وقت الشراء المحفوظ: paidAt للبطاقة (لحظة إثبات الدفع)، وcreatedAt لـCOD
+// وإنستاباي (الطلب بيتأكد بالإنشاء). وقت تنفيذ الـworker ما بيدخلش في الحساب،
+// فإعادة المحاولة بعد ساعة أو يوم بتفضل بنفس event_time.
+// ميتا بترفض event_time أقدم من ٧ أيام، فلو الوقت المحفوظ أقدم من ٦ أيام
+// بنستخدم وقت الإرسال بدل ما يترفض الحدث.
+const MAX_EVENT_AGE_MS = 6 * 24 * 60 * 60 * 1000;
+
+function purchaseEventTime(attempt, nowMs) {
+  const stored = Date.parse(String(attempt?.paidAt || attempt?.createdAt || ""));
+  if (!Number.isFinite(stored)) return Math.floor(nowMs / 1000);
+  if (nowMs - stored > MAX_EVENT_AGE_MS) return Math.floor(nowMs / 1000);
+  return Math.floor(stored / 1000);
+}
 
 export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.now() } = {}) {
   const orderId = String(attempt?.orderId || "").trim();
@@ -181,9 +195,11 @@ export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.
         event_name: "Purchase",
         // نفس الـ id اللي المتصفح و/api/fb-track بيستخدموه — Meta تدمج النسختين.
         event_id: `Purchase-${orderId}`,
-        event_time: Math.floor(now() / 1000),
+        event_time: purchaseEventTime(attempt, now()),
         action_source: "website",
-        event_source_url: `${SITE_PURCHASE_SOURCE_URL}?orderId=${encodeURIComponent(orderId)}`,
+        // الصفحة اللي العميل كان عليها وقت الشراء (اتحفظت مع المحاولة)،
+        // وإلا الشيك آوت. مش thank-you ثابت لكل الطرق.
+        event_source_url: `${meta.sourceUrl || SITE_PURCHASE_SOURCE_URL}${String(meta.sourceUrl || "").includes("?") ? "&" : "?"}orderId=${encodeURIComponent(orderId)}`,
         user_data: userData,
         custom_data: customData,
       },

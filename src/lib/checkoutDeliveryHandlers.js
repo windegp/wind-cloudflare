@@ -65,13 +65,23 @@ export function checkoutDeliveryHandlers({ store = serverOrderStore } = {}) {
     // Purchase من السيرفر: نفس الـ event_id اللي المتصفح بيبعته
     // (`Purchase-<orderId>`)، فميتا تدمج النسختين. المستند المخزّن هو
     // المصدر الوحيد للقيمة والعملة والمحتوى، والطلب التجريبي ما بيدخلش ميتا.
-    // فشل ميتا بيرمي، فالـ outbox بيعيد المحاولة، والـ event_id بيمنع
-    // التكرار لو الرسالة وصلت والرد ضاع.
+    //
+    // التخطي المسموح هو "test" وحده: ده قرار مقصود إن الحدث ما يتبعتش.
+    // أي سبب تاني (توكن ميتا مش مضبوط، مستند غير صالح) بيرمي، فالمهمة تفضل
+    // retry وتوصل review لو استمرت المشكلة — ما بتتحولش لـ done بصمت، والطلب
+    // نفسه ما بيتأثرش أبدًا لأن الفشل محصور في المهمة.
+    //
+    // الضمان here is at-least-once: إعادة المحاولة ممكن تكرر الإرسال لو ميتا
+    // قبلت الحدث وضاع تسجيل done. الـ event_id الثابت هو اللي بيمنع الاحتساب
+    // المزدوج عند ميتا؛ مفيش exactly-once.
     meta_purchase: async ({ order }) => {
       const projection = await store.get("Orders", order.orderId).catch(() => null);
       const isTest = order?.isTest === true || projection?.data?.isTest === true;
       const result = await sendSiteOrderPurchase(order, { isTest });
-      if (result?.skipped) return {};
+      if (result?.skipped) {
+        if (result.reason === "test") return {};
+        throw new OrderStoreError("META_PURCHASE_SKIPPED_UNEXPECTEDLY");
+      }
       if (!result?.sent) throw new OrderStoreError("META_PURCHASE_FAILED");
       return { providerId: String(result.fbtraceId || "") };
     },

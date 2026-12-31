@@ -34,11 +34,27 @@ const text = (value, length = 300) => String(value || "").trim().slice(0, length
 
 // كوكيز ميتا (_fbp/_fbc) وقت الإنشاء. تُحفظ على المحاولة **قبل** التحويل
 // لكاشير، لأن الويب هوك ممكن يكون أول من يأكد الدفع ومعهاش كوكيز متصفح.
-function sanitizeMetaCookies(value) {
+//
+// الشكل بيتفحص هنا قبل التخزين: قيمة مشوهة أو طويلة أو من مصدر تاني ما
+// بتتحفظش، فما توصلش ميتا ولا تتعامل معاها ككوكي صالحة.
+const FBP_PATTERN = /^fb\.\d{1,3}\.\d{10,16}\.[A-Za-z0-9_.-]{1,64}$/;
+const FBC_PATTERN = /^fb\.\d{1,3}\.\d{10,16}\.[A-Za-z0-9_.-]{1,200}$/;
+const PRODUCTION_SOURCE_HOSTS = new Set(["windeg.com", "www.windeg.com"]);
+
+export function sanitizeMetaCookies(value) {
   const fbp = text(value?.fbp, 200);
   const fbc = text(value?.fbc, 500);
-  if (!fbp && !fbc) return null;
-  return { ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}) };
+  const source = text(value?.sourceUrl, 300);
+  const out = {};
+  if (FBP_PATTERN.test(fbp)) out.fbp = fbp;
+  if (FBC_PATTERN.test(fbc)) out.fbc = fbc;
+  if (source) {
+    try {
+      const url = new URL(source);
+      if (url.protocol === "https:" && PRODUCTION_SOURCE_HOSTS.has(url.hostname.toLowerCase())) out.sourceUrl = url.toString();
+    } catch (_) { /* رابط مش صالح: ما بنحفظش مصدر */ }
+  }
+  return Object.keys(out).length ? out : null;
 }
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
