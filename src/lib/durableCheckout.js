@@ -202,6 +202,9 @@ export async function persistVerifiedCheckout(input, { store = serverOrderStore,
       const record = {
         schemaVersion: 1, orderId, fingerprint, paymentMethod, customer, financials,
         status: "pending_payment", createdAt: now().toISOString(),
+        // علامة الطلب التجريبي لازم تعيش من المحاولة لحد إسقاط Orders بعد
+        // الدفع، وإلا Purchase بيتحسب على طلب تجريبي في ميتا.
+        ...(testOrder ? { isTest: true } : {}),
         ...(bostaArea ? { bostaArea } : {}),
         ...(metaCookies ? { meta: metaCookies } : {}),
         ...(accountPhone ? { accountPhone } : {}),

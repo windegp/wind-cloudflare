@@ -411,6 +411,42 @@ describe("المهمة بتتنفّذ فعلاً من المنفّذ الفور�
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).data[0].event_id).toBe(`Purchase-${orderId}`);
   });
 
+  it("كارت تجريبي: العلامة تعيش من المحاولة للإسقاط، وmeta_purchase ما بيبعتش", async () => {
+    const orderId = "WIND-D-77777777-6666-4555-8444-333333333333";
+    // محاولة كارت تجريبية: نفس المسار اللي بيعمل علامة الطلب التجريبي.
+    await persistVerifiedCheckout(
+      { orderId, paymentMethod: "card", quoteToken: "signed", formData: input.formData, meta: { fbp: "fb.1.1700000000000.111" } },
+      { store, verify: async () => structuredClone(quote), now: () => new Date(), isManualTestOrder: true }
+    );
+    expect(docs.get(`WindCheckoutAttempts/${orderId}`).isTest).toBe(true);
+    expect(docs.has(`WindCheckoutOutbox/${orderId}.meta_purchase`)).toBe(false);
+
+    const applied = await ensurePaidOrder({ orderId, transactionId: "tx-test", store, now: () => new Date() });
+    expect(applied?.ok).toBe(true);
+    // العلامة فاضلة بعد الدفع، في المحاولة وفي إسقاط Orders.
+    expect(docs.get(`WindCheckoutAttempts/${orderId}`).isTest).toBe(true);
+    expect(docs.get(`Orders/${orderId}`).isTest).toBe(true);
+
+    const results = await runOrderOutboxInline({ orderId, store, handlers: onlyMeta(), now: () => new Date() });
+    expect(results[`${orderId}.meta_purchase`]).toMatchObject({ state: "done" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("كارت عادي: نفس المسار بيبعت Purchase فعلًا", async () => {
+    const orderId = "WIND-D-55555555-4444-4333-8222-111111111111";
+    await persistVerifiedCheckout(
+      { orderId, paymentMethod: "card", quoteToken: "signed", formData: input.formData, meta: { fbp: "fb.1.1700000000000.111" } },
+      { store, verify: async () => structuredClone(quote), now: () => new Date() }
+    );
+    expect(docs.get(`WindCheckoutAttempts/${orderId}`).isTest).toBeUndefined();
+    const applied = await ensurePaidOrder({ orderId, transactionId: "tx-real", store, now: () => new Date() });
+    expect(applied?.ok).toBe(true);
+    expect(docs.get(`Orders/${orderId}`).isTest).toBeUndefined();
+    const results = await runOrderOutboxInline({ orderId, store, handlers: onlyMeta(), now: () => new Date() });
+    expect(results[`${orderId}.meta_purchase`]).toMatchObject({ state: "done" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("كل نوع مهمة بيتكتب لازم يكون معروف للمنفّذ الفوري — حارس ضد نفس الغلطة", async () => {
     await persistVerifiedCheckout({ ...input, orderId: "WIND-inline-456" }, { store, verify: async () => structuredClone(quote), now: () => new Date() });
     const written = [...docs.keys()].filter((key) => key.startsWith("WindCheckoutOutbox/")).map((key) => docs.get(key).type);

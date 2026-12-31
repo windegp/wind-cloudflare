@@ -64,6 +64,9 @@ export function buildPaidOrderProjection({ orderId, canonical, transactionId, no
     "Discount Breakdown": financials.discountLines || [],
     "Free Shipping Applied": financials.shipping === 0,
     lineItems: financials.lineItems || [],
+    // نفس علامة COD: الطلب التجريبي يفضل متعلَّم في الإسقاط كمان، فأي قارئ
+    // (ومنهم Purchase) يشوفها من المستند.
+    ...(canonical.isTest === true ? { isTest: true } : {}),
     ...(canonical.bostaArea || {}),
   };
 }
