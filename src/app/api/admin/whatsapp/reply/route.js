@@ -42,6 +42,7 @@ import { normalizePhoneForMatch } from "@/lib/whatsappReplies";
 import { validDocId } from "@/lib/docId";
 import { checkRateLimit, getClientIP } from "@/lib/rateLimit";
 import { kvGet, kvSet, kvDelete } from "@/lib/kv-cache";
+import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,6 @@ const REPLIES_COLLECTION = "whatsappReplies";
 const STATUSES_COLLECTION = "whatsappStatuses";
 const SENT_COLLECTION = "whatsappSent";
 const PHONE_NUMBER_ID = "1506822452515307";
-const GRAPH_API_VERSION = "v22.0";
 const MAX_TEXT_LENGTH = 4096;
 
 const REPLY_PERMISSION = "orders.edit";
@@ -198,7 +198,7 @@ export async function POST(request) {
   let metaRes;
   try {
     metaRes = await fetch(
-      `https://graph.facebook.com/${GRAPH_API_VERSION}/${PHONE_NUMBER_ID}/messages`,
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${PHONE_NUMBER_ID}/messages`,
       {
         method: "POST",
         headers: {

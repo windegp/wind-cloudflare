@@ -14,11 +14,11 @@
 //   إضافية، وأي خطأ بيترجع في الرد كتحذير.
 
 import { normalizePhoneForMetaHash } from "@/lib/metaEventData";
+import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
 // نفس البكسل المستخدم في src/app/api/fb-track/route.js.
 export const META_PIXEL_ID = "880930164288645";
 export const MANUAL_ORDER_META_ACTION_SOURCE = "chat";
-const GRAPH_VERSION = "v21.0";
 
 async function sha256(value) {
   const normalized = String(value ?? "").trim().toLowerCase();
@@ -108,7 +108,7 @@ export async function sendManualOrderPurchase(order, {
   }
   if (!token) return { sent: false, skipped: true, reason: "not_configured" };
 
-  const url = `https://graph.facebook.com/${GRAPH_VERSION}/${META_PIXEL_ID}/events?access_token=${token}`;
+  const url = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${META_PIXEL_ID}/events?access_token=${token}`;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const response = await fetchImpl(url, {

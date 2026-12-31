@@ -30,9 +30,10 @@ import { orderDisplayLabel, validDisplayNumber } from "@/lib/orderDisplayNumber"
 import { normalizeWhatsAppPhone } from "@/lib/whatsappConfirmation";
 import { normalizeOtpCode } from "@/lib/otp";
 import { normalizePhoneForMatch } from "@/lib/whatsappReplies";
+import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
 export const WHATSAPP_PHONE_NUMBER_ID = "1506822452515307";
-export const WHATSAPP_GRAPH_API_VERSION = "v22.0";
+export const WHATSAPP_GRAPH_API_VERSION = META_GRAPH_API_VERSION;
 export const WHATSAPP_CONFIRM_TEMPLATE = "wind_order_confirmation_ar_v2";
 export const WHATSAPP_CONFIRMATIONS_COLLECTION = "whatsappConfirmations";
 

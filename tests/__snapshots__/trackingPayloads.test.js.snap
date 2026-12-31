@@ -39,7 +39,7 @@ exports[`Meta and TikTok payloads (event name, event_id, dedupe fields) are iden
         },
       ],
     },
-    "url": "https://graph.facebook.com/v21.0/880930164288645/events?access_token=X",
+    "url": "https://graph.facebook.com/v27.0/880930164288645/events?access_token=X",
   },
   {
     "body": {
@@ -124,7 +124,7 @@ exports[`Meta and TikTok payloads (event name, event_id, dedupe fields) are iden
         },
       ],
     },
-    "url": "https://graph.facebook.com/v21.0/880930164288645/events?access_token=X",
+    "url": "https://graph.facebook.com/v27.0/880930164288645/events?access_token=X",
   },
   {
     "body": {
@@ -209,7 +209,7 @@ exports[`Meta and TikTok payloads (event name, event_id, dedupe fields) are iden
         },
       ],
     },
-    "url": "https://graph.facebook.com/v21.0/880930164288645/events?access_token=X",
+    "url": "https://graph.facebook.com/v27.0/880930164288645/events?access_token=X",
   },
   {
     "body": {
