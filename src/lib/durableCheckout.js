@@ -32,22 +32,42 @@ const fail = (code, status = 400, message = "تعذر تأكيد الطلب. ر�
 };
 const text = (value, length = 300) => String(value || "").trim().slice(0, length);
 
-// كوكيز ميتا (_fbp/_fbc) وقت الإنشاء. تُحفظ على المحاولة **قبل** التحويل
-// لكاشير، لأن الويب هوك ممكن يكون أول من يأكد الدفع ومعهاش كوكيز متصفح.
+// بيانات مطابقة ميتا وقت الإنشاء: كوكيز (_fbp/_fbc)، رابط المصدر، وعنوان
+// العميل والـuser agent. تُحفظ على المحاولة **قبل** التحويل لكاشير، لأن
+// الويب هوك ومهمة الـoutbox مالهمش وصول لطلب العميل الأصلي ولا لكوكيزه.
 //
 // الشكل بيتفحص هنا قبل التخزين: قيمة مشوهة أو طويلة أو من مصدر تاني ما
-// بتتحفظش، فما توصلش ميتا ولا تتعامل معاها ككوكي صالحة.
+// بتتحفظش، فما توصلش ميتا ولا تتعامل معاها كقيمة صالحة.
 const FBP_PATTERN = /^fb\.\d{1,3}\.\d{10,16}\.[A-Za-z0-9_.-]{1,64}$/;
 const FBC_PATTERN = /^fb\.\d{1,3}\.\d{10,16}\.[A-Za-z0-9_.-]{1,200}$/;
 const PRODUCTION_SOURCE_HOSTS = new Set(["windeg.com", "www.windeg.com"]);
+const IPV4_PATTERN = /^(\d{1,3}\.){3}\d{1,3}$/;
+const IPV6_PATTERN = /^[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){2,7}$/;
+
+// عنوان العميل: IPv4 أو IPv6 بس. أي شيء تاني (نص، هوست، رأس مختلط) بيتشال.
+function sanitizeClientIp(value) {
+  const ip = text(value, 64);
+  if (!ip) return "";
+  if (IPV4_PATTERN.test(ip)) return ip.split(".").every((part) => Number(part) <= 255) ? ip : "";
+  return IPV6_PATTERN.test(ip) ? ip : "";
+}
+
+// الـuser agent: بيتشال منه أي حرف تحكم، والطول محدود لأنه بيتخزن على المحاولة.
+function sanitizeUserAgent(value) {
+  return text(String(value || "").replace(/[\u0000-\u001f\u007f]/g, ""), 400);
+}
 
 export function sanitizeMetaCookies(value) {
   const fbp = text(value?.fbp, 200);
   const fbc = text(value?.fbc, 500);
   const source = text(value?.sourceUrl, 300);
+  const ip = sanitizeClientIp(value?.ip);
+  const ua = sanitizeUserAgent(value?.ua);
   const out = {};
   if (FBP_PATTERN.test(fbp)) out.fbp = fbp;
   if (FBC_PATTERN.test(fbc)) out.fbc = fbc;
+  if (ip) out.ip = ip;
+  if (ua) out.ua = ua;
   if (source) {
     try {
       const url = new URL(source);

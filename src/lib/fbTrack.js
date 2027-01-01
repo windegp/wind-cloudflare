@@ -256,6 +256,23 @@ function pickBrowserParams(data) {
   return out;
 }
 
+// ── بكسل فقط، بلا جزء سيرفري ───────────────────────────────────────────
+// Purchase بقى ليه مُرسل سيرفري واحد: مهمة الـoutbox (`meta_purchase`).
+// استدعاء fbTrack("Purchase") هنا كان بيضيف نسخة CAPI تانية لنفس الطلب،
+// وميتا ما بتدمجش سيرفر مع سيرفر — فكل طلب كان بيتحسب مرتين.
+//
+// الدالة متزامنة عن قصد: fbTrack بيطلق البكسل بعد عدة await، والشيك آوت
+// بينتقل لصفحة الشكر بعد الاستدعاء فورًا، فالبكسل كان ممكن يضيع مع التنقل.
+// هنا الإطلاق بيحصل قبل أي await، وقبل التنقل.
+export function fbPixel(eventName, data = {}, eventId) {
+  if (typeof window === "undefined" || typeof window.fbq !== "function") return;
+  try {
+    window.fbq("track", eventName, pickBrowserParams(data), { eventID: eventId || generateEventId(eventName) });
+  } catch (_) {
+    // بكسل محجوب (أداة حجب إعلانات) — لا شيء نفعله، والمسار السيرفري مستقل.
+  }
+}
+
 export async function fbTrack(eventName, data = {}) {
   if (typeof window === "undefined") return;
 

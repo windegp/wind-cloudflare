@@ -56,6 +56,14 @@ function readSourceUrl(request) {
   return String(raw).slice(0, 300) || undefined;
 }
 
+// عنوان العميل: أول رأس موثوق موجود. Cloudflare بيحط cf-connecting-ip،
+// والـx-forwarded-for أول قيمة فيه هي العميل. التطبيع والتحقق بيحصلوا في
+// sanitizeMetaCookies قبل التخزين.
+function readClientIp(request) {
+  const forwarded = String(request.headers.get("x-forwarded-for") || "").split(",")[0];
+  return String(request.headers.get("cf-connecting-ip") || forwarded || request.headers.get("x-real-ip") || "").trim();
+}
+
 export async function POST(request) {
   const headers = { "Cache-Control": "no-store, private" };
   if (process.env.CHECKOUT_DURABLE_ENABLED !== "true") return NextResponse.json({ error: "NOT_ENABLED" }, { status: 503, headers });
@@ -94,10 +102,15 @@ export async function POST(request) {
     // هوية الحساب من الكوكي وحدها؛ أي قيمة في جسم الطلب تُهمل.
     if (body) { delete body.accountPhone; delete body.accountGoogleSub; }
     const cookieHeader = request.headers.get("cookie") || "";
+    // بيانات مطابقة ميتا تُقرأ هنا وقت إنشاء المحاولة وتُحفظ معها: وقت تنفيذ
+    // مهمة الـoutbox (أو الويب هوك) مفيش طلب عميل أصلي، فلو مااتحفظتش دلوقتي
+    // بتضيع. كلها من رؤوس الطلب على السيرفر — مفيش أي قيمة جاية من المتصفح.
     const meta = {
       fbp: readCookie(cookieHeader, "_fbp"),
       fbc: readCookie(cookieHeader, "_fbc"),
       sourceUrl: readSourceUrl(request),
+      ip: readClientIp(request),
+      ua: request.headers.get("user-agent") || "",
     };
     const result = accountPhone || accountGoogleSub
       ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, meta, accountPhone, accountGoogleSub })
