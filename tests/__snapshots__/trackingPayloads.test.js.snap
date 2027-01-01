@@ -25,7 +25,7 @@ exports[`Meta and TikTok payloads (event name, event_id, dedupe fields) are iden
             "value": 450,
           },
           "event_id": "Purchase-evt-1",
-          "event_name": "Purchase",
+          "event_name": "CompleteRegistration",
           "event_source_url": "https://windeg.com/thank-you",
           "event_time": 1795514400,
           "user_data": {
@@ -110,7 +110,7 @@ exports[`Meta and TikTok payloads (event name, event_id, dedupe fields) are iden
             "value": 450,
           },
           "event_id": "Purchase-evt-1",
-          "event_name": "Purchase",
+          "event_name": "CompleteRegistration",
           "event_source_url": "https://windeg.com/thank-you",
           "event_time": 1795514400,
           "user_data": {
@@ -195,7 +195,7 @@ exports[`Meta and TikTok payloads (event name, event_id, dedupe fields) are iden
             "value": 450,
           },
           "event_id": "Purchase-evt-1",
-          "event_name": "Purchase",
+          "event_name": "CompleteRegistration",
           "event_source_url": "https://windeg.com/thank-you",
           "event_time": 1795514400,
           "user_data": {
