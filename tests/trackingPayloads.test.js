@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-const fbBody = { event_name: "Purchase", event_id: "Purchase-evt-1", value: 450, currency: "EGP", content_ids: [1, "b"], contents: [{ id: "a", quantity: 2, item_price: 225 }], order_id: "WIND-1", email: "A@b.com", phone: "01012345678", external_id: "ext1", event_source_url: "https://windeg.com/thank-you" };
+const fbBody = { event_name: "CompleteRegistration", event_id: "Purchase-evt-1", value: 450, currency: "EGP", content_ids: [1, "b"], contents: [{ id: "a", quantity: 2, item_price: 225 }], order_id: "WIND-1", email: "A@b.com", phone: "01012345678", external_id: "ext1", event_source_url: "https://windeg.com/thank-you" };
 const ttBody = { event: "CompletePayment", event_id: "Purchase-evt-1", value: 450, currency: "EGP", contents: [{ content_id: "a", quantity: 2 }], order_id: "WIND-1", email: "a@b.com", phone: "01012345678", external_id: "ext1", page_url: "https://windeg.com/thank-you" };
 
 for (const mode of ["ok", "missing", "throws"]) {

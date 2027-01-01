@@ -12,9 +12,14 @@ import { readAccountEventData, PROFILE_EVENT_FIELDS } from "@/lib/accountEventDa
 import { metaAgeGenderFields } from "@/lib/metaAgeGender";
 import { META_GRAPH_API_VERSION } from "@/lib/metaGraphApi";
 
+// Purchase مش في القائمة عن قصد. له مُرسل سيرفري واحد: مهمة الـoutbox
+// (`meta_purchase`) اللي بتشتغل من مستند المحاولة. لو سُمح هنا، أي صفحة قديمة
+// أو نسخة مخزَّنة في المتصفح تقدر تبعته عبر /api/fb-track، فيبقى للطلب نسختين
+// سيرفريتين وميتا ما بتقارنش سيرفر بسيرفر. بكسل المتصفح بتاع Purchase ما
+// بيمرّش من هنا أصلًا (fbPixel بينده fbq مباشرة)، فمنعه هنا ما بيأثرش عليه.
 const ALLOWED_EVENTS = new Set([
   "PageView", "ViewContent", "AddToCart", "InitiateCheckout", "AddPaymentInfo",
-  "Purchase", "Search", "AddToWishlist", "Lead", "CompleteRegistration", "Contact",
+  "Search", "AddToWishlist", "Lead", "CompleteRegistration", "Contact",
 ]);
 
 const PIXEL_ID = "880930164288645";

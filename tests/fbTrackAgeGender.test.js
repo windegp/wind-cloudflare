@@ -48,7 +48,7 @@ beforeEach(() => {
 describe("db وge في CAPI", () => {
   it("مسجّل بتاريخ وجنس صالحين: بيتبعتوا مجزّأين SHA-256", async () => {
     mocks.readAccountEventData.mockResolvedValue(accountWith({ birthdate: "1989-09-09", gender: "male" }));
-    await call({ event_name: "Purchase", event_id: "e1" });
+    await call({ event_name: "CompleteRegistration", event_id: "e1" });
     const userData = sentUserData();
     expect(userData.db).toBe(sha("19890909"));
     expect(userData.ge).toBe(sha("m"));
@@ -58,7 +58,7 @@ describe("db وge في CAPI", () => {
 
   it("تاريخ ناقص: مفيش db ولا ge، وباقي الحقول زي ما هي", async () => {
     mocks.readAccountEventData.mockResolvedValue(accountWith({ birthdate: "", gender: "male" }));
-    await call({ event_name: "Purchase", event_id: "e1" });
+    await call({ event_name: "CompleteRegistration", event_id: "e1" });
     const userData = sentUserData();
     expect(userData.db).toBeUndefined();
     expect(userData.ge).toBeUndefined();
@@ -69,7 +69,7 @@ describe("db وge في CAPI", () => {
     const lastYear = new Date();
     const birthdate = `${lastYear.getFullYear() - 17}-01-15`;
     mocks.readAccountEventData.mockResolvedValue(accountWith({ birthdate, gender: "female" }));
-    await call({ event_name: "Purchase", event_id: "e1" });
+    await call({ event_name: "CompleteRegistration", event_id: "e1" });
     const userData = sentUserData();
     expect(userData.db).toBeUndefined();
     expect(userData.ge).toBeUndefined();
@@ -77,7 +77,7 @@ describe("db وge في CAPI", () => {
 
   it("تاريخ غير صالح: مفيش db ولا ge", async () => {
     mocks.readAccountEventData.mockResolvedValue(accountWith({ birthdate: "1989-02-30", gender: "female" }));
-    await call({ event_name: "Purchase", event_id: "e1" });
+    await call({ event_name: "CompleteRegistration", event_id: "e1" });
     const userData = sentUserData();
     expect(userData.db).toBeUndefined();
     expect(userData.ge).toBeUndefined();
@@ -93,7 +93,7 @@ describe("db وge في CAPI", () => {
 
   it("مسح الحقل في الحساب (سلسلة فاضية): ما بيتبعتش بعد كده", async () => {
     mocks.readAccountEventData.mockResolvedValue(accountWith({ birthdate: "", gender: "" }));
-    await call({ event_name: "Purchase", event_id: "e1" });
+    await call({ event_name: "CompleteRegistration", event_id: "e1" });
     const userData = sentUserData();
     expect(userData.db).toBeUndefined();
     expect(userData.ge).toBeUndefined();

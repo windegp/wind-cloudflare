@@ -132,7 +132,7 @@ describe("/api/fb-track — الحقول المطبَّعة في الطلب ال
 
   it("الرمز الجاي مع الطلب يعلو على رمز الملف ويتطبّع برضه", async () => {
     mocks.readAccountEventData.mockResolvedValue({ accountId: "sub-1", fields: { ...RAW, zip: "11511" } });
-    await call({ event_name: "Purchase", event_id: "n5", zip: "M1 1AE" });
+    await call({ event_name: "CompleteRegistration", event_id: "n5", zip: "M1 1AE" });
     expect(sentUserData().zp).toBe(await sha256("m11ae"));
   });
 

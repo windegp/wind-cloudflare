@@ -72,7 +72,7 @@ describe("fb-track مع حساب مسجّل", () => {
 
   it("keeps the order data ahead of the profile and fills only what is missing", async () => {
     await call({
-      event_name: "Purchase", event_id: "e3", external_id: BROWSER_ID, order_id: "WIND-1",
+      event_name: "CompleteRegistration", event_id: "e3", external_id: BROWSER_ID, order_id: "WIND-1",
       email: "buyer@example.com", phone: "01111111111", first_name: "مشتري",
     });
     const { user_data } = sentPayload().data[0];
