@@ -188,9 +188,12 @@ export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.
   if (st) userData.st = st;
   if (zp) userData.zp = zp;
   userData.country = await sha256("eg");
-  // نفس قيم external_id و db/ge التي ترسلها باقي الأحداث (src/lib/metaPurchaseIdentity.js).
-  const externalIds = [meta.visitorHash, meta.accountHash].filter(Boolean);
-  if (externalIds.length) userData.external_id = externalIds;
+  // نفس قيم external_id و db/ge التي ترسلها باقي الأحداث (src/lib/metaPurchaseIdentity.js)،
+  // وبنفس شكل /api/fb-track بالحرف: معرّف الحساب أولًا ثم معرّف المتصفح،
+  // وقيمة واحدة تبقى نصًا مش مصفوفة (fb-track route.js:214-216).
+  const externalIds = [meta.accountHash, meta.visitorHash].filter(Boolean);
+  if (externalIds.length === 1) userData.external_id = externalIds[0];
+  else if (externalIds.length) userData.external_id = externalIds;
   if (meta.db) userData.db = meta.db;
   if (meta.ge) userData.ge = meta.ge;
 

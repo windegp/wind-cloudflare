@@ -249,16 +249,32 @@ describe("الحمولة السيرفرية بعد إضافة بيانات ال�
     expect(user.fbp).toBe("fb.1.1700000000000.111");
   });
 
-  it("external_id من التجزئات المحفوظة على المحاولة، بنفس قيم باقي الأحداث", async () => {
-    const [visitorHash, accountHash] = ["a".repeat(64), "b".repeat(64)];
-    const signedIn = await buildSiteOrderPurchasePayload(attempt({ meta: { ...attempt().meta, visitorHash, accountHash } }));
-    expect(signedIn.data[0].user_data.external_id).toEqual([visitorHash, accountHash]);
+  // external_id بنفس شكل /api/fb-track بالحرف: الحساب أولًا، والمتصفح بعده،
+  // وقيمة واحدة تبقى نصًا مش مصفوفة (route.js:214-216).
+  it("external_id: الحساب ثم المتصفح في مصفوفة لما الاتنين موجودين", async () => {
+    const visitorHash = "a".repeat(64);
+    const accountHash = "b".repeat(64);
+    const { data } = await buildSiteOrderPurchasePayload(attempt({ meta: { ...attempt().meta, visitorHash, accountHash } }));
+    expect(data[0].user_data.external_id).toEqual([accountHash, visitorHash]);
+  });
 
-    // قيمة خام في meta لا تتحول لـexternal_id.
-    const raw = await buildSiteOrderPurchasePayload(attempt({
+  it("external_id: الحساب وحده يبقى نصًا", async () => {
+    const accountHash = "b".repeat(64);
+    const { data } = await buildSiteOrderPurchasePayload(attempt({ meta: { ...attempt().meta, accountHash } }));
+    expect(data[0].user_data.external_id).toBe(accountHash);
+  });
+
+  it("external_id: المتصفح وحده يبقى نصًا", async () => {
+    const visitorHash = "a".repeat(64);
+    const { data } = await buildSiteOrderPurchasePayload(attempt({ meta: { ...attempt().meta, visitorHash } }));
+    expect(data[0].user_data.external_id).toBe(visitorHash);
+  });
+
+  it("قيمة خام في meta لا تتحول لـexternal_id", async () => {
+    const { data } = await buildSiteOrderPurchasePayload(attempt({
       meta: { ...attempt().meta, external_id: "wind-browser-generated-id" },
     }));
-    expect(raw.data[0].user_data.external_id).toBeUndefined();
+    expect(data[0].user_data.external_id).toBeUndefined();
   });
 });
 
