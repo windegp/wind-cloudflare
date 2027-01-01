@@ -8,7 +8,7 @@
 //
 // Zaraz أُزيل نهائياً من المشروع (Phase 1) — لا يوجد أي Workaround خاص به هنا.
 
-function getOrCreateExternalId() {
+export function getOrCreateExternalId() {
   if (typeof window === "undefined") return undefined;
   try {
     let id = localStorage.getItem("wind_external_id");

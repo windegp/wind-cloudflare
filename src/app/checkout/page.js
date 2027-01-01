@@ -22,7 +22,7 @@ import { getDb } from "@/lib/firebase-checkout";
 import { doc, setDoc, deleteDoc, updateDoc, increment } from "firebase/firestore/lite";
 import { ChevronDown, Info, CheckCircle2, Phone, ShoppingBag, Shield, Tag, ChevronLeft, Truck, CreditCard, Banknote, Smartphone, X, Lock } from '@/components/icons-extra';
 import { SHIPPING_COST } from '@/lib/constants';
-import { fbPixel, fbTrack } from "@/lib/fbTrack";
+import { fbPixel, fbTrack, getOrCreateExternalId } from "@/lib/fbTrack";
 import { ttTrack, buildTtUserData } from "@/lib/ttTrack";
 import { getCatalogId } from "@/lib/catalogId";
 import { gaBeginCheckout, gaPurchase } from "@/lib/gaTrack";
@@ -1263,6 +1263,8 @@ export default function CheckoutPage() {
     if (durableCheckout) {
       try {
         await submitDurableAttempt({ orderId: activeOrderId, paymentMethod, formData, quoteToken,
+          // معرّف المتصفح نفسه الذي ترسله باقي أحداث التتبع.
+          visitorId: getOrCreateExternalId(),
           cartItems: quote.cartItems, lineItems: quote.lineItems, subtotal: quote.subtotal,
           discount: quote.discount, shipping: quote.shipping, total: quote.total });
       } catch (error) { setSubmitError(error.message); setLoading(false); }

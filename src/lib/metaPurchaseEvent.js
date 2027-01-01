@@ -188,12 +188,11 @@ export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.
   if (st) userData.st = st;
   if (zp) userData.zp = zp;
   userData.country = await sha256("eg");
-  // external_id: هوية الحساب اللي السيرفر عارفها (رقم الحساب اللي جاي من كوكي
-  // الجلسة وقت إنشاء المحاولة)، مش المعرّف اللي المتصفح بيولّده في
-  // localStorage — ده قيمة يتحكم فيها العميل، فما تتحطش هنا. الزائر بلا حساب
-  // ما لوش external_id خالص.
-  const accountKey = String(attempt?.accountPhone || "").replace(/\D/g, "");
-  if (accountKey) userData.external_id = await sha256(`wind-account:${accountKey}`);
+  // نفس قيم external_id و db/ge التي ترسلها باقي الأحداث (src/lib/metaPurchaseIdentity.js).
+  const externalIds = [meta.visitorHash, meta.accountHash].filter(Boolean);
+  if (externalIds.length) userData.external_id = externalIds;
+  if (meta.db) userData.db = meta.db;
+  if (meta.ge) userData.ge = meta.ge;
 
   const contents = lineItems.slice(0, 100).flatMap((line) => {
     const id = String(line?.productHandle || line?.productId || line?.id || "").trim();

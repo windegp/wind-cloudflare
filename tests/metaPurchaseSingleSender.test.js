@@ -249,15 +249,16 @@ describe("الحمولة السيرفرية بعد إضافة بيانات ال�
     expect(user.fbp).toBe("fb.1.1700000000000.111");
   });
 
-  it("external_id من هوية الحساب اللي السيرفر عارفها، مش من قيمة المتصفح", async () => {
-    const signedIn = await buildSiteOrderPurchasePayload(attempt({ accountPhone: "01055351494" }));
-    expect(signedIn.data[0].user_data.external_id).toBe(await sha256("wind-account:01055351494"));
+  it("external_id من التجزئات المحفوظة على المحاولة، بنفس قيم باقي الأحداث", async () => {
+    const [visitorHash, accountHash] = ["a".repeat(64), "b".repeat(64)];
+    const signedIn = await buildSiteOrderPurchasePayload(attempt({ meta: { ...attempt().meta, visitorHash, accountHash } }));
+    expect(signedIn.data[0].user_data.external_id).toEqual([visitorHash, accountHash]);
 
-    // قيمة المتصفح لو وصلت (أو أي قيمة في meta) ما بتتحولش لـexternal_id.
-    const guest = await buildSiteOrderPurchasePayload(attempt({
+    // قيمة خام في meta لا تتحول لـexternal_id.
+    const raw = await buildSiteOrderPurchasePayload(attempt({
       meta: { ...attempt().meta, external_id: "wind-browser-generated-id" },
     }));
-    expect(guest.data[0].user_data.external_id).toBeUndefined();
+    expect(raw.data[0].user_data.external_id).toBeUndefined();
   });
 });
 

@@ -68,6 +68,9 @@ export function sanitizeMetaCookies(value) {
   if (FBC_PATTERN.test(fbc)) out.fbc = fbc;
   if (ip) out.ip = ip;
   if (ua) out.ua = ua;
+  for (const key of ["visitorHash", "accountHash", "db", "ge"]) {
+    if (/^[0-9a-f]{64}$/.test(String(value?.[key] || ""))) out[key] = value[key];
+  }
   if (source) {
     try {
       const url = new URL(source);

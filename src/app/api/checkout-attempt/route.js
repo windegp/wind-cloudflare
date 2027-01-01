@@ -1,3 +1,4 @@
+import { readPurchaseIdentity } from "@/lib/metaPurchaseIdentity";
 import { NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/apiGuards";
 import { persistVerifiedCheckout, CheckoutPersistenceError } from "@/lib/durableCheckout";
@@ -111,6 +112,7 @@ export async function POST(request) {
       sourceUrl: readSourceUrl(request),
       ip: readClientIp(request),
       ua: request.headers.get("user-agent") || "",
+      ...(await readPurchaseIdentity(request, body?.visitorId)),
     };
     const result = accountPhone || accountGoogleSub
       ? await persistVerifiedCheckout({ ...body, bostaAreaFields: bostaAreaFields || undefined, meta, accountPhone, accountGoogleSub })
