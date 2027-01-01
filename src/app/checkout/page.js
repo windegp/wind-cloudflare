@@ -1520,6 +1520,10 @@ export default function CheckoutPage() {
 
         clearCart();
         setLoading(false);
+        // نفس العلامة اللي صفحة الشكر بتفحصها (`purchase_sent_<orderId>`):
+        // المسار القديم أطلق البكسل هنا بالفعل، فصفحة الشكر ما تطلقش نسخة
+        // تانية لنفس الطلب. الطلب التجريبي ما بيعلمش، وما بيبعتش أصلًا.
+        if (!isTest) sessionStorage.setItem(`purchase_sent_${orderId}`, "1");
         // Purchase من المتصفح: البكسل وحده، بنفس event_id اللي مهمة الـoutbox
         // بتبعت بيه الحدث السيرفري. الجزء السيرفري اتشال من هنا: كان بيدي
         // نسخة CAPI تانية لنفس الطلب، وميتا ما بتدمجش سيرفر مع سيرفر.

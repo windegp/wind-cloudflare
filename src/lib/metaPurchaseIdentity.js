@@ -15,8 +15,10 @@ export async function readPurchaseIdentity(request, visitorId) {
   const account = await readAccountEventData(request).catch(() => null);
   const ageGender = account ? metaAgeGenderFields({
     birthdate: account.fields?.birthdate, gender: account.fields?.gender }) : {};
+  // نفس تطبيع /api/fb-track بالحرف: القيمة كاملة بلا قصّ، trim + lowercase.
+  // أي قصّ هنا كان بيدي هاش مختلف لنفس المعرّف بين Purchase وباقي الأحداث.
   const [visitorHash, accountHash, db, ge] = await Promise.all([
-    sha256(String(visitorId || "").slice(0, 128)), sha256(account?.accountId),
+    sha256(visitorId), sha256(account?.accountId),
     sha256(ageGender.db), sha256(ageGender.ge),
   ]);
   return { visitorHash, accountHash, db, ge };
