@@ -176,6 +176,10 @@ export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.
   const userData = {};
   if (meta.fbp) userData.fbp = String(meta.fbp);
   if (meta.fbc) userData.fbc = String(meta.fbc);
+  // عنوان العميل والـuser agent: اتحفظوا على المحاولة وقت الإنشاء من رؤوس
+  // طلب العميل، ومطلوبين لأحداث الموقع عند ميتا. غيابهم ما بيمنعش الإرسال.
+  if (meta.ip) userData.client_ip_address = String(meta.ip);
+  if (meta.ua) userData.client_user_agent = String(meta.ua);
   if (em) userData.em = em;
   if (ph) userData.ph = ph;
   if (fn) userData.fn = fn;
@@ -184,6 +188,14 @@ export async function buildSiteOrderPurchasePayload(attempt, { now = () => Date.
   if (st) userData.st = st;
   if (zp) userData.zp = zp;
   userData.country = await sha256("eg");
+  // نفس قيم external_id و db/ge التي ترسلها باقي الأحداث (src/lib/metaPurchaseIdentity.js)،
+  // وبنفس شكل /api/fb-track بالحرف: معرّف الحساب أولًا ثم معرّف المتصفح،
+  // وقيمة واحدة تبقى نصًا مش مصفوفة (fb-track route.js:214-216).
+  const externalIds = [meta.accountHash, meta.visitorHash].filter(Boolean);
+  if (externalIds.length === 1) userData.external_id = externalIds[0];
+  else if (externalIds.length) userData.external_id = externalIds;
+  if (meta.db) userData.db = meta.db;
+  if (meta.ge) userData.ge = meta.ge;
 
   const contents = lineItems.slice(0, 100).flatMap((line) => {
     const id = String(line?.productHandle || line?.productId || line?.id || "").trim();

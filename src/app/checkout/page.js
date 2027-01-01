@@ -22,7 +22,7 @@ import { getDb } from "@/lib/firebase-checkout";
 import { doc, setDoc, deleteDoc, updateDoc, increment } from "firebase/firestore/lite";
 import { ChevronDown, Info, CheckCircle2, Phone, ShoppingBag, Shield, Tag, ChevronLeft, Truck, CreditCard, Banknote, Smartphone, X, Lock } from '@/components/icons-extra';
 import { SHIPPING_COST } from '@/lib/constants';
-import { fbTrack } from "@/lib/fbTrack";
+import { fbPixel, fbTrack, getOrCreateExternalId } from "@/lib/fbTrack";
 import { ttTrack, buildTtUserData } from "@/lib/ttTrack";
 import { getCatalogId } from "@/lib/catalogId";
 import { gaBeginCheckout, gaPurchase } from "@/lib/gaTrack";
@@ -1263,6 +1263,8 @@ export default function CheckoutPage() {
     if (durableCheckout) {
       try {
         await submitDurableAttempt({ orderId: activeOrderId, paymentMethod, formData, quoteToken,
+          // معرّف المتصفح نفسه الذي ترسله باقي أحداث التتبع.
+          visitorId: getOrCreateExternalId(),
           cartItems: quote.cartItems, lineItems: quote.lineItems, subtotal: quote.subtotal,
           discount: quote.discount, shipping: quote.shipping, total: quote.total });
       } catch (error) { setSubmitError(error.message); setLoading(false); }
@@ -1518,12 +1520,16 @@ export default function CheckoutPage() {
 
         clearCart();
         setLoading(false);
-        if (!isTest) fbTrack("Purchase", {
-          // 🔥 event_id ثابت مبني على orderId (مثل مسار الدفع الإلكتروني في
-          // thank-you/page.js) — لو تكرر تنفيذ هذا الفرع لأي سبب (رجوع
-          // للخلف، إعادة تحميل)، تُلغي Meta التكرار تلقائياً بدل احتساب
-          // Purchase مرتين لنفس الطلب.
-          event_id: `Purchase-${orderId}`,
+        // نفس العلامة اللي صفحة الشكر بتفحصها (`purchase_sent_<orderId>`):
+        // المسار القديم أطلق البكسل هنا بالفعل، فصفحة الشكر ما تطلقش نسخة
+        // تانية لنفس الطلب. الطلب التجريبي ما بيعلمش، وما بيبعتش أصلًا.
+        if (!isTest) sessionStorage.setItem(`purchase_sent_${orderId}`, "1");
+        // Purchase من المتصفح: البكسل وحده، بنفس event_id اللي مهمة الـoutbox
+        // بتبعت بيه الحدث السيرفري. الجزء السيرفري اتشال من هنا: كان بيدي
+        // نسخة CAPI تانية لنفس الطلب، وميتا ما بتدمجش سيرفر مع سيرفر.
+        // fbPixel متزامنة، فالبكسل بيطلع قبل router.push اللي تحت — fbTrack
+        // كانت بتأجّل الإطلاق لعدة await فكان ممكن يضيع مع التنقل.
+        if (!isTest) fbPixel("Purchase", {
           value: quote.total,
           currency: "EGP",
           content_ids: purchaseContentIds,
@@ -1532,7 +1538,7 @@ export default function CheckoutPage() {
           num_items: purchaseNumItems,
           order_id: orderId,
           ...buildCheckoutMetaUserData(formData),
-        });
+        }, `Purchase-${orderId}`);
         // TikTok — مستقل تمامًا عن fbTrack أعلاه. event_id الخاص بـ TikTok
         // يُبنى داخل ttTrack.js نفسها من order_id (وليس من event_id الممرَّر
         // هنا، الذي يُتجاهَل عمداً لأنه خاص بـ Meta فقط).

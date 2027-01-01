@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/link", () => ({ default: (props) => createElement("a", { href: props.href }, props.children) }));
 vi.mock("@/context/CartContext", () => ({ useCart: () => ({ clearCart: vi.fn() }) }));
 vi.mock("@/context/GlobalLoaderContext", () => ({ usePageReady: () => ({ signalPageReady: () => {} }), useGlobalLoader: () => ({ isVisible: false }) }));
-vi.mock("@/lib/fbTrack", () => ({ fbTrack: vi.fn() }));
+vi.mock("@/lib/fbTrack", () => ({ fbTrack: vi.fn(), fbPixel: vi.fn() }));
 vi.mock("@/lib/ttTrack", () => ({ ttTrack: vi.fn(), buildTtUserData: () => ({}) }));
 vi.mock("@/lib/gaTrack", () => ({ gaPurchase: vi.fn() }));
 

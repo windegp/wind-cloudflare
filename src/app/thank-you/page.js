@@ -14,7 +14,7 @@ import { usePageReady, useGlobalLoader } from "@/context/GlobalLoaderContext";
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, ShoppingBag, Phone, Truck, Shield, Package, CreditCard, Banknote, Smartphone } from '@/components/icons-extra';
-import { fbTrack } from "@/lib/fbTrack";
+import { fbPixel } from "@/lib/fbTrack";
 import { ttTrack, buildTtUserData } from "@/lib/ttTrack";
 import { getCatalogId } from "@/lib/catalogId";
 import { gaPurchase } from "@/lib/gaTrack";
@@ -200,10 +200,11 @@ function SuccessContent() {
       // وصل هنا من مسار قديم. العلامة بتيجي من الشيك آوت.
       const purchaseTotal = parsed.isTest ? undefined : resolvePurchaseTotal(parsed.total);
       if (purchaseTotal !== undefined) {
-        // ضع العلامة قبل fbTrack — حتى لو fbTrack فشل لا نُعيد الإرسال
+        // ضع العلامة قبل الإرسال — حتى لو فشل لا نُعيد الإرسال
         sessionStorage.setItem(purchaseGuardKey, '1');
-        fbTrack("Purchase", {
-          event_id: `Purchase-${parsed.orderId}`,   // ثابت → Meta تُلغي التكرار
+        // البكسل وحده: الجزء السيرفري لمهمة الـoutbox (`meta_purchase`)، بنفس
+        // event_id. استدعاء fbTrack هنا كان بيضيف نسخة CAPI تانية لنفس الطلب.
+        fbPixel("Purchase", {
           value: purchaseTotal,
           currency: "EGP",
           content_ids: purchaseContentIds,
@@ -215,7 +216,7 @@ function SuccessContent() {
             email: parsed.customerEmail,
             phone: parsed.phone,
           }),
-        });
+        }, `Purchase-${parsed.orderId}`);
         // TikTok — مستقل تمامًا عن fbTrack أعلاه، بنفس فلسفة event_id المبني
         // على order_id (يُبنى داخل ttTrack.js نفسها، وليس مُستوردًا من هنا).
         ttTrack("CompletePayment", {
