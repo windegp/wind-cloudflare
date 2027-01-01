@@ -417,3 +417,35 @@ describe("fbTrack: نقرة جديدة مقابل fbc قديم", () => {
     expect(payload.fbc).toBeUndefined();
   });
 });
+
+describe("fbTrack: رابط الجمع ملتقط لا يُقرأ متأخرًا", () => {
+  it("تجمع المكتبة للنقرة الأصلية ولو تغيّر الرابط أثناء تحميلها", async () => {
+    window.history.replaceState({}, "", "/product?fbclid=AAA");
+    const collectedUrls = [];
+
+    const pending = fbTrack("ViewContent", {});
+
+    // المكتبة تُحمّل ببطء: أثناء ذلك ينتقل المسار إلى نقرة أخرى، ثم تصل.
+    setTimeout(() => {
+      window.history.replaceState({}, "", "/product?fbclid=BBB");
+      window.clientParamBuilder = {
+        processAndCollectAllParams: async (url) => {
+          collectedUrls.push(url);
+          const clickId = new URL(url).searchParams.get("fbclid");
+          return { _fbp: FBP, _fbc: `fb.1.1700000000000.${clickId}` };
+        },
+      };
+      const script = document.head.querySelector(
+        'script[src*="clientParamBuilder"]'
+      );
+      script.dispatchEvent(new Event("load"));
+    }, 30);
+
+    await pending;
+
+    const payload = await lastPayload();
+    expect(collectedUrls[0]).toContain("fbclid=AAA");
+    expect(payload.fbc).toBe("fb.1.1700000000000.AAA");
+    expect(payload.fbc).not.toContain("BBB");
+  });
+});

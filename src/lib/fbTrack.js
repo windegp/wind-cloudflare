@@ -176,17 +176,18 @@ function loadMetaParamBuilder() {
   return metaParamBuilderLoadPromise;
 }
 
-async function collectMetaParams() {
+// الرابط يُمرَّر من fbTrack كما التُقط قبل أي await: لا يُقرأ window.location.href
+// هنا، حتى لا تُجمع القيم لنقرة ظهرت أثناء تحميل المكتبة فتضيع نقرة الحدث.
+async function collectMetaParams(pageUrl) {
   const builder = await loadMetaParamBuilder();
 
   if (!builder) return null;
 
-  const currentUrl = window.location.href;
   let collectionKey = "__initial__";
 
   try {
     collectionKey =
-      new URL(currentUrl).searchParams.get("fbclid") || "__initial__";
+      new URL(pageUrl).searchParams.get("fbclid") || "__initial__";
   } catch {
     collectionKey = "__initial__";
   }
@@ -198,7 +199,7 @@ async function collectMetaParams() {
     metaParamBuilderCollectionKey = collectionKey;
 
     metaParamBuilderCollectionPromise = Promise.resolve()
-      .then(() => builder.processAndCollectAllParams(currentUrl))
+      .then(() => builder.processAndCollectAllParams(pageUrl))
       .catch((error) => {
         console.warn(
           "[fbTrack] Meta parameter builder failed:",
@@ -225,7 +226,7 @@ async function collectMetaParams() {
 // ولذلك لا تُنتظر المكتبة إلا عند نقص فعلي، ولا يُترك انتظارها يعلّق الحدث:
 // عند انتهاء الميزانية يُرسل الحدث بما توفّر، وتُترك المكتبة تكمل في الخلفية
 // لتكتب الكوكيز، فتفيد الأحداث التالية في نفس الجلسة.
-async function resolveMetaCookies(fbclid) {
+async function resolveMetaCookies(fbclid, pageUrl) {
   const deadline = Date.now() + META_COOKIE_BUDGET_MS;
 
   // دمج قيمتين مع إسقاط أي fbc لا يخصّ النقرة الحالية.
@@ -244,7 +245,7 @@ async function resolveMetaCookies(fbclid) {
   // انتهاء الانتظار لا يجوز أن تدخل حدثًا أُرسل بعده.
   let collected = null;
   let collectedAt = null;
-  collectMetaParams()
+  collectMetaParams(pageUrl)
     .catch(() => null)
     .then((value) => {
       collected = value;
@@ -354,7 +355,7 @@ export async function fbTrack(eventName, data = {}) {
   }
 
   // fbp وfbc من الكوكيز مباشرة، وانتظار محدود لا يقع إلا عند نقص فعلي.
-  const { fbp, fbc } = await resolveMetaCookies(fbclid);
+  const { fbp, fbc } = await resolveMetaCookies(fbclid, eventSourceUrl);
 
   // ── 2) Conversions API — نفس event_id بالضبط، بيانات كاملة (بما فيها
   // حقول العميل الخام التي سيُشفّرها السيرفر قبل إرسالها لـ Meta) ──
