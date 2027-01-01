@@ -185,7 +185,7 @@ describe("fbTrack: مكتبة Meta عند النقص فقط", () => {
 
   it("تقرأ fbc الذي يكتبه البكسل داخل الميزانية", async () => {
     setCookie("_fbp", FBP);
-    window.history.replaceState({}, "", "/?fbclid=AQlate");
+    window.history.replaceState({}, "", "/?fbclid=AQabcdef123");
     // البكسل يكتب الكوكي بعد 60ms من الإطلاق.
     setTimeout(() => setCookie("_fbc", FBC), 60);
 
@@ -368,6 +368,52 @@ describe("fbTrack: قيم المكتبة المتأخرة", () => {
     const payload = JSON.parse(await blobText(beacons[0]));
     expect(payload.event_name).toBe("PageView");
     expect(payload.fbp).toBeUndefined();
+    expect(payload.fbc).toBeUndefined();
+  });
+});
+
+describe("fbTrack: نقرة جديدة مقابل fbc قديم", () => {
+  it("لا ينتظر ولا يحمّل المكتبة حين يكون fbc مطابقًا للنقرة", async () => {
+    const freshFbc = "fb.1.1700000000000.AQmatch1";
+    setCookie("_fbp", FBP);
+    setCookie("_fbc", freshFbc);
+    window.history.replaceState({}, "", "/product?fbclid=AQmatch1");
+
+    const started = Date.now();
+    await fbTrack("ViewContent", {});
+    const elapsed = Date.now() - started;
+
+    expect(elapsed).toBeLessThan(100);
+    expect(injectedBuilderScripts()).toBe(0);
+    const payload = await lastPayload();
+    expect(payload.fbc).toBe(freshFbc);
+  });
+
+  it("يرسل معرّف النقرة الحالي حين يحمل الكوكي معرّف نقرة سابقة", async () => {
+    const oldFbc = "fb.1.1700000000000.AQoldclick";
+    const newFbc = "fb.1.1700000099999.AQnewclick";
+    setCookie("_fbp", FBP);
+    setCookie("_fbc", oldFbc);
+    window.history.replaceState({}, "", "/product?fbclid=AQnewclick");
+    // البكسل يثبّت الكوكي من النقرة الحالية بعد لحظة قصيرة.
+    setTimeout(() => setCookie("_fbc", newFbc), 40);
+
+    await fbTrack("ViewContent", {});
+
+    const payload = await lastPayload();
+    expect(payload.fbc).toBe(newFbc);
+    expect(payload.fbc).not.toContain("AQoldclick");
+  });
+
+  it("يُسقط fbc القديم إذا لم تصل قيمة جديدة داخل الميزانية", async () => {
+    setCookie("_fbp", FBP);
+    setCookie("_fbc", "fb.1.1700000000000.AQoldclick");
+    window.history.replaceState({}, "", "/product?fbclid=AQnewclick");
+
+    await fbTrack("ViewContent", {});
+
+    const payload = await lastPayload();
+    expect(payload.fbp).toBe(FBP);
     expect(payload.fbc).toBeUndefined();
   });
 });

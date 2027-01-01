@@ -43,23 +43,46 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function pageHasFbclid() {
+function readFbclid() {
   try {
-    return new URLSearchParams(window.location.search).has("fbclid");
+    return new URLSearchParams(window.location.search).get("fbclid") || null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+// صيغة _fbc: fb.<subdomainIndex>.<creationTime>.<fbclid>[.<appendix>]
+// معرّف النقرة هو المقطع الرابع (index 3) لا الأخير: المكتبة تضيف appendix بعده.
+// والمقارنة حسّاسة لحالة الأحرف، فـ Meta تعامل معرّف النقرة كذلك.
+function fbcClickId(fbc) {
+  if (typeof fbc !== "string") return null;
+  const parts = fbc.split(".");
+  return parts.length >= 4 ? parts[3] : null;
+}
+
+function fbcMatchesClick(fbc, fbclid) {
+  if (!fbclid) return true;
+  return fbcClickId(fbc) === fbclid;
+}
+
+// لا يُرسل fbc من نقرة سابقة: إن كان معرّف نقرة الرابط الحالي معروفًا وجب أن
+// يطابقه fbc، وإلا فهو قديم ويُسقَط بدل إرساله.
+function acceptFbc(fbc, fbclid) {
+  if (!fbc) return undefined;
+  return fbcMatchesClick(fbc, fbclid) ? fbc : undefined;
 }
 
 function readMetaCookies() {
   return { fbp: readCookie("_fbp"), fbc: readCookie("_fbc") };
 }
 
-// fbp مطلوب دائمًا، وfbc مطلوب فقط حين تحمل الزيارة fbclid — نفس الشرط الذي
-// كان في waitForFbc، حتى لا يتغيّر متى نحتاج أن ننتظر أصلًا. وhasFbclid يُمرَّر
-// مأخوذًا مرة واحدة من بداية fbTrack، فلا يُقرأ الرابط مرة أخرى داخل الانتظار.
-function metaCookiesSatisfied({ fbp, fbc }, hasFbclid) {
-  return Boolean(fbp) && (Boolean(fbc) || !hasFbclid);
+// fbp مطلوب دائمًا، وfbc مطلوب حين تحمل الزيارة fbclid، ويجب أن يكون fbc
+// منسوبًا إلى تلك النقرة نفسها — لا نقرة سابقة. وfbclid يُمرَّر مأخوذًا مرة
+// واحدة من بداية fbTrack، فلا يُقرأ الرابط مرة أخرى داخل الانتظار.
+function metaCookiesSatisfied({ fbp, fbc }, fbclid) {
+  if (!fbp) return false;
+  if (!fbclid) return true;
+  return fbcMatchesClick(fbc, fbclid);
 }
 
 function generateEventId(eventName) {
@@ -202,11 +225,17 @@ async function collectMetaParams() {
 // ولذلك لا تُنتظر المكتبة إلا عند نقص فعلي، ولا يُترك انتظارها يعلّق الحدث:
 // عند انتهاء الميزانية يُرسل الحدث بما توفّر، وتُترك المكتبة تكمل في الخلفية
 // لتكتب الكوكيز، فتفيد الأحداث التالية في نفس الجلسة.
-async function resolveMetaCookies(hasFbclid) {
+async function resolveMetaCookies(fbclid) {
   const deadline = Date.now() + META_COOKIE_BUDGET_MS;
 
+  // دمج قيمتين مع إسقاط أي fbc لا يخصّ النقرة الحالية.
+  const mergeCookies = (base, extra) => ({
+    fbp: base.fbp || extra.fbp,
+    fbc: acceptFbc(base.fbc, fbclid) || acceptFbc(extra.fbc, fbclid),
+  });
+
   let cookies = readMetaCookies();
-  if (metaCookiesSatisfied(cookies, hasFbclid)) return cookies;
+  if (metaCookiesSatisfied(cookies, fbclid)) return cookies;
 
   // المكتبة تعمل في الخلفية، والقراءة من الكوكيز تستمر بالتوازي: قد يكتب
   // البكسل الكوكيز قبل أن تُرجع المكتبة قيمها، وأيّهما سبق يُستخدم.
@@ -228,11 +257,11 @@ async function resolveMetaCookies(hasFbclid) {
   // الخروج عنها، وهذا خارج سيطرة هذا الملف.
   while (true) {
     if (collected && collectedAt <= deadline) {
-      cookies = {
-        fbp: collected._fbp || cookies.fbp,
-        fbc: collected._fbc || cookies.fbc,
-      };
-      if (metaCookiesSatisfied(cookies, hasFbclid)) return cookies;
+      cookies = mergeCookies(cookies, {
+        fbp: collected._fbp,
+        fbc: collected._fbc,
+      });
+      if (metaCookiesSatisfied(cookies, fbclid)) return cookies;
     }
 
     const remaining = deadline - Date.now();
@@ -240,19 +269,19 @@ async function resolveMetaCookies(hasFbclid) {
 
     await delay(Math.min(META_COOKIE_POLL_MS, remaining));
 
-    const latest = readMetaCookies();
-    cookies = { fbp: cookies.fbp || latest.fbp, fbc: cookies.fbc || latest.fbc };
-    if (metaCookiesSatisfied(cookies, hasFbclid)) return cookies;
+    cookies = mergeCookies(cookies, readMetaCookies());
+    if (metaCookiesSatisfied(cookies, fbclid)) return cookies;
   }
 
   if (collected && collectedAt <= deadline) {
-    cookies = {
-      fbp: collected._fbp || cookies.fbp,
-      fbc: collected._fbc || cookies.fbc,
-    };
+    cookies = mergeCookies(cookies, {
+      fbp: collected._fbp,
+      fbc: collected._fbc,
+    });
   }
 
-  return cookies;
+  // إن لم تصل قيمة جديدة داخل الميزانية، يُسقَط fbc القديم ولا يُرسل.
+  return { fbp: cookies.fbp, fbc: acceptFbc(cookies.fbc, fbclid) };
 }
 
 // 🔥 قائمة بيضاء صريحة لِما يُسمح بإرساله لـ fbq() كـ Custom Data في المتصفح.
@@ -301,11 +330,11 @@ export function fbPixel(eventName, data = {}, eventId) {
 export async function fbTrack(eventName, data = {}) {
   if (typeof window === "undefined") return;
 
-  // نلتقط قيم اللحظة الأولى قبل أي await: رابط الصفحة، وهل تحمل الزيارة fbclid.
-  // تغيير المسار أثناء الانتظار (تنقّل داخلي في Next مثلاً) لا يجوز أن يغيّر
-  // شرط الانتظار ولا الرابط الذي يُرسل إلى Meta مع هذا الحدث.
+  // نلتقط قيم اللحظة الأولى قبل أي await: رابط الصفحة، وقيمة fbclid في الرابط
+  // إن وُجدت. تغيير المسار أثناء الانتظار (تنقّل داخلي في Next مثلاً) لا يجوز
+  // أن يغيّر شرط الانتظار ولا الرابط الذي يُرسل إلى Meta مع هذا الحدث.
   const eventSourceUrl = window.location.href;
-  const hasFbclid = pageHasFbclid();
+  const fbclid = readFbclid();
 
   const eventId = data.event_id || generateEventId(eventName);
   const externalId = getOrCreateExternalId();
@@ -325,7 +354,7 @@ export async function fbTrack(eventName, data = {}) {
   }
 
   // fbp وfbc من الكوكيز مباشرة، وانتظار محدود لا يقع إلا عند نقص فعلي.
-  const { fbp, fbc } = await resolveMetaCookies(hasFbclid);
+  const { fbp, fbc } = await resolveMetaCookies(fbclid);
 
   // ── 2) Conversions API — نفس event_id بالضبط، بيانات كاملة (بما فيها
   // حقول العميل الخام التي سيُشفّرها السيرفر قبل إرسالها لـ Meta) ──
