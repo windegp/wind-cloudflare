@@ -12,7 +12,7 @@
 import { isSameOrigin, enforceRateLimit } from "@/lib/apiGuards";
 
 const ALLOWED_EVENTS = new Set([
-  "ViewContent", "AddToCart", "InitiateCheckout", "CompletePayment", "AddPaymentInfo",
+  "ViewContent", "AddToCart", "InitiateCheckout", "Purchase", "AddPaymentInfo",
   "PlaceAnOrder", "Search", "AddToWishlist", "Contact", "CompleteRegistration", "SubmitForm",
 ]);
 
@@ -45,7 +45,7 @@ function normalizePhoneForTt(phone) {
 async function postToTikTokEventsAPI(body) {
   const accessToken = process.env.TIKTOK_ACCESS_TOKEN;
   if (!accessToken) {
-    return { ok: false, skipped: true, reason: "TIKTOK_ACCESS_TOKEN not configured" };
+    return { ok: false, code: null, message: "TIKTOK_ACCESS_TOKEN not configured" };
   }
   const res = await fetch("https://business-api.tiktok.com/open_api/v1.3/event/track/", {
     method: "POST",
@@ -55,7 +55,12 @@ async function postToTikTokEventsAPI(body) {
     },
     body: JSON.stringify(body),
   });
-  return { ok: res.ok, status: res.status, body: await res.text().catch(() => "") };
+  const response = await res.json().catch(() => null);
+  const code = Number.isFinite(response?.code) ? response.code : null;
+  const message = typeof response?.message === "string"
+    ? response.message.slice(0, 300)
+    : "TikTok returned an unreadable response";
+  return { ok: res.ok && code === 0, status: res.status, code, message };
 }
 
 export async function POST(request) {
@@ -91,7 +96,7 @@ export async function POST(request) {
         const ttBody = {
   event_source: "web",
   event_source_id: PIXEL_ID,
-  ...(process.env.TIKTOK_TEST_EVENT_CODE
+  ...(process.env.NODE_ENV !== "production" && process.env.TIKTOK_TEST_EVENT_CODE
     ? { test_event_code: process.env.TIKTOK_TEST_EVENT_CODE }
     : {}),
   data: [
@@ -126,16 +131,19 @@ export async function POST(request) {
 };
 
     const result = await postToTikTokEventsAPI(ttBody);
+    const log = { code: result.code, message: result.message };
+    if (result.ok) console.info("[tt-track] TikTok Events API accepted event", log);
+    else console.error("[tt-track] TikTok Events API rejected event", log);
 
-return new Response(JSON.stringify(result), {
-  status: result.ok ? 200 : 502,
-  headers: {
-    "Content-Type": "application/json",
-    "Cache-Control": "no-store",
-  },
-});
+    return Response.json({ ok: result.ok, code: result.code }, {
+      status: result.ok ? 200 : 502,
+      headers: { "Cache-Control": "no-store" },
+    });
     } catch (err) {
-    console.error("[TikTok Events API] Request failed:", err);
+    console.error("[tt-track] TikTok Events API request failed", {
+      code: null,
+      message: "TikTok Events API request failed",
+    });
 
     return new Response(
       JSON.stringify({

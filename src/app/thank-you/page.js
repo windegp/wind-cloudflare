@@ -219,7 +219,7 @@ function SuccessContent() {
         }, `Purchase-${parsed.orderId}`);
         // TikTok — مستقل تمامًا عن fbTrack أعلاه، بنفس فلسفة event_id المبني
         // على order_id (يُبنى داخل ttTrack.js نفسها، وليس مُستوردًا من هنا).
-        ttTrack("CompletePayment", {
+        ttTrack("Purchase", {
           value: purchaseTotal,
           currency: "EGP",
           content_ids: purchaseContentIds,

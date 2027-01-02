@@ -1542,7 +1542,7 @@ export default function CheckoutPage() {
         // TikTok — مستقل تمامًا عن fbTrack أعلاه. event_id الخاص بـ TikTok
         // يُبنى داخل ttTrack.js نفسها من order_id (وليس من event_id الممرَّر
         // هنا، الذي يُتجاهَل عمداً لأنه خاص بـ Meta فقط).
-        if (!isTest) ttTrack("CompletePayment", {
+        if (!isTest) ttTrack("Purchase", {
           value: quote.total,
           currency: "EGP",
           content_ids: purchaseContentIds,
